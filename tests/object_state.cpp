@@ -107,6 +107,38 @@ int main(){
     effect.reset();particles.reset();
     for(int i=0;i<180;++i)effect.update(game::FixedDt,particles);
     assert(effect.pulseCount()==0&&particles.size()==0);
+    // The boundary must distinguish a damaged but living actor from a half
+    // actor. Use the actual fine geometry and normal Enemy lifecycle.
+    collision.reset();
+    game::Enemy half;half.attach(collision);
+    const int initial=half.reset(1280,930,0,1,false,0,0);
+    assert(initial>0&&half.alive());
+    auto& halfWorld=collision.world();
+    const auto& halfObject=half.pose();
+    for(int c=halfObject.firstChunk;c<halfObject.firstChunk+halfObject.chunkCount;++c)
+        halfWorld.remove(c,[](const collision::OrientedQuad&){return true;},
+            [](const collision::CollisionQuad&,const collision::OrientedQuad&){});
+    int restore=initial/2+1;
+    int lastRestored=-1;
+    for(int c=halfObject.firstChunk;c<halfObject.firstChunk+halfObject.chunkCount&&restore>0;++c){
+        const auto shape=halfWorld.chunks[c].layer2;
+        for(int j=shape.first;j<shape.first+shape.count&&restore>0;++j){
+            halfWorld.quads[j].alive=true;lastRestored=j;--restore;
+        }
+    }
+    assert(restore==0&&lastRestored>=0);
+    half.resolveDefeat(particles);assert(half.alive());
+    halfWorld.quads[lastRestored].alive=false;
+    half.resolveDefeat(particles);assert(!half.alive());
+    for(int c=halfObject.firstChunk;c<halfObject.firstChunk+halfObject.chunkCount;++c){
+        const auto shape=halfWorld.activeShape(c);
+        for(int j=shape.first;j<shape.first+shape.count;++j)assert(!halfWorld.quads[j].alive);
+    }
+    // A defeated actor is never drawn or counted again.
+    static game::Renderer defeatedRenderer;
+    defeatedRenderer.begin({1280,930});half.draw(defeatedRenderer);
+    assert(defeatedRenderer.size()==0);
+    particles.reset();
     // Test actual normal-play defeat rule on all 55 actors, including cleanup.
     collision.reset();
     static game::Scene scene(collision);scene.reset();
@@ -114,16 +146,21 @@ int main(){
     auto& world=collision.world();
     for(int id=0;id<world.objectCount;++id){
         const auto& object=world.objects[id];if(object.tag!=game::Robot)continue;
-        int retained=0;
+        int initialCount=0;
         for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount;++c)
-            world.remove(c,[&](const collision::OrientedQuad&){return true;},
+            initialCount+=world.chunks[c].layer2.count;
+        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount;++c)
+            world.remove(c,[](const collision::OrientedQuad&){return true;},
                 [](const collision::CollisionQuad&,const collision::OrientedQuad&){});
-        // Leave one surviving fine cell to exercise the invisible-remnant case.
-        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount&&retained==0;++c){
+        // Exercise both halves and tiny residuals across the complete crowd.
+        int retained=(id%2)?initialCount/2:1;
+        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount&&retained>0;++c){
             const auto shape=world.chunks[c].layer2;
-            if(shape.count){world.quads[shape.first].alive=true;retained=1;}
+            for(int j=shape.first;j<shape.first+shape.count&&retained>0;++j){
+                world.quads[j].alive=true;--retained;
+            }
         }
-        assert(retained==1);
+        assert(retained==0);
     }
     scene.resolveDefeats(particles);
     assert(scene.remaining()==0);

@@ -27,6 +27,10 @@ try{
  await page.goto(url);await page.waitForFunction(()=>window.experiment);
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
+ const buildLine=(await page.locator("#status").textContent()).split("\n")[0];
+ assert.match(buildLine,/^Build (\d+\.\d+|local-\d+)$/);
+ if(process.env.GITHUB_RUN_NUMBER)
+   assert.equal(buildLine,"Build "+process.env.GITHUB_RUN_NUMBER+"."+(process.env.GITHUB_RUN_ATTEMPT||"1"));
  assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
  assert.equal(await page.evaluate(()=>window.experiment.remaining()),55);
  await page.waitForFunction(()=>document.querySelector('#remaining').textContent==='55 / 55 LEFT');

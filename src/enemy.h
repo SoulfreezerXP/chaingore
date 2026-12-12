@@ -18,8 +18,8 @@ class Enemy {
     bool vertical=false,legacy=false;
     int variant=0,initialCells=0;
     bool defeated=false;
-    // Provisional playtest threshold: collapse at one quarter remaining material.
-    static constexpr int DefeatDivisor=4;
+    // Playtest rule: resolve defeat as soon as at least half the material is gone.
+    static constexpr int DefeatDivisor=2;
     WalkAnimation animation;
 public:
     constexpr Enemy()=default;

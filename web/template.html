@@ -25,7 +25,7 @@ button{background:#283746;color:#eef6ff;border:1px solid #536478;border-radius:8
 @media(max-width:480px){.controls{gap:4px}.movement{gap:3px}.controls button{min-width:42px;padding:6px}#saw{min-width:55px}.bar button{padding:5px 8px}#status{font-size:11px}}
 main:fullscreen{background:#131820}
 main:fullscreen #backend,main:fullscreen #help{display:none}
-</style><main><div class="stage"><div class="game-view"><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><div id="status"></div><div id="objective"><div>TEXAS CHAINSOLDIER MASSACRE</div><small id="remaining">55 LEFT</small><div id="progress"><div id="progressFill"></div></div></div><div id="victory" hidden>All zombies eliminated!<small>Congratulations!</small></div></div></div><p id="backend">Loading WebAssembly…</p><p id="help">Arrow keys / WASD · Hold Space or SAW to cut</p><div class="controls"><div class="movement"><button id="up" aria-label="Move up">↑</button><button id="left" aria-label="Move left">←</button><button id="down" aria-label="Move down">↓</button><button id="right" aria-label="Move right">→</button></div><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button></div></main><script>const WASM_BASE64="__WASM__";
+</style><main><div class="stage"><div class="game-view"><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><div id="status"></div><div id="objective"><div>TEXAS CHAINSOLDIER MASSACRE</div><small id="remaining">55 LEFT</small><div id="progress"><div id="progressFill"></div></div></div><div id="victory" hidden>All zombies eliminated!<small>Congratulations!</small></div></div></div><p id="backend">Loading WebAssembly…</p><p id="help">Arrow keys / WASD · Hold Space or SAW to cut</p><div class="controls"><div class="movement"><button id="up" aria-label="Move up">↑</button><button id="left" aria-label="Move left">←</button><button id="down" aria-label="Move down">↓</button><button id="right" aria-label="Move right">→</button></div><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button></div></main><script>const BUILD_VERSION="__BUILD_VERSION__",WASM_BASE64="__WASM__";
 (async()=>{
 let c=document.querySelector('#game');const status=document.querySelector('#status'),botButton=document.querySelector('#bot'),soundButton=document.querySelector('#sound');
 try {
@@ -276,12 +276,12 @@ function frame(t){
     botButton.disabled=!!e.running_bot();
     const left=e.remaining(),total=e.inhabitants();
     if(left!==lastRemaining||total!==lastTotal){remainingLabel.textContent=left?left+' / '+total+' LEFT':'LEVEL COMPLETE';progressFill.style.width=(total?100*left/total:0)+'%';objective.classList.toggle('done',left===0);victory.hidden=left!==0;lastRemaining=left;lastTotal=total;}
-    const label=fpsLabel+' FPS\n'+e.inhabitants()+' inhabitants\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles / '+e.stain_count()+' decals\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
+    const label='Build '+BUILD_VERSION+'\n'+fpsLabel+' FPS\n'+e.inhabitants()+' inhabitants\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles / '+e.stain_count()+' decals\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
     const displayLabel=label+profileLabel;
     if(displayLabel!==previous){status.textContent=displayLabel;previous=displayLabel;}
     requestAnimationFrame(frame);
 }
 reset();document.querySelector('#backend').textContent='C++23 / WebAssembly / '+mode;window.experiment=e;requestAnimationFrame(frame);
-}catch(err){status.textContent='Error: '+err.message;console.error(err);}
+}catch(err){status.textContent='Build '+BUILD_VERSION+'\nError: '+err.message;console.error(err);}
 })();
 </script></html>

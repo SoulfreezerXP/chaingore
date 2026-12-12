@@ -85,3 +85,7 @@ CutEffect retains the existing shared particle system and bounded storage. Stabl
 ## Optional performance diagnostics
 
 The normal renderer and game rules are unchanged. Add ?profile=1 to the top-down URL to show frame-time p95, CPU simulation/instance-building/host submission times, peak instance count and actual dropped submissions; GPU elapsed time is optional via EXT_disjoint_timer_query_webgl2 without a blocking gl.finish (unavailable or invalid samples are not estimates). The browser software-renderer profile is diagnostic only. CI also reports real normal-scene WebAssembly CPU workloads with 55 actors, idle patrols and a fixed cutting route, including actual cut/defeat/particle/mark counts. No arbitrary machine-dependent timing threshold. No new rendering pass or gameplay change.
+
+## Completion stabilization and build identification
+
+Normal enemies now resolve defeat at half or less surviving fine geometry (previously a quarter). The existing collapse clears all remaining collision geometry once and removes the actor from the objective and renderer. The regression bot retains its original full-removal rule. Boundary and 55-actor residual tests verify the count and collision cleanup. A build identifier is embedded in each generated playable HTML artifact: GitHub workflow run number and retry, or a local per-build-directory counter. The HUD displays it on its first line; reset does not change it. Local counters are not globally unique and a clean build directory starts a new sequence. No new rendering pass, asset changes or future-world systems.
