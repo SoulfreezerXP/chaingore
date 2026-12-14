@@ -52,16 +52,43 @@ foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
   list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
 endforeach()
 
+add_custom_target(tidy-check
+  COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  VERBATIM
+)
+add_dependencies(tidy-check format-check)
+
 add_executable(game ${SOURCES} ${HEADERS})
-add_dependencies(game format-check)
+add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)
 set_target_properties(game PROPERTIES
   OUTPUT_NAME index
   SUFFIX ".html"
-  CXX_CLANG_TIDY "${TIDY_COMMAND}"
 )
 target_compile_options(game PRIVATE
-  -Wall -Wextra -Wpedantic -Werror
+  -Wall
+  -Wextra
+  -Wpedantic
+  -Werror
+  -Wconversion
+  -Wsign-conversion
+  -Wshadow
+  -Wold-style-cast
+  -Wcast-align
+  -Wnon-virtual-dtor
+  -Woverloaded-virtual
+  -Wformat=2
+  -Wundef
+  -Wdouble-promotion
+  -Wimplicit-fallthrough
+  -Wextra-semi
+  -Wzero-as-null-pointer-constant
+  -Wnull-dereference
+  -Wmissing-declarations
+  -Wunreachable-code
+  -Wswitch-enum
+  -Wdeprecated
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
 )

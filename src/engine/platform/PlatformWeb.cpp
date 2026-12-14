@@ -1,10 +1,9 @@
-#include "engine/platform/Platform.h"
-
 #include <emscripten/html5.h>
 
 #include <string_view>
 
 #include "engine/EventQueue.h"
+#include "engine/platform/Platform.h"
 
 namespace engine::Platform
 {

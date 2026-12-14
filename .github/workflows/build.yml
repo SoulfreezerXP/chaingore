@@ -34,7 +34,11 @@ jobs:
           clang-tidy-22 --version
       - name: Configure
         run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build with mandatory quality checks
+      - name: Clang-Format
+        run: cmake --build build --target format-check
+      - name: Clang-Tidy
+        run: cmake --build build --target tidy-check
+      - name: Compile and link
         run: cmake --build build --parallel
       - name: Package development preview
         if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
