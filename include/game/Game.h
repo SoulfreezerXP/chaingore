@@ -1,5 +1,8 @@
 #pragma once
 
+#include <set>
+
+#include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 
 namespace game
@@ -15,5 +18,6 @@ public:
 
 private:
   engine::Engine* m_engine{};
+  std::set<engine::Key> m_pressedKeys;
 };
 }  // namespace game

@@ -1,18 +1,49 @@
 #include "engine/Engine.h"
 
 #include <algorithm>
+#include <iostream>
+#include <memory>
+#include <span>
+#include <utility>
 
+#include "engine/ActionQueue.h"
+#include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
+#include "engine/GameObject.h"
+#include "engine/Renderer.h"
+#include "engine/RenderQueue.h"
 #include "engine/platform/Platform.h"
 
 namespace engine
 {
+Engine::Engine( std::unique_ptr<Renderer> renderer )
+    : m_renderer( std::move( renderer ) )
+{
+}
+
 auto Engine::run( GameInterface& game ) -> void
 {
+  if ( !Platform::initialize() )
+  {
+    std::cerr << "Cannot initialize platform\n";
+    return;
+  }
+  if ( !m_renderer->initialize() )
+  {
+    std::cerr << "Cannot initialize renderer\n";
+    shutdown();
+    return;
+  }
+
   m_game = &game;
   m_game->initialize( *this );
+  if ( m_terminationRequested )
+  {
+    shutdown();
+    return;
+  }
 
-  Platform::run( *this, m_eventQueue );
+  Platform::run( *this, m_inputQueue );
 }
 
 auto Engine::terminate() -> void
@@ -24,6 +55,26 @@ auto Engine::setPaused( bool paused ) -> void
 {
   m_paused = paused;
   m_previousTime = -1.0;
+  if ( paused )
+  {
+    m_inputQueue.push( { .key = Key::ReleaseAll } );
+  }
+}
+
+auto Engine::addGameObject( std::unique_ptr<GameObject> object ) -> void
+{
+  object->initialize();
+  m_gameObjects.push_back( std::move( object ) );
+}
+
+auto Engine::addCommand( Command command ) -> void
+{
+  m_actionQueue.push( command );
+}
+
+auto Engine::prepareResources( std::span<const FrameID> frameIds ) -> bool
+{
+  return m_renderer->prepareResources( frameIds );
 }
 
 auto Engine::loop( double time ) -> bool
@@ -43,23 +94,59 @@ auto Engine::loop( double time ) -> bool
 
   while ( m_accumulator >= tickTime && !m_terminationRequested )
   {
-    m_eventQueue.beginTick();
+    m_inputProcessor.process( m_inputQueue, m_eventQueue );
+    m_eventQueue.swapQueues();
     m_game->update( tickTime / 1000.0, m_eventQueue );
-    m_accumulator -= tickTime;
-  }
 
-  if ( !m_terminationRequested )
-  {
-    m_game->draw( m_renderQueue );
+    while ( !m_actionQueue.empty() && !m_terminationRequested )
+    {
+      const auto& command = m_actionQueue.front();
+      for ( const auto& object : m_gameObjects )
+      {
+        if ( object->getId() == command.objectId )
+        {
+          object->addCommand( command );
+          break;
+        }
+      }
+      m_actionQueue.pop();
+    }
+
+    if ( !m_terminationRequested )
+    {
+      for ( const auto& object : m_gameObjects )
+      {
+        object->update( tickTime / 1000.0 );
+      }
+    }
+    m_accumulator -= tickTime;
   }
 
   if ( m_terminationRequested )
   {
-    m_game->terminate();
-    Platform::terminate();
+    shutdown();
     return false;
   }
 
+  m_renderQueue.clear();
+  m_game->draw( m_renderQueue );
+  for ( const auto& object : m_gameObjects )
+  {
+    object->draw( m_renderQueue );
+  }
+  m_renderer->render( m_renderQueue );
   return true;
+}
+
+auto Engine::shutdown() -> void
+{
+  if ( m_game != nullptr )
+  {
+    m_game->terminate();
+    m_game = nullptr;
+  }
+  m_gameObjects.clear();
+  m_renderer->terminate();
+  Platform::terminate();
 }
 }  // namespace engine

@@ -1,10 +1,12 @@
+#include <memory>
+
 #include "engine/Engine.h"
+#include "engine/OpenGLRenderer.h"
 #include "game/Game.h"
 
 auto main() -> int
 {
-  // Temporary lifetime bridge for the asynchronous browser loop.
-  static engine::Engine engine;
+  static engine::Engine engine{ std::make_unique<engine::OpenGLRenderer>() };
   static game::Game game;
 
   engine.run( game );

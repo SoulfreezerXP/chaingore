@@ -35,7 +35,12 @@ jobs:
       - name: Configure
         run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Clang-Format
-        run: cmake --build build --target format-check
+        run: |
+          if ! cmake --build build --target format-check; then
+            find src include -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 clang-format-22 -i
+            git diff -- src include
+            exit 1
+          fi
       - name: Clang-Tidy
         run: cmake --build build --target tidy-check
       - name: Compile and link
@@ -44,7 +49,7 @@ jobs:
         if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
         run: |
           mkdir -p dist
-          cp build/index.html build/index.js build/index.wasm dist/
+          cp build/index.html build/index.js build/index.wasm build/index.data dist/
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
         with:

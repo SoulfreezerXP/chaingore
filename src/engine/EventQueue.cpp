@@ -20,7 +20,7 @@ auto EventQueue::pop( Event& event ) -> bool
   return true;
 }
 
-auto EventQueue::beginTick() -> void
+auto EventQueue::swapQueues() -> void
 {
   assert( m_current.empty() );
   m_current.swap( m_pending );

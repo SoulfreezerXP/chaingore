@@ -17,7 +17,33 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_program(CLANG_FORMAT NAMES clang-format-22 clang-format REQUIRED)
 find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
 
+include(FetchContent)
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
+set(GLM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+set(JSON_SystemInclude ON CACHE BOOL "" FORCE)
+FetchContent_Declare(glm
+  URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SYSTEM)
+FetchContent_Declare(nlohmann_json
+  URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SYSTEM)
+FetchContent_MakeAvailable(glm nlohmann_json)
+
+find_program(EMBUILDER NAMES embuilder REQUIRED)
+execute_process(
+  COMMAND "${EMBUILDER}" build libpng
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
 set(SOURCES
+  src/engine/AnimationContainer.cpp
+  src/engine/InputProcessor.cpp
+  src/engine/OpenGLRenderer.cpp
+  src/engine/TextureAtlas.cpp
+  src/game/objects/player/Player.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -25,6 +51,13 @@ set(SOURCES
   src/game/Game.cpp
 )
 set(HEADERS
+  include/engine/ActionQueue.h
+  include/engine/AnimationContainer.h
+  include/engine/GameObject.h
+  include/engine/InputProcessor.h
+  include/engine/OpenGLRenderer.h
+  include/engine/TextureAtlas.h
+  include/game/objects/player/Player.h
   include/engine/Engine.h
   include/engine/EventQueue.h
   include/engine/GameInterface.h
@@ -74,6 +107,7 @@ add_dependencies(tidy-check format-check)
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)
+target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(game PROPERTIES
   OUTPUT_NAME index
   SUFFIX ".html"
@@ -109,7 +143,13 @@ target_link_options(game PRIVATE
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
+  -sMIN_WEBGL_VERSION=2
+  -sMAX_WEBGL_VERSION=2
+  --use-port=libpng
+  --preload-file "${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+  "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png")

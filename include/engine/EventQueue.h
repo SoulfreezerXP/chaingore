@@ -5,9 +5,24 @@
 
 namespace engine
 {
-enum class Event : std::uint8_t
+enum class Key : std::uint8_t
 {
-  Escape
+  Escape,
+  Left,
+  Right,
+  Up,
+  Down,
+  A,
+  D,
+  W,
+  S,
+  ReleaseAll
+};
+
+struct Event
+{
+  Key key{};
+  bool pressed{};
 };
 
 class EventQueue
@@ -15,7 +30,7 @@ class EventQueue
 public:
   auto push( Event event ) -> void;
   auto pop( Event& event ) -> bool;
-  auto beginTick() -> void;
+  auto swapQueues() -> void;
 
 private:
   std::queue<Event> m_current;
