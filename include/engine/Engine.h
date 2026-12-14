@@ -12,6 +12,7 @@ class Engine
 public:
   auto run( GameInterface& game ) -> void;
   auto terminate() -> void;
+  auto setPaused( bool paused ) -> void;
 
 private:
   auto loop( double time ) -> bool;
@@ -19,6 +20,7 @@ private:
   EventQueue m_eventQueue;
   RenderQueue m_renderQueue;
   bool m_terminationRequested{};
+  bool m_paused{};
   double m_previousTime{ -1.0 };
   double m_accumulator{};
 };

@@ -2,6 +2,7 @@
 
 #include <string_view>
 
+#include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/platform/Platform.h"
 
@@ -18,17 +19,32 @@ auto onKeyDown( int, const EmscriptenKeyboardEvent* event, void* data ) -> bool
   }
   return false;
 }
+auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
+                   void* data ) -> bool
+{
+  static_cast<Engine*>( data )->setPaused( event->hidden );
+  return false;
+}
 }  // namespace
 
-auto run( FrameCallback callback, void* data, EventQueue& eventQueue ) -> void
+auto run( FrameCallback callback, Engine& engine, EventQueue& eventQueue )
+    -> void
 {
   emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &eventQueue,
                                    false, onKeyDown );
-  emscripten_request_animation_frame_loop( callback, data );
+  emscripten_set_visibilitychange_callback( &engine, false, onVisibility );
+  EmscriptenVisibilityChangeEvent visibility{};
+  const auto result = emscripten_get_visibility_status( &visibility );
+  if ( result == EMSCRIPTEN_RESULT_SUCCESS )
+  {
+    engine.setPaused( visibility.hidden );
+  }
+  emscripten_request_animation_frame_loop( callback, &engine );
 }
 
 auto terminate() -> void
 {
+  emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
   emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                    false, nullptr );
 }

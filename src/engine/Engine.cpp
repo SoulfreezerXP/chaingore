@@ -1,5 +1,7 @@
 #include "engine/Engine.h"
 
+#include <algorithm>
+
 #include "engine/GameInterface.h"
 #include "engine/platform/Platform.h"
 
@@ -15,7 +17,7 @@ auto Engine::run( GameInterface& game ) -> void
       {
         return static_cast<Engine*>( data )->loop( time );
       },
-      this, m_eventQueue );
+      *this, m_eventQueue );
 }
 
 auto Engine::terminate() -> void
@@ -23,12 +25,24 @@ auto Engine::terminate() -> void
   m_terminationRequested = true;
 }
 
+auto Engine::setPaused( bool paused ) -> void
+{
+  m_paused = paused;
+  m_previousTime = -1.0;
+}
+
 auto Engine::loop( double time ) -> bool
 {
+  if ( m_paused && !m_terminationRequested )
+  {
+    return true;
+  }
+
   constexpr double tickTime = 20.0;
+  constexpr double maxFrameTime = 100.0;
   if ( m_previousTime >= 0.0 )
   {
-    m_accumulator += time - m_previousTime;
+    m_accumulator += std::min( time - m_previousTime, maxFrameTime );
   }
   m_previousTime = time;
 
