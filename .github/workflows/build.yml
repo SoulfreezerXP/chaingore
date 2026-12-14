@@ -1,0 +1,61 @@
+name: Build and preview
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '4.0.21'
+      - name: Install LLVM quality tools
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 22
+          sudo apt-get install -y clang-format-22 clang-tidy-22
+          em++ --version
+          clang-format-22 --version
+          clang-tidy-22 --version
+      - name: Configure
+        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build with mandatory quality checks
+        run: cmake --build build --parallel
+      - name: Package development preview
+        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p dist
+          cp build/index.html build/index.js build/index.wasm dist/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  preview:
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

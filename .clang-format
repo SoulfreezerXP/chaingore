@@ -1,0 +1,15 @@
+BasedOnStyle: Google
+BreakBeforeBraces: Allman
+NamespaceIndentation: None
+AccessModifierOffset: -2
+PointerAlignment: Left
+DerivePointerAlignment: false
+SpacesInParens: Custom
+SpacesInParensOptions:
+  InConditionalStatements: true
+  InCStyleCasts: true
+  InEmptyParentheses: false
+  Other: true
+AllowShortFunctionsOnASingleLine: None
+AllowShortLambdasOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
