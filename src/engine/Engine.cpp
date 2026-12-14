@@ -11,7 +11,7 @@ auto Engine::run( GameInterface& game ) -> void
   m_game->initialize( *this );
 
   Platform::run(
-      []( double time, void* data )
+      []( double time, void* data ) -> bool
       {
         return static_cast<Engine*>( data )->loop( time );
       },

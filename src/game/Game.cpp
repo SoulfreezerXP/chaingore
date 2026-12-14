@@ -2,6 +2,7 @@
 
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
+#include "engine/RenderQueue.h"
 
 namespace game
 {
