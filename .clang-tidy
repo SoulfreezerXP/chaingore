@@ -1,4 +1,0 @@
-Checks: '-*,bugprone-*,performance-*,modernize-*,misc-*,readability-misleading-indentation,readability-implicit-bool-conversion,-modernize-use-trailing-return-type,-misc-non-private-member-variables-in-classes'
-WarningsAsErrors: ''
-HeaderFilterRegex: '(^|/)(src|tests)/'
-FormatStyle: file
