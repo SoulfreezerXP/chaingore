@@ -19,6 +19,12 @@ auto onKeyDown( int, const EmscriptenKeyboardEvent* event, void* data ) -> bool
   }
   return false;
 }
+
+auto onFrame( double time, void* data ) -> bool
+{
+  return static_cast<Engine*>( data )->loop( time );
+}
+
 auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
                    void* data ) -> bool
 {
@@ -27,8 +33,7 @@ auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
 }
 }  // namespace
 
-auto run( FrameCallback callback, Engine& engine, EventQueue& eventQueue )
-    -> void
+auto run( Engine& engine, EventQueue& eventQueue ) -> void
 {
   emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &eventQueue,
                                    false, onKeyDown );
@@ -39,7 +44,7 @@ auto run( FrameCallback callback, Engine& engine, EventQueue& eventQueue )
   {
     engine.setPaused( visibility.hidden );
   }
-  emscripten_request_animation_frame_loop( callback, &engine );
+  emscripten_request_animation_frame_loop( onFrame, &engine );
 }
 
 auto terminate() -> void

@@ -12,12 +12,7 @@ auto Engine::run( GameInterface& game ) -> void
   m_game = &game;
   m_game->initialize( *this );
 
-  Platform::run(
-      []( double time, void* data ) -> bool
-      {
-        return static_cast<Engine*>( data )->loop( time );
-      },
-      *this, m_eventQueue );
+  Platform::run( *this, m_eventQueue );
 }
 
 auto Engine::terminate() -> void

@@ -13,9 +13,9 @@ public:
   auto run( GameInterface& game ) -> void;
   auto terminate() -> void;
   auto setPaused( bool paused ) -> void;
+  auto loop( double time ) -> bool;
 
 private:
-  auto loop( double time ) -> bool;
   GameInterface* m_game{};
   EventQueue m_eventQueue;
   RenderQueue m_renderQueue;
