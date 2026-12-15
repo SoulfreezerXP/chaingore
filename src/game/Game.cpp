@@ -15,14 +15,15 @@
 #include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
 
-extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length) -> void;
+extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length,int attacks) -> void;
 
 namespace game
 {
 namespace
 {
 constexpr float pi=std::numbers::pi_v<float>;
-constexpr float diagonal=.70710678118F;
+constexpr float attackDuration=.64F;
+constexpr float restAngle=-2.45F;
 constexpr std::size_t particleLimit=20000;
 
 auto direction(float angle) -> glm::vec2
@@ -51,7 +52,7 @@ auto oval(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec
   shape(queue,engine::Mesh::Sphere,position,scale,material,color);
 }
 
-auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,bool cutting) -> void
+auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,float sawHeight,bool cutting) -> void
 {
   const auto forward=direction(angle);
   const glm::vec2 right{-forward.y,forward.x};
@@ -81,7 +82,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   const glm::vec2 sawRight{-sawDir.y,sawDir.x};
   const auto sawPoint=[&](float f,float r,float z) -> glm::vec3
   {
-    return {position+sawDir*f+sawRight*r,z+bob};
+    return {position+sawDir*f+sawRight*r,z+bob+sawHeight-.98F};
   };
   for (const int i : {-1,1})
   {
@@ -128,8 +129,12 @@ auto Game::reset() -> void
   m_previous=m_position;
   m_facing=0;
   m_previousFacing=0;
-  m_sawAngle=0;
-  m_previousSawAngle=0;
+  m_sawAngle=restAngle;
+  m_previousSawAngle=m_sawAngle;
+  m_sawHeight=.63F;
+  m_previousSawHeight=m_sawHeight;
+  m_attackTime=-1.0F;
+  m_attacks=0;
   m_time=0;
   m_walk=0;
   m_previousWalk=0;
@@ -204,9 +209,10 @@ auto Game::blocked(glm::vec2 position) const -> bool
   });
 }
 
-auto Game::cut() -> void
+auto Game::cut(float angle) -> void
 {
-  const auto d=direction(m_sawAngle);
+  const auto d=direction(angle);
+  bool removed=false;
   const auto end=m_position+d*(.9F+m_sawLength);
   const auto start=m_position+d*.45F;
   const auto segment=end-start;
@@ -221,10 +227,15 @@ auto Game::cut() -> void
     if (glm::length(p-start-segment*t)<.46F)
     {
       block.alive=false;
+      removed=true;
       ++m_destroyed;
       burst(block.position,45,false);
       burst(block.position,90,true);
     }
+  }
+  if (!removed)
+  {
+    return;
   }
   // Unsupported upper blocks break after the lower masonry has been removed.
   for (auto& block : m_blocks)
@@ -265,6 +276,11 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     else if (event.pressed)
     {
       m_pressed.insert(event.key);
+      if (event.key==Key::Space && m_attackTime<0.0F)
+      {
+        m_attackTime=0.0F;
+        ++m_attacks;
+      }
       if (event.key==Key::R)
       {
         reset();
@@ -285,6 +301,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_previous=m_position;
   m_previousFacing=m_facing;
   m_previousSawAngle=m_sawAngle;
+  m_previousSawHeight=m_sawHeight;
   m_previousWalk=m_walk;
   m_time+=dt;
   const auto held=[this](Key key,Key alternate) -> float
@@ -293,7 +310,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   };
   const auto horizontal=held(Key::Right,Key::D)-held(Key::Left,Key::A);
   const auto vertical=held(Key::Up,Key::W)-held(Key::Down,Key::S);
-  glm::vec2 movement{(horizontal-vertical)*diagonal,(horizontal+vertical)*diagonal};
+  glm::vec2 movement{horizontal,vertical};
   if (glm::dot(movement,movement)>.01F)
   {
     movement=glm::normalize(movement);
@@ -311,16 +328,48 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   }
   else
   {
-    m_walk+=dt*2.5F;
+    m_walk=turn(m_walk,0.0F,dt*10.0F);
   }
-  m_cutting=m_pressed.contains(Key::Space);
   m_sawLength=std::clamp(m_sawLength+dt*2.0F*(static_cast<float>(m_pressed.contains(Key::E))-
     static_cast<float>(m_pressed.contains(Key::Q))),.6F,3.8F);
-  const auto sweep=m_cutting?std::sin(m_time*8.0F)*.78F:0.0F;
-  m_sawAngle=turn(m_sawAngle,m_facing+sweep,dt*22.0F);
+  m_cutting=false;
+  float angle=restAngle;
+  float height=.63F;
+  if (m_attackTime>=0.0F)
+  {
+    m_attackTime+=dt;
+    const auto t=std::min(m_attackTime/attackDuration,1.0F);
+    const auto smooth=[](float v) -> float
+    {
+      return v*v*(3.0F-2.0F*v);
+    };
+    if (t<.30F)
+    {
+      angle=std::lerp(restAngle,1.25F,smooth(t/.30F));
+    }
+    else if (t<.75F)
+    {
+      angle=std::lerp(1.25F,-1.45F,smooth((t-.30F)/.45F));
+      m_cutting=true;
+    }
+    else
+    {
+      angle=std::lerp(-1.45F,restAngle,smooth((t-.75F)/.25F));
+    }
+    height=std::lerp(.63F,1.02F,std::sin(t*pi));
+    if (t>=1.0F)
+    {
+      m_attackTime=-1.0F;
+    }
+  }
+  m_sawAngle=turn(m_sawAngle,m_facing+angle,dt*40.0F);
+  m_sawHeight=height;
   if (m_cutting)
   {
-    cut();
+    for (int i=1;i<=4;++i)
+    {
+      cut(std::lerp(m_previousSawAngle,m_sawAngle,static_cast<float>(i)*.25F));
+    }
   }
   for (auto& p : m_particles)
   {
@@ -341,7 +390,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
-    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength);
+    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength,m_attacks);
   }
 }
 
@@ -391,7 +440,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     oval(queue,{pos.x,pos.y-.39F,.53F},{.16F,.09F,.17F},{0,0,0,3},{1,.67F,.15F,.18F});
   }
   oval(queue,{p,.015F},{.75F,.75F,.035F},{0,0,0,4},{.10F,.10F,.11F,0});
-  actor(queue,p,facing,phase,saw,m_sawLength,m_cutting);
+  actor(queue,p,facing,phase,saw,m_sawLength,std::lerp(m_previousSawHeight,m_sawHeight,alpha),m_cutting);
   for (const auto& part : m_particles)
   {
     const auto pos=part.previous+(part.position-part.previous)*alpha;

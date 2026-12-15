@@ -1,5 +1,5 @@
 addToLibrary({
-  recordPerformanceFrame: function (time, duration, ticks, running) {
+  recordPerformanceFrame: function (time, duration, ticks, running, discardedMs) {
     if (!Module['performanceOverlayFrame']) {
       const panel = document.createElement('pre');
       panel.textContent = 'Measuring performance...';
@@ -12,12 +12,16 @@ addToLibrary({
       let frames = 0;
       let cpuTotal = 0;
       let tickTotal = 0;
+      let longStart = null, longTicks = 0, discardedTotal = 0;
+      let previous = null, maxGap = 0, maxCpu = 0;
 
       const reset = () => {
         start = null;
         frames = 0;
         cpuTotal = 0;
         tickTotal = 0;
+        longStart = null; longTicks = 0; discardedTotal = 0;
+        previous = null; maxGap = 0; maxCpu = 0;
         panel.textContent = 'Measuring performance...';
       };
 
@@ -34,7 +38,7 @@ addToLibrary({
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('visibilitychange', reset);
 
-      Module['performanceOverlayFrame'] = (timestamp, cpuTime, executedTicks, active) => {
+      Module['performanceOverlayFrame'] = (timestamp, cpuTime, executedTicks, active, discarded) => {
         if (!active) {
           document.removeEventListener('keydown', onKey, true);
           document.removeEventListener('visibilitychange', reset);
@@ -49,10 +53,16 @@ addToLibrary({
 
         if (start === null) {
           start = timestamp;
+          longStart = timestamp; previous = timestamp;
           return;
         }
 
         ++frames;
+        longTicks += executedTicks;
+        discardedTotal += discarded;
+        maxGap = Math.max(maxGap, timestamp - previous);
+        previous = timestamp;
+        maxCpu = Math.max(maxCpu, cpuTime);
         cpuTotal += cpuTime;
         tickTotal += executedTicks;
         const elapsed = timestamp - start;
@@ -61,7 +71,13 @@ addToLibrary({
             'FPS        ' + (frames * 1000 / elapsed).toFixed(1) + '\n' +
             'TPS        ' + (tickTotal * 1000 / elapsed).toFixed(1) + '\n' +
             'Frame      ' + (elapsed / frames).toFixed(2) + ' ms\n' +
-            'CPU frame  ' + (cpuTotal / frames).toFixed(2) + ' ms';
+            'CPU frame  ' + (cpuTotal / frames).toFixed(2) + ' ms\n' +
+            'TPS avg    ' + (longTicks * 1000 / (timestamp - longStart)).toFixed(2) + '\n' +
+            'Frame max  ' + maxGap.toFixed(2) + ' ms\n' +
+            'CPU max    ' + maxCpu.toFixed(2) + ' ms\n' +
+            'Lost sim   ' + discardedTotal.toFixed(1) + ' ms';
+          window.isoPerf={tps:tickTotal*1000/elapsed,averageTps:longTicks*1000/(timestamp-longStart),maxGap,maxCpu,discardedTotal};
+          maxGap=0; maxCpu=0;
           start = timestamp;
           frames = 0;
           cpuTotal = 0;
@@ -70,13 +86,13 @@ addToLibrary({
       };
     }
 
-    Module['performanceOverlayFrame'](time, duration, ticks, running);
+    Module['performanceOverlayFrame'](time, duration, ticks, running, discardedMs);
   }
 });
 
 addToLibrary({
-  recordIsoState: function(x,y,destroyed,particles,length) {
-    window.isoState={x,y,destroyed,particles,length};
+  recordIsoState: function(x,y,destroyed,particles,length,attacks) {
+    window.isoState={x,y,destroyed,particles,length,attacks};
     document.getElementById('status').textContent='WALLS '+destroyed+'  |  PARTICLES '+particles+'  |  SAW '+length.toFixed(1);
     const c=document.getElementById('map').getContext('2d');
     c.clearRect(0,0,128,128);

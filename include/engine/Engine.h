@@ -26,6 +26,7 @@ public:
   {
     bool running;
     int ticks;
+    double discardedMs{};
   };
   auto loop( double time ) -> FrameResult;
   auto addGameObject( std::unique_ptr<GameObject> object ) -> void;

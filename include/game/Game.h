@@ -42,7 +42,7 @@ private:
   auto random() -> float;
   auto burst(glm::vec3 position,int count,bool sparks) -> void;
   [[nodiscard]] auto blocked(glm::vec2 position) const -> bool;
-  auto cut() -> void;
+  auto cut(float angle) -> void;
 
   engine::Engine* m_engine{};
   std::set<engine::Key> m_pressed;
@@ -54,6 +54,10 @@ private:
   float m_previousFacing{};
   float m_sawAngle{};
   float m_previousSawAngle{};
+  float m_sawHeight{.63F};
+  float m_previousSawHeight{.63F};
+  float m_attackTime{-1.0F};
+  int m_attacks{};
   float m_time{};
   float m_walk{};
   float m_previousWalk{};

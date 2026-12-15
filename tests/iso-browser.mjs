@@ -16,11 +16,15 @@ try {
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
   await page.keyboard.up('Space');
   await page.keyboard.down('ArrowLeft');
   await page.waitForTimeout(500);
   await page.keyboard.up('ArrowLeft');
-  await page.waitForFunction(({x,y})=>Math.hypot(window.isoState.x-x,window.isoState.y-y)>.3,first);
+  await page.waitForFunction(({x})=>window.isoState.x<x-.3,first);
+  assert(Math.abs((await page.evaluate(()=>window.isoState.y))-first.y)<.001,'World axis movement must not drift sideways');
+  await page.waitForFunction(()=>window.isoPerf);
   await page.keyboard.down('e');
   await page.waitForTimeout(250);
   await page.keyboard.up('e');

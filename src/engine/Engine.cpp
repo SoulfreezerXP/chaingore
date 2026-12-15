@@ -88,9 +88,12 @@ auto Engine::loop( double time ) -> FrameResult
 
   constexpr double tickTime = 1000.0 / 50.0;
   constexpr double maxFrameTime = 100.0;
+  double discardedMs=0.0;
   if ( m_previousTime >= 0.0 )
   {
-    m_accumulator += std::min( time - m_previousTime, maxFrameTime );
+    const auto elapsed=std::max(time-m_previousTime,0.0);
+    discardedMs=std::max(elapsed-maxFrameTime,0.0);
+    m_accumulator+=std::min(elapsed,maxFrameTime);
   }
   m_previousTime = time;
 
@@ -141,7 +144,7 @@ auto Engine::loop( double time ) -> FrameResult
     object->draw( m_renderQueue, alpha );
   }
   m_renderer->render( m_renderQueue );
-  return { .running = true, .ticks = ticks };
+  return { .running = true, .ticks = ticks, .discardedMs = discardedMs };
 }
 
 auto Engine::shutdown() -> void
