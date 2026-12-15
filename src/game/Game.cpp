@@ -73,8 +73,11 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   shape(queue,engine::Mesh::Cutout,{center,sawHeight},{length,.68F,1},{sawAngle,0,0,67},{1,1,1,0});
   // Fine moving chain teeth are real geometry at the blade edge.
   const glm::vec2 side{-d.y,d.x};
-  for (float f=.91F+chainPhase;f<.91F+sawLength;f+=.14F)
+  constexpr float toothSpacing = .14F;
+  const auto toothCount = static_cast<int>( std::ceil( ( sawLength - chainPhase ) / toothSpacing ) );
+  for ( int tooth = 0; tooth < toothCount; ++tooth )
   {
+    const float f = .91F + chainPhase + static_cast<float>( tooth ) * toothSpacing;
     for (const float sign : {-1.0F,1.0F})
     {
       box(queue,{position+d*f+side*(sign*.22F),sawHeight-.035F},{.09F,.075F,.07F},

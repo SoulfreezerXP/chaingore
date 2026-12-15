@@ -273,8 +273,8 @@ auto uploadLayer(const std::array<GLuint,2>& textures,int layer,const Atlas& atl
   const Region& region,const Atlas* authoredNormal=nullptr) -> bool
 {
   if (region.x<0||region.y<0||region.width<=0||region.height<=0||
-      static_cast<std::size_t>(region.x+region.width)>atlas.width||
-      static_cast<std::size_t>(region.y+region.height)>atlas.height)
+      static_cast<std::uint64_t>( region.x ) + static_cast<std::uint64_t>( region.width ) > atlas.width ||
+      static_cast<std::uint64_t>( region.y ) + static_cast<std::uint64_t>( region.height ) > atlas.height )
   {
     std::cerr<<"Invalid material region for layer "<<layer<<'\n';
     return false;
