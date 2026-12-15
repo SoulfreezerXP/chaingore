@@ -375,22 +375,18 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     if (key==Key::Right||key==Key::D)
     {
       movement.x=1.0F;
-      m_targetFacing=pi*.25F;
     }
     else if (key==Key::Left||key==Key::A)
     {
       movement.x=-1.0F;
-      m_targetFacing=-pi*.75F;
     }
     else if (key==Key::Up||key==Key::W)
     {
       movement.y=1.0F;
-      m_targetFacing=pi*.75F;
     }
     else if (key==Key::Down||key==Key::S)
     {
       movement.y=-1.0F;
-      m_targetFacing=-pi*.25F;
     }
   }
   if (glm::dot(movement,movement)>.01F)
@@ -399,6 +395,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     constexpr float axisScale = std::numbers::sqrt2_v<float> * .5F;
     movement = glm::normalize( glm::vec2{ ( movement.x - movement.y ) * axisScale,
                                          ( movement.x + movement.y ) * axisScale } );
+    m_targetFacing = std::atan2( movement.y, movement.x );
     m_facing=turn(m_facing,m_targetFacing,dt*23.0F);
     const auto step=movement*dt*8.0F;
     if (!blocked(m_position+glm::vec2{step.x,0}))
