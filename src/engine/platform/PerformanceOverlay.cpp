@@ -4,8 +4,8 @@
 
 #include "engine/Engine.h"
 
-extern "C" auto recordPerformanceFrame( double time, double duration,
-                                        int ticks, bool running ) -> void;
+extern "C" auto recordPerformanceFrame( double time, double duration, int ticks,
+                                        bool running ) -> void;
 
 namespace engine::Platform
 {
