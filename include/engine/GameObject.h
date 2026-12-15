@@ -48,9 +48,13 @@ protected:
     return m_height;
   }
 
-  auto setSize( double width, double height ) -> void
+  auto setWidth( double width ) -> void
   {
     m_width = width;
+  }
+
+  auto setHeight( double height ) -> void
+  {
     m_height = height;
   }
 

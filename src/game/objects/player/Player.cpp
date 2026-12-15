@@ -17,7 +17,8 @@ Player::Player() : GameObject( kId )
 auto Player::initialize() -> void
 {
   setPosition( { 304.0, 164.0, 0.0 } );
-  setSize( 32.0, 32.0 );
+  setWidth( 32.0 );
+  setHeight( 32.0 );
 }
 
 auto Player::addCommand( const engine::Command& command ) -> void
