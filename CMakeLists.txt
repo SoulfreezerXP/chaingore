@@ -149,8 +149,8 @@ target_link_options(game PRIVATE
   -sMIN_WEBGL_VERSION=2
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
-  --preload-file "${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets"
-  --preload-file "${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials"
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
