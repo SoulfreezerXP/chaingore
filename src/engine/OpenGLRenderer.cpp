@@ -169,11 +169,10 @@ auto OpenGLRenderer::drawInstances( GLuint textureId, RenderType type ) -> void
       static_cast<GLsizeiptr>( m_rects.size() * sizeof( m_rects.front() ) ),
       m_rects.data(), GL_STREAM_DRAW );
   glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 1 ] );
-  glBufferData(
-      GL_ARRAY_BUFFER,
-      static_cast<GLsizeiptr>( m_rotationLayers.size() *
-                              sizeof( m_rotationLayers.front() ) ),
-      m_rotationLayers.data(), GL_STREAM_DRAW );
+  glBufferData( GL_ARRAY_BUFFER,
+                static_cast<GLsizeiptr>( m_rotationLayers.size() *
+                                         sizeof( m_rotationLayers.front() ) ),
+                m_rotationLayers.data(), GL_STREAM_DRAW );
   glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 2 ] );
   glBufferData(
       GL_ARRAY_BUFFER,
