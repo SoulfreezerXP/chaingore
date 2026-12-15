@@ -11,6 +11,7 @@
 #include <iostream>
 #include <numbers>
 #include <span>
+#include <string>
 #include <vector>
 
 #include <glm/geometric.hpp>
@@ -61,7 +62,7 @@ void main(){
     else vUV=vec2(vWorld.x,vWorld.z)*.75;
   }else if(vLayer==5.||vLayer==6.){
     if(abs(vNormal.z)>.95) vUV=vWorld.xy*.65;
-  }else if(vLayer==2.||vLayer==7.||vLayer==8.){
+  }else if(vLayer==2.||vLayer==8.||vLayer==14.){
     vec3 n=abs(aNormal);
     vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
     vUV=aUV*max(span*.70,vec2(1.));
@@ -80,6 +81,7 @@ flat in vec4 vColor;
 flat in float vLayer;
 uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
+uniform bool uNormalEnabled;
 uniform sampler2D uShadow;
 in vec4 vShadow;
 uniform vec3 uCamera;
@@ -105,15 +107,17 @@ void main(){
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
   vec3 bump=texture(uNormal,vec3(vUV,vLayer)).rgb*2.-1.;
-  N=normalize(mat3(T*inv,B*inv,N)*bump);
+  bump.xy*=1.35;
+  if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
   vec4 texel=texture(uAlbedo,vec3(vUV,vLayer));
   if(texel.a<.035) discard;
   vec3 base=pow(max(texel.rgb*vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(vec3(.38,.40,.44)+vec3(1.25,1.18,1.05)*max(dot(N,key),0.)*shadow);
-  lit+=vec3(.10,.09,.08)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
+  vec3 lit=base*(vec3(.40,.42,.45)+vec3(1.45,1.29,1.12)*max(dot(N,key),0.)*shadow);
+  float gloss=(vLayer==3.||vLayer==13.)?.32:.075;
+  lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
     float dist=length(d);
@@ -126,7 +130,7 @@ void main(){
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
   lit=mix(lit,vec3(.13,.17,.13),fog*.20);
-  if(vLayer>=9.){
+  if(vLayer>=9.&&vLayer<=12.){
     lit=base*(.72+.28*shadow);
   }
   outColor=vec4(pow(clamp(lit,0.,1.),vec3(1./2.2)),texel.a);
@@ -177,8 +181,8 @@ auto boxVertices() -> std::vector<float>
 auto sphereVertices() -> std::vector<float>
 {
   std::vector<float> data;
-  constexpr int rings=8;
-  constexpr int slices=12;
+  constexpr int rings=12;
+  constexpr int slices=16;
   constexpr float pi=std::numbers::pi_v<float>;
   constexpr std::array corners{glm::vec2{0,0},glm::vec2{1,0},glm::vec2{1,1},
     glm::vec2{0,0},glm::vec2{1,1},glm::vec2{0,1}};
@@ -200,8 +204,8 @@ auto sphereVertices() -> std::vector<float>
   return data;
 }
 
-constexpr int textureSize=256;
-constexpr int layers=13;
+constexpr int textureSize=512;
+constexpr int layers=18;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -259,14 +263,8 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
   {
     return false;
   }
-  const auto wall=loadAtlas("/materials/wall-color.png");
-  const auto wallNormal=loadAtlas("/materials/wall-normal.png");
-  constexpr auto wallSize=static_cast<std::size_t>( textureSize );
-  if ( wall.width != wallSize || wall.height != wallSize ||
-       wallNormal.width != wallSize || wallNormal.height != wallSize )
-  {
-    return false;
-  }
+  constexpr auto materialSize=static_cast<std::size_t>( textureSize );
+  constexpr std::array<const char*, 18> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-back","skin"};
   // Existing artwork with a dedicated stone color and normal map for walls.
   constexpr std::array regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
@@ -281,7 +279,8 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     Region{.x=263,.y=116,.width=62,.height=57,.effect=true,.bump=0.0F},
     Region{.x=328,.y=116,.width=60,.height=57,.effect=true,.bump=0.0F},
     Region{.x=390,.y=116,.width=58,.height=57,.effect=true,.bump=0.0F},
-    Region{.x=454,.y=126,.width=53,.height=36,.effect=true,.bump=0.0F}};
+    Region{.x=454,.y=126,.width=53,.height=36,.effect=true,.bump=0.0F},
+    Region{},Region{},Region{},Region{},Region{}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
   constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);
@@ -289,17 +288,25 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
   normals.reserve(albedo.capacity());
   for ( std::size_t layer = 0; layer < regions.size(); ++layer )
   {
-    if ( layer == 1U )
+    if ( materialNames[ layer ] != nullptr )
     {
-      for ( std::size_t y = 0; y < wallSize; ++y )
+      const std::string prefix=std::string{"/materials/"}+materialNames[ layer ];
+      const auto color=loadAtlas((prefix+"-color.png").c_str());
+      const auto normal=loadAtlas((prefix+"-normal.png").c_str());
+      if ( color.width != materialSize || color.height != materialSize ||
+           normal.width != materialSize || normal.height != materialSize )
       {
-        for ( std::size_t x = 0; x < wallSize; ++x )
+        return false;
+      }
+      for ( std::size_t y=0; y<materialSize; ++y )
+      {
+        for ( std::size_t x=0; x<materialSize; ++x )
         {
-          const auto source = ( ( wallSize - 1U - y ) * wallSize + x ) * 4U;
-          for ( std::size_t channel = 0; channel < 4U; ++channel )
+          const auto source=((materialSize-1U-y)*materialSize+x)*4U;
+          for ( std::size_t channel=0; channel<4U; ++channel )
           {
-            albedo.push_back( wall.pixels[ source + channel ] );
-            normals.push_back( wallNormal.pixels[ source + channel ] );
+            albedo.push_back(color.pixels[source+channel]);
+            normals.push_back(normal.pixels[source+channel]);
           }
         }
       }
@@ -344,7 +351,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
   {
     glActiveTexture(GL_TEXTURE0+static_cast<GLenum>(i));
     glBindTexture(GL_TEXTURE_2D_ARRAY,textures[i]);
-    glTexStorage3D(GL_TEXTURE_2D_ARRAY,9,GL_RGBA8,textureSize,textureSize,layers);
+    glTexStorage3D(GL_TEXTURE_2D_ARRAY,10,GL_RGBA8,textureSize,textureSize,layers);
     glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,0,textureSize,textureSize,layers,GL_RGBA,GL_UNSIGNED_BYTE,data[i]);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -446,6 +453,7 @@ auto OpenGLRenderer::initialize() -> bool
   m_lightColors=glGetUniformLocation(m_program,"uLightColors[0]");
   glUniform1i(glGetUniformLocation(m_program,"uAlbedo"),0);
   glUniform1i(glGetUniformLocation(m_program,"uNormal"),1);
+  m_normalEnabled=glGetUniformLocation(m_program,"uNormalEnabled");
   glGenTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
   if (!makeTextures(m_textures))
   {
@@ -530,6 +538,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glClearColor(.035F,.044F,.06F,1.0F);
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   glUseProgram(m_program);
+  glUniform1i(m_normalEnabled,renderQueue.normalMapping()?1:0);
   glUniformMatrix4fv(m_lightMatrix,1,GL_FALSE,glm::value_ptr(lightMatrix));
   const auto eye=center+glm::vec3{12,-12,16};
   const auto matrix=glm::ortho(-10.8F,10.8F,-8.1F,8.1F,.1F,65.0F)*

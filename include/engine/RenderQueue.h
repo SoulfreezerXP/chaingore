@@ -47,6 +47,8 @@ public:
   }
 
   auto setCamera( glm::vec3 target ) -> void { m_camera = target; }
+  auto setNormalMapping( bool enabled ) -> void { m_normalMapping=enabled; }
+  [[nodiscard]] auto normalMapping() const -> bool { return m_normalMapping; }
   auto setAlpha( float alpha ) -> void { m_alpha = alpha; }
   [[nodiscard]] auto alpha() const -> float { return m_alpha; }
   [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
@@ -71,5 +73,6 @@ private:
   std::array<Light, 4> m_lights{};
   glm::vec3 m_camera{};
   float m_alpha{};
+  bool m_normalMapping{true};
 };
 } // namespace engine

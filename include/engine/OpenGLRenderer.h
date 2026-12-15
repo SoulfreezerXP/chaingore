@@ -41,6 +41,7 @@ private:
   GLint m_lightMatrix{};
   GLint m_viewProjection{};
   GLint m_camera{};
+  GLint m_normalEnabled{};
   GLint m_lightPositions{};
   GLint m_lightColors{};
 };

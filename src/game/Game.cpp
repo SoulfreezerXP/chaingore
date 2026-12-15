@@ -68,7 +68,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   const glm::vec4 skin{.91F,.68F,.49F,0};
   const glm::vec4 steel{.73F,.78F,.82F,0};
   oval(queue,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,4},coat);
-  oval(queue,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,4},skin);
+  oval(queue,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,17},skin);
   oval(queue,point(.06F,0,1.63F+bob),{.51F,.52F,.32F},{angle,0,0,3},{.35F,.39F,.38F,0});
   oval(queue,point(.28F,0,1.48F+bob),{.12F,.39F,.14F},{angle,0,0,3},{.20F,.29F,.31F,0});
   box(queue,point(.25F,0,1.10F+bob),{.13F,.52F,.46F},{angle,0,0,4},{.68F,.73F,.55F,0});
@@ -85,7 +85,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   if (deploy<.05F)
   {
     const auto back=point(-.38F,0,1.10F+bob);
-    box(queue,back,{.42F,.46F,.48F},{angle,0,0,3},{.62F,.22F,.08F,0});
+    box(queue,back,{.42F,.46F,.48F},{angle,0,0,13},{1.0F,.62F,.26F,0});
     const auto blade=std::min(sawLength,.93F);
     box(queue,back+glm::vec3{0,0,.24F+blade*.5F},{blade,.29F,.12F},
       {angle,-pi*.5F,0,3},steel);
@@ -107,13 +107,26 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
     const auto horizontal=glm::length(glm::vec2{delta.x,delta.y});
     oval(queue,(start+end)*.5F,{glm::length(delta)+.16F,.21F,.21F},
       {std::atan2(delta.y,delta.x),-std::atan2(delta.z,horizontal),0,4},coat);
-    oval(queue,end,{.21F,.20F,.20F},{sawAngle,0,0,4},skin);
+    oval(queue,end,{.21F,.20F,.20F},{sawAngle,0,0,17},skin);
   }
-  box(queue,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,3},{1.0F,.36F,.08F,0});
+  box(queue,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,13},{1.0F,.70F,.30F,0});
+  box(queue,sawPoint(.58F,0,1.24F),{.46F,.36F,.07F},{sawAngle,0,0,3},{.28F,.29F,.27F,0});
+  for (const float side : {-.245F,.245F})
+  {
+    box(queue,sawPoint(.59F,side,1.03F),{.35F,.035F,.24F},{sawAngle,0,0,3},{.32F,.34F,.33F,0});
+    for (int vent=0;vent<4;++vent)
+    {
+      box(queue,sawPoint(.44F+static_cast<float>(vent)*.09F,side*1.08F,1.03F),{.035F,.035F,.20F},{sawAngle,0,0,3},{.17F,.18F,.16F,0});
+    }
+  }
   oval(queue,sawPoint(.40F,0,1.19F),{.32F,.34F,.15F},{sawAngle,0,0,3},dark);
   box(queue,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},
     {sawAngle,0,0,3},steel);
   oval(queue,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,3},steel);
+  for (const float side : {-.18F,.18F})
+  {
+    box(queue,sawPoint(.91F+sawLength*.5F,side,.98F),{sawLength,.065F,.17F},{sawAngle,0,0,3},{.32F,.34F,.34F,0});
+  }
   const auto teeth=static_cast<int>(sawLength/.14F);
   for (int i=0;i<teeth;++i)
   {
@@ -321,13 +334,18 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       {
         ++m_attacks;
       }
-      if (m_pressed.insert(event.key).second)
+      const bool newPress=m_pressed.insert(event.key).second;
+      if (newPress)
       {
         m_pressOrder.push_back(event.key);
       }
       if (event.key==Key::R)
       {
         reset();
+      }
+      if (event.key==Key::N && newPress)
+      {
+        m_normalMapping=!m_normalMapping;
       }
       if (event.key==Key::B)
       {
@@ -480,6 +498,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   const auto saw=std::lerp(m_previousSawAngle,m_sawAngle,alpha);
   const auto phase=std::lerp(m_previousWalk,m_walk,alpha);
   queue.setCamera({p,0.6F});
+  queue.setNormalMapping(m_normalMapping);
   box(queue,{0,0,-.13F},{50,50,.24F},{0,0,0,5},{1,1,1,0});
   box(queue,{0,-7.2F,-.015F},{50,2.4F,.03F},{0,0,0,6},{1,1,1,0});
   box(queue,{7,0,-.015F},{12,12,.03F},{0,0,0,2},{1,1,1,0});
@@ -488,14 +507,49 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   {
     for (const float side : {-1.0F,1.0F})
     {
-      box(queue,{7,side*3.1F,3.95F},{12.7F,6.65F,.20F},{0,0,-side*.37F,7},{1,1,1,0});
+      box(queue,{7,side*3.1F,3.95F},{12.7F,6.65F,.20F},{0,0,-side*.37F,side>0?7.0F:16.0F},{1,1,1,0});
+      box(queue,{7,side*6.19F,2.77F},{12.8F,.19F,.23F},{0,0,0,14},{.61F,.46F,.35F,0});
+    }
+    box(queue,{7,0,5.16F},{12.9F,.34F,.23F},{0,0,0,7},{.84F,.74F,.62F,0});
+    box(queue,{10,2,4.81F},{.88F,.90F,2.5F},{0,0,0,1},{.90F,.82F,.74F,0});
+    box(queue,{10,2,6.10F},{1.10F,1.12F,.15F},{0,0,0,1},{.73F,.69F,.62F,0});
+    for (const float x : {1.0F,13.0F})
+    {
+      for (int course=0;course<16;++course)
+      {
+        const float fraction=(static_cast<float>(course)+.5F)/16.0F;
+        box(queue,{x,0,wallHeight+fraction*2.35F},{wallThickness,12.0F*(1.0F-fraction),2.35F/16.0F},{0,0,0,1},{1,1,1,0});
+      }
     }
   }
   drawWalls(queue);
-  // Simple textured furnishing; layout is provisional.
-  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3},glm::vec2{4,4}})
+  // Visual furnishing only; preserve the reference movement and collision layout.
+  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
   {
-    box(queue,{pos,.42F},{1.4F,.8F,.84F},{0,0,0,2},{.93F,.88F,.79F,0});
+    box(queue,{pos,.25F},{2.4F,1.25F,.36F},{0,0,0,14},{.75F,.60F,.45F,0});
+    box(queue,{pos,.55F},{2.22F,1.15F,.30F},{0,0,0,4},{.96F,.89F,.76F,0});
+    box(queue,{pos+glm::vec2{-.92F,0},.80F},{.16F,1.33F,1.28F},{0,0,0,14},{.72F,.55F,.39F,0});
+    oval(queue,{pos+glm::vec2{-.67F,0},.78F},{.50F,.91F,.19F},{0,0,0,4},{1,.96F,.86F,0});
+    box(queue,{pos+glm::vec2{.40F,0},.73F},{1.40F,1.18F,.12F},{0,0,0,4},{.53F,.74F,.67F,0});
+  }
+  for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
+  {
+    box(queue,{pos,.24F},{2.2F,.96F,.40F},{0,0,0,14},{.64F,.49F,.36F,0});
+    box(queue,{pos,.53F},{2.1F,.89F,.27F},{0,0,0,4},{.69F,.45F,.36F,0});
+    box(queue,{pos+glm::vec2{0,.39F},.90F},{2.2F,.24F,.80F},{0,0,0,4},{.65F,.41F,.33F,0});
+    for (const float side : {-.99F,.99F})
+    {
+      box(queue,{pos+glm::vec2{side,0},.69F},{.24F,.99F,.50F},{0,0,0,4},{.64F,.43F,.34F,0});
+    }
+  }
+  for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
+  {
+    box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,14},{.78F,.61F,.43F,0});
+    for (const float height : {.34F,.92F,1.50F})
+    {
+      box(queue,{pos+glm::vec2{0,-.38F},height},{.86F,.08F,.51F},{0,0,0,14},{.95F,.77F,.55F,0});
+      box(queue,{pos+glm::vec2{0,-.45F},height},{.27F,.08F,.055F},{0,0,0,3},{.74F,.70F,.62F,0});
+    }
   }
   for (const auto& mark : m_bloodMarks)
   {
@@ -507,14 +561,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     glm::vec2{9.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
   {
     box(queue,{pos,1.25F},{.42F,.42F,2.5F},{0,0,0,8},{.83F,.77F,.69F,0});
-    for (int branch=0;branch<9;++branch)
+    for (int branch=0;branch<15;++branch)
     {
       const auto angle=static_cast<float>(branch)*2.39996F;
       const auto d=direction(angle);
-      const auto z=2.25F+static_cast<float>(branch%4)*.43F;
+      const auto z=2.15F+static_cast<float>(branch%5)*.49F;
       const auto radius=.55F+static_cast<float>(branch%3)*.17F;
       const auto shade=.70F+static_cast<float>(branch%4)*.08F;
-      oval(queue,{pos+d*radius,z},{1.30F,1.12F,1.48F},{angle,0,.15F,5},{shade,shade,shade,0});
+      oval(queue,{pos+d*radius,z},{1.30F,1.12F,1.48F},{angle,0,.15F,15},{shade*.85F,shade,shade*.70F,0});
     }
   }
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
@@ -540,13 +594,13 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     const glm::vec2 side{-d.y,d.x};
     const auto sway=std::sin(m_time*8.0F+ep.x)*.18F;
     oval(queue,{ep,.88F},{.48F,.62F,.70F},{enemy.facing,0,0,4},{.30F,.26F,.19F,0});
-    oval(queue,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,4},{.58F,.64F,.45F,0});
+    oval(queue,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,17},{.76F,.72F,.52F,0});
     for (const float sign : {-1.0F,1.0F})
     {
       oval(queue,{ep+side*(sign*.18F)+d*(sign*sway),.38F},{.23F,.24F,.68F},
         {enemy.facing,sign*sway,0,4},{.23F,.21F,.19F,0});
       oval(queue,{ep+side*(sign*.34F)+d*.17F,1.04F},{.60F,.18F,.20F},
-        {enemy.facing,-.15F,0,4},{.55F,.58F,.39F,0});
+        {enemy.facing,-.15F,0,17},{.68F,.63F,.46F,0});
     }
   }
   for (const auto& part : m_particles)
@@ -567,11 +621,11 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   auto& lights=queue.lights();
-  lights[0]={.positionRadius={p.x,p.y,2.0F,8.0F},.colorStrength={1.0F,.90F,.72F,1.8F}};
+  lights[0]={.positionRadius={p.x,p.y,2.0F,8.0F},.colorStrength={1.0F,.90F,.72F,2.6F}};
   lights[1]={.positionRadius={3.5F,-3.0F,2.4F,9.0F},.colorStrength={1.0F,.65F,.32F,2.3F}};
   lights[2]={.positionRadius={10.0F,3.0F,2.4F,9.0F},.colorStrength={.46F,.75F,1.0F,1.8F}};
   const auto tip=p+direction(saw)*(1.0F+m_sawLength);
-  lights[3]={.positionRadius={tip.x,tip.y,1.4F,5.5F},.colorStrength={1.0F,.36F,.06F,m_cutting?6.0F:0.0F}};
+  lights[3]={.positionRadius={tip.x,tip.y,1.4F,5.5F},.colorStrength={1.0F,.36F,.06F,m_cutting?8.5F:0.0F}};
 }
 
 auto Game::terminate() -> void
