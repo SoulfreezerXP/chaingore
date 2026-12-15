@@ -76,8 +76,6 @@ private:
 
   engine::Engine* m_engine{};
   std::set<engine::Key> m_pressed;
-  std::vector<engine::Key> m_pressOrder;
-  float m_targetFacing{};
   std::vector<Block> m_blocks;
   std::vector<Wall> m_walls;
   std::vector<BloodMark> m_bloodMarks;

@@ -188,7 +188,6 @@ auto Game::reset() -> void
   m_position={-2,0};
   m_previous=m_position;
   m_facing=0;
-  m_targetFacing=0;
   m_previousFacing=0;
   m_sawAngle=0.0F;
   m_previousSawAngle=m_sawAngle;
@@ -313,7 +312,6 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     else if (event.key==Key::ReleaseAll)
     {
       m_pressed.clear();
-      m_pressOrder.clear();
     }
     else if (event.pressed)
     {
@@ -321,10 +319,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       {
         ++m_attacks;
       }
-      if (m_pressed.insert(event.key).second)
-      {
-        m_pressOrder.push_back(event.key);
-      }
+      m_pressed.insert(event.key);
       if (event.key==Key::R)
       {
         reset();
@@ -338,7 +333,6 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     else
     {
       m_pressed.erase(event.key);
-      std::erase(m_pressOrder,event.key);
     }
   }
 
@@ -350,36 +344,17 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_previousDeploy=m_deploy;
   m_previousWalk=m_walk;
   m_time+=dt;
-  // Resolve each axis independently by physical key press order.
-  // Facing follows the newest held directional key, not the diagonal travel vector.
-  glm::vec2 movement{};
-  for (const auto key : m_pressOrder)
+  const auto held=[this](Key key,Key alternate) -> float
   {
-    if (key==Key::Right||key==Key::D)
-    {
-      movement.x=1.0F;
-      m_targetFacing=0.0F;
-    }
-    else if (key==Key::Left||key==Key::A)
-    {
-      movement.x=-1.0F;
-      m_targetFacing=pi;
-    }
-    else if (key==Key::Up||key==Key::W)
-    {
-      movement.y=1.0F;
-      m_targetFacing=pi*.5F;
-    }
-    else if (key==Key::Down||key==Key::S)
-    {
-      movement.y=-1.0F;
-      m_targetFacing=-pi*.5F;
-    }
-  }
-  m_facing=turn(m_facing,m_targetFacing,dt*14.0F);
+    return m_pressed.contains(key)||m_pressed.contains(alternate)?1.0F:0.0F;
+  };
+  const auto horizontal=held(Key::Right,Key::D)-held(Key::Left,Key::A);
+  const auto vertical=held(Key::Up,Key::W)-held(Key::Down,Key::S);
+  glm::vec2 movement{horizontal,vertical};
   if (glm::dot(movement,movement)>.01F)
   {
     movement=glm::normalize(movement);
+    m_facing=turn(m_facing,std::atan2(movement.y,movement.x),dt*23.0F);
     const auto step=movement*dt*8.0F;
     if (!blocked(m_position+glm::vec2{step.x,0}))
     {
@@ -400,7 +375,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   const bool heldSaw=m_pressed.contains(Key::Space);
   m_deploy=std::clamp(m_deploy+dt*(heldSaw?9.0F:-7.0F),0.0F,1.0F);
   m_cutting=heldSaw&&m_deploy>.85F;
-  m_sawAngle=turn(m_sawAngle,m_targetFacing,dt*(pi/.30F));
+  m_sawAngle=turn(m_sawAngle,m_facing,dt*16.0F);
   m_sawHeight=std::lerp(.63F,.98F,m_deploy);
   if (m_cutting)
   {
@@ -578,7 +553,6 @@ auto Game::draw(engine::RenderQueue& queue) -> void
 auto Game::terminate() -> void
 {
   m_pressed.clear();
-  m_pressOrder.clear();
   m_engine=nullptr;
 }
 } // namespace game
