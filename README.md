@@ -9,3 +9,5 @@ The character is a procedural placeholder; minimap outlines and HUD spheres are 
 Collision is a simplified XY footprint; destruction is discrete, not full rigid-body physics.
 This is not a product architecture or a hardware performance claim.
 Performance overlay also reports cumulative TPS, maximum frame gap/CPU time per sample, and discarded simulation time. CPU timing is not GPU timing.
+
+Outdoor experiment: grass, trees, a roof-hiding house, eight simple pursuing enemies, blood particles, upper progress bar, original CHAINSAW OVERDRIVE track and synthesized saw sound. Experimental backpack pose; segmented masonry and procedural materials remain placeholders. No final art, skeletal animation or shadow maps.

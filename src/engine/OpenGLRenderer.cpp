@@ -79,7 +79,7 @@ void main(){
   vec3 base=texture(uAlbedo,vec3(vUV,vLayer)).rgb*vColor.rgb;
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
-  vec3 lit=base*(vec3(.23,.27,.34)+vec3(.61,.60,.52)*max(dot(N,key),0.));
+  vec3 lit=base*(vec3(.42,.46,.49)+vec3(.83,.79,.64)*max(dot(N,key),0.));
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
     float dist=length(d);
@@ -91,7 +91,7 @@ void main(){
   }
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
-  lit=mix(lit,vec3(.036,.046,.065),fog*.45);
+  lit=mix(lit,vec3(.13,.17,.13),fog*.20);
   outColor=vec4(clamp(lit,0.,1.),1.);
 })GLSL";
 
@@ -163,8 +163,8 @@ auto sphereVertices() -> std::vector<float>
   return data;
 }
 
-constexpr int textureSize=64;
-constexpr int layers=5;
+constexpr int textureSize=128;
+constexpr int layers=7;
 
 auto heightAt(int x,int y,int layer) -> float
 {
@@ -193,6 +193,14 @@ auto heightAt(int x,int y,int layer) -> float
   {
     return .55F+.06F*grain+.035F*std::sin(fy*2.0F);
   }
+  if (layer==5)
+  {
+    return .42F+.12F*std::sin(fx*.63F+fy*.49F)+.07F*std::sin(fx*1.9F-fy*2.1F)+.22F*grain;
+  }
+  if (layer==6)
+  {
+    return .48F+.09F*std::sin(fx*.21F+fy*.18F)+.15F*grain;
+  }
   return .5F+.035F*grain;
 }
 
@@ -204,7 +212,7 @@ auto byte(float value) -> std::uint8_t
 auto makeTextures(const std::array<GLuint,2>& textures) -> void
 {
   constexpr std::array base{glm::vec3{.49F,.51F,.54F},glm::vec3{.61F,.58F,.53F},
-    glm::vec3{.62F,.43F,.25F},glm::vec3{.78F,.81F,.82F},glm::vec3{.88F,.88F,.88F}};
+    glm::vec3{.62F,.43F,.25F},glm::vec3{.78F,.81F,.82F},glm::vec3{.88F,.88F,.88F},glm::vec3{.36F,.48F,.25F},glm::vec3{.55F,.46F,.32F}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
   for (int layer=0;layer<layers;++layer)
@@ -227,7 +235,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> void
   {
     glActiveTexture(GL_TEXTURE0+static_cast<GLenum>(i));
     glBindTexture(GL_TEXTURE_2D_ARRAY,textures[i]);
-    glTexStorage3D(GL_TEXTURE_2D_ARRAY,7,GL_RGBA8,textureSize,textureSize,layers);
+    glTexStorage3D(GL_TEXTURE_2D_ARRAY,8,GL_RGBA8,textureSize,textureSize,layers);
     glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,0,textureSize,textureSize,layers,GL_RGBA,GL_UNSIGNED_BYTE,data[i]);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);

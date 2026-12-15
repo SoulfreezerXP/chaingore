@@ -16,6 +16,7 @@ try {
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
+  await page.waitForFunction(()=>window.isoState.remaining<8);
   await page.waitForTimeout(1000);
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
   await page.keyboard.up('Space');
@@ -31,6 +32,7 @@ try {
   await page.waitForFunction(()=>window.isoState.length>1.8);
   await page.keyboard.press('b');
   await page.waitForFunction(()=>window.isoState.particles>1000);
+  assert.equal((await page.request.get('http://127.0.0.1:8765/music.mp3')).status(),200);
   assert.deepEqual(errors,[]);
   console.log('ISO browser smoke, rendered pixels, wall cutting, movement, saw upgrade and particle burst passed.');
 } finally {await browser.close();}

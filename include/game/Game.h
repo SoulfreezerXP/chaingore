@@ -36,11 +36,20 @@ private:
     float size{};
     float spin{};
     bool spark{};
+    bool blood{};
+  };
+
+  struct Enemy
+  {
+    glm::vec2 position{};
+    glm::vec2 previous{};
+    float facing{};
+    bool alive{true};
   };
 
   auto reset() -> void;
   auto random() -> float;
-  auto burst(glm::vec3 position,int count,bool sparks) -> void;
+  auto burst(glm::vec3 position,int count,bool sparks,bool blood=false) -> void;
   [[nodiscard]] auto blocked(glm::vec2 position) const -> bool;
   auto cut(float angle) -> void;
 
@@ -48,6 +57,8 @@ private:
   std::set<engine::Key> m_pressed;
   std::vector<Block> m_blocks;
   std::vector<Particle> m_particles;
+  std::vector<Enemy> m_enemies;
+  int m_remaining{};
   glm::vec2 m_position{};
   glm::vec2 m_previous{};
   float m_facing{};
@@ -56,6 +67,8 @@ private:
   float m_previousSawAngle{};
   float m_sawHeight{.63F};
   float m_previousSawHeight{.63F};
+  float m_deploy{};
+  float m_previousDeploy{};
   float m_attackTime{-1.0F};
   int m_attacks{};
   float m_time{};

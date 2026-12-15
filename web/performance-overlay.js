@@ -91,14 +91,17 @@ addToLibrary({
 });
 
 addToLibrary({
-  recordIsoState: function(x,y,destroyed,particles,length,attacks) {
-    window.isoState={x,y,destroyed,particles,length,attacks};
+  recordIsoState: function(x,y,destroyed,particles,length,attacks,remaining,active) {
+    window.isoState={x,y,destroyed,particles,length,attacks,remaining,active};
+    document.getElementById('remaining').textContent=remaining+' / 8 LEFT';
+    document.getElementById('progress-fill').style.width=(remaining/8*100)+'%';
+    if (window.isoAudioUpdate) window.isoAudioUpdate(active);
     document.getElementById('status').textContent='WALLS '+destroyed+'  |  PARTICLES '+particles+'  |  SAW '+length.toFixed(1);
     const c=document.getElementById('map').getContext('2d');
     c.clearRect(0,0,128,128);
     c.strokeStyle='#807c72';c.lineWidth=2;
-    c.strokeRect(17,17,94,94);
-    c.beginPath();c.moveTo(20,88);c.lineTo(57,88);c.moveTo(71,88);c.lineTo(108,88);c.moveTo(70,43);c.lineTo(70,83);c.stroke();
+    c.fillStyle='#31432b';c.fillRect(4,4,120,120);
+    c.strokeRect(69,46,33,36);
     c.fillStyle='#ffcf80';c.beginPath();c.arc(64+x*5,64+y*5,3,0,Math.PI*2);c.fill();
   }
 });

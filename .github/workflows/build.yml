@@ -45,13 +45,14 @@ jobs:
         run: |
           npm install --no-save playwright pngjs
           npx playwright install --with-deps chromium
+          cp 'assets/CHAINSAW OVERDRIVE.mp3' build/music.mp3
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
       - name: Package ISO preview
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         run: |
           mkdir -p dist
-          cp build/index.html build/index.js build/index.wasm build/index.data dist/
+          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         with:
