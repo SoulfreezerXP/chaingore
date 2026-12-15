@@ -1,0 +1,5 @@
+# ISO prototype art credits
+
+- Wall color and OpenGL normal map: Poly Haven, Rustic Stone Wall, https://polyhaven.com/a/rustic_stone_wall, CC0 1.0. Original files from https://github.com/zuujis-cc0/polyhaven-textures-stone-4/tree/main/rustic_stone_wall/1k . Resized to runtime PNGs.
+- Tree source: FLARE Game, https://github.com/flareteam/flare-game/blob/master/tiled/tilesheets/grassland_trees.png . Original grassland tileset art credits: https://github.com/flareteam/flare-game/blob/master/art_src/tilesets/grassland/CREDITS.txt . Selected tree images from the lower-right row (Zuendholz, Two Trees, CC0 per original credits); the source sheet and derivative tree atlas are distributed under CC BY-SA 3.0 as a conservative license for the combined sheet, https://creativecommons.org/licenses/by-sa/3.0/ . Changes: crop and resize four tree sprites. Source sheet credited to lattice, p0ss, Zuendholz, and FLARE project contributors per upstream credits.
+- Existing environment, effects and directional actor artwork: project Goldstandard assets, commit 81fdb991. Reused in the isolated prototype.

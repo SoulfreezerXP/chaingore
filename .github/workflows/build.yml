@@ -33,7 +33,9 @@ jobs:
           clang-format-22 --version
           clang-tidy-22 --version
       - name: Configure
-        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: |
+          python3 -c 'import PIL' || python3 -m pip install Pillow
+          emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Clang-Format (advisory)
         continue-on-error: true
         run: cmake --build build --target format-check

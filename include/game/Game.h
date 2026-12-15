@@ -42,6 +42,14 @@ private:
     float layer{};
   };
 
+  struct Furniture
+  {
+    glm::vec3 position{};
+    glm::vec3 scale{};
+    float material{};
+    bool alive{true};
+  };
+
   struct Particle
   {
     glm::vec3 position{};
@@ -80,6 +88,10 @@ private:
   float m_targetFacing{};
   std::vector<Block> m_blocks;
   std::vector<Wall> m_walls;
+  std::vector<Furniture> m_furniture;
+  bool m_normalMapping{true};
+  bool m_walking{};
+  float m_chainPhase{};
   std::vector<BloodMark> m_bloodMarks;
   std::vector<Particle> m_particles;
   std::vector<Enemy> m_enemies;

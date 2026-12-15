@@ -38,6 +38,12 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py" "${CMAKE_CURRENT_BINARY_DIR}/iso-materials"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
 set(SOURCES
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
@@ -144,6 +150,7 @@ target_link_options(game PRIVATE
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
   --preload-file "${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets"
+  --preload-file "${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials"
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
@@ -153,4 +160,7 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png")
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/trees.png")

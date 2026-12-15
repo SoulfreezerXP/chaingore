@@ -21,6 +21,7 @@ enum class Key : std::uint8_t
   E,
   R,
   B,
+  N,
   ReleaseAll
 };
 
