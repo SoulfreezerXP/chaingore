@@ -7,9 +7,12 @@
 #include <numbers>
 
 #include <glm/geometric.hpp>
-#include <glm/vec4.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 
 #include "engine/Engine.h"
+#include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
 
 extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length) -> void;
@@ -35,7 +38,7 @@ auto turn(float from,float to,float maxStep) -> float
 auto shape(engine::RenderQueue& queue,engine::Mesh mesh,glm::vec3 position,glm::vec3 scale,
   glm::vec4 rotationMaterial,glm::vec4 color) -> void
 {
-  queue.add(mesh,{position,scale,rotationMaterial,color});
+  queue.add(mesh,{.position=position,.scale=scale,.rotationMaterial=rotationMaterial,.color=color});
 }
 
 auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
@@ -66,7 +69,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   oval(queue,point(.06F,0,1.63F+bob),{.51F,.52F,.32F},{angle,0,0,3},{.35F,.39F,.38F,0});
   oval(queue,point(.28F,0,1.48F+bob),{.12F,.39F,.14F},{angle,0,0,3},{.20F,.29F,.31F,0});
   oval(queue,point(-.19F,0,1.02F+bob),{.26F,.48F,.48F},{angle,0,0,3},dark);
-  for (int i : {-1,1})
+  for (const int i : {-1,1})
   {
     const auto side=static_cast<float>(i);
     const auto swing=std::sin(phase)*side*.24F;
@@ -80,7 +83,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   {
     return {position+sawDir*f+sawRight*r,z+bob};
   };
-  for (int i : {-1,1})
+  for (const int i : {-1,1})
   {
     const auto side=static_cast<float>(i);
     const auto start=point(.15F,side*.33F,1.08F+bob);
@@ -100,7 +103,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   for (int i=0;i<teeth;++i)
   {
     const float f=.94F+static_cast<float>(i)*.14F+std::fmod(cutting?phase*.1F:0.0F,.12F);
-    for (float side : {-.17F,.17F})
+    for (const float side : {-.17F,.17F})
     {
       box(queue,sawPoint(f,side,.98F),{.12F,.10F,.19F},{sawAngle,0,0,3},{.85F,.87F,.89F,0});
     }
@@ -142,12 +145,12 @@ auto Game::reset() -> void
       const auto z=.29F+static_cast<float>(row)*.58F;
       if (i<-1||i>1)
       {
-        m_blocks.push_back({{x,3.8F,z},{.64F,.54F,.57F},true});
+        m_blocks.push_back({.position={x,3.8F,z},.scale={.64F,.54F,.57F},.alive=true});
       }
-      m_blocks.push_back({{-7.5F,x,z},{.54F,.64F,.57F},true});
+      m_blocks.push_back({.position={-7.5F,x,z},.scale={.54F,.64F,.57F},.alive=true});
       if (i>-8)
       {
-        m_blocks.push_back({{7.5F,x,z},{.54F,.64F,.57F},true});
+        m_blocks.push_back({.position={7.5F,x,z},.scale={.54F,.64F,.57F},.alive=true});
       }
     }
   }
@@ -156,15 +159,14 @@ auto Game::reset() -> void
     const auto y=static_cast<float>(i)*.65F;
     for (int row=0;row<3;++row)
     {
-      m_blocks.push_back({{1.0F,y,.29F+static_cast<float>(row)*.58F},{.48F,.64F,.57F},true});
+      m_blocks.push_back({.position={1.0F,y,.29F+static_cast<float>(row)*.58F},.scale={.48F,.64F,.57F},.alive=true});
     }
   }
   for (int i=0;i<5;++i)
   {
     for (int row=0;row<3;++row)
     {
-      m_blocks.push_back({{-5.5F+static_cast<float>(i)*.65F,-4.5F,.29F+static_cast<float>(row)*.58F},
-        {.64F,.52F,.57F},true});
+      m_blocks.push_back({.position={-5.5F+static_cast<float>(i)*.65F,-4.5F,.29F+static_cast<float>(row)*.58F},.scale={.64F,.52F,.57F},.alive=true});
     }
   }
 }
@@ -183,8 +185,8 @@ auto Game::burst(glm::vec3 position,int count,bool sparks) -> void
     const auto speed=1.0F+random()*(sparks?8.0F:4.0F);
     const auto d=direction(angle);
     const auto size=sparks?.025F+random()*.065F:.07F+random()*.17F;
-    m_particles.push_back({position,position,{d*speed,1.0F+random()*5.0F},
-      .45F+random()*(sparks?.7F:1.6F),size,random()*7.0F,sparks});
+    m_particles.push_back({.position=position,.previous=position,.velocity={d*speed,1.0F+random()*5.0F},
+      .lifetime=.45F+random()*(sparks?.7F:1.6F),.size=size,.spin=random()*7.0F,.spark=sparks});
   }
 }
 
@@ -194,7 +196,7 @@ auto Game::blocked(glm::vec2 position) const -> bool
   {
     return true;
   }
-  return std::ranges::any_of(m_blocks,[position](const Block& block)
+  return std::ranges::any_of(m_blocks,[position](const Block& block) -> bool
   {
     return block.alive&&block.position.z<1.10F&&
       std::abs(position.x-block.position.x)<block.scale.x*.5F+.28F&&
@@ -231,7 +233,7 @@ auto Game::cut() -> void
     {
       continue;
     }
-    const auto supported=std::ranges::any_of(m_blocks,[&block](const Block& other)
+    const auto supported=std::ranges::any_of(m_blocks,[&block](const Block& other) -> bool
     {
       return other.alive&&std::abs(other.position.x-block.position.x)<.01F&&
         std::abs(other.position.y-block.position.y)<.01F&&
@@ -335,7 +337,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     }
     p.spin+=dt*7.0F;
   }
-  std::erase_if(m_particles,[](const Particle& p){return p.lifetime<=0;});
+  std::erase_if(m_particles,[](const Particle& p) -> bool {return p.lifetime<=0;});
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
@@ -382,7 +384,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   {
     box(queue,{pos,.32F},{1.0F,.72F,.64F},{.12F,0,0,2},{.94F,.90F,.85F,0});
     box(queue,{pos,.67F},{1.04F,.74F,.12F},{.12F,0,0,2},{.95F,.92F,.86F,0});
-    for (float x : {-.35F,.35F})
+    for (const float x : {-.35F,.35F})
     {
       box(queue,{pos.x+x,pos.y,.37F},{.09F,.77F,.75F},{.12F,0,0,3},{.52F,.51F,.43F,0});
     }
@@ -404,11 +406,11 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   auto& lights=queue.lights();
-  lights[0]={{p.x,p.y,2.8F,6.0F},{.54F,.73F,1.0F,1.5F}};
-  lights[1]={{-5.7F,2.8F,2.2F,7.0F},{1.0F,.51F,.19F,3.4F}};
-  lights[2]={{5.7F,-6.1F,2.2F,7.0F},{1.0F,.42F,.13F,3.2F}};
+  lights[0]={.positionRadius={p.x,p.y,2.8F,6.0F},.colorStrength={.54F,.73F,1.0F,1.5F}};
+  lights[1]={.positionRadius={-5.7F,2.8F,2.2F,7.0F},.colorStrength={1.0F,.51F,.19F,3.4F}};
+  lights[2]={.positionRadius={5.7F,-6.1F,2.2F,7.0F},.colorStrength={1.0F,.42F,.13F,3.2F}};
   const auto tip=p+direction(saw)*(1.0F+m_sawLength);
-  lights[3]={{tip.x,tip.y,1.0F,3.1F},{1.0F,.36F,.06F,m_cutting?2.4F:0.0F}};
+  lights[3]={.positionRadius={tip.x,tip.y,1.0F,3.1F},.colorStrength={1.0F,.36F,.06F,m_cutting?2.4F:0.0F}};
 }
 
 auto Game::terminate() -> void

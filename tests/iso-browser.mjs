@@ -8,7 +8,7 @@ try {
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto('http://127.0.0.1:8765/index.html');
-  await page.waitForFunction(()=>window.isoState, {timeout:30000});
+  await page.waitForFunction(()=>window.isoState, undefined, {timeout:30000});
   const first=await page.evaluate(()=>window.isoState);
   const shot=PNG.sync.read(await page.locator('#canvas').screenshot());
   let lit=0;
@@ -21,11 +21,11 @@ try {
   await page.waitForTimeout(500);
   await page.keyboard.up('ArrowLeft');
   await page.waitForFunction(({x,y})=>Math.hypot(window.isoState.x-x,window.isoState.y-y)>.3,first);
-  await page.keyboard.down('KeyE');
+  await page.keyboard.down('e');
   await page.waitForTimeout(250);
-  await page.keyboard.up('KeyE');
+  await page.keyboard.up('e');
   await page.waitForFunction(()=>window.isoState.length>1.8);
-  await page.keyboard.press('KeyB');
+  await page.keyboard.press('b');
   await page.waitForFunction(()=>window.isoState.particles>1000);
   assert.deepEqual(errors,[]);
   console.log('ISO browser smoke, rendered pixels, wall cutting, movement, saw upgrade and particle burst passed.');

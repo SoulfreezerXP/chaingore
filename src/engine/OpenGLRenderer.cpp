@@ -1,5 +1,7 @@
 #include "engine/OpenGLRenderer.h"
 
+#include <GLES3/gl3.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,12 +9,17 @@
 #include <cstdint>
 #include <iostream>
 #include <numbers>
+#include <span>
 #include <vector>
 
 #include <glm/geometric.hpp>
-#include <glm/gtc/matrix_transform.hpp>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/gtc/type_ptr.hpp>
-#include <glm/vec2.hpp>
+#include "engine/RenderQueue.h"
 
 namespace engine
 {
@@ -120,7 +127,7 @@ auto boxVertices() -> std::vector<float>
     glm::vec2{0,0},glm::vec2{1,1},glm::vec2{0,1}};
   for (const auto& n : normals)
   {
-    const auto u = glm::normalize(glm::cross(glm::abs(n.z) > .5F ? glm::vec3{0,1,0} : glm::vec3{0,0,1},n));
+    const auto u = glm::normalize(glm::cross(std::abs(n.z) > .5F ? glm::vec3{0,1,0} : glm::vec3{0,0,1},n));
     const auto v = glm::cross(n,u);
     for (const auto& uv : corners)
     {
@@ -165,7 +172,8 @@ auto heightAt(int x,int y,int layer) -> float
   y=(y+textureSize)%textureSize;
   const auto seed=static_cast<std::uint32_t>(x)*73856093U ^ static_cast<std::uint32_t>(y)*19349663U ^ static_cast<std::uint32_t>(layer)*83492791U;
   const auto grain=static_cast<float>((seed^(seed>>13U))&255U)/255.0F;
-  const float fx=static_cast<float>(x),fy=static_cast<float>(y);
+  const auto fx=static_cast<float>(x);
+  const auto fy=static_cast<float>(y);
   if (layer==0)
   {
     const auto edge=std::min({x,y,textureSize-1-x,textureSize-1-y});
@@ -245,9 +253,9 @@ auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vert
   glEnableVertexAttribArray(0);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,nullptr);
   glEnableVertexAttribArray(1);
-  glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(3U*sizeof(float)));
+  glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(3U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
   glEnableVertexAttribArray(2);
-  glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(6U*sizeof(float)));
+  glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(6U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
   glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(60000U*sizeof(Instance)),nullptr,GL_STREAM_DRAW);
   constexpr std::array offsets{offsetof(Instance,position),offsetof(Instance,scale),
@@ -257,7 +265,7 @@ auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vert
     const auto location=i+3U;
     glEnableVertexAttribArray(location);
     glVertexAttribPointer(location,i<2U?3:4,GL_FLOAT,GL_FALSE,static_cast<GLsizei>(sizeof(Instance)),
-      reinterpret_cast<const void*>(offsets[i]));
+      reinterpret_cast<const void*>(offsets[i])); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
     glVertexAttribDivisor(location,1);
   }
   glBindVertexArray(0);
