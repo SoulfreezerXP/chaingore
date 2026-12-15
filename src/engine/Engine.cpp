@@ -77,11 +77,12 @@ auto Engine::prepareResources( std::span<const FrameID> frameIds ) -> bool
   return m_renderer->prepareResources( frameIds );
 }
 
-auto Engine::loop( double time ) -> bool
+auto Engine::loop( double time ) -> FrameResult
 {
+  int ticks = 0;
   if ( m_paused && !m_terminationRequested )
   {
-    return true;
+    return { .running = true, .ticks = ticks };
   }
 
   constexpr double tickTime = 1000.0 / 120.0;
@@ -118,6 +119,7 @@ auto Engine::loop( double time ) -> bool
       {
         object->update( tickTime / 1000.0 );
       }
+      ++ticks;
     }
     m_accumulator -= tickTime;
   }
@@ -125,7 +127,7 @@ auto Engine::loop( double time ) -> bool
   if ( m_terminationRequested )
   {
     shutdown();
-    return false;
+    return { .running = false, .ticks = ticks };
   }
 
   m_renderQueue.clear();
@@ -135,7 +137,7 @@ auto Engine::loop( double time ) -> bool
     object->draw( m_renderQueue );
   }
   m_renderer->render( m_renderQueue );
-  return true;
+  return { .running = true, .ticks = ticks };
 }
 
 auto Engine::shutdown() -> void

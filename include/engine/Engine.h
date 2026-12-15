@@ -22,7 +22,12 @@ public:
   auto run( GameInterface& game ) -> void;
   auto terminate() -> void;
   auto setPaused( bool paused ) -> void;
-  auto loop( double time ) -> bool;
+  struct FrameResult
+  {
+    bool running;
+    int ticks;
+  };
+  auto loop( double time ) -> FrameResult;
   auto addGameObject( std::unique_ptr<GameObject> object ) -> void;
   auto addCommand( Command command ) -> void;
   auto prepareResources( std::span<const FrameID> frameIds ) -> bool;

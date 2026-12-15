@@ -5,15 +5,16 @@
 #include "engine/Engine.h"
 
 extern "C" auto recordPerformanceFrame( double time, double duration,
-                                        bool running ) -> void;
+                                        int ticks, bool running ) -> void;
 
 namespace engine::Platform
 {
 auto runFrameWithPerformanceOverlay( Engine& engine, double time ) -> bool
 {
   const auto start = emscripten_get_now();
-  const auto running = engine.loop( time );
-  recordPerformanceFrame( time, emscripten_get_now() - start, running );
-  return running;
+  const auto result = engine.loop( time );
+  recordPerformanceFrame( time, emscripten_get_now() - start, result.ticks,
+                          result.running );
+  return result.running;
 }
 }  // namespace engine::Platform

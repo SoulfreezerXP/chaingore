@@ -1,5 +1,5 @@
 addToLibrary({
-  recordPerformanceFrame: function (time, duration, running) {
+  recordPerformanceFrame: function (time, duration, ticks, running) {
     if (!Module['performanceOverlayFrame']) {
       const panel = document.createElement('pre');
       panel.textContent = 'Measuring performance...';
@@ -11,11 +11,13 @@ addToLibrary({
       let start = null;
       let frames = 0;
       let cpuTotal = 0;
+      let tickTotal = 0;
 
       const reset = () => {
         start = null;
         frames = 0;
         cpuTotal = 0;
+        tickTotal = 0;
         panel.textContent = 'Measuring performance...';
       };
 
@@ -32,7 +34,7 @@ addToLibrary({
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('visibilitychange', reset);
 
-      Module['performanceOverlayFrame'] = (timestamp, cpuTime, active) => {
+      Module['performanceOverlayFrame'] = (timestamp, cpuTime, executedTicks, active) => {
         if (!active) {
           document.removeEventListener('keydown', onKey, true);
           document.removeEventListener('visibilitychange', reset);
@@ -52,19 +54,22 @@ addToLibrary({
 
         ++frames;
         cpuTotal += cpuTime;
+        tickTotal += executedTicks;
         const elapsed = timestamp - start;
         if (elapsed >= 1000) {
           panel.textContent =
             'FPS        ' + (frames * 1000 / elapsed).toFixed(1) + '\n' +
+            'TPS        ' + (tickTotal * 1000 / elapsed).toFixed(1) + '\n' +
             'Frame      ' + (elapsed / frames).toFixed(2) + ' ms\n' +
             'CPU frame  ' + (cpuTotal / frames).toFixed(2) + ' ms';
           start = timestamp;
           frames = 0;
           cpuTotal = 0;
+          tickTotal = 0;
         }
       };
     }
 
-    Module['performanceOverlayFrame'](time, duration, running);
+    Module['performanceOverlayFrame'](time, duration, ticks, running);
   }
 });
