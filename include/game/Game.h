@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -27,6 +28,20 @@ private:
     bool alive{true};
   };
 
+  struct Wall
+  {
+    std::size_t first{};
+    std::size_t count{};
+  };
+
+  struct BloodMark
+  {
+    glm::vec2 position{};
+    float size{};
+    float angle{};
+    float layer{};
+  };
+
   struct Particle
   {
     glm::vec3 position{};
@@ -44,10 +59,16 @@ private:
     glm::vec2 position{};
     glm::vec2 previous{};
     float facing{};
+    glm::vec2 patrol{};
+    float phase{};
+    float bleedTime{};
+    float bleedClock{};
     bool alive{true};
   };
 
   auto reset() -> void;
+  auto addWall(glm::vec2 start,glm::vec2 end) -> void;
+  auto drawWalls(engine::RenderQueue& queue) const -> void;
   auto random() -> float;
   auto burst(glm::vec3 position,int count,bool sparks,bool blood=false) -> void;
   [[nodiscard]] auto blocked(glm::vec2 position) const -> bool;
@@ -56,6 +77,8 @@ private:
   engine::Engine* m_engine{};
   std::set<engine::Key> m_pressed;
   std::vector<Block> m_blocks;
+  std::vector<Wall> m_walls;
+  std::vector<BloodMark> m_bloodMarks;
   std::vector<Particle> m_particles;
   std::vector<Enemy> m_enemies;
   int m_remaining{};

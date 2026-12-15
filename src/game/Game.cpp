@@ -23,6 +23,10 @@ namespace
 constexpr float pi=std::numbers::pi_v<float>;
 
 constexpr std::size_t particleLimit=20000;
+constexpr std::size_t bloodMarkLimit=9000;
+constexpr float wallHeight=2.8F;
+constexpr float wallThickness=.34F;
+constexpr float wallCell=.25F;
 
 auto direction(float angle) -> glm::vec2
 {
@@ -130,9 +134,55 @@ auto Game::random() -> float
   return static_cast<float>(m_seed>>8U)/16777216.0F;
 }
 
+auto Game::addWall(glm::vec2 start,glm::vec2 end) -> void
+{
+  const auto delta=end-start;
+  const auto count=static_cast<int>(std::ceil(glm::length(delta)/wallCell));
+  const auto step=delta/static_cast<float>(count);
+  const bool alongX=std::abs(delta.x)>std::abs(delta.y);
+  const glm::vec3 scale{alongX?std::abs(step.x):wallThickness,
+    alongX?wallThickness:std::abs(step.y),wallHeight};
+  m_walls.push_back({.first=m_blocks.size(),.count=static_cast<std::size_t>(count)});
+  for (int i=0;i<count;++i)
+  {
+    m_blocks.push_back({.position={start+step*(static_cast<float>(i)+.5F),wallHeight*.5F},.scale=scale});
+  }
+}
+
+auto Game::drawWalls(engine::RenderQueue& queue) const -> void
+{
+  for (const auto& wall : m_walls)
+  {
+    const auto end=wall.first+wall.count;
+    auto first=wall.first;
+    while (first<end)
+    {
+      if (!m_blocks[first].alive)
+      {
+        ++first;
+        continue;
+      }
+      auto last=first;
+      while (last+1U<end && m_blocks[last+1U].alive)
+      {
+        ++last;
+      }
+      const auto& a=m_blocks[first];
+      const auto& b=m_blocks[last];
+      const auto delta=b.position-a.position;
+      const auto scale=a.scale+glm::vec3{std::abs(delta.x),std::abs(delta.y),0};
+      box(queue,(a.position+b.position)*.5F,scale,{0,0,0,1},{1,1,1,0});
+      first=last+1U;
+    }
+  }
+}
+
 auto Game::reset() -> void
 {
   m_blocks.clear();
+  m_walls.clear();
+  m_bloodMarks.clear();
+  m_bloodMarks.reserve(bloodMarkLimit);
   m_particles.clear();
   m_particles.reserve(particleLimit);
   m_position={-2,0};
@@ -154,36 +204,31 @@ auto Game::reset() -> void
   m_seed=725719U;
   m_cutting=false;
   m_enemies.clear();
-  for (const auto& pos : {glm::vec2{-.8F,.12F},glm::vec2{-5.5F,-3.0F},
-    glm::vec2{3.0F,-2.5F},glm::vec2{6.5F,5.0F},glm::vec2{-7.0F,5.5F},
-    glm::vec2{4.0F,7.0F},glm::vec2{-8.0F,-5.0F},glm::vec2{8.0F,-7.0F}})
+  // Contiguous wall spans over a hidden local collision grid.
+  addWall({1,-6},{1,6});
+  addWall({13,-6},{13,6});
+  addWall({1,-6},{6,-6});
+  addWall({8,-6},{13,-6});
+  addWall({1,6},{13,6});
+  addWall({1,0},{5,0});
+  addWall({7,0},{13,0});
+  addWall({7,0},{7,2});
+  addWall({7,4},{7,6});
+  m_enemies.push_back({.position={-.8F,.12F},.previous={-.8F,.12F}});
+  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,-3},glm::vec2{4,3},
+    glm::vec2{10,3},glm::vec2{11,4}})
   {
-    m_enemies.push_back({.position=pos,.previous=pos});
+    m_enemies.push_back({.position=pos,.previous=pos,.patrol={.9F,0},.phase=random()*2.0F*pi});
+  }
+  for (int i=0;i<49;++i)
+  {
+    const auto col=static_cast<float>(i%7);
+    const auto row=static_cast<float>(i/7);
+    const glm::vec2 pos{-15.5F+col*4.4F,i<21?8.0F+row*1.65F:-8.0F-(row-3.0F)*2.1F};
+    m_enemies.push_back({.position=pos,.previous=pos,
+      .patrol=i%2==0?glm::vec2{1.4F,0}:glm::vec2{0,1.4F},.phase=static_cast<float>(i)*.83F});
   }
   m_remaining=static_cast<int>(m_enemies.size());
-  for (int i=-5;i<=5;++i)
-  {
-    const auto y=static_cast<float>(i)*.65F;
-    for (int row=0;row<4;++row)
-    {
-      const auto z=.29F+static_cast<float>(row)*.58F;
-      m_blocks.push_back({.position={1.0F,y,z},.scale={.48F,.65F,.58F}});
-      m_blocks.push_back({.position={7.5F,y,z},.scale={.48F,.65F,.58F}});
-    }
-  }
-  for (int i=0;i<10;++i)
-  {
-    const auto x=1.325F+static_cast<float>(i)*.65F;
-    for (int row=0;row<4;++row)
-    {
-      const auto z=.29F+static_cast<float>(row)*.58F;
-      m_blocks.push_back({.position={x,3.575F,z},.scale={.65F,.48F,.58F}});
-      if (i<4||i>5)
-      {
-        m_blocks.push_back({.position={x,-3.575F,z},.scale={.65F,.48F,.58F}});
-      }
-    }
-  }
 }
 
 auto Game::initialize(engine::Engine& engine) -> void
@@ -199,7 +244,7 @@ auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood) -> void
     const auto angle=random()*2.0F*pi;
     const auto speed=1.0F+random()*(sparks?8.0F:4.0F);
     const auto d=direction(angle);
-    const auto size=sparks?.025F+random()*.065F:.07F+random()*.17F;
+    const auto size=sparks?.025F+random()*.065F:(blood?.12F+random()*.22F:.07F+random()*.17F);
     m_particles.push_back({.position=position,.previous=position,.velocity={d*speed,1.0F+random()*5.0F},
       .lifetime=.45F+random()*(sparks?.7F:1.6F),.size=size,.spin=random()*7.0F,.spark=sparks,.blood=blood});
   }
@@ -207,13 +252,13 @@ auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood) -> void
 
 auto Game::blocked(glm::vec2 position) const -> bool
 {
-  if (std::abs(position.x)>10.0F||std::abs(position.y)>10.0F)
+  if (std::abs(position.x)>23.0F||std::abs(position.y)>23.0F)
   {
     return true;
   }
   return std::ranges::any_of(m_blocks,[position](const Block& block) -> bool
   {
-    return block.alive&&block.position.z<1.10F&&
+    return block.alive&&
       std::abs(position.x-block.position.x)<block.scale.x*.5F+.28F&&
       std::abs(position.y-block.position.y)<block.scale.y*.5F+.28F;
   });
@@ -222,63 +267,33 @@ auto Game::blocked(glm::vec2 position) const -> bool
 auto Game::cut(float angle) -> void
 {
   const auto d=direction(angle);
-  bool removed=false;
   const auto end=m_position+d*(.9F+m_sawLength);
-  const auto start=m_position+d*.45F;
+  const auto start=m_position+d*.30F;
   const auto segment=end-start;
+  const auto distance=[&](glm::vec2 point) -> float
+  {
+    const auto t=std::clamp(glm::dot(point-start,segment)/glm::dot(segment,segment),0.0F,1.0F);
+    return glm::length(point-start-segment*t);
+  };
   for (auto& enemy : m_enemies)
   {
-    if (!enemy.alive)
-    {
-      continue;
-    }
-    const auto t=std::clamp(glm::dot(enemy.position-start,segment)/glm::dot(segment,segment),0.0F,1.0F);
-    if (glm::length(enemy.position-start-segment*t)<.48F)
+    if (enemy.alive && distance(enemy.position)<.60F)
     {
       enemy.alive=false;
+      enemy.bleedTime=1.1F;
+      enemy.bleedClock=0;
       --m_remaining;
-      burst({enemy.position,.9F},180,false,true);
+      burst({enemy.position,.9F},110,false,true);
     }
   }
   for (auto& block : m_blocks)
   {
-    if (!block.alive||std::abs(block.position.z-.98F)>.78F)
-    {
-      continue;
-    }
-    const auto p=glm::vec2{block.position.x,block.position.y};
-    const auto t=std::clamp(glm::dot(p-start,segment)/glm::dot(segment,segment),0.0F,1.0F);
-    if (glm::length(p-start-segment*t)<.46F)
-    {
-      block.alive=false;
-      removed=true;
-      ++m_destroyed;
-      burst(block.position,45,false);
-      burst(block.position,90,true);
-    }
-  }
-  if (!removed)
-  {
-    return;
-  }
-  // Unsupported upper blocks break after the lower masonry has been removed.
-  for (auto& block : m_blocks)
-  {
-    if (!block.alive||block.position.z<1.45F)
-    {
-      continue;
-    }
-    const auto supported=std::ranges::any_of(m_blocks,[&block](const Block& other) -> bool
-    {
-      return other.alive&&std::abs(other.position.x-block.position.x)<.01F&&
-        std::abs(other.position.y-block.position.y)<.01F&&
-        std::abs(other.position.z-block.position.z+.58F)<.02F;
-    });
-    if (!supported)
+    if (block.alive && distance(glm::vec2{block.position.x,block.position.y})<.38F)
     {
       block.alive=false;
       ++m_destroyed;
-      burst(block.position,55,false);
+      burst({block.position.x,block.position.y,.98F},18,false);
+      burst({block.position.x,block.position.y,.98F},24,true);
     }
   }
 }
@@ -338,8 +353,8 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if (glm::dot(movement,movement)>.01F)
   {
     movement=glm::normalize(movement);
-    m_facing=turn(m_facing,std::atan2(movement.y,movement.x),dt*12.0F);
-    const auto step=movement*dt*5.7F;
+    m_facing=turn(m_facing,std::atan2(movement.y,movement.x),dt*23.0F);
+    const auto step=movement*dt*8.0F;
     if (!blocked(m_position+glm::vec2{step.x,0}))
     {
       m_position.x+=step.x;
@@ -348,7 +363,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     {
       m_position.y+=step.y;
     }
-    m_walk+=dt*14.0F;
+    m_walk+=dt*19.0F;
   }
   else
   {
@@ -359,25 +374,36 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   const bool heldSaw=m_pressed.contains(Key::Space);
   m_deploy=std::clamp(m_deploy+dt*(heldSaw?9.0F:-7.0F),0.0F,1.0F);
   m_cutting=heldSaw&&m_deploy>.85F;
-  m_sawAngle=turn(m_sawAngle,m_facing,dt*9.0F);
+  m_sawAngle=turn(m_sawAngle,m_facing,dt*16.0F);
   m_sawHeight=std::lerp(.63F,.98F,m_deploy);
   if (m_cutting)
   {
-    cut(m_sawAngle);
+    for (int i=1;i<=4;++i)
+    {
+      cut(std::lerp(m_previousSawAngle,m_sawAngle,static_cast<float>(i)*.25F));
+    }
   }
   for (auto& enemy : m_enemies)
   {
     enemy.previous=enemy.position;
     if (!enemy.alive)
     {
+      if (enemy.bleedTime>0.0F)
+      {
+        enemy.bleedTime-=dt;
+        enemy.bleedClock-=dt;
+        if (enemy.bleedClock<=0.0F)
+        {
+          enemy.bleedClock+=.09F;
+          burst({enemy.position,.65F},26,false,true);
+        }
+      }
       continue;
     }
-    const auto delta=m_position-enemy.position;
-    const auto distance=glm::length(delta);
-    if (distance>.85F&&distance<7.0F)
+    const auto step=enemy.patrol*(std::cos(m_time*.8F+enemy.phase)*dt);
+    if (glm::dot(step,step)>.000001F)
     {
-      const auto step=delta*(dt*.85F/distance);
-      enemy.facing=std::atan2(delta.y,delta.x);
+      enemy.facing=std::atan2(step.y,step.x);
       if (!blocked(enemy.position+glm::vec2{step.x,0}))
       {
         enemy.position.x+=step.x;
@@ -396,6 +422,16 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     p.position+=p.velocity*dt;
     if (p.position.z<p.size*.5F)
     {
+      if (p.blood)
+      {
+        if (m_bloodMarks.size()<bloodMarkLimit)
+        {
+          m_bloodMarks.push_back({.position={p.position.x,p.position.y},.size=p.size*3.1F,
+            .angle=p.spin,.layer=9.0F+std::floor(std::fmod(p.spin,3.0F))});
+        }
+        p.lifetime=0.0F;
+        continue;
+      }
       p.position.z=p.size*.5F;
       p.velocity.z=std::abs(p.velocity.z)*.30F;
       p.velocity.x*=.75F;
@@ -419,33 +455,27 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   const auto saw=std::lerp(m_previousSawAngle,m_sawAngle,alpha);
   const auto phase=std::lerp(m_previousWalk,m_walk,alpha);
   queue.setCamera({p,0.6F});
-  // Grass and worn tracks, using the same two instanced batches.
-  for (int y=-12;y<=12;++y)
-  {
-    for (int x=-12;x<=12;++x)
-    {
-      const auto fx=static_cast<float>(x);
-      const auto fy=static_cast<float>(y);
-      constexpr float tint=1.0F;
-      const bool path=std::abs(y+5)<=1 || (x>=1&&x<=7&&y>=-3&&y<=3);
-      box(queue,{fx,fy,-.13F},{1.0F,1.0F,.24F},{0,0,0,path?6.0F:5.0F},{tint,tint,tint,0});
-    }
-  }
-  // Roof becomes hidden when the player enters the house footprint.
-  if (!(p.x>1.0F&&p.x<7.5F&&std::abs(p.y)<3.575F))
+  box(queue,{0,0,-.13F},{50,50,.24F},{0,0,0,5},{1,1,1,0});
+  box(queue,{0,-7.2F,-.015F},{50,2.4F,.03F},{0,0,0,6},{1,1,1,0});
+  box(queue,{7,0,-.015F},{12,12,.03F},{0,0,0,2},{1,1,1,0});
+  const bool inside=p.x>1.0F&&p.x<13.0F&&std::abs(p.y)<6.0F;
+  if (!inside)
   {
     for (const float side : {-1.0F,1.0F})
     {
-      box(queue,{4.25F,side*1.95F,3.18F},{7.25F,4.35F,.18F},{0,0,-side*.37F,7},{1.0F,1.0F,1.0F,0});
+      box(queue,{7,side*3.1F,3.95F},{12.7F,6.65F,.20F},{0,0,-side*.37F,7},{1,1,1,0});
     }
   }
-  for (const auto& block : m_blocks)
+  drawWalls(queue);
+  // Simple textured furnishing; layout is provisional.
+  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3},glm::vec2{4,4}})
   {
-    if (block.alive)
-    {
-      constexpr float shade=1.0F;
-      box(queue,block.position,block.scale,{0,0,0,1},{shade,shade,shade,0});
-    }
+    box(queue,{pos,.42F},{1.4F,.8F,.84F},{0,0,0,2},{.93F,.88F,.79F,0});
+  }
+  for (const auto& mark : m_bloodMarks)
+  {
+    shape(queue,engine::Mesh::Quad,{mark.position,.031F},{mark.size,mark.size*.76F,1},
+      {mark.angle,0,0,mark.layer},{1,1,1,0});
   }
 
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
@@ -500,7 +530,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     const float size=part.size;
     if (part.blood)
     {
-      shape(queue,engine::Mesh::Quad,pos,{size*2.7F,size*2.7F,1.0F},{-.785F,0,.81F,9.0F+std::floor(std::fmod(part.spin,3.0F))},{1,1,1,0});
+      shape(queue,engine::Mesh::Quad,pos,{size*2.7F,size*2.7F,1.0F},{.785F,0,.81F,9.0F+std::floor(std::fmod(part.spin,3.0F))},{1,1,1,0});
     }
     else if (part.spark)
     {
@@ -512,11 +542,11 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   auto& lights=queue.lights();
-  lights[0]={.positionRadius={p.x,p.y,2.8F,6.0F},.colorStrength={.86F,.90F,.76F,.48F}};
-  lights[1]={.positionRadius={-5.7F,2.8F,2.2F,7.0F},.colorStrength={1.0F,.77F,.48F,.7F}};
-  lights[2]={.positionRadius={5.7F,-6.1F,2.2F,7.0F},.colorStrength={1.0F,.77F,.48F,.5F}};
+  lights[0]={.positionRadius={p.x,p.y,2.0F,8.0F},.colorStrength={1.0F,.90F,.72F,1.8F}};
+  lights[1]={.positionRadius={3.5F,-3.0F,2.4F,9.0F},.colorStrength={1.0F,.65F,.32F,2.3F}};
+  lights[2]={.positionRadius={10.0F,3.0F,2.4F,9.0F},.colorStrength={.46F,.75F,1.0F,1.8F}};
   const auto tip=p+direction(saw)*(1.0F+m_sawLength);
-  lights[3]={.positionRadius={tip.x,tip.y,1.0F,3.1F},.colorStrength={1.0F,.36F,.06F,m_cutting?2.4F:0.0F}};
+  lights[3]={.positionRadius={tip.x,tip.y,1.4F,5.5F},.colorStrength={1.0F,.36F,.06F,m_cutting?6.0F:0.0F}};
 }
 
 auto Game::terminate() -> void

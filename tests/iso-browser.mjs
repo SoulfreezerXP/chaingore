@@ -16,7 +16,7 @@ try {
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
-  await page.waitForFunction(()=>window.isoState.remaining<8);
+  await page.waitForFunction(()=>window.isoState.remaining<55);
   await page.waitForTimeout(1000);
   assert.equal(await page.evaluate(()=>window.isoState.active),1,'Holding Space must keep the saw active');
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
@@ -30,7 +30,7 @@ try {
   await page.keyboard.down('e');
   await page.waitForTimeout(250);
   await page.keyboard.up('e');
-  await page.waitForFunction(()=>window.isoState.length>1.8);
+  await page.waitForFunction(()=>window.isoState.length>2.2);
   await page.keyboard.press('b');
   await page.waitForFunction(()=>window.isoState.particles>1000);
   assert.equal((await page.request.get('http://127.0.0.1:8765/music.mp3')).status(),200);

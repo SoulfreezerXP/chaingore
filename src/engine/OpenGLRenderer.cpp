@@ -53,6 +53,19 @@ void main(){
   vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
   vUV=aUV;
   vLayer=iRotationMaterial.w;
+  // Surface UVs remain fixed as contiguous wall spans are cut apart.
+  if(vLayer==1.){
+    vec3 n=abs(vNormal);
+    if(n.z>.5) vUV=vWorld.xy*.75;
+    else if(n.x>.5) vUV=vec2(vWorld.y,vWorld.z)*.75;
+    else vUV=vec2(vWorld.x,vWorld.z)*.75;
+  }else if(vLayer==5.||vLayer==6.){
+    if(abs(vNormal.z)>.95) vUV=vWorld.xy*.65;
+  }else if(vLayer==2.||vLayer==7.||vLayer==8.){
+    vec3 n=abs(aNormal);
+    vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
+    vUV=aUV*max(span*.70,vec2(1.));
+  }
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -95,11 +108,11 @@ void main(){
   N=normalize(mat3(T*inv,B*inv,N)*bump);
   vec4 texel=texture(uAlbedo,vec3(vUV,vLayer));
   if(texel.a<.035) discard;
-  vec3 base=texel.rgb*vColor.rgb;
+  vec3 base=pow(max(texel.rgb*vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(vec3(.30,.34,.40)+vec3(1.12,1.04,.87)*max(dot(N,key),0.)*shadow);
+  vec3 lit=base*(vec3(.38,.40,.44)+vec3(1.25,1.18,1.05)*max(dot(N,key),0.)*shadow);
   lit+=vec3(.10,.09,.08)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
@@ -113,7 +126,10 @@ void main(){
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
   lit=mix(lit,vec3(.13,.17,.13),fog*.20);
-  outColor=vec4(clamp(lit,0.,1.),texel.a);
+  if(vLayer>=9.){
+    lit=base*(.72+.28*shadow);
+  }
+  outColor=vec4(pow(clamp(lit,0.,1.),vec3(1./2.2)),texel.a);
 })GLSL";
 
 auto compileShader( GLenum type, const char* source ) -> GLuint
