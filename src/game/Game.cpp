@@ -368,34 +368,37 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_previousDeploy=m_deploy;
   m_previousWalk=m_walk;
   m_time+=dt;
-  // Resolve held keys independently per axis in physical press order.
+  // Resolve held keys independently per screen axis in physical press order.
   glm::vec2 movement{};
   for (const auto key : m_pressOrder)
   {
     if (key==Key::Right||key==Key::D)
     {
       movement.x=1.0F;
-      m_targetFacing=0.0F;
+      m_targetFacing=pi*.25F;
     }
     else if (key==Key::Left||key==Key::A)
     {
       movement.x=-1.0F;
-      m_targetFacing=pi;
+      m_targetFacing=-pi*.75F;
     }
     else if (key==Key::Up||key==Key::W)
     {
       movement.y=1.0F;
-      m_targetFacing=pi*.5F;
+      m_targetFacing=pi*.75F;
     }
     else if (key==Key::Down||key==Key::S)
     {
       movement.y=-1.0F;
-      m_targetFacing=-pi*.5F;
+      m_targetFacing=-pi*.25F;
     }
   }
   if (glm::dot(movement,movement)>.01F)
   {
-    movement=glm::normalize(movement);
+    // Fixed ISO camera: screen right is (+X,+Y), screen up is (-X,+Y).
+    constexpr float axisScale = std::numbers::sqrt2_v<float> * .5F;
+    movement = glm::normalize( glm::vec2{ ( movement.x - movement.y ) * axisScale,
+                                         ( movement.x + movement.y ) * axisScale } );
     m_facing=turn(m_facing,m_targetFacing,dt*23.0F);
     const auto step=movement*dt*8.0F;
     if (!blocked(m_position+glm::vec2{step.x,0}))
