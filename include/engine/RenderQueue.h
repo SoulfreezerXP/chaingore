@@ -1,64 +1,68 @@
 #pragma once
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <glm/vec3.hpp>
-#include <span>
+#include <glm/vec4.hpp>
 #include <string_view>
 #include <vector>
 
 namespace engine
 {
 using FrameID = std::string_view;
+enum class RenderLayerID : std::uint8_t { World, Overlay };
+enum class Mesh : std::uint8_t { Box, Sphere };
 
-enum class RenderLayerID : std::uint8_t
+struct Instance
 {
-  World,
-  Overlay
+  glm::vec3 position{};
+  glm::vec3 scale{1.0F};
+  glm::vec4 rotationMaterial{}; // yaw, pitch, roll, texture layer
+  glm::vec4 color{1.0F};        // RGB and emission
 };
 
-enum class RenderType : std::uint8_t
+struct Light
 {
-  Opaque,
-  Transparent,
-  Translucent
-};
-
-struct RenderQuad
-{
-  glm::dvec3 position{};
-  double width{};
-  double height{};
-  double rotation{};
-  FrameID frameId{};
-  RenderType renderType{ RenderType::Opaque };
+  glm::vec4 positionRadius{};
+  glm::vec4 colorStrength{};
 };
 
 class RenderQueue
 {
 public:
-  auto addQuad( RenderQuad quad, RenderLayerID layer = RenderLayerID::World )
-      -> void
+  auto add( Mesh mesh, const Instance& instance ) -> void
   {
-    m_layers[ static_cast<std::size_t>( layer ) ].push_back( quad );
-  }
-
-  [[nodiscard]] auto getQuads( RenderLayerID layer ) const
-      -> std::span<const RenderQuad>
-  {
-    return m_layers[ static_cast<std::size_t>( layer ) ];
-  }
-
-  auto clear() -> void
-  {
-    for ( auto& layer : m_layers )
+    if ( mesh == Mesh::Box )
     {
-      layer.clear();
+      m_boxes.push_back( instance );
+    }
+    else
+    {
+      m_spheres.push_back( instance );
     }
   }
 
+  auto setCamera( glm::vec3 target ) -> void { m_camera = target; }
+  auto setAlpha( float alpha ) -> void { m_alpha = alpha; }
+  [[nodiscard]] auto alpha() const -> float { return m_alpha; }
+  [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
+  [[nodiscard]] auto boxes() const -> const std::vector<Instance>& { return m_boxes; }
+  [[nodiscard]] auto spheres() const -> const std::vector<Instance>& { return m_spheres; }
+  [[nodiscard]] auto lights() -> std::array<Light, 4>& { return m_lights; }
+  [[nodiscard]] auto lights() const -> const std::array<Light, 4>& { return m_lights; }
+
+  auto clear() -> void
+  {
+    m_boxes.clear();
+    m_spheres.clear();
+    m_lights = {};
+  }
+
 private:
-  std::array<std::vector<RenderQuad>, 2> m_layers;
+  std::vector<Instance> m_boxes;
+  std::vector<Instance> m_spheres;
+  std::array<Light, 4> m_lights{};
+  glm::vec3 m_camera{};
+  float m_alpha{};
 };
-}  // namespace engine
+} // namespace engine

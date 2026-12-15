@@ -133,8 +133,9 @@ auto Engine::loop( double time ) -> FrameResult
   }
 
   m_renderQueue.clear();
-  m_game->draw( m_renderQueue );
   const auto alpha = m_accumulator / tickTime;
+  m_renderQueue.setAlpha( static_cast<float>( alpha ) );
+  m_game->draw( m_renderQueue );
   for ( const auto& object : m_gameObjects )
   {
     object->draw( m_renderQueue, alpha );

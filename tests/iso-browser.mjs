@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+  const page=await browser.newPage({viewport:{width:1100,height:840}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  await page.goto('http://127.0.0.1:8765/index.html');
+  await page.waitForFunction(()=>window.isoState, {timeout:30000});
+  const first=await page.evaluate(()=>window.isoState);
+  const shot=PNG.sync.read(await page.locator('#canvas').screenshot());
+  let lit=0;
+  for(let i=0;i<shot.data.length;i+=4) if(shot.data[i]+shot.data[i+1]+shot.data[i+2]>120)lit++;
+  assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>window.isoState.destroyed>0);
+  await page.keyboard.up('Space');
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('ArrowLeft');
+  await page.waitForFunction(({x,y})=>Math.hypot(window.isoState.x-x,window.isoState.y-y)>.3,first);
+  await page.keyboard.down('KeyE');
+  await page.waitForTimeout(250);
+  await page.keyboard.up('KeyE');
+  await page.waitForFunction(()=>window.isoState.length>1.8);
+  await page.keyboard.press('KeyB');
+  await page.waitForFunction(()=>window.isoState.particles>1000);
+  assert.deepEqual(errors,[]);
+  console.log('ISO browser smoke, rendered pixels, wall cutting, movement, saw upgrade and particle burst passed.');
+} finally {await browser.close();}

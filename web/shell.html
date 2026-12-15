@@ -1,17 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Texas Chainsoldier Massacre</title>
-  <style>
-    body { margin: 0; background: #000; color: #ddd; text-align: center; font: 14px sans-serif; }
-    canvas { display: block; margin: auto; width: min(100vw, 1280px); height: auto; image-rendering: pixelated; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texas Chainsoldier Massacre — ISO 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090c12;color:#c5c6c8;font:13px system-ui,sans-serif;text-align:center}
+main{position:relative;width:min(100vw,calc((100vh - 55px)*4/3),1200px);margin:auto}
+#canvas{display:block;width:100%;height:auto;background:#111722}
+#title{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#e2c6a0;text-transform:uppercase;letter-spacing:3px;font:700 12px Georgia,serif;text-shadow:0 2px 6px black;pointer-events:none}
+#map{position:absolute;right:2%;top:3%;width:14%;height:auto;background:#0a1018b0;border:1px solid #6d6554;box-shadow:0 3px 12px #0009}
+#hud{position:absolute;bottom:2%;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 5%;pointer-events:none}
+.orb{width:clamp(36px,10vw,93px);aspect-ratio:1;border:3px solid #827360;border-radius:50%;box-shadow:inset 0 0 10px #000,0 4px 10px #000a;background:radial-gradient(circle at 30% 25%,#ed8170,#951b22 37%,#3c060c 83%);display:grid;place-items:center;color:#fff4e8;font:bold 11px Georgia,serif}
+.blue{background:radial-gradient(circle at 30% 25%,#9bb9ed,#254e9c 37%,#0b193d 83%)}#status{background:#12151bd9;border:1px solid #5b5447;padding:8px 14px;letter-spacing:.6px;color:#e5d6be;font:12px monospace}
+p{margin:10px 4px;color:#a8aeb5;font-size:12px}kbd{color:#f0d8ac}
+</style>
 </head>
 <body>
-  <canvas id="canvas" width="640" height="360"></canvas>
-  <p>WASD / Arrow keys — Move | F3 — Performance | Esc — Stop</p>
-  {{{ SCRIPT }}}
+<main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ISO 3D / The Foundry</div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div></main>
+<p><kbd>WASD / arrows</kbd> move · <kbd>Space</kbd> sweep saw · <kbd>Q / E</kbd> saw length · <kbd>B</kbd> particle burst · <kbd>R</kbd> reset · <kbd>F3</kbd> performance</p>
+{{{ SCRIPT }}}
 </body>
 </html>

@@ -1,6 +1,10 @@
 #pragma once
 
+#include <cstdint>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <set>
+#include <vector>
 
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
@@ -10,14 +14,53 @@ namespace game
 class Game final : public engine::GameInterface
 {
 public:
-  auto initialize( engine::Engine& engine ) -> void override;
-  auto update( double deltaTime, engine::EventQueue& eventQueue )
-      -> void override;
-  auto draw( engine::RenderQueue& renderQueue ) -> void override;
+  auto initialize(engine::Engine& engine) -> void override;
+  auto update(double deltaTime,engine::EventQueue& eventQueue) -> void override;
+  auto draw(engine::RenderQueue& renderQueue) -> void override;
   auto terminate() -> void override;
 
 private:
+  struct Block
+  {
+    glm::vec3 position{};
+    glm::vec3 scale{};
+    bool alive{true};
+  };
+
+  struct Particle
+  {
+    glm::vec3 position{};
+    glm::vec3 previous{};
+    glm::vec3 velocity{};
+    float lifetime{};
+    float size{};
+    float spin{};
+    bool spark{};
+  };
+
+  auto reset() -> void;
+  auto random() -> float;
+  auto burst(glm::vec3 position,int count,bool sparks) -> void;
+  [[nodiscard]] auto blocked(glm::vec2 position) const -> bool;
+  auto cut() -> void;
+
   engine::Engine* m_engine{};
-  std::set<engine::Key> m_pressedKeys;
+  std::set<engine::Key> m_pressed;
+  std::vector<Block> m_blocks;
+  std::vector<Particle> m_particles;
+  glm::vec2 m_position{};
+  glm::vec2 m_previous{};
+  float m_facing{};
+  float m_previousFacing{};
+  float m_sawAngle{};
+  float m_previousSawAngle{};
+  float m_time{};
+  float m_walk{};
+  float m_previousWalk{};
+  float m_sawLength{1.8F};
+  int m_destroyed{};
+  int m_reportTicks{};
+  std::uint32_t m_seed{725719U};
+  bool m_cutting{};
 };
-}  // namespace game
+} // namespace game

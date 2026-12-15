@@ -2,9 +2,9 @@ name: Build and preview
 
 on:
   push:
-    branches: [develop]
+    branches: [test/iso]
   pull_request:
-    branches: [develop]
+    branches: [test/iso]
   workflow_dispatch:
 
 permissions:
@@ -41,18 +41,24 @@ jobs:
         run: cmake --build build --target tidy-check
       - name: Compile and link
         run: cmake --build build --parallel
-      - name: Package development preview
-        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+      - name: Browser smoke and gameplay test
+        run: |
+          npm install --no-save playwright pngjs
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
+          node tests/iso-browser.mjs
+      - name: Package ISO preview
+        if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         run: |
           mkdir -p dist
           cp build/index.html build/index.js build/index.wasm build/index.data dist/
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         with:
           path: dist
 
   preview:
-    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     permissions:

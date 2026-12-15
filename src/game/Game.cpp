@@ -1,71 +1,419 @@
 #include "game/Game.h"
 
-#include <memory>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+
+#include <glm/geometric.hpp>
+#include <glm/vec4.hpp>
 
 #include "engine/Engine.h"
-#include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
-#include "game/objects/player/Player.h"
+
+extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length) -> void;
 
 namespace game
 {
-auto Game::initialize( engine::Engine& engine ) -> void
+namespace
 {
-  m_engine = &engine;
-  engine.addGameObject( std::make_unique<Player>() );
-  if ( !engine.prepareResources( Player::kFrameIds ) )
+constexpr float pi=std::numbers::pi_v<float>;
+constexpr float diagonal=.70710678118F;
+constexpr std::size_t particleLimit=20000;
+
+auto direction(float angle) -> glm::vec2
+{
+  return {std::cos(angle),std::sin(angle)};
+}
+
+auto turn(float from,float to,float maxStep) -> float
+{
+  return from+std::clamp(std::remainder(to-from,2.0F*pi),-maxStep,maxStep);
+}
+
+auto shape(engine::RenderQueue& queue,engine::Mesh mesh,glm::vec3 position,glm::vec3 scale,
+  glm::vec4 rotationMaterial,glm::vec4 color) -> void
+{
+  queue.add(mesh,{position,scale,rotationMaterial,color});
+}
+
+auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
+{
+  shape(queue,engine::Mesh::Box,position,scale,material,color);
+}
+
+auto oval(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
+{
+  shape(queue,engine::Mesh::Sphere,position,scale,material,color);
+}
+
+auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,bool cutting) -> void
+{
+  const auto forward=direction(angle);
+  const glm::vec2 right{-forward.y,forward.x};
+  const auto point=[&](float f,float r,float z) -> glm::vec3
   {
-    engine.terminate();
+    return {position+forward*f+right*r,z};
+  };
+  const float bob=std::sin(phase*2.0F)*.035F;
+  const glm::vec4 coat{.52F,.59F,.48F,0};
+  const glm::vec4 dark{.23F,.28F,.29F,0};
+  const glm::vec4 skin{.91F,.68F,.49F,0};
+  const glm::vec4 steel{.73F,.78F,.82F,0};
+  oval(queue,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,4},coat);
+  oval(queue,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,4},skin);
+  oval(queue,point(.06F,0,1.63F+bob),{.51F,.52F,.32F},{angle,0,0,3},{.35F,.39F,.38F,0});
+  oval(queue,point(.28F,0,1.48F+bob),{.12F,.39F,.14F},{angle,0,0,3},{.20F,.29F,.31F,0});
+  oval(queue,point(-.19F,0,1.02F+bob),{.26F,.48F,.48F},{angle,0,0,3},dark);
+  for (int i : {-1,1})
+  {
+    const auto side=static_cast<float>(i);
+    const auto swing=std::sin(phase)*side*.24F;
+    oval(queue,point(swing*.45F,side*.17F,.43F),{.24F,.27F,.67F},{angle,swing,0,4},dark);
+    oval(queue,point(swing+.08F,side*.17F,.13F),{.40F,.28F,.25F},{angle,0,0,3},dark);
+    oval(queue,point(.14F,side*.36F,1.12F+bob),{.28F,.29F,.47F},{angle,-.40F,0,4},coat);
+  }
+  const auto sawDir=direction(sawAngle);
+  const glm::vec2 sawRight{-sawDir.y,sawDir.x};
+  const auto sawPoint=[&](float f,float r,float z) -> glm::vec3
+  {
+    return {position+sawDir*f+sawRight*r,z+bob};
+  };
+  for (int i : {-1,1})
+  {
+    const auto side=static_cast<float>(i);
+    const auto start=point(.15F,side*.33F,1.08F+bob);
+    const auto end=sawPoint(.58F,side*.16F,.98F);
+    const auto delta=end-start;
+    const auto horizontal=glm::length(glm::vec2{delta.x,delta.y});
+    oval(queue,(start+end)*.5F,{glm::length(delta)+.16F,.21F,.21F},
+      {std::atan2(delta.y,delta.x),-std::atan2(delta.z,horizontal),0,4},coat);
+    oval(queue,end,{.21F,.20F,.20F},{sawAngle,0,0,4},skin);
+  }
+  box(queue,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,3},{1.0F,.36F,.08F,0});
+  oval(queue,sawPoint(.40F,0,1.19F),{.32F,.34F,.15F},{sawAngle,0,0,3},dark);
+  box(queue,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},
+    {sawAngle,0,0,3},steel);
+  oval(queue,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,3},steel);
+  const auto teeth=static_cast<int>(sawLength/.14F);
+  for (int i=0;i<teeth;++i)
+  {
+    const float f=.94F+static_cast<float>(i)*.14F+std::fmod(cutting?phase*.1F:0.0F,.12F);
+    for (float side : {-.17F,.17F})
+    {
+      box(queue,sawPoint(f,side,.98F),{.12F,.10F,.19F},{sawAngle,0,0,3},{.85F,.87F,.89F,0});
+    }
+  }
+}
+} // namespace
+
+auto Game::random() -> float
+{
+  m_seed^=m_seed<<13U;
+  m_seed^=m_seed>>17U;
+  m_seed^=m_seed<<5U;
+  return static_cast<float>(m_seed>>8U)/16777216.0F;
+}
+
+auto Game::reset() -> void
+{
+  m_blocks.clear();
+  m_particles.clear();
+  m_particles.reserve(particleLimit);
+  m_position={-2,0};
+  m_previous=m_position;
+  m_facing=0;
+  m_previousFacing=0;
+  m_sawAngle=0;
+  m_previousSawAngle=0;
+  m_time=0;
+  m_walk=0;
+  m_previousWalk=0;
+  m_sawLength=1.8F;
+  m_destroyed=0;
+  m_seed=725719U;
+  m_cutting=false;
+  for (int i=-11;i<=11;++i)
+  {
+    for (int row=0;row<4;++row)
+    {
+      const auto x=static_cast<float>(i)*.65F;
+      const auto z=.29F+static_cast<float>(row)*.58F;
+      if (i<-1||i>1)
+      {
+        m_blocks.push_back({{x,3.8F,z},{.64F,.54F,.57F},true});
+      }
+      m_blocks.push_back({{-7.5F,x,z},{.54F,.64F,.57F},true});
+      if (i>-8)
+      {
+        m_blocks.push_back({{7.5F,x,z},{.54F,.64F,.57F},true});
+      }
+    }
+  }
+  for (int i=-5;i<=5;++i)
+  {
+    const auto y=static_cast<float>(i)*.65F;
+    for (int row=0;row<3;++row)
+    {
+      m_blocks.push_back({{1.0F,y,.29F+static_cast<float>(row)*.58F},{.48F,.64F,.57F},true});
+    }
+  }
+  for (int i=0;i<5;++i)
+  {
+    for (int row=0;row<3;++row)
+    {
+      m_blocks.push_back({{-5.5F+static_cast<float>(i)*.65F,-4.5F,.29F+static_cast<float>(row)*.58F},
+        {.64F,.52F,.57F},true});
+    }
   }
 }
 
-auto Game::update( double, engine::EventQueue& eventQueue ) -> void
+auto Game::initialize(engine::Engine& engine) -> void
+{
+  m_engine=&engine;
+  reset();
+}
+
+auto Game::burst(glm::vec3 position,int count,bool sparks) -> void
+{
+  for (int i=0;i<count && m_particles.size()<particleLimit;++i)
+  {
+    const auto angle=random()*2.0F*pi;
+    const auto speed=1.0F+random()*(sparks?8.0F:4.0F);
+    const auto d=direction(angle);
+    const auto size=sparks?.025F+random()*.065F:.07F+random()*.17F;
+    m_particles.push_back({position,position,{d*speed,1.0F+random()*5.0F},
+      .45F+random()*(sparks?.7F:1.6F),size,random()*7.0F,sparks});
+  }
+}
+
+auto Game::blocked(glm::vec2 position) const -> bool
+{
+  if (std::abs(position.x)>10.0F||std::abs(position.y)>10.0F)
+  {
+    return true;
+  }
+  return std::ranges::any_of(m_blocks,[position](const Block& block)
+  {
+    return block.alive&&block.position.z<1.10F&&
+      std::abs(position.x-block.position.x)<block.scale.x*.5F+.28F&&
+      std::abs(position.y-block.position.y)<block.scale.y*.5F+.28F;
+  });
+}
+
+auto Game::cut() -> void
+{
+  const auto d=direction(m_sawAngle);
+  const auto end=m_position+d*(.9F+m_sawLength);
+  const auto start=m_position+d*.45F;
+  const auto segment=end-start;
+  for (auto& block : m_blocks)
+  {
+    if (!block.alive||std::abs(block.position.z-.98F)>.78F)
+    {
+      continue;
+    }
+    const auto p=glm::vec2{block.position.x,block.position.y};
+    const auto t=std::clamp(glm::dot(p-start,segment)/glm::dot(segment,segment),0.0F,1.0F);
+    if (glm::length(p-start-segment*t)<.46F)
+    {
+      block.alive=false;
+      ++m_destroyed;
+      burst(block.position,45,false);
+      burst(block.position,90,true);
+    }
+  }
+  // Unsupported upper blocks break after the lower masonry has been removed.
+  for (auto& block : m_blocks)
+  {
+    if (!block.alive||block.position.z<1.45F)
+    {
+      continue;
+    }
+    const auto supported=std::ranges::any_of(m_blocks,[&block](const Block& other)
+    {
+      return other.alive&&std::abs(other.position.x-block.position.x)<.01F&&
+        std::abs(other.position.y-block.position.y)<.01F&&
+        std::abs(other.position.z-block.position.z+.58F)<.02F;
+    });
+    if (!supported)
+    {
+      block.alive=false;
+      ++m_destroyed;
+      burst(block.position,55,false);
+    }
+  }
+}
+
+auto Game::update(double deltaTime,engine::EventQueue& events) -> void
 {
   using engine::Key;
   engine::Event event{};
-  while ( eventQueue.pop( event ) )
+  while (events.pop(event))
   {
-    if ( event.key == Key::Escape && event.pressed )
+    if (event.key==Key::Escape&&event.pressed)
     {
       m_engine->terminate();
     }
-    else if ( event.key == Key::ReleaseAll )
+    else if (event.key==Key::ReleaseAll)
     {
-      m_pressedKeys.clear();
+      m_pressed.clear();
     }
-    else if ( event.pressed )
+    else if (event.pressed)
     {
-      m_pressedKeys.insert( event.key );
+      m_pressed.insert(event.key);
+      if (event.key==Key::R)
+      {
+        reset();
+      }
+      if (event.key==Key::B)
+      {
+        burst({m_position,.9F},5000,true);
+        burst({m_position,.6F},2000,false);
+      }
     }
     else
     {
-      m_pressedKeys.erase( event.key );
+      m_pressed.erase(event.key);
     }
   }
 
-  const auto left =
-      m_pressedKeys.contains( Key::Left ) || m_pressedKeys.contains( Key::A );
-  const auto right =
-      m_pressedKeys.contains( Key::Right ) || m_pressedKeys.contains( Key::D );
-  const auto up =
-      m_pressedKeys.contains( Key::Up ) || m_pressedKeys.contains( Key::W );
-  const auto down =
-      m_pressedKeys.contains( Key::Down ) || m_pressedKeys.contains( Key::S );
-  m_engine->addCommand(
-      { .objectId = Player::kId,
-        .action = Player::kMove,
-        .value = {
-            static_cast<double>( right ) - static_cast<double>( left ),
-            static_cast<double>( down ) - static_cast<double>( up ) } } );
+  const auto dt=static_cast<float>(deltaTime);
+  m_previous=m_position;
+  m_previousFacing=m_facing;
+  m_previousSawAngle=m_sawAngle;
+  m_previousWalk=m_walk;
+  m_time+=dt;
+  const auto held=[this](Key key,Key alternate) -> float
+  {
+    return m_pressed.contains(key)||m_pressed.contains(alternate)?1.0F:0.0F;
+  };
+  const auto horizontal=held(Key::Right,Key::D)-held(Key::Left,Key::A);
+  const auto vertical=held(Key::Up,Key::W)-held(Key::Down,Key::S);
+  glm::vec2 movement{(horizontal-vertical)*diagonal,(horizontal+vertical)*diagonal};
+  if (glm::dot(movement,movement)>.01F)
+  {
+    movement=glm::normalize(movement);
+    m_facing=turn(m_facing,std::atan2(movement.y,movement.x),dt*12.0F);
+    const auto step=movement*dt*5.7F;
+    if (!blocked(m_position+glm::vec2{step.x,0}))
+    {
+      m_position.x+=step.x;
+    }
+    if (!blocked(m_position+glm::vec2{0,step.y}))
+    {
+      m_position.y+=step.y;
+    }
+    m_walk+=dt*14.0F;
+  }
+  else
+  {
+    m_walk+=dt*2.5F;
+  }
+  m_cutting=m_pressed.contains(Key::Space);
+  m_sawLength=std::clamp(m_sawLength+dt*2.0F*(static_cast<float>(m_pressed.contains(Key::E))-
+    static_cast<float>(m_pressed.contains(Key::Q))),.6F,3.8F);
+  const auto sweep=m_cutting?std::sin(m_time*8.0F)*.78F:0.0F;
+  m_sawAngle=turn(m_sawAngle,m_facing+sweep,dt*22.0F);
+  if (m_cutting)
+  {
+    cut();
+  }
+  for (auto& p : m_particles)
+  {
+    p.previous=p.position;
+    p.lifetime-=dt;
+    p.velocity.z-=dt*10.0F;
+    p.position+=p.velocity*dt;
+    if (p.position.z<p.size*.5F)
+    {
+      p.position.z=p.size*.5F;
+      p.velocity.z=std::abs(p.velocity.z)*.30F;
+      p.velocity.x*=.75F;
+      p.velocity.y*=.75F;
+    }
+    p.spin+=dt*7.0F;
+  }
+  std::erase_if(m_particles,[](const Particle& p){return p.lifetime<=0;});
+  if (++m_reportTicks>=5)
+  {
+    m_reportTicks=0;
+    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength);
+  }
 }
 
-auto Game::draw( engine::RenderQueue& ) -> void
+auto Game::draw(engine::RenderQueue& queue) -> void
 {
+  const auto alpha=queue.alpha();
+  const auto p=m_previous+(m_position-m_previous)*alpha;
+  const auto facing=std::lerp(m_previousFacing,m_facing,alpha);
+  const auto saw=std::lerp(m_previousSawAngle,m_sawAngle,alpha);
+  const auto phase=std::lerp(m_previousWalk,m_walk,alpha);
+  queue.setCamera({p,0.6F});
+  for (int y=-12;y<=12;++y)
+  {
+    for (int x=-12;x<=12;++x)
+    {
+      const auto tint=.73F+static_cast<float>((x*x+3*y*y+2*x*y)%9)*.025F;
+      box(queue,{static_cast<float>(x),static_cast<float>(y),-.13F},{.995F,.995F,.24F},
+        {0,0,0,0},{tint,tint,tint,0});
+    }
+  }
+  for (const auto& block : m_blocks)
+  {
+    if (block.alive)
+    {
+      const auto shade=.83F+.12F*std::sin(block.position.x*3.0F+block.position.y*5.0F+block.position.z);
+      box(queue,block.position,block.scale,{0,0,0,1},{shade,shade,shade,0});
+    }
+  }
+
+  constexpr std::array pillars{glm::vec2{-5.7F,2.8F},glm::vec2{5.7F,2.8F},glm::vec2{-5.7F,-6.1F},glm::vec2{5.7F,-6.1F}};
+  for (const auto& pos : pillars)
+  {
+    box(queue,{pos,.15F},{.9F,.9F,.3F},{0,0,0,1},{.8F,.8F,.8F,0});
+    box(queue,{pos,1.0F},{.58F,.58F,1.7F},{0,0,0,1},{.85F,.85F,.85F,0});
+    box(queue,{pos,1.9F},{.8F,.8F,.25F},{0,0,0,3},{.45F,.39F,.31F,0});
+    oval(queue,{pos,2.20F},{.20F,.20F,.50F+.07F*std::sin(m_time*17.0F+pos.x)},
+      {0,0,0,4},{1.0F,.43F,.07F,1.1F});
+  }
+  for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
+  {
+    box(queue,{pos,.32F},{1.0F,.72F,.64F},{.12F,0,0,2},{.94F,.90F,.85F,0});
+    box(queue,{pos,.67F},{1.04F,.74F,.12F},{.12F,0,0,2},{.95F,.92F,.86F,0});
+    for (float x : {-.35F,.35F})
+    {
+      box(queue,{pos.x+x,pos.y,.37F},{.09F,.77F,.75F},{.12F,0,0,3},{.52F,.51F,.43F,0});
+    }
+    oval(queue,{pos.x,pos.y-.39F,.53F},{.16F,.09F,.17F},{0,0,0,3},{1,.67F,.15F,.18F});
+  }
+  oval(queue,{p,.015F},{.75F,.75F,.035F},{0,0,0,4},{.10F,.10F,.11F,0});
+  actor(queue,p,facing,phase,saw,m_sawLength,m_cutting);
+  for (const auto& part : m_particles)
+  {
+    const auto pos=part.previous+(part.position-part.previous)*alpha;
+    const float size=part.size;
+    if (part.spark)
+    {
+      box(queue,pos,{size*2.7F,size,size},{part.spin,part.spin*.6F,0,4},{1,.47F,.08F,1.3F});
+    }
+    else
+    {
+      box(queue,pos,{size,size*.7F,size*.9F},{part.spin,part.spin*.8F,part.spin*.5F,1},{.90F,.81F,.67F,0});
+    }
+  }
+  auto& lights=queue.lights();
+  lights[0]={{p.x,p.y,2.8F,6.0F},{.54F,.73F,1.0F,1.5F}};
+  lights[1]={{-5.7F,2.8F,2.2F,7.0F},{1.0F,.51F,.19F,3.4F}};
+  lights[2]={{5.7F,-6.1F,2.2F,7.0F},{1.0F,.42F,.13F,3.2F}};
+  const auto tip=p+direction(saw)*(1.0F+m_sawLength);
+  lights[3]={{tip.x,tip.y,1.0F,3.1F},{1.0F,.36F,.06F,m_cutting?2.4F:0.0F}};
 }
 
 auto Game::terminate() -> void
 {
-  m_pressedKeys.clear();
-  m_engine = nullptr;
+  m_pressed.clear();
+  m_engine=nullptr;
 }
-}  // namespace game
+} // namespace game

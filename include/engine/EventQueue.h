@@ -16,6 +16,11 @@ enum class Key : std::uint8_t
   D,
   W,
   S,
+  Space,
+  Q,
+  E,
+  R,
+  B,
   ReleaseAll
 };
 

@@ -39,11 +39,8 @@ execute_process(
 )
 
 set(SOURCES
-  src/engine/AnimationContainer.cpp
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
-  src/engine/TextureAtlas.cpp
-  src/game/objects/player/Player.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -53,12 +50,9 @@ set(SOURCES
 )
 set(HEADERS
   include/engine/ActionQueue.h
-  include/engine/AnimationContainer.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
-  include/engine/TextureAtlas.h
-  include/game/objects/player/Player.h
   include/engine/Engine.h
   include/engine/EventQueue.h
   include/engine/GameInterface.h

@@ -1,16 +1,11 @@
 #pragma once
 
 #include <GLES3/gl3.h>
-
 #include <array>
-#include <glm/vec2.hpp>
-#include <glm/vec4.hpp>
 #include <span>
 #include <vector>
 
-#include "engine/RenderQueue.h"
 #include "engine/Renderer.h"
-#include "engine/TextureAtlas.h"
 
 namespace engine
 {
@@ -24,15 +19,23 @@ public:
   auto terminate() -> void override;
 
 private:
-  auto drawInstances( GLuint textureId, RenderType type ) -> void;
+  struct Batch
+  {
+    GLuint vao{};
+    GLuint vertices{};
+    GLuint instances{};
+    GLsizei vertexCount{};
+  };
 
-  TextureAtlas m_textureAtlas;
+  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices ) -> void;
+  static auto drawBatch( const Batch& batch, const std::vector<Instance>& instances ) -> void;
   GLuint m_program{};
-  GLuint m_vertexArray{};
-  std::array<GLuint, 4> m_buffers{};
-  GLint m_alphaMode{};
-  std::vector<glm::vec4> m_rects;
-  std::vector<glm::vec2> m_rotationLayers;
-  std::vector<glm::vec4> m_regions;
+  std::array<GLuint, 2> m_textures{};
+  Batch m_box;
+  Batch m_sphere;
+  GLint m_viewProjection{};
+  GLint m_camera{};
+  GLint m_lightPositions{};
+  GLint m_lightColors{};
 };
-}  // namespace engine
+} // namespace engine

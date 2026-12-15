@@ -28,7 +28,12 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
       std::pair{ std::string_view{ "KeyA" }, Key::A },
       std::pair{ std::string_view{ "KeyD" }, Key::D },
       std::pair{ std::string_view{ "KeyW" }, Key::W },
-      std::pair{ std::string_view{ "KeyS" }, Key::S } };
+      std::pair{ std::string_view{ "KeyS" }, Key::S },
+      std::pair{ std::string_view{ "Space" }, Key::Space },
+      std::pair{ std::string_view{ "KeyQ" }, Key::Q },
+      std::pair{ std::string_view{ "KeyE" }, Key::E },
+      std::pair{ std::string_view{ "KeyR" }, Key::R },
+      std::pair{ std::string_view{ "KeyB" }, Key::B } };
 
   for ( const auto& [ code, key ] : keys )
   {
@@ -64,7 +69,7 @@ auto initialize() -> bool
   emscripten_webgl_init_context_attributes( &attributes );
   attributes.majorVersion = 2;
   attributes.alpha = false;
-  attributes.depth = false;
+  attributes.depth = true;
   attributes.antialias = false;
   const auto context =
       emscripten_webgl_create_context( "#canvas", &attributes );
