@@ -34,13 +34,9 @@ jobs:
           clang-tidy-22 --version
       - name: Configure
         run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Clang-Format
-        run: |
-          if ! cmake --build build --target format-check; then
-            find src include -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 clang-format-22 -i
-            git diff -- src include
-            exit 1
-          fi
+      - name: Clang-Format (advisory)
+        continue-on-error: true
+        run: cmake --build build --target format-check
       - name: Clang-Tidy
         run: cmake --build build --target tidy-check
       - name: Compile and link

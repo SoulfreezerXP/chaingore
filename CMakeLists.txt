@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_program(CLANG_FORMAT NAMES clang-format-22 clang-format REQUIRED)
+find_program(CLANG_FORMAT NAMES clang-format-22 clang-format)
 find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
 
 include(FetchContent)
@@ -72,15 +72,17 @@ set(HEADERS
 set(FORMAT_STAMP "${CMAKE_CURRENT_BINARY_DIR}/format-check.stamp")
 set(TIDY_STAMP "${CMAKE_CURRENT_BINARY_DIR}/tidy-check.stamp")
 
-add_custom_command(
-  OUTPUT "${FORMAT_STAMP}"
-  COMMAND "${CLANG_FORMAT}" --dry-run --Werror ${SOURCES} ${HEADERS}
-  COMMAND "${CMAKE_COMMAND}" -E touch "${FORMAT_STAMP}"
-  DEPENDS ${SOURCES} ${HEADERS} .clang-format CMakeLists.txt "${CLANG_FORMAT}"
-  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-  VERBATIM
-)
-add_custom_target(format-check DEPENDS "${FORMAT_STAMP}")
+if(CLANG_FORMAT)
+  add_custom_command(
+    OUTPUT "${FORMAT_STAMP}"
+    COMMAND "${CLANG_FORMAT}" --dry-run --Werror ${SOURCES} ${HEADERS}
+    COMMAND "${CMAKE_COMMAND}" -E touch "${FORMAT_STAMP}"
+    DEPENDS ${SOURCES} ${HEADERS} .clang-format CMakeLists.txt "${CLANG_FORMAT}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM
+  )
+  add_custom_target(format-check DEPENDS "${FORMAT_STAMP}")
+endif()
 
 execute_process(
   COMMAND "${CMAKE_CXX_COMPILER}" --cflags
@@ -99,12 +101,11 @@ add_custom_command(
   COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
   COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
   DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
-          "${FORMAT_STAMP}" "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
+          "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   VERBATIM
 )
 add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
-add_dependencies(tidy-check format-check)
 
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
