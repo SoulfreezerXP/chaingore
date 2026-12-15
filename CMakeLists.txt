@@ -162,5 +162,4 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/trees.png")
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-normal.png")
