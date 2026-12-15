@@ -3,6 +3,7 @@
 #include <GLES3/gl3.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <span>
@@ -211,10 +212,10 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
         type = quad.renderType;
       }
 
-      m_rects.emplace_back( static_cast<float>( quad.position.x ),
-                            static_cast<float>( quad.position.y ),
-                            static_cast<float>( quad.width ),
-                            static_cast<float>( quad.height ) );
+      m_rects.emplace_back(
+          static_cast<float>( std::round( quad.position.x ) ),
+          static_cast<float>( std::round( quad.position.y ) ),
+          static_cast<float>( quad.width ), static_cast<float>( quad.height ) );
       m_rotationLayers.emplace_back( static_cast<float>( quad.rotation ),
                                      static_cast<float>( texture.layer ) );
       m_regions.push_back( texture.region );
