@@ -18,6 +18,7 @@ try {
   await page.waitForFunction(()=>window.isoState.destroyed>0);
   await page.waitForFunction(()=>window.isoState.remaining<8);
   await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(()=>window.isoState.active),1,'Holding Space must keep the saw active');
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
   await page.keyboard.up('Space');
   await page.keyboard.down('ArrowLeft');

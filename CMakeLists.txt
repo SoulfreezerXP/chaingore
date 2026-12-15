@@ -110,6 +110,7 @@ set_target_properties(game PROPERTIES
   SUFFIX ".html"
 )
 target_compile_options(game PRIVATE
+  --use-port=libpng
   -Wall
   -Wextra
   -Wpedantic
@@ -151,4 +152,6 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png")
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png")

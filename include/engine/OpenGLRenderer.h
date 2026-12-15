@@ -33,6 +33,12 @@ private:
   std::array<GLuint, 2> m_textures{};
   Batch m_box;
   Batch m_sphere;
+  Batch m_quad;
+  GLuint m_depthProgram{};
+  GLuint m_shadowFramebuffer{};
+  GLuint m_shadowTexture{};
+  GLint m_depthMatrix{};
+  GLint m_lightMatrix{};
   GLint m_viewProjection{};
   GLint m_camera{};
   GLint m_lightPositions{};

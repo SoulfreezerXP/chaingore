@@ -11,7 +11,7 @@ namespace engine
 {
 using FrameID = std::string_view;
 enum class RenderLayerID : std::uint8_t { World, Overlay };
-enum class Mesh : std::uint8_t { Box, Sphere };
+enum class Mesh : std::uint8_t { Box, Sphere, Quad };
 
 struct Instance
 {
@@ -36,9 +36,13 @@ public:
     {
       m_boxes.push_back( instance );
     }
-    else
+    else if ( mesh == Mesh::Sphere )
     {
       m_spheres.push_back( instance );
+    }
+    else
+    {
+      m_quads.push_back( instance );
     }
   }
 
@@ -48,6 +52,7 @@ public:
   [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
   [[nodiscard]] auto boxes() const -> const std::vector<Instance>& { return m_boxes; }
   [[nodiscard]] auto spheres() const -> const std::vector<Instance>& { return m_spheres; }
+  [[nodiscard]] auto quads() const -> const std::vector<Instance>& { return m_quads; }
   [[nodiscard]] auto lights() -> std::array<Light, 4>& { return m_lights; }
   [[nodiscard]] auto lights() const -> const std::array<Light, 4>& { return m_lights; }
 
@@ -55,12 +60,14 @@ public:
   {
     m_boxes.clear();
     m_spheres.clear();
+    m_quads.clear();
     m_lights = {};
   }
 
 private:
   std::vector<Instance> m_boxes;
   std::vector<Instance> m_spheres;
+  std::vector<Instance> m_quads;
   std::array<Light, 4> m_lights{};
   glm::vec3 m_camera{};
   float m_alpha{};

@@ -1,6 +1,7 @@
 #include "engine/OpenGLRenderer.h"
 
 #include <GLES3/gl3.h>
+#include <png.h>
 
 #include <algorithm>
 #include <array>
@@ -35,6 +36,8 @@ layout(location=4) in vec3 iScale;
 layout(location=5) in vec4 iRotationMaterial;
 layout(location=6) in vec4 iColor;
 uniform mat4 uViewProjection;
+uniform mat4 uLightMatrix;
+out vec4 vShadow;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUV;
@@ -51,6 +54,7 @@ void main(){
   vUV=aUV;
   vLayer=iRotationMaterial.w;
   vColor=iColor;
+  vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
 })GLSL";
 constexpr auto fragmentSource = R"GLSL(#version 300 es
@@ -63,12 +67,25 @@ flat in vec4 vColor;
 flat in float vLayer;
 uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
+uniform sampler2D uShadow;
+in vec4 vShadow;
 uniform vec3 uCamera;
 uniform vec4 uLightPositions[4];
 uniform vec4 uLightColors[4];
 out vec4 outColor;
+float visibility(vec3 n,vec3 key){
+  vec3 s=vShadow.xyz/vShadow.w*.5+.5;
+  if(any(lessThan(s,vec3(0.)))||any(greaterThan(s,vec3(1.)))) return 1.;
+  float bias=max(.0006,.002*(1.-max(dot(n,key),0.)));
+  vec2 texel=1./vec2(textureSize(uShadow,0));
+  float sum=0.;
+  for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)
+    sum+=step(s.z-bias,texture(uShadow,s.xy+vec2(float(x),float(y))*texel).r);
+  return sum/9.;
+}
 void main(){
   vec3 N=normalize(vNormal);
+  vec3 geometricNormal=N;
   vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
   vec2 du1=dFdx(vUV),du2=dFdy(vUV);
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
@@ -76,10 +93,14 @@ void main(){
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
   vec3 bump=texture(uNormal,vec3(vUV,vLayer)).rgb*2.-1.;
   N=normalize(mat3(T*inv,B*inv,N)*bump);
-  vec3 base=texture(uAlbedo,vec3(vUV,vLayer)).rgb*vColor.rgb;
+  vec4 texel=texture(uAlbedo,vec3(vUV,vLayer));
+  if(texel.a<.035) discard;
+  vec3 base=texel.rgb*vColor.rgb;
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
-  vec3 lit=base*(vec3(.42,.46,.49)+vec3(.83,.79,.64)*max(dot(N,key),0.));
+  float shadow=visibility(geometricNormal,key);
+  vec3 lit=base*(vec3(.30,.34,.40)+vec3(1.12,1.04,.87)*max(dot(N,key),0.)*shadow);
+  lit+=vec3(.10,.09,.08)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
     float dist=length(d);
@@ -92,7 +113,7 @@ void main(){
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
   lit=mix(lit,vec3(.13,.17,.13),fog*.20);
-  outColor=vec4(clamp(lit,0.,1.),1.);
+  outColor=vec4(clamp(lit,0.,1.),texel.a);
 })GLSL";
 
 auto compileShader( GLenum type, const char* source ) -> GLuint
@@ -163,69 +184,116 @@ auto sphereVertices() -> std::vector<float>
   return data;
 }
 
-constexpr int textureSize=128;
-constexpr int layers=7;
+constexpr int textureSize=256;
+constexpr int layers=13;
+constexpr GLsizei shadowSize=2048;
+constexpr auto depthSource=R"GLSL(#version 300 es
+precision highp float;
+void main(){}
+)GLSL";
 
-auto heightAt(int x,int y,int layer) -> float
+struct Atlas
 {
-  x=(x+textureSize)%textureSize;
-  y=(y+textureSize)%textureSize;
-  const auto seed=static_cast<std::uint32_t>(x)*73856093U ^ static_cast<std::uint32_t>(y)*19349663U ^ static_cast<std::uint32_t>(layer)*83492791U;
-  const auto grain=static_cast<float>((seed^(seed>>13U))&255U)/255.0F;
-  const auto fx=static_cast<float>(x);
-  const auto fy=static_cast<float>(y);
-  if (layer==0)
+  std::vector<std::uint8_t> pixels;
+  std::size_t width{};
+  std::size_t height{};
+};
+
+auto loadAtlas(const char* path) -> Atlas
+{
+  png_image image{};
+  image.version=PNG_IMAGE_VERSION;
+  if (png_image_begin_read_from_file(&image,path)==0)
   {
-    const auto edge=std::min({x,y,textureSize-1-x,textureSize-1-y});
-    return edge<2 ? .05F : .50F+.07F*std::sin(fx*.28F+fy*.18F)+grain*.08F;
+    std::cerr<<"Cannot read material atlas: "<<path<<'\n';
+    return {};
   }
-  if (layer==1)
+  image.format=PNG_FORMAT_RGBA;
+  Atlas atlas{.pixels=std::vector<std::uint8_t>(PNG_IMAGE_SIZE(image)),
+    .width=image.width,.height=image.height};
+  if (png_image_finish_read(&image,nullptr,atlas.pixels.data(),0,nullptr)==0)
   {
-    const int row=y/16;
-    const int seam=(x+(row%2)*16)%32;
-    return y%16<2 || seam<2 ? .08F : .60F+.13F*grain+.05F*std::sin(fx*.5F);
+    png_image_free(&image);
+    return {};
   }
-  if (layer==2)
-  {
-    return x%16<2 ? .12F : .42F+.12F*std::sin(fx*1.6F+std::sin(fy*.13F))+.04F*grain;
-  }
-  if (layer==3)
-  {
-    return .55F+.06F*grain+.035F*std::sin(fy*2.0F);
-  }
-  if (layer==5)
-  {
-    return .42F+.12F*std::sin(fx*.63F+fy*.49F)+.07F*std::sin(fx*1.9F-fy*2.1F)+.22F*grain;
-  }
-  if (layer==6)
-  {
-    return .48F+.09F*std::sin(fx*.21F+fy*.18F)+.15F*grain;
-  }
-  return .5F+.035F*grain;
+  png_image_free(&image);
+  return atlas;
 }
+
+struct Region
+{
+  int x;
+  int y;
+  int width;
+  int height;
+  bool effect;
+  float bump;
+};
 
 auto byte(float value) -> std::uint8_t
 {
   return static_cast<std::uint8_t>(std::clamp(value,0.0F,1.0F)*255.0F);
 }
 
-auto makeTextures(const std::array<GLuint,2>& textures) -> void
+auto makeTextures(const std::array<GLuint,2>& textures) -> bool
 {
-  constexpr std::array base{glm::vec3{.49F,.51F,.54F},glm::vec3{.61F,.58F,.53F},
-    glm::vec3{.62F,.43F,.25F},glm::vec3{.78F,.81F,.82F},glm::vec3{.88F,.88F,.88F},glm::vec3{.36F,.48F,.25F},glm::vec3{.55F,.46F,.32F}};
+  const auto env=loadAtlas("/assets/iso/environment.png");
+  const auto fx=loadAtlas("/assets/iso/effects.png");
+  if (env.width<1024U||env.height<512U||fx.width<512U||fx.height<180U)
+  {
+    return false;
+  }
+  // Existing artwork, with temporary luminance-derived height fields.
+  constexpr std::array regions{
+    Region{384,130,62,60,false,1.6F},
+    Region{321,2,126,126,false,3.8F},
+    Region{194,131,125,124,false,2.1F},
+    Region{79,17,100,47,true,1.3F},
+    Region{255,365,44,43,false,.7F},
+    Region{2,2,188,188,false,1.7F},
+    Region{194,2,124,124,false,2.5F},
+    Region{594,32,220,122,false,3.2F},
+    Region{194,133,125,120,false,2.7F},
+    Region{263,116,62,57,true,0.0F},
+    Region{328,116,60,57,true,0.0F},
+    Region{390,116,58,57,true,0.0F},
+    Region{454,126,53,36,true,0.0F}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
-  for (int layer=0;layer<layers;++layer)
+  constexpr auto pixelCount=static_cast<std::size_t>(textureSize*textureSize);
+  albedo.reserve(pixelCount*4U*static_cast<std::size_t>(layers));
+  normals.reserve(albedo.capacity());
+  for (const auto& region : regions)
   {
+    std::vector<float> height(pixelCount);
+    const auto& atlas=region.effect?fx:env;
     for (int y=0;y<textureSize;++y)
     {
       for (int x=0;x<textureSize;++x)
       {
-        const auto h=heightAt(x,y,layer);
-        const auto color=base[static_cast<std::size_t>(layer)]*(.48F+h*.83F);
-        const auto n=glm::normalize(glm::vec3{(heightAt(x-1,y,layer)-heightAt(x+1,y,layer))*1.65F,
-          (heightAt(x,y-1,layer)-heightAt(x,y+1,layer))*1.65F,1.0F});
-        albedo.insert(albedo.end(),{byte(color.r),byte(color.g),byte(color.b),255});
+        const auto sx=region.x+x*region.width/textureSize;
+        const auto sy=region.y+(textureSize-1-y)*region.height/textureSize;
+        const auto index=(static_cast<std::size_t>(sy)*atlas.width+static_cast<std::size_t>(sx))*4U;
+        const auto pixel=static_cast<std::size_t>(y*textureSize+x);
+        for (std::size_t k=0;k<4U;++k)
+        {
+          albedo.push_back(atlas.pixels[index+k]);
+        }
+        height[pixel]=(.2126F*static_cast<float>(atlas.pixels[index])+
+          .7152F*static_cast<float>(atlas.pixels[index+1U])+
+          .0722F*static_cast<float>(atlas.pixels[index+2U]))/255.0F;
+      }
+    }
+    const auto sample=[&height](int x,int y) -> float
+    {
+      return height[static_cast<std::size_t>(((y+textureSize)%textureSize)*textureSize+(x+textureSize)%textureSize)];
+    };
+    for (int y=0;y<textureSize;++y)
+    {
+      for (int x=0;x<textureSize;++x)
+      {
+        const auto n=glm::normalize(glm::vec3{(sample(x-2,y)-sample(x+2,y))*region.bump,
+          (sample(x,y-2)-sample(x,y+2))*region.bump,1.0F});
         normals.insert(normals.end(),{byte(n.x*.5F+.5F),byte(n.y*.5F+.5F),byte(n.z*.5F+.5F),255});
       }
     }
@@ -235,7 +303,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> void
   {
     glActiveTexture(GL_TEXTURE0+static_cast<GLenum>(i));
     glBindTexture(GL_TEXTURE_2D_ARRAY,textures[i]);
-    glTexStorage3D(GL_TEXTURE_2D_ARRAY,8,GL_RGBA8,textureSize,textureSize,layers);
+    glTexStorage3D(GL_TEXTURE_2D_ARRAY,9,GL_RGBA8,textureSize,textureSize,layers);
     glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,0,textureSize,textureSize,layers,GL_RGBA,GL_UNSIGNED_BYTE,data[i]);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -243,6 +311,19 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> void
     glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_T,GL_REPEAT);
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
   }
+  return glGetError()==GL_NO_ERROR;
+}
+
+auto quadVertices() -> std::vector<float>
+{
+  std::vector<float> data;
+  constexpr std::array corners{glm::vec2{0,0},glm::vec2{1,0},glm::vec2{1,1},
+    glm::vec2{0,0},glm::vec2{1,1},glm::vec2{0,1}};
+  for (const auto& uv : corners)
+  {
+    appendVertex(data,{uv.x-.5F,uv.y-.5F,0},{0,0,1},uv);
+  }
+  return data;
 }
 } // namespace
 
@@ -325,9 +406,56 @@ auto OpenGLRenderer::initialize() -> bool
   glUniform1i(glGetUniformLocation(m_program,"uAlbedo"),0);
   glUniform1i(glGetUniformLocation(m_program,"uNormal"),1);
   glGenTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
-  makeTextures(m_textures);
+  if (!makeTextures(m_textures))
+  {
+    return false;
+  }
   initializeBatch(m_box,boxVertices());
   initializeBatch(m_sphere,sphereVertices());
+  initializeBatch(m_quad,quadVertices());
+  const auto dvs=compileShader(GL_VERTEX_SHADER,vertexSource);
+  const auto dfs=compileShader(GL_FRAGMENT_SHADER,depthSource);
+  if (dvs==0 || dfs==0)
+  {
+    glDeleteShader(dvs);
+    glDeleteShader(dfs);
+    return false;
+  }
+  m_depthProgram=glCreateProgram();
+  glAttachShader(m_depthProgram,dvs);
+  glAttachShader(m_depthProgram,dfs);
+  glLinkProgram(m_depthProgram);
+  glDeleteShader(dvs);
+  glDeleteShader(dfs);
+  glGetProgramiv(m_depthProgram,GL_LINK_STATUS,&linked);
+  if (linked==GL_FALSE)
+  {
+    return false;
+  }
+  m_depthMatrix=glGetUniformLocation(m_depthProgram,"uViewProjection");
+  m_lightMatrix=glGetUniformLocation(m_program,"uLightMatrix");
+  glUniform1i(glGetUniformLocation(m_program,"uShadow"),2);
+  glGenTextures(1,&m_shadowTexture);
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D,m_shadowTexture);
+  glTexStorage2D(GL_TEXTURE_2D,1,GL_DEPTH_COMPONENT24,shadowSize,shadowSize);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1,&m_shadowFramebuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER,m_shadowFramebuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,m_shadowTexture,0);
+  constexpr GLenum none=GL_NONE;
+  glDrawBuffers(1,&none);
+  glReadBuffer(GL_NONE);
+  const auto complete=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+  glBindFramebuffer(GL_FRAMEBUFFER,0);
+  if (!complete || glGetError()!=GL_NO_ERROR)
+  {
+    std::cerr<<"Shadow framebuffer initialization failed\n";
+    return false;
+  }
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LEQUAL);
   glDisable(GL_CULL_FACE);
@@ -342,10 +470,26 @@ auto OpenGLRenderer::prepareResources(std::span<const FrameID>) -> bool
 
 auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
 {
+  const auto center=renderQueue.camera();
+  const auto key=glm::normalize(glm::vec3{-.6F,-.4F,1.0F});
+  const auto lightMatrix=glm::ortho(-15.0F,15.0F,-15.0F,15.0F,.1F,70.0F)*
+    glm::lookAt(center+key*30.0F,center,glm::vec3{0,0,1});
+  glBindFramebuffer(GL_FRAMEBUFFER,m_shadowFramebuffer);
+  glViewport(0,0,shadowSize,shadowSize);
+  glClear(GL_DEPTH_BUFFER_BIT);
+  glUseProgram(m_depthProgram);
+  glUniformMatrix4fv(m_depthMatrix,1,GL_FALSE,glm::value_ptr(lightMatrix));
+  glEnable(GL_POLYGON_OFFSET_FILL);
+  glPolygonOffset(1.5F,2.0F);
+  drawBatch(m_box,renderQueue.boxes());
+  drawBatch(m_sphere,renderQueue.spheres());
+  glDisable(GL_POLYGON_OFFSET_FILL);
+  glBindFramebuffer(GL_FRAMEBUFFER,0);
+  glViewport(0,0,1024,768);
   glClearColor(.035F,.044F,.06F,1.0F);
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   glUseProgram(m_program);
-  const auto center=renderQueue.camera();
+  glUniformMatrix4fv(m_lightMatrix,1,GL_FALSE,glm::value_ptr(lightMatrix));
   const auto eye=center+glm::vec3{12,-12,16};
   const auto matrix=glm::ortho(-10.8F,10.8F,-8.1F,8.1F,.1F,65.0F)*
     glm::lookAt(eye,center,glm::vec3{0,0,1});
@@ -362,12 +506,18 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUniform4fv(m_lightColors,static_cast<GLsizei>(colors.size()),glm::value_ptr(colors.front()));
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_FALSE);
+  drawBatch(m_quad,renderQueue.quads());
+  glDepthMask(GL_TRUE);
+  glDisable(GL_BLEND);
   glBindVertexArray(0);
 }
 
 auto OpenGLRenderer::terminate() -> void
 {
-  for (const auto* batch : {&m_box,&m_sphere})
+  for (const auto* batch : {&m_box,&m_sphere,&m_quad})
   {
     glDeleteVertexArrays(1,&batch->vao);
     glDeleteBuffers(1,&batch->vertices);
@@ -375,8 +525,15 @@ auto OpenGLRenderer::terminate() -> void
   }
   glDeleteTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
   glDeleteProgram(m_program);
+  glDeleteProgram(m_depthProgram);
+  glDeleteFramebuffers(1,&m_shadowFramebuffer);
+  glDeleteTextures(1,&m_shadowTexture);
   m_box={};
   m_sphere={};
+  m_quad={};
+  m_depthProgram=0;
+  m_shadowFramebuffer=0;
+  m_shadowTexture=0;
   m_textures={};
   m_program=0;
 }

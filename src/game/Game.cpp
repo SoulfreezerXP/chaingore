@@ -21,8 +21,7 @@ namespace game
 namespace
 {
 constexpr float pi=std::numbers::pi_v<float>;
-constexpr float attackDuration=.78F;
-constexpr float restAngle=0.0F;
+
 constexpr std::size_t particleLimit=20000;
 
 auto direction(float angle) -> glm::vec2
@@ -60,14 +59,16 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
     return {position+forward*f+right*r,z};
   };
   const float bob=std::sin(phase*2.0F)*.035F;
-  const glm::vec4 coat{.52F,.59F,.48F,0};
-  const glm::vec4 dark{.23F,.28F,.29F,0};
+  const glm::vec4 coat{.86F,.90F,.77F,0};
+  const glm::vec4 dark{.48F,.54F,.56F,0};
   const glm::vec4 skin{.91F,.68F,.49F,0};
   const glm::vec4 steel{.73F,.78F,.82F,0};
   oval(queue,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,4},coat);
   oval(queue,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,4},skin);
   oval(queue,point(.06F,0,1.63F+bob),{.51F,.52F,.32F},{angle,0,0,3},{.35F,.39F,.38F,0});
   oval(queue,point(.28F,0,1.48F+bob),{.12F,.39F,.14F},{angle,0,0,3},{.20F,.29F,.31F,0});
+  box(queue,point(.25F,0,1.10F+bob),{.13F,.52F,.46F},{angle,0,0,4},{.68F,.73F,.55F,0});
+  box(queue,point(0,0,.69F+bob),{.53F,.65F,.12F},{angle,0,0,3},{.45F,.41F,.32F,0});
   oval(queue,point(-.19F,0,1.02F+bob),{.26F,.48F,.48F},{angle,0,0,3},dark);
   for (const int i : {-1,1})
   {
@@ -138,23 +139,22 @@ auto Game::reset() -> void
   m_previous=m_position;
   m_facing=0;
   m_previousFacing=0;
-  m_sawAngle=restAngle;
+  m_sawAngle=0.0F;
   m_previousSawAngle=m_sawAngle;
   m_sawHeight=.63F;
   m_previousSawHeight=m_sawHeight;
-  m_attackTime=-1.0F;
   m_deploy=0;
   m_previousDeploy=0;
   m_attacks=0;
   m_time=0;
   m_walk=0;
   m_previousWalk=0;
-  m_sawLength=1.8F;
+  m_sawLength=2.2F;
   m_destroyed=0;
   m_seed=725719U;
   m_cutting=false;
   m_enemies.clear();
-  for (const auto& pos : {glm::vec2{-1.1F,1.1F},glm::vec2{-5.5F,-3.0F},
+  for (const auto& pos : {glm::vec2{-.8F,.12F},glm::vec2{-5.5F,-3.0F},
     glm::vec2{3.0F,-2.5F},glm::vec2{6.5F,5.0F},glm::vec2{-7.0F,5.5F},
     glm::vec2{4.0F,7.0F},glm::vec2{-8.0F,-5.0F},glm::vec2{8.0F,-7.0F}})
   {
@@ -299,12 +299,11 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     }
     else if (event.pressed)
     {
-      m_pressed.insert(event.key);
-      if (event.key==Key::Space && m_attackTime<0.0F)
+      if (event.key==Key::Space && !m_pressed.contains(Key::Space))
       {
-        m_attackTime=0.0F;
         ++m_attacks;
       }
+      m_pressed.insert(event.key);
       if (event.key==Key::R)
       {
         reset();
@@ -357,46 +356,14 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   }
   m_sawLength=std::clamp(m_sawLength+dt*2.0F*(static_cast<float>(m_pressed.contains(Key::E))-
     static_cast<float>(m_pressed.contains(Key::Q))),.6F,3.8F);
-  m_cutting=false;
-  float angle=restAngle;
-  float height=.63F;
-  m_deploy=0.0F;
-  if (m_attackTime>=0.0F)
-  {
-    m_attackTime+=dt;
-    const auto t=std::min(m_attackTime/attackDuration,1.0F);
-    const auto smooth=[](float v) -> float
-    {
-      return v*v*(3.0F-2.0F*v);
-    };
-    m_deploy=std::min({t/.22F,(1.0F-t)/.18F,1.0F});
-    if (t<.30F)
-    {
-      angle=std::lerp(restAngle,1.75F,smooth(t/.30F));
-    }
-    else if (t<.75F)
-    {
-      angle=std::lerp(1.75F,-1.75F,smooth((t-.30F)/.45F));
-      m_cutting=true;
-    }
-    else
-    {
-      angle=std::lerp(-1.75F,restAngle,smooth((t-.75F)/.25F));
-    }
-    height=std::lerp(.63F,1.02F,std::sin(t*pi));
-    if (t>=1.0F)
-    {
-      m_attackTime=-1.0F;
-    }
-  }
-  m_sawAngle=turn(m_sawAngle,m_facing+angle,dt*40.0F);
-  m_sawHeight=height;
+  const bool heldSaw=m_pressed.contains(Key::Space);
+  m_deploy=std::clamp(m_deploy+dt*(heldSaw?9.0F:-7.0F),0.0F,1.0F);
+  m_cutting=heldSaw&&m_deploy>.85F;
+  m_sawAngle=turn(m_sawAngle,m_facing,dt*9.0F);
+  m_sawHeight=std::lerp(.63F,.98F,m_deploy);
   if (m_cutting)
   {
-    for (int i=1;i<=4;++i)
-    {
-      cut(std::lerp(m_previousSawAngle,m_sawAngle,static_cast<float>(i)*.25F));
-    }
+    cut(m_sawAngle);
   }
   for (auto& enemy : m_enemies)
   {
@@ -440,7 +407,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
-    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_attackTime>=0.0F));
+    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
   }
 }
 
@@ -459,7 +426,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     {
       const auto fx=static_cast<float>(x);
       const auto fy=static_cast<float>(y);
-      const auto tint=.82F+static_cast<float>((x*x+3*y*y+2*x*y)%9)*.025F;
+      constexpr float tint=1.0F;
       const bool path=std::abs(y+5)<=1 || (x>=1&&x<=7&&y>=-3&&y<=3);
       box(queue,{fx,fy,-.13F},{1.0F,1.0F,.24F},{0,0,0,path?6.0F:5.0F},{tint,tint,tint,0});
     }
@@ -469,14 +436,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   {
     for (const float side : {-1.0F,1.0F})
     {
-      box(queue,{4.25F,side*1.95F,3.18F},{7.25F,4.35F,.18F},{0,0,-side*.37F,2},{.50F,.36F,.30F,0});
+      box(queue,{4.25F,side*1.95F,3.18F},{7.25F,4.35F,.18F},{0,0,-side*.37F,7},{1.0F,1.0F,1.0F,0});
     }
   }
   for (const auto& block : m_blocks)
   {
     if (block.alive)
     {
-      const auto shade=.83F+.12F*std::sin(block.position.x*3.0F+block.position.y*5.0F+block.position.z);
+      constexpr float shade=1.0F;
       box(queue,block.position,block.scale,{0,0,0,1},{shade,shade,shade,0});
     }
   }
@@ -484,10 +451,16 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
     glm::vec2{9.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
   {
-    oval(queue,{pos,.02F},{2.5F,2.0F,.035F},{0,0,0,5},{.38F,.42F,.30F,0});
-    box(queue,{pos,1.25F},{.42F,.42F,2.5F},{0,0,0,2},{.60F,.48F,.35F,0});
-    oval(queue,{pos,2.85F},{2.25F,2.1F,2.5F},{0,0,0,5},{.55F,.77F,.43F,0});
-    oval(queue,{pos.x+.6F,pos.y-.3F,3.45F},{1.8F,1.6F,1.7F},{0,0,0,5},{.66F,.81F,.49F,0});
+    box(queue,{pos,1.25F},{.42F,.42F,2.5F},{0,0,0,8},{.83F,.77F,.69F,0});
+    for (int branch=0;branch<9;++branch)
+    {
+      const auto angle=static_cast<float>(branch)*2.39996F;
+      const auto d=direction(angle);
+      const auto z=2.25F+static_cast<float>(branch%4)*.43F;
+      const auto radius=.55F+static_cast<float>(branch%3)*.17F;
+      const auto shade=.70F+static_cast<float>(branch%4)*.08F;
+      oval(queue,{pos+d*radius,z},{1.30F,1.12F,1.48F},{angle,0,.15F,5},{shade,shade,shade,0});
+    }
   }
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
@@ -499,20 +472,18 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
     oval(queue,{pos.x,pos.y-.39F,.53F},{.16F,.09F,.17F},{0,0,0,3},{1,.67F,.15F,.18F});
   }
-  oval(queue,{p,.015F},{.75F,.75F,.035F},{0,0,0,4},{.10F,.10F,.11F,0});
   actor(queue,p,facing,phase,saw,m_sawLength,std::lerp(m_previousSawHeight,m_sawHeight,alpha),std::lerp(m_previousDeploy,m_deploy,alpha),m_cutting);
   for (const auto& enemy : m_enemies)
   {
     const auto ep=enemy.previous+(enemy.position-enemy.previous)*alpha;
     if (!enemy.alive)
     {
-      oval(queue,{ep,.025F},{1.10F,.85F,.035F},{0,0,0,4},{.34F,.018F,.015F,0});
+      shape(queue,engine::Mesh::Quad,{ep,.025F},{1.35F,1.1F,1.0F},{ep.x,0,0,10},{1,1,1,0});
       continue;
     }
     const auto d=direction(enemy.facing);
     const glm::vec2 side{-d.y,d.x};
     const auto sway=std::sin(m_time*8.0F+ep.x)*.18F;
-    oval(queue,{ep,.02F},{.70F,.70F,.035F},{0,0,0,4},{.11F,.12F,.09F,0});
     oval(queue,{ep,.88F},{.48F,.62F,.70F},{enemy.facing,0,0,4},{.30F,.26F,.19F,0});
     oval(queue,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,4},{.58F,.64F,.45F,0});
     for (const float sign : {-1.0F,1.0F})
@@ -529,7 +500,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     const float size=part.size;
     if (part.blood)
     {
-      box(queue,pos,{size*.70F,size*.45F,size*.45F},{part.spin,0,0,4},{.58F,.025F,.018F,0});
+      shape(queue,engine::Mesh::Quad,pos,{size*2.7F,size*2.7F,1.0F},{-.785F,0,.81F,9.0F+std::floor(std::fmod(part.spin,3.0F))},{1,1,1,0});
     }
     else if (part.spark)
     {

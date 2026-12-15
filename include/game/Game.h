@@ -69,7 +69,6 @@ private:
   float m_previousSawHeight{.63F};
   float m_deploy{};
   float m_previousDeploy{};
-  float m_attackTime{-1.0F};
   int m_attacks{};
   float m_time{};
   float m_walk{};
