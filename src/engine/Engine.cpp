@@ -84,7 +84,7 @@ auto Engine::loop( double time ) -> bool
     return true;
   }
 
-  constexpr double tickTime = 20.0;
+  constexpr double tickTime = 1000.0 / 120.0;
   constexpr double maxFrameTime = 100.0;
   if ( m_previousTime >= 0.0 )
   {
