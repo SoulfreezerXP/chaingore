@@ -110,7 +110,6 @@ set_target_properties(game PROPERTIES
   SUFFIX ".html"
 )
 target_compile_options(game PRIVATE
-  --use-port=libpng
   -Wall
   -Wextra
   -Wpedantic

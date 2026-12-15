@@ -245,22 +245,22 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
   }
   // Existing artwork, with temporary luminance-derived height fields.
   constexpr std::array regions{
-    Region{384,130,62,60,false,1.6F},
-    Region{321,2,126,126,false,3.8F},
-    Region{194,131,125,124,false,2.1F},
-    Region{79,17,100,47,true,1.3F},
-    Region{255,365,44,43,false,.7F},
-    Region{2,2,188,188,false,1.7F},
-    Region{194,2,124,124,false,2.5F},
-    Region{594,32,220,122,false,3.2F},
-    Region{194,133,125,120,false,2.7F},
-    Region{263,116,62,57,true,0.0F},
-    Region{328,116,60,57,true,0.0F},
-    Region{390,116,58,57,true,0.0F},
-    Region{454,126,53,36,true,0.0F}};
+    Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
+    Region{.x=321,.y=2,.width=126,.height=126,.effect=false,.bump=3.8F},
+    Region{.x=194,.y=131,.width=125,.height=124,.effect=false,.bump=2.1F},
+    Region{.x=79,.y=17,.width=100,.height=47,.effect=true,.bump=1.3F},
+    Region{.x=255,.y=365,.width=44,.height=43,.effect=false,.bump=.7F},
+    Region{.x=2,.y=2,.width=188,.height=188,.effect=false,.bump=1.7F},
+    Region{.x=194,.y=2,.width=124,.height=124,.effect=false,.bump=2.5F},
+    Region{.x=594,.y=32,.width=220,.height=122,.effect=false,.bump=3.2F},
+    Region{.x=194,.y=133,.width=125,.height=120,.effect=false,.bump=2.7F},
+    Region{.x=263,.y=116,.width=62,.height=57,.effect=true,.bump=0.0F},
+    Region{.x=328,.y=116,.width=60,.height=57,.effect=true,.bump=0.0F},
+    Region{.x=390,.y=116,.width=58,.height=57,.effect=true,.bump=0.0F},
+    Region{.x=454,.y=126,.width=53,.height=36,.effect=true,.bump=0.0F}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
-  constexpr auto pixelCount=static_cast<std::size_t>(textureSize*textureSize);
+  constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);
   albedo.reserve(pixelCount*4U*static_cast<std::size_t>(layers));
   normals.reserve(albedo.capacity());
   for (const auto& region : regions)
@@ -274,7 +274,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
         const auto sx=region.x+x*region.width/textureSize;
         const auto sy=region.y+(textureSize-1-y)*region.height/textureSize;
         const auto index=(static_cast<std::size_t>(sy)*atlas.width+static_cast<std::size_t>(sx))*4U;
-        const auto pixel=static_cast<std::size_t>(y*textureSize+x);
+        const auto pixel=static_cast<std::size_t>(y)*static_cast<std::size_t>(textureSize)+static_cast<std::size_t>(x);
         for (std::size_t k=0;k<4U;++k)
         {
           albedo.push_back(atlas.pixels[index+k]);
@@ -286,7 +286,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     }
     const auto sample=[&height](int x,int y) -> float
     {
-      return height[static_cast<std::size_t>(((y+textureSize)%textureSize)*textureSize+(x+textureSize)%textureSize)];
+      return height[static_cast<std::size_t>((y+textureSize)%textureSize)*static_cast<std::size_t>(textureSize)+static_cast<std::size_t>((x+textureSize)%textureSize)];
     };
     for (int y=0;y<textureSize;++y)
     {
