@@ -44,20 +44,20 @@ auto Game::update( double, engine::EventQueue& eventQueue ) -> void
     }
   }
 
-  const auto left = m_pressedKeys.contains( Key::Left ) ||
-                    m_pressedKeys.contains( Key::A );
-  const auto right = m_pressedKeys.contains( Key::Right ) ||
-                     m_pressedKeys.contains( Key::D );
-  const auto up = m_pressedKeys.contains( Key::Up ) ||
-                  m_pressedKeys.contains( Key::W );
-  const auto down = m_pressedKeys.contains( Key::Down ) ||
-                    m_pressedKeys.contains( Key::S );
-  m_engine->addCommand( { .objectId = Player::kId,
-                          .action = Player::kMove,
-                          .value = { static_cast<double>( right ) -
-                                         static_cast<double>( left ),
-                                     static_cast<double>( down ) -
-                                         static_cast<double>( up ) } } );
+  const auto left =
+      m_pressedKeys.contains( Key::Left ) || m_pressedKeys.contains( Key::A );
+  const auto right =
+      m_pressedKeys.contains( Key::Right ) || m_pressedKeys.contains( Key::D );
+  const auto up =
+      m_pressedKeys.contains( Key::Up ) || m_pressedKeys.contains( Key::W );
+  const auto down =
+      m_pressedKeys.contains( Key::Down ) || m_pressedKeys.contains( Key::S );
+  m_engine->addCommand(
+      { .objectId = Player::kId,
+        .action = Player::kMove,
+        .value = {
+            static_cast<double>( right ) - static_cast<double>( left ),
+            static_cast<double>( down ) - static_cast<double>( up ) } } );
 }
 
 auto Game::draw( engine::RenderQueue& ) -> void

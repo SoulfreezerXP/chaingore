@@ -2,9 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <queue>
-
 #include <glm/vec2.hpp>
+#include <queue>
 
 namespace engine
 {

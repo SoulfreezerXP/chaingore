@@ -1,5 +1,7 @@
 #include "engine/TextureAtlas.h"
 
+#include <png.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -7,11 +9,9 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
-
-#include <nlohmann/json.hpp>
-#include <png.h>
 
 namespace engine
 {
@@ -50,8 +50,7 @@ TextureAtlas::~TextureAtlas()
   clear();
 }
 
-auto TextureAtlas::prepareResources( std::span<const FrameID> frameIds )
-    -> bool
+auto TextureAtlas::prepareResources( std::span<const FrameID> frameIds ) -> bool
 {
   clear();
   std::map<std::string, std::size_t> imageLayers;
@@ -81,7 +80,7 @@ auto TextureAtlas::prepareResources( std::span<const FrameID> frameIds )
     const auto& definition = metadata.at( key );
     const auto path = directory + definition.at( "file" ).get<std::string>();
     const auto region = definition.at( "region" ).get<std::array<int, 4>>();
-    const auto [entry, inserted] =
+    const auto [ entry, inserted ] =
         imageLayers.try_emplace( path, images.size() );
 
     if ( inserted )
@@ -105,11 +104,11 @@ auto TextureAtlas::prepareResources( std::span<const FrameID> frameIds )
     }
 
     m_frames.emplace(
-        key, FrameTextures{ .spriteTexture = {
-                                .layer = static_cast<GLint>( entry->second ),
-                                .region = glm::vec4{ region[ 0 ], region[ 1 ],
-                                                     region[ 2 ], region[ 3 ] }
-                            } } );
+        key, FrameTextures{
+                 .spriteTexture = {
+                     .layer = static_cast<GLint>( entry->second ),
+                     .region = glm::vec4{ region[ 0 ], region[ 1 ], region[ 2 ],
+                                          region[ 3 ] } } } );
   }
 
   if ( images.empty() )
@@ -145,11 +144,10 @@ auto TextureAtlas::prepareResources( std::span<const FrameID> frameIds )
     ++layer;
   }
 
-  for ( auto& [key, frame] : m_frames )
+  for ( auto& [ key, frame ] : m_frames )
   {
     frame.spriteTexture.textureId = m_textureArray;
-    frame.spriteTexture.region /=
-        glm::vec4{ width, height, width, height };
+    frame.spriteTexture.region /= glm::vec4{ width, height, width, height };
   }
 
   return glGetError() == GL_NO_ERROR;

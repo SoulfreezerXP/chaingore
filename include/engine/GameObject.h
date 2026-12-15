@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-
 #include <glm/vec3.hpp>
 
 #include "engine/RenderQueue.h"

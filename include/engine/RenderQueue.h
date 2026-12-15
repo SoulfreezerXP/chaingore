@@ -3,11 +3,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <glm/vec3.hpp>
 #include <span>
 #include <string_view>
 #include <vector>
-
-#include <glm/vec3.hpp>
 
 namespace engine
 {

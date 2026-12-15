@@ -3,9 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
-
 #include <glm/vec2.hpp>
+#include <span>
 
 #include "engine/AnimationContainer.h"
 #include "engine/GameObject.h"
@@ -19,8 +18,7 @@ public:
   static constexpr std::size_t kId = 1;
   static constexpr std::uint32_t kMove = 1;
   static constexpr std::array<engine::FrameID, 3> kFrameIds{
-    "player.idle", "player.walk.0", "player.walk.1"
-  };
+      "player.idle", "player.walk.0", "player.walk.1" };
 
   Player();
   auto initialize() -> void override;
@@ -30,8 +28,7 @@ public:
 
 private:
   glm::dvec2 m_direction{};
-  engine::AnimationContainer m_animation{
-    std::span{ kFrameIds }.subspan( 1 ), 0.15
-  };
+  engine::AnimationContainer m_animation{ std::span{ kFrameIds }.subspan( 1 ),
+                                          0.15 };
 };
 }  // namespace game

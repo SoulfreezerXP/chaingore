@@ -8,8 +8,8 @@
 #include "engine/EventQueue.h"
 #include "engine/GameObject.h"
 #include "engine/InputProcessor.h"
-#include "engine/Renderer.h"
 #include "engine/RenderQueue.h"
+#include "engine/Renderer.h"
 
 namespace engine
 {

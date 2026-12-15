@@ -1,12 +1,12 @@
 #pragma once
 
+#include <GLES3/gl3.h>
+
 #include <functional>
+#include <glm/vec4.hpp>
 #include <map>
 #include <span>
 #include <string>
-
-#include <GLES3/gl3.h>
-#include <glm/vec4.hpp>
 
 #include "engine/RenderQueue.h"
 

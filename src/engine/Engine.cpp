@@ -10,8 +10,8 @@
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/GameObject.h"
-#include "engine/Renderer.h"
 #include "engine/RenderQueue.h"
+#include "engine/Renderer.h"
 #include "engine/platform/Platform.h"
 
 namespace engine

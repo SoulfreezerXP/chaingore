@@ -18,18 +18,17 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
     -> bool
 {
   constexpr std::array keys{
-    std::pair{ std::string_view{ "Escape" }, Key::Escape },
-    std::pair{ std::string_view{ "ArrowLeft" }, Key::Left },
-    std::pair{ std::string_view{ "ArrowRight" }, Key::Right },
-    std::pair{ std::string_view{ "ArrowUp" }, Key::Up },
-    std::pair{ std::string_view{ "ArrowDown" }, Key::Down },
-    std::pair{ std::string_view{ "KeyA" }, Key::A },
-    std::pair{ std::string_view{ "KeyD" }, Key::D },
-    std::pair{ std::string_view{ "KeyW" }, Key::W },
-    std::pair{ std::string_view{ "KeyS" }, Key::S }
-  };
+      std::pair{ std::string_view{ "Escape" }, Key::Escape },
+      std::pair{ std::string_view{ "ArrowLeft" }, Key::Left },
+      std::pair{ std::string_view{ "ArrowRight" }, Key::Right },
+      std::pair{ std::string_view{ "ArrowUp" }, Key::Up },
+      std::pair{ std::string_view{ "ArrowDown" }, Key::Down },
+      std::pair{ std::string_view{ "KeyA" }, Key::A },
+      std::pair{ std::string_view{ "KeyD" }, Key::D },
+      std::pair{ std::string_view{ "KeyW" }, Key::W },
+      std::pair{ std::string_view{ "KeyS" }, Key::S } };
 
-  for ( const auto& [code, key] : keys )
+  for ( const auto& [ code, key ] : keys )
   {
     if ( code == event->code )
     {
@@ -101,8 +100,8 @@ auto terminate() -> void
   emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
   emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                    false, nullptr );
-  emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
-                                 false, nullptr );
+  emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false,
+                                 nullptr );
   const auto context = emscripten_webgl_get_current_context();
   if ( context > 0 )
   {

@@ -1,13 +1,13 @@
 #include "engine/OpenGLRenderer.h"
 
+#include <GLES3/gl3.h>
+
 #include <array>
 #include <cstddef>
-#include <iostream>
-#include <span>
-
-#include <GLES3/gl3.h>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
+#include <iostream>
+#include <span>
 
 #include "engine/RenderQueue.h"
 
@@ -62,7 +62,7 @@ auto compileShader( GLenum type, const char* source ) -> GLuint
   {
     std::array<GLchar, 512> log{};
     glGetShaderInfoLog( shader, static_cast<GLsizei>( log.size() ), nullptr,
-                       log.data() );
+                        log.data() );
     std::cerr << log.data() << '\n';
     glDeleteShader( shader );
     return 0;
@@ -99,8 +99,8 @@ auto OpenGLRenderer::initialize() -> bool
   if ( success == GL_FALSE )
   {
     std::array<GLchar, 512> log{};
-    glGetProgramInfoLog( m_program, static_cast<GLsizei>( log.size() ),
-                        nullptr, log.data() );
+    glGetProgramInfoLog( m_program, static_cast<GLsizei>( log.size() ), nullptr,
+                         log.data() );
     std::cerr << log.data() << '\n';
     return false;
   }
@@ -136,8 +136,7 @@ auto OpenGLRenderer::prepareResources( std::span<const FrameID> frameIds )
   return m_textureAtlas.prepareResources( frameIds );
 }
 
-auto OpenGLRenderer::drawInstances( GLuint textureId, RenderType type )
-    -> void
+auto OpenGLRenderer::drawInstances( GLuint textureId, RenderType type ) -> void
 {
   if ( m_rects.empty() )
   {
@@ -208,7 +207,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
                             static_cast<float>( quad.width ),
                             static_cast<float>( quad.height ) );
       m_rotationLayers.emplace_back( static_cast<float>( quad.rotation ),
-                                      static_cast<float>( texture.layer ) );
+                                     static_cast<float>( texture.layer ) );
       m_regions.push_back( texture.region );
     }
     drawInstances( textureId, type );

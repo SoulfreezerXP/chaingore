@@ -1,15 +1,15 @@
 #pragma once
 
+#include <GLES3/gl3.h>
+
 #include <array>
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
 #include <span>
 #include <vector>
 
-#include <GLES3/gl3.h>
-#include <glm/vec2.hpp>
-#include <glm/vec4.hpp>
-
-#include "engine/Renderer.h"
 #include "engine/RenderQueue.h"
+#include "engine/Renderer.h"
 #include "engine/TextureAtlas.h"
 
 namespace engine
