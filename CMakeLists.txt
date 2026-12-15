@@ -146,6 +146,7 @@ target_link_options(game PRIVATE
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
+  -sALLOW_MEMORY_GROWTH=1
   -sMIN_WEBGL_VERSION=2
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng

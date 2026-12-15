@@ -5,8 +5,9 @@ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use
 try {
   const page=await browser.newPage({viewport:{width:1100,height:840}});
   const errors=[];
-  page.on('pageerror',e=>errors.push(String(e)));
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('pageerror',e=>{errors.push(String(e));console.error('Browser page error:',e);});
+  page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error('Browser console error:',m.text());}});
+  page.on('requestfailed',request=>console.error('Browser request failed:',request.url(),request.failure()?.errorText));
   await page.goto('http://127.0.0.1:8765/index.html');
   await page.waitForFunction(()=>window.isoState, undefined, {timeout:30000});
   const first=await page.evaluate(()=>window.isoState);
