@@ -24,7 +24,7 @@ public:
   auto initialize() -> void override;
   auto addCommand( const engine::Command& command ) -> void override;
   auto update( double deltaTime ) -> void override;
-  auto draw( engine::RenderQueue& renderQueue ) -> void override;
+  auto draw( engine::RenderQueue& renderQueue, double alpha ) -> void override;
 
 private:
   glm::dvec2 m_direction{};

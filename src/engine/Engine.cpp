@@ -64,6 +64,7 @@ auto Engine::setPaused( bool paused ) -> void
 auto Engine::addGameObject( std::unique_ptr<GameObject> object ) -> void
 {
   object->initialize();
+  object->savePreviousPosition();
   m_gameObjects.push_back( std::move( object ) );
 }
 
@@ -117,6 +118,7 @@ auto Engine::loop( double time ) -> FrameResult
     {
       for ( const auto& object : m_gameObjects )
       {
+        object->savePreviousPosition();
         object->update( tickTime / 1000.0 );
       }
       ++ticks;
@@ -132,9 +134,10 @@ auto Engine::loop( double time ) -> FrameResult
 
   m_renderQueue.clear();
   m_game->draw( m_renderQueue );
+  const auto alpha = m_accumulator / tickTime;
   for ( const auto& object : m_gameObjects )
   {
-    object->draw( m_renderQueue );
+    object->draw( m_renderQueue, alpha );
   }
   m_renderer->render( m_renderQueue );
   return { .running = true, .ticks = ticks };

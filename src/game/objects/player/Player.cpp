@@ -48,12 +48,12 @@ auto Player::update( double deltaTime ) -> void
   m_animation.update( deltaTime );
 }
 
-auto Player::draw( engine::RenderQueue& renderQueue ) -> void
+auto Player::draw( engine::RenderQueue& renderQueue, double alpha ) -> void
 {
   const auto frameId = glm::length( m_direction ) == 0.0
                            ? kFrameIds.front()
                            : m_animation.getFrameId();
-  renderQueue.addQuad( { .position = getPosition(),
+  renderQueue.addQuad( { .position = getRenderPosition( alpha ),
                          .width = getWidth(),
                          .height = getHeight(),
                          .rotation = getRotation(),

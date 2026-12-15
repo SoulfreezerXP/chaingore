@@ -21,7 +21,12 @@ public:
   virtual auto initialize() -> void = 0;
   virtual auto addCommand( const Command& command ) -> void = 0;
   virtual auto update( double deltaTime ) -> void = 0;
-  virtual auto draw( RenderQueue& renderQueue ) -> void = 0;
+  virtual auto draw( RenderQueue& renderQueue, double alpha ) -> void = 0;
+
+  auto savePreviousPosition() -> void
+  {
+    m_previousPosition = m_position;
+  }
 
 protected:
   explicit GameObject( std::size_t id ) : m_id( id )
@@ -31,6 +36,11 @@ protected:
   [[nodiscard]] auto getPosition() const -> const glm::dvec3&
   {
     return m_position;
+  }
+
+  [[nodiscard]] auto getRenderPosition( double alpha ) const -> glm::dvec3
+  {
+    return m_previousPosition + ( m_position - m_previousPosition ) * alpha;
   }
 
   auto setPosition( const glm::dvec3& position ) -> void
@@ -75,6 +85,7 @@ protected:
 
 private:
   glm::dvec3 m_position{};
+  glm::dvec3 m_previousPosition{};
   double m_width{};
   double m_height{};
   double m_rotation{};
