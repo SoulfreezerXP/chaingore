@@ -54,6 +54,23 @@ void main(){
   vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
   vUV=aUV;
   vLayer=iRotationMaterial.w;
+  // Object-specific surface artwork on selected local box faces.
+  if(vLayer==7.||vLayer==16.){
+    if(aNormal.z<.5) vLayer=14.;
+  }else if(vLayer==18.){
+    if(abs(aNormal.y)<.5) vLayer=4.;
+  }else if(vLayer==19.){
+    if(aNormal.z<.5) vLayer=abs(aNormal.y)>.5?23.:4.;
+  }else if(vLayer==20.){
+    if(aNormal.z>.5) vLayer=24.;
+    else if(abs(aNormal.x)<.5) vLayer=4.;
+  }else if(vLayer==21.){
+    if(aNormal.z<.5) vLayer=4.;
+  }else if(vLayer==22.){
+    if(aNormal.y>-.5) vLayer=14.;
+  }else if(vLayer==23.){
+    if(abs(aNormal.y)<.5) vLayer=14.;
+  }
   // Surface UVs remain fixed as contiguous wall spans are cut apart.
   if(vLayer==1.){
     vec3 n=abs(vNormal);
@@ -61,12 +78,23 @@ void main(){
     else if(n.x>.5) vUV=vec2(vWorld.y,vWorld.z)*.75;
     else vUV=vec2(vWorld.x,vWorld.z)*.75;
   }else if(vLayer==5.||vLayer==6.){
-    if(abs(vNormal.z)>.95) vUV=vWorld.xy*.65;
+    if(abs(vNormal.z)>.95) vUV=vWorld.xy*(vLayer==5.?.25:.65);
   }else if(vLayer==2.||vLayer==8.||vLayer==14.){
     vec3 n=abs(aNormal);
     vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
     vUV=aUV*max(span*.70,vec2(1.));
   }
+  vec2 artSize=vec2(512.);
+  if(vLayer==7.||vLayer==16.) artSize=vec2(512.,268.);
+  else if(vLayer==18.) artSize=vec2(144.,52.);
+  else if(vLayer==19.) artSize=vec2(144.,61.);
+  else if(vLayer==20.) artSize=vec2(64.,32.);
+  else if(vLayer==21.) artSize=vec2(144.,75.);
+  else if(vLayer==22.) artSize=vec2(64.,128.);
+  else if(vLayer==23.) artSize=vec2(144.,26.);
+  else if(vLayer==24.) artSize=vec2(16.,64.);
+  if(vLayer==7.||vLayer==16.||vLayer>=18.)
+    vUV=(vec2(.5)+aUV*(artSize-vec2(1.)))/512.;
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -116,7 +144,7 @@ void main(){
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
   vec3 lit=base*(vec3(.40,.42,.45)+vec3(1.45,1.29,1.12)*max(dot(N,key),0.)*shadow);
-  float gloss=(vLayer==3.||vLayer==13.)?.32:.075;
+  float gloss=(vLayer==3.||vLayer==13.)?.32:(vLayer==15.?.012:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
@@ -205,7 +233,7 @@ auto sphereVertices() -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=18;
+constexpr int layers=25;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -264,7 +292,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 18> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-back","skin"};
+  constexpr std::array<const char*, 25> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top"};
   // Existing artwork with a dedicated stone color and normal map for walls.
   constexpr std::array regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
@@ -280,7 +308,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     Region{.x=328,.y=116,.width=60,.height=57,.effect=true,.bump=0.0F},
     Region{.x=390,.y=116,.width=58,.height=57,.effect=true,.bump=0.0F},
     Region{.x=454,.y=126,.width=53,.height=36,.effect=true,.bump=0.0F},
-    Region{},Region{},Region{},Region{},Region{}};
+    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
   constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);

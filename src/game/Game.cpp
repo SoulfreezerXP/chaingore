@@ -510,7 +510,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       box(queue,{7,side*3.1F,3.95F},{12.7F,6.65F,.20F},{0,0,-side*.37F,side>0?7.0F:16.0F},{1,1,1,0});
       box(queue,{7,side*6.19F,2.77F},{12.8F,.19F,.23F},{0,0,0,14},{.61F,.46F,.35F,0});
     }
-    box(queue,{7,0,5.16F},{12.9F,.34F,.23F},{0,0,0,7},{.84F,.74F,.62F,0});
+    box(queue,{7,0,5.16F},{12.9F,.34F,.23F},{0,0,0,14},{.84F,.74F,.62F,0});
     box(queue,{10,2,4.81F},{.88F,.90F,2.5F},{0,0,0,1},{.90F,.82F,.74F,0});
     box(queue,{10,2,6.10F},{1.10F,1.12F,.15F},{0,0,0,1},{.73F,.69F,.62F,0});
     for (const float x : {1.0F,13.0F})
@@ -523,33 +523,26 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   drawWalls(queue);
-  // Visual furnishing only; preserve the reference movement and collision layout.
-  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
+  // Individually textured 3D furniture; preserve the existing collision layout.
+  for ( const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}} )
   {
-    box(queue,{pos,.25F},{2.4F,1.25F,.36F},{0,0,0,14},{.75F,.60F,.45F,0});
-    box(queue,{pos,.55F},{2.22F,1.15F,.30F},{0,0,0,4},{.96F,.89F,.76F,0});
+    box(queue,{pos,.25F},{2.4F,1.25F,.36F},{0,0,0,14},{.82F,.71F,.60F,0});
+    box(queue,{pos,.55F},{2.25F,1.17F,.30F},{0,0,0,21},{1,1,1,0});
     box(queue,{pos+glm::vec2{-.92F,0},.80F},{.16F,1.33F,1.28F},{0,0,0,14},{.72F,.55F,.39F,0});
-    oval(queue,{pos+glm::vec2{-.67F,0},.78F},{.50F,.91F,.19F},{0,0,0,4},{1,.96F,.86F,0});
-    box(queue,{pos+glm::vec2{.40F,0},.73F},{1.40F,1.18F,.12F},{0,0,0,4},{.53F,.74F,.67F,0});
   }
-  for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
+  for ( const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}} )
   {
-    box(queue,{pos,.24F},{2.2F,.96F,.40F},{0,0,0,14},{.64F,.49F,.36F,0});
-    box(queue,{pos,.53F},{2.1F,.89F,.27F},{0,0,0,4},{.69F,.45F,.36F,0});
-    box(queue,{pos+glm::vec2{0,.39F},.90F},{2.2F,.24F,.80F},{0,0,0,4},{.65F,.41F,.33F,0});
-    for (const float side : {-.99F,.99F})
+    box(queue,{pos,.24F},{2.2F,.96F,.40F},{0,0,0,23},{1,1,1,0});
+    box(queue,{pos,.53F},{2.1F,.89F,.27F},{0,0,0,19},{1,1,1,0});
+    box(queue,{pos+glm::vec2{0,.39F},.90F},{2.2F,.24F,.80F},{0,0,0,18},{1,1,1,0});
+    for ( const float side : {-.99F,.99F} )
     {
-      box(queue,{pos+glm::vec2{side,0},.69F},{.24F,.99F,.50F},{0,0,0,4},{.64F,.43F,.34F,0});
+      box(queue,{pos+glm::vec2{side,0},.69F},{.24F,.99F,.50F},{0,0,0,20},{1,1,1,0});
     }
   }
-  for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
+  for ( const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}} )
   {
-    box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,14},{.78F,.61F,.43F,0});
-    for (const float height : {.34F,.92F,1.50F})
-    {
-      box(queue,{pos+glm::vec2{0,-.38F},height},{.86F,.08F,.51F},{0,0,0,14},{.95F,.77F,.55F,0});
-      box(queue,{pos+glm::vec2{0,-.45F},height},{.27F,.08F,.055F},{0,0,0,3},{.74F,.70F,.62F,0});
-    }
+    box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,22},{1,1,1,0});
   }
   for (const auto& mark : m_bloodMarks)
   {
@@ -558,7 +551,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   }
 
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
-    glm::vec2{9.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
+    glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
   {
     box(queue,{pos,1.25F},{.42F,.42F,2.5F},{0,0,0,8},{.83F,.77F,.69F,0});
     for (int branch=0;branch<15;++branch)
