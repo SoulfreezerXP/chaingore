@@ -1,3 +1,16 @@
-Checks: '-*,performance-*,modernize-*,bugprone-*,misc-*,clang-analyzer-*,-bugprone-easily-swappable-parameters'
+Checks: >-
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  clang-diagnostic-*,
+  concurrency-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-redundant-casting,
+  -bugprone-easily-swappable-parameters
+
 WarningsAsErrors: '*'
-HeaderFilterRegex: '(^|/)include/'
+HeaderFilterRegex: '.*'
+SystemHeaders: false
+FormatStyle: none
