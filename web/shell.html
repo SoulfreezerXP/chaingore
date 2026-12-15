@@ -14,11 +14,51 @@ main{position:relative;width:min(100vw,calc((100vh - 55px)*4/3),1200px);margin:a
 .orb{width:clamp(36px,10vw,93px);aspect-ratio:1;border:3px solid #827360;border-radius:50%;box-shadow:inset 0 0 10px #000,0 4px 10px #000a;background:radial-gradient(circle at 30% 25%,#ed8170,#951b22 37%,#3c060c 83%);display:grid;place-items:center;color:#fff4e8;font:bold 11px Georgia,serif}
 .blue{background:radial-gradient(circle at 30% 25%,#9bb9ed,#254e9c 37%,#0b193d 83%)}#status{background:#12151bd9;border:1px solid #5b5447;padding:8px 14px;letter-spacing:.6px;color:#e5d6be;font:12px monospace}
 p{margin:10px 4px;color:#a8aeb5;font-size:12px}kbd{color:#f0d8ac}
+button#fullscreen{background:#24252a;color:#e5d6be;border:1px solid #6d6554;border-radius:4px;padding:4px 10px;font:inherit;cursor:pointer}
+html:fullscreen{background:#000}
+html:fullscreen body{height:100vh;display:grid;place-items:center;overflow:hidden}
+html:fullscreen main{width:min(100vw,calc(100vh * 4 / 3));max-width:none;margin:0}
+html:fullscreen #controls{display:none}
 </style>
 </head>
 <body>
 <main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ISO 3D / The Foundry</div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div></main>
-<p><kbd>WASD / arrows</kbd> world axes · <kbd>Space</kbd> single saw swing · <kbd>Q / E</kbd> saw length · <kbd>B</kbd> particle burst · <kbd>R</kbd> reset · <kbd>F3</kbd> performance</p>
+<p id="controls"><kbd>WASD / arrows</kbd> world axes · <kbd>Space</kbd> single saw swing · <kbd>Q / E</kbd> saw length · <kbd>B</kbd> particle burst · <kbd>R</kbd> reset · <kbd>F3</kbd> performance · <button id="fullscreen" type="button" aria-pressed="false">F4 — Fullscreen</button><span id="fullscreen-error" role="status"></span></p>
+<script>
+(() => {
+  const button = document.getElementById('fullscreen');
+  const error = document.getElementById('fullscreen-error');
+  let pending = false;
+  async function toggleFullscreen() {
+    if (pending) return;
+    pending = true;
+    error.textContent = '';
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen();
+      else error.textContent = ' Fullscreen unavailable.';
+    } catch (e) {
+      error.textContent = ' Fullscreen request failed.';
+      console.warn('Fullscreen:', e);
+    } finally { pending = false; }
+  }
+  button.addEventListener('click', toggleFullscreen);
+  window.addEventListener('keydown', event => {
+    if (event.code === 'F4' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) void toggleFullscreen();
+    } else if (event.code === 'Escape' && document.fullscreenElement) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) void toggleFullscreen();
+    }
+  }, true);
+  document.addEventListener('fullscreenchange', () => {
+    button.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
+  });
+})();
+</script>
 {{{ SCRIPT }}}
 </body>
 </html>
