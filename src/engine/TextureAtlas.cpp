@@ -1,5 +1,6 @@
 #include "engine/TextureAtlas.h"
 
+#include <GLES3/gl3.h>
 #include <png.h>
 
 #include <algorithm>
@@ -10,8 +11,12 @@
 #include <iostream>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
+#include <span>
 #include <string>
 #include <vector>
+
+#include "engine/RenderQueue.h"
 
 namespace engine
 {

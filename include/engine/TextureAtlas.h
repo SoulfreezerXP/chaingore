@@ -33,7 +33,8 @@ public:
   auto operator=( const TextureAtlas& ) -> TextureAtlas& = delete;
 
   auto prepareResources( std::span<const FrameID> frameIds ) -> bool;
-  auto getFrameTextures( FrameID frameId ) const -> const FrameTextures*;
+  [[nodiscard]] auto getFrameTextures( FrameID frameId ) const
+      -> const FrameTextures*;
   auto clear() -> void;
 
 private:

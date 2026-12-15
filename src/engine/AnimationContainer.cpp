@@ -1,6 +1,9 @@
 #include "engine/AnimationContainer.h"
 
 #include <cassert>
+#include <span>
+
+#include "engine/RenderQueue.h"
 
 namespace engine
 {

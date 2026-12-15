@@ -13,7 +13,7 @@ class GameObject
 {
 public:
   virtual ~GameObject() = default;
-  auto getId() const -> std::size_t
+  [[nodiscard]] auto getId() const -> std::size_t
   {
     return m_id;
   }
@@ -28,13 +28,54 @@ protected:
   {
   }
 
+  [[nodiscard]] auto getPosition() const -> const glm::dvec3&
+  {
+    return m_position;
+  }
+
+  auto setPosition( const glm::dvec3& position ) -> void
+  {
+    m_position = position;
+  }
+
+  [[nodiscard]] auto getWidth() const -> double
+  {
+    return m_width;
+  }
+
+  [[nodiscard]] auto getHeight() const -> double
+  {
+    return m_height;
+  }
+
+  auto setSize( double width, double height ) -> void
+  {
+    m_width = width;
+    m_height = height;
+  }
+
+  [[nodiscard]] auto getRotation() const -> double
+  {
+    return m_rotation;
+  }
+
+  auto setRotation( double rotation ) -> void
+  {
+    m_rotation = rotation;
+  }
+
+  [[nodiscard]] auto getRenderLayerId() const -> RenderLayerID
+  {
+    return m_renderLayerID;
+  }
+
+private:
   glm::dvec3 m_position{};
   double m_width{};
   double m_height{};
   double m_rotation{};
   RenderLayerID m_renderLayerID{ RenderLayerID::World };
 
-private:
   std::size_t m_id;
 };
 }  // namespace engine

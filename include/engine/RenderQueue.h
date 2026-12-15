@@ -44,7 +44,8 @@ public:
     m_layers[ static_cast<std::size_t>( layer ) ].push_back( quad );
   }
 
-  auto getQuads( RenderLayerID layer ) const -> std::span<const RenderQuad>
+  [[nodiscard]] auto getQuads( RenderLayerID layer ) const
+      -> std::span<const RenderQuad>
   {
     return m_layers[ static_cast<std::size_t>( layer ) ];
   }

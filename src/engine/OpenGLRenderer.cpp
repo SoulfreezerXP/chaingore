@@ -4,8 +4,6 @@
 
 #include <array>
 #include <cstddef>
-#include <glm/vec2.hpp>
-#include <glm/vec4.hpp>
 #include <iostream>
 #include <span>
 
@@ -19,12 +17,13 @@ constexpr auto kVertexShader = R"(#version 300 es
 layout(location = 0) in vec4 iRect;
 layout(location = 1) in vec2 iRotationLayer;
 layout(location = 2) in vec4 iRegion;
+layout(location = 3) in vec2 aCorner;
 uniform vec2 uViewport;
 out vec3 vTexture;
 
 void main()
 {
-    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vec2 corner = aCorner;
     float c = cos(iRotationLayer.x);
     float s = sin(iRotationLayer.x);
     vec2 local = (corner - 0.5) * iRect.zw;
@@ -108,7 +107,7 @@ auto OpenGLRenderer::initialize() -> bool
   glGenVertexArrays( 1, &m_vertexArray );
   glBindVertexArray( m_vertexArray );
   glGenBuffers( static_cast<GLsizei>( m_buffers.size() ), m_buffers.data() );
-  for ( GLuint index = 0; index < m_buffers.size(); ++index )
+  for ( GLuint index = 0; index < 3; ++index )
   {
     glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ index ] );
     glEnableVertexAttribArray( index );
@@ -116,6 +115,15 @@ auto OpenGLRenderer::initialize() -> bool
                            nullptr );
     glVertexAttribDivisor( index, 1 );
   }
+
+  constexpr std::array corners{ 0.0F, 0.0F, 1.0F, 0.0F,
+                                0.0F, 1.0F, 1.0F, 1.0F };
+  glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 3 ] );
+  glBufferData( GL_ARRAY_BUFFER, sizeof( corners ), corners.data(),
+                GL_STATIC_DRAW );
+  glEnableVertexAttribArray( 3 );
+  glVertexAttribPointer( 3, 2, GL_FLOAT, GL_FALSE, 0, nullptr );
+  glVertexAttribDivisor( 3, 0 );
 
   glUseProgram( m_program );
   glUniform1i( glGetUniformLocation( m_program, "uTexture" ), 0 );
@@ -156,18 +164,20 @@ auto OpenGLRenderer::drawInstances( GLuint textureId, RenderType type ) -> void
   glActiveTexture( GL_TEXTURE0 );
   glBindTexture( GL_TEXTURE_2D_ARRAY, textureId );
   glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 0 ] );
-  glBufferData( GL_ARRAY_BUFFER,
-                static_cast<GLsizeiptr>( m_rects.size() * sizeof( glm::vec4 ) ),
-                m_rects.data(), GL_STREAM_DRAW );
+  glBufferData(
+      GL_ARRAY_BUFFER,
+      static_cast<GLsizeiptr>( m_rects.size() * sizeof( m_rects.front() ) ),
+      m_rects.data(), GL_STREAM_DRAW );
   glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 1 ] );
   glBufferData(
       GL_ARRAY_BUFFER,
-      static_cast<GLsizeiptr>( m_rotationLayers.size() * sizeof( glm::vec2 ) ),
+      static_cast<GLsizeiptr>( m_rotationLayers.size() *
+                              sizeof( m_rotationLayers.front() ) ),
       m_rotationLayers.data(), GL_STREAM_DRAW );
   glBindBuffer( GL_ARRAY_BUFFER, m_buffers[ 2 ] );
   glBufferData(
       GL_ARRAY_BUFFER,
-      static_cast<GLsizeiptr>( m_regions.size() * sizeof( glm::vec4 ) ),
+      static_cast<GLsizeiptr>( m_regions.size() * sizeof( m_regions.front() ) ),
       m_regions.data(), GL_STREAM_DRAW );
   glDrawArraysInstanced( GL_TRIANGLE_STRIP, 0, 4,
                          static_cast<GLsizei>( m_rects.size() ) );

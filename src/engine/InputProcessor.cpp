@@ -1,5 +1,7 @@
 #include "engine/InputProcessor.h"
 
+#include "engine/EventQueue.h"
+
 namespace engine
 {
 auto InputProcessor::process( InputQueue& input, EventQueue& events ) const

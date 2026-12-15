@@ -13,7 +13,7 @@ public:
   AnimationContainer( std::span<const FrameID> frames, double frameDuration );
   auto update( double deltaTime ) -> void;
   auto reset() -> void;
-  auto getFrameId() const -> FrameID;
+  [[nodiscard]] auto getFrameId() const -> FrameID;
 
 private:
   std::span<const FrameID> m_frames;

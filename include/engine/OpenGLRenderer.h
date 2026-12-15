@@ -29,7 +29,7 @@ private:
   TextureAtlas m_textureAtlas;
   GLuint m_program{};
   GLuint m_vertexArray{};
-  std::array<GLuint, 3> m_buffers{};
+  std::array<GLuint, 4> m_buffers{};
   GLint m_alphaMode{};
   std::vector<glm::vec4> m_rects;
   std::vector<glm::vec2> m_rotationLayers;
