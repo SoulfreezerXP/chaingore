@@ -47,6 +47,7 @@ set(SOURCES
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
+  src/engine/platform/PerformanceOverlay.cpp
   src/engine/platform/PlatformWeb.cpp
   src/game/Game.cpp
 )
@@ -64,6 +65,7 @@ set(HEADERS
   include/engine/Renderer.h
   include/engine/RenderQueue.h
   include/engine/platform/Platform.h
+  src/engine/platform/PerformanceOverlay.h
   include/game/Game.h
 )
 
@@ -147,9 +149,11 @@ target_link_options(game PRIVATE
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
   --preload-file "${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets"
+  --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
+  "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png")

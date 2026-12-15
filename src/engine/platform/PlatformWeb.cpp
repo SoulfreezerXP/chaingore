@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "PerformanceOverlay.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/InputProcessor.h"
@@ -46,7 +47,7 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
 
 auto onFrame( double time, void* data ) -> bool
 {
-  return static_cast<Engine*>( data )->loop( time );
+  return runFrameWithPerformanceOverlay( *static_cast<Engine*>( data ), time );
 }
 
 auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
