@@ -26,6 +26,23 @@ try {
   await page.keyboard.up('ArrowLeft');
   await page.waitForFunction(({x})=>window.isoState.x<x-.3,first);
   assert(Math.abs((await page.evaluate(()=>window.isoState.y))-first.y)<.001,'World axis movement must not drift sideways');
+  // Latest direction wins even when its opposite is still physically held.
+  await page.keyboard.down('ArrowLeft');
+  const leftStart=await page.evaluate(()=>window.isoState.x);
+  await page.waitForFunction(x=>window.isoState.x<x-.35,leftStart);
+  await page.keyboard.down('ArrowRight');
+  const rightStart=await page.evaluate(()=>window.isoState.x);
+  await page.waitForFunction(x=>window.isoState.x>x+.35,rightStart);
+  await page.keyboard.up('ArrowRight');
+  const fallbackStart=await page.evaluate(()=>window.isoState.x);
+  await page.waitForFunction(x=>window.isoState.x<x-.35,fallbackStart);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.down('ArrowUp');
+  await page.keyboard.down('ArrowRight');
+  const diagonalStart=await page.evaluate(()=>window.isoState);
+  await page.waitForFunction(({x,y})=>window.isoState.x>x+.35&&window.isoState.y>y+.35,diagonalStart);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowUp');
   await page.waitForFunction(()=>window.isoPerf);
   await page.keyboard.down('e');
   await page.waitForTimeout(250);
