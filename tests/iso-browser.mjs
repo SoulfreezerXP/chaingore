@@ -17,6 +17,9 @@ try {
   for (const [name,count] of [['couch',5],['bed',3],['cabinet',3],['table',2],['shrub',2],['grass',1]]) {
     assert(loadedModels.some(s=>s.includes(name+'.glb ('+count+' primitives)')),name+' GLB must load all material parts');
   }
+  for (const [name,count] of [["actor-torso",2],["actor-head",2],["actor-leg",1],["actor-boot",2],["actor-arm",1],["actor-forearm",1],["actor-hand",1],["enemy-head",1],["saw-housing",2],["saw-blade",1],["saw-tip",1],["saw-tooth",1]]) {
+    assert(loadedModels.some(s=>s.includes(name+'.glb ('+count+' primitives)')),name+' GLB must load all material parts');
+  }
   const first=await page.evaluate(()=>window.isoState);
   const shot=PNG.sync.read(await page.locator('#canvas').screenshot());
   let lit=0;

@@ -484,7 +484,19 @@ auto OpenGLRenderer::initializeModels() -> bool
 {
   constexpr std::array paths{"/assets/iso/models/tree.glb","/assets/iso/models/stool.glb",
     "/assets/iso/models/couch.glb","/assets/iso/models/bed.glb","/assets/iso/models/cabinet.glb",
-    "/assets/iso/models/table.glb","/assets/iso/models/shrub.glb","/assets/iso/models/grass.glb"};
+    "/assets/iso/models/table.glb","/assets/iso/models/shrub.glb","/assets/iso/models/grass.glb",
+    "/assets/iso/models/actor-torso.glb",
+    "/assets/iso/models/actor-head.glb",
+    "/assets/iso/models/actor-leg.glb",
+    "/assets/iso/models/actor-boot.glb",
+    "/assets/iso/models/actor-arm.glb",
+    "/assets/iso/models/actor-forearm.glb",
+    "/assets/iso/models/actor-hand.glb",
+    "/assets/iso/models/enemy-head.glb",
+    "/assets/iso/models/saw-housing.glb",
+    "/assets/iso/models/saw-blade.glb",
+    "/assets/iso/models/saw-tip.glb",
+    "/assets/iso/models/saw-tooth.glb"};
   for (std::size_t index=0; index<paths.size(); ++index)
   {
     const auto model=loadStaticMesh(paths.at(index));
@@ -497,6 +509,8 @@ auto OpenGLRenderer::initializeModels() -> bool
       else if (source.material=="foliage") layer=15.0F;
       else if (source.material=="wood") layer=14.0F;
       else if (source.material=="metal") layer=3.0F;
+      else if (source.material=="skin") layer=17.0F;
+      else if (source.material=="housing") layer=13.0F;
       else if (source.material=="sofa-front") layer=23.0F;
       else if (source.material=="sofa-seat") layer=19.0F;
       else if (source.material=="sofa-back") layer=18.0F;

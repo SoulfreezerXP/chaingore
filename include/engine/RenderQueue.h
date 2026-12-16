@@ -13,7 +13,7 @@ namespace engine
 using FrameID = std::string_view;
 enum class RenderLayerID : std::uint8_t { World, Overlay };
 enum class Mesh : std::uint8_t { Box, Sphere, Quad };
-enum class Model : std::uint8_t { Tree, Stool, Couch, Bed, Cabinet, Table, Shrub, Grass, Count };
+enum class Model : std::uint8_t { Tree, Stool, Couch, Bed, Cabinet, Table, Shrub, Grass, ActorTorso, ActorHead, ActorLeg, ActorBoot, ActorArm, ActorForearm, ActorHand, EnemyHead, SawHousing, SawBlade, SawTip, SawTooth, Count };
 
 struct Instance
 {

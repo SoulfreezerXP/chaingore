@@ -102,6 +102,12 @@ auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
   }
 }
 
+auto modelPart(engine::RenderQueue& queue,engine::Model model,glm::vec3 position,
+               glm::vec3 scale,glm::vec4 rotation,glm::vec4 color) -> void
+{
+  queue.addModel(model,{.position=position,.scale=scale,.rotationMaterial=rotation,.color=color});
+}
+
 auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,float sawHeight,float deploy,bool cutting) -> void
 {
   const auto forward=direction(angle);
@@ -115,27 +121,22 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   const glm::vec4 dark{.48F,.54F,.56F,0};
   const glm::vec4 skin{.91F,.68F,.49F,0};
   const glm::vec4 steel{.73F,.78F,.82F,0};
-  oval(queue,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,4},coat);
-  oval(queue,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,17},skin);
-  oval(queue,point(.06F,0,1.63F+bob),{.51F,.52F,.32F},{angle,0,0,3},{.35F,.39F,.38F,0});
-  oval(queue,point(.28F,0,1.48F+bob),{.12F,.39F,.14F},{angle,0,0,3},{.20F,.29F,.31F,0});
-  box(queue,point(.25F,0,1.10F+bob),{.13F,.52F,.46F},{angle,0,0,4},{.68F,.73F,.55F,0});
-  box(queue,point(0,0,.69F+bob),{.53F,.65F,.12F},{angle,0,0,3},{.45F,.41F,.32F,0});
-  oval(queue,point(-.19F,0,1.02F+bob),{.26F,.48F,.48F},{angle,0,0,3},dark);
+  modelPart(queue,engine::Model::ActorTorso,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,0},coat);
+  modelPart(queue,engine::Model::ActorHead,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,0},skin);
   for (const int i : {-1,1})
   {
     const auto side=static_cast<float>(i);
     const auto swing=std::sin(phase)*side*.24F;
-    oval(queue,point(swing*.45F,side*.17F,.43F),{.24F,.27F,.67F},{angle,swing,0,4},dark);
-    oval(queue,point(swing+.08F,side*.17F,.13F),{.40F,.28F,.25F},{angle,0,0,3},dark);
-    oval(queue,point(.14F,side*.36F,1.12F+bob),{.28F,.29F,.47F},{angle,-.40F,0,4},coat);
+    modelPart(queue,engine::Model::ActorLeg,point(swing*.45F,side*.17F,.43F),{.24F,.27F,.67F},{angle,swing,0,4},dark);
+    modelPart(queue,engine::Model::ActorBoot,point(swing+.08F,side*.17F,.13F),{.40F,.28F,.25F},{angle,0,0,3},dark);
+    modelPart(queue,engine::Model::ActorArm,point(.14F,side*.36F,1.12F+bob),{.28F,.29F,.47F},{angle,-.40F,0,4},coat);
   }
   if (deploy<.05F)
   {
     const auto back=point(-.38F,0,1.10F+bob);
-    box(queue,back,{.42F,.46F,.48F},{angle,0,0,13},{1.0F,.62F,.26F,0});
+    modelPart(queue,engine::Model::SawHousing,back,{.42F,.46F,.48F},{angle,0,0,13},{1.0F,.62F,.26F,0});
     const auto blade=std::min(sawLength,.93F);
-    box(queue,back+glm::vec3{0,0,.24F+blade*.5F},{blade,.29F,.12F},
+    modelPart(queue,engine::Model::SawBlade,back+glm::vec3{0,0,.24F+blade*.5F},{blade,.29F,.12F},
       {angle,-pi*.5F,0,3},steel);
     return;
   }
@@ -153,35 +154,20 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
     const auto end=sawPoint(.58F,side*.16F,.98F);
     const auto delta=end-start;
     const auto horizontal=glm::length(glm::vec2{delta.x,delta.y});
-    oval(queue,(start+end)*.5F,{glm::length(delta)+.16F,.21F,.21F},
+    modelPart(queue,engine::Model::ActorForearm,(start+end)*.5F,{glm::length(delta)+.16F,.21F,.21F},
       {std::atan2(delta.y,delta.x),-std::atan2(delta.z,horizontal),0,4},coat);
-    oval(queue,end,{.21F,.20F,.20F},{sawAngle,0,0,17},skin);
+    modelPart(queue,engine::Model::ActorHand,end,{.21F,.20F,.20F},{sawAngle,0,0,17},skin);
   }
-  box(queue,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,13},{1.0F,.70F,.30F,0});
-  box(queue,sawPoint(.58F,0,1.24F),{.46F,.36F,.07F},{sawAngle,0,0,3},{.28F,.29F,.27F,0});
-  for (const float side : {-.245F,.245F})
-  {
-    box(queue,sawPoint(.59F,side,1.03F),{.35F,.035F,.24F},{sawAngle,0,0,3},{.32F,.34F,.33F,0});
-    for (int vent=0;vent<4;++vent)
-    {
-      box(queue,sawPoint(.44F+static_cast<float>(vent)*.09F,side*1.08F,1.03F),{.035F,.035F,.20F},{sawAngle,0,0,3},{.17F,.18F,.16F,0});
-    }
-  }
-  oval(queue,sawPoint(.40F,0,1.19F),{.32F,.34F,.15F},{sawAngle,0,0,3},dark);
-  box(queue,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},
-    {sawAngle,0,0,3},steel);
-  oval(queue,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,3},steel);
-  for (const float side : {-.18F,.18F})
-  {
-    box(queue,sawPoint(.91F+sawLength*.5F,side,.98F),{sawLength,.065F,.17F},{sawAngle,0,0,3},{.32F,.34F,.34F,0});
-  }
+  modelPart(queue,engine::Model::SawHousing,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,0},{1.0F,.70F,.30F,0});
+  modelPart(queue,engine::Model::SawBlade,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},{sawAngle,0,0,0},steel);
+  modelPart(queue,engine::Model::SawTip,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,0},steel);
   const auto teeth=static_cast<int>(sawLength/.14F);
   for (int i=0;i<teeth;++i)
   {
     const float f=.94F+static_cast<float>(i)*.14F+std::fmod(cutting?phase*.1F:0.0F,.12F);
     for (const float side : {-.17F,.17F})
     {
-      box(queue,sawPoint(f,side,.98F),{.12F,.10F,.19F},{sawAngle,0,0,3},{.85F,.87F,.89F,0});
+      modelPart(queue,engine::Model::SawTooth,sawPoint(f,side,.98F),{.12F,.10F,.19F},{sawAngle,0,0,3},{.85F,.87F,.89F,0});
     }
   }
 }
@@ -642,13 +628,13 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     const auto d=direction(enemy.facing);
     const glm::vec2 side{-d.y,d.x};
     const auto sway=std::sin(m_time*8.0F+ep.x)*.18F;
-    oval(queue,{ep,.88F},{.48F,.62F,.70F},{enemy.facing,0,0,4},{.30F,.26F,.19F,0});
-    oval(queue,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,17},{.76F,.72F,.52F,0});
+    modelPart(queue,engine::Model::ActorTorso,{ep,.88F},{.48F,.62F,.70F},{enemy.facing,0,0,4},{.30F,.26F,.19F,0});
+    modelPart(queue,engine::Model::EnemyHead,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,17},{.76F,.72F,.52F,0});
     for (const float sign : {-1.0F,1.0F})
     {
-      oval(queue,{ep+side*(sign*.18F)+d*(sign*sway),.38F},{.23F,.24F,.68F},
+      modelPart(queue,engine::Model::ActorLeg,{ep+side*(sign*.18F)+d*(sign*sway),.38F},{.23F,.24F,.68F},
         {enemy.facing,sign*sway,0,4},{.23F,.21F,.19F,0});
-      oval(queue,{ep+side*(sign*.34F)+d*.17F,1.04F},{.60F,.18F,.20F},
+      modelPart(queue,engine::Model::ActorForearm,{ep+side*(sign*.34F)+d*.17F,1.04F},{.60F,.18F,.20F},
         {enemy.facing,-.15F,0,17},{.68F,.63F,.46F,0});
     }
   }
