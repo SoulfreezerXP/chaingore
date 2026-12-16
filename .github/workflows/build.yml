@@ -55,8 +55,8 @@ jobs:
       - name: Package ISO preview
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         run: |
-          mkdir -p dist
-          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/
+          mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de
+          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/f8c3a97b625e41d08e74ac9f136b52de/
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         with:
