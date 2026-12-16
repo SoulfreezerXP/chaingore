@@ -22,7 +22,14 @@ private:
   glm::vec3 m_offset{};
 };
 
-enum class ParticleType : std::uint8_t { Debris, Spark, Blood, Smoke };
+enum class ParticleType : std::uint8_t
+{
+  Debris,
+  Bone,
+  Spark,
+  Blood,
+  Smoke
+};
 
 class ParticleSystem
 {
@@ -93,6 +100,10 @@ public:
   auto clear() -> void;
   auto set(engine::ObjectId id,glm::vec3 position,float radius,glm::vec4 colorStrength) -> void;
   auto erase(engine::ObjectId id) -> void;
+  [[nodiscard]] auto contains( engine::ObjectId id ) const -> bool
+  {
+    return m_lights.contains( id );
+  }
   [[nodiscard]] auto submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t;
 
 private:

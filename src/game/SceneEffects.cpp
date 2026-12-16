@@ -69,13 +69,14 @@ auto ParticleSystem::emit(ParticleType type,glm::vec3 position,int count,float m
     switch (type)
     {
       case ParticleType::Blood:
-        particle.size=.075F+random()*.13F;
+        particle.size = .055F + random() * .17F;
         particle.duration=1.5F+random()*.8F;
         break;
       case ParticleType::Spark:
         particle.size=.025F+random()*.065F;
         particle.duration=.3F+random()*.6F;
         break;
+      case ParticleType::Bone:
       case ParticleType::Debris:
         particle.size=.07F+random()*.17F;
         particle.duration=.6F+random()*1.45F;
@@ -220,17 +221,41 @@ auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry
     switch (particle.type)
     {
       case ParticleType::Blood:
-        queue.add(engine::Mesh::Quad,{.position=position,.scale={size*2.7F,size*2.7F,1},
-          .rotationMaterial={.785F,0,.81F,9.0F+std::floor(std::fmod(particle.spin,3.0F))},.color={1,1,1,0}});
+        queue.add(
+            engine::Mesh::Quad,
+            { .position = position,
+              .scale = { size * 2.8F,
+                         size * ( 1.3F + std::fmod( particle.spin, 1.3F ) ),
+                         1 },
+              .rotationMaterial = { .785F, 0, .81F + particle.spin,
+                                    9.0F + std::floor( std::fmod( particle.spin,
+                                                                  3.0F ) ) },
+              .color = { 1, 1, 1, 0 } } );
         break;
       case ParticleType::Spark:
         queue.add(engine::Mesh::Box,{.position=position,.scale={size*2.7F,size,size},
           .rotationMaterial={particle.spin,particle.spin*.6F,0,4},.color={1,.47F,.08F,1.3F}});
         break;
+      case ParticleType::Bone:
+        queue.add( engine::Mesh::Box,
+                   { .position = position,
+                     .scale = { size * 1.65F, size * .35F, size * .44F },
+                     .rotationMaterial = { particle.spin, particle.spin * .8F,
+                                           particle.spin * .5F, 4 },
+                     .color = { .79F, .72F, .57F, 0 } } );
+        break;
       case ParticleType::Debris:
-        queue.add(engine::Mesh::Box,{.position=position,.scale={size,size*.7F,size*.9F},
-          .rotationMaterial={particle.spin,particle.spin*.8F,particle.spin*.5F,particle.material==29.0F?29.0F:particle.material+40.0F},
-          .color={.90F,.81F,.67F,0}});
+        queue.add(
+            engine::Mesh::Box,
+            { .position = position,
+              .scale = { size * ( .7F + std::fmod( particle.spin, 1.0F ) ),
+                         size * .58F, size * .9F },
+              .rotationMaterial = { particle.spin, particle.spin * .8F,
+                                    particle.spin * .5F,
+                                    particle.material == 29.0F
+                                        ? 29.0F
+                                        : particle.material + 40.0F },
+              .color = { .90F, .81F, .67F, 0 } } );
         break;
       case ParticleType::Smoke:
       {

@@ -76,7 +76,7 @@ addToLibrary({
             'Frame max  ' + maxGap.toFixed(2) + ' ms\n' +
             'CPU max    ' + maxCpu.toFixed(2) + ' ms\n' +
             'Lost sim   ' + discardedTotal.toFixed(1) + ' ms';
-          window.isoPerf={tps:tickTotal*1000/elapsed,averageTps:longTicks*1000/(timestamp-longStart),maxGap,maxCpu,discardedTotal};
+          window.isoPerf={fps:frames*1000/elapsed,tps:tickTotal*1000/elapsed,averageTps:longTicks*1000/(timestamp-longStart),maxGap,maxCpu,discardedTotal};
           maxGap=0; maxCpu=0;
           start = timestamp;
           frames = 0;
@@ -121,7 +121,7 @@ addToLibrary({
 });
 
 addToLibrary({
-  recordEffectsState: function(particles,decals,wallDecals,emitters,lights,furniture) {
-    window.isoEffects={particles,decals,wallDecals,emitters,lights,furniture};
+  recordEffectsState: function(particles,decals,wallDecals,emitters,lights,furniture,lamps,enemyLights) {
+    window.isoEffects={particles,decals,wallDecals,emitters,lights,furniture,lamps,enemyLights};
   }
 });

@@ -19,7 +19,9 @@
 #include "game/SceneEffects.h"
 
 extern "C" auto recordCollisionState(unsigned int contact,unsigned int tests,int visible) -> void;
-extern "C" auto recordEffectsState(int particles,int decals,int wallDecals,int emitters,int lights,int furniture) -> void;
+extern "C" auto recordEffectsState( int particles, int decals, int wallDecals,
+                                    int emitters, int lights, int furniture,
+                                    int lamps, int enemyLights ) -> void;
 extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length,int attacks,int remaining,int active) -> void;
 
 namespace game
@@ -35,6 +37,12 @@ constexpr engine::ObjectId playerId=1;
 constexpr engine::ObjectId wallBase=100;
 constexpr engine::ObjectId enemyBase=10000;
 constexpr engine::ObjectId propBase=20000;
+constexpr float lampHeight = 1.35F;
+constexpr std::array<glm::vec4, 4> enemyLightColors{
+    { { .30F, .85F, .44F, 2.4F },
+      { .34F, .56F, 1.0F, 2.5F },
+      { .92F, .30F, .62F, 2.4F },
+      { 1.0F, .56F, .25F, 2.3F } } };
 
 auto direction(float angle) -> glm::vec2
 {
@@ -216,6 +224,20 @@ auto Game::addWindow() -> void
   m_destructibles.push_back(std::move(pane));
 }
 
+auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
+{
+  const glm::vec3 size{ .44F, .44F, lampHeight };
+  Destructible lamp{ .id = id,
+                     .position = { position, lampHeight * .5F },
+                     .scale = size,
+                     .fragments = {},
+                     .lamp = true };
+  lamp.fragments.push_back(
+      { .collider = { .halfExtent = size * .5F }, .material = 4.0F } );
+  m_destructibles.push_back( std::move( lamp ) );
+  m_lights.set( id, { position, 1.30F }, 7.0F, { 1.0F, .66F, .30F, 4.0F } );
+}
+
 auto Game::addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void
 {
   Destructible object{.id=id,.position={pos,0},.intact=model,.yaw=yaw,.fragments={}};
@@ -326,6 +348,21 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
 {
   for (const auto& object : m_destructibles)
   {
+    if ( object.lamp )
+    {
+      if ( !object.damaged )
+      {
+        const glm::vec3 base{ object.position.x, object.position.y, 0 };
+        box( queue, base + glm::vec3{ 0, 0, .07F }, { .39F, .38F, .14F },
+             { 0, 0, 0, 4 }, { .33F, .24F, .13F, 0 } );
+        box( queue, base + glm::vec3{ 0, 0, .61F }, { .08F, .08F, 1.10F },
+             { 0, 0, 0, 4 }, { .45F, .32F, .16F, 0 } );
+        shape( queue, engine::Mesh::Sphere, base + glm::vec3{ 0, 0, 1.19F },
+               { .46F, .44F, .32F }, { 0, 0, 0, 4 },
+               { 1.0F, .68F, .32F, .85F } );
+      }
+      continue;
+    }
     if (object.glass)
     {
       if (!object.damaged)
@@ -366,8 +403,6 @@ auto Game::reset() -> void
   m_chimneyEmitter=ParticleEmitter{ParticleType::Smoke,14.0F};
   m_selectedLights=0;
   m_furnitureDestroyed=0;
-  m_lights.set(3,{3.5F,-3.0F,2.4F},9.0F,{1.0F,.65F,.32F,2.3F});
-  m_lights.set(4,{10.0F,3.0F,2.4F},9.0F,{.46F,.75F,1.0F,1.8F});
   m_lights.set(5,{-8.5F,3.0F,2.1F},6.0F,{.55F,.72F,.38F,1.6F});
   m_lights.set(6,{13.5F,-7.0F,2.6F},8.0F,{.85F,.50F,.25F,1.5F});
   m_position={-2,0};
@@ -451,6 +486,9 @@ auto Game::registerColliders() -> void
     addFurniture(id++,pos,engine::Model::Table,.12F);
   }
   addFurniture(id++,{5.8F,-2.2F},engine::Model::Stool,.2F);
+  addLamp( id++, { 1.55F, -.42F } );
+  addLamp( id++, { 1.85F, 3.25F } );
+  addLamp( id++, { 10.0F, 1.70F } );
   for (const auto& object : m_destructibles) rebuildCollider(object);
   // Preserve the original playable boundaries, as real three-dimensional boxes.
   for (const float sign : {-1.0F,1.0F})
@@ -520,9 +558,10 @@ auto Game::cut(float angle) -> void
     {
       enemy.alive=false;
       m_registry.erase(enemy.id);
+      m_lights.erase( enemy.id );
       --m_remaining;
       m_effects.emit(ParticleType::Blood,{enemy.position,.9F},110);
-      m_effects.emit(ParticleType::Debris,{enemy.position,.85F},24,4.0F);
+      m_effects.emit( ParticleType::Bone, { enemy.position, .85F }, 24 );
       m_bleeding.emplace_back(ParticleType::Blood,90.0F,1.1F,glm::vec3{enemy.position,.65F});
     }
   }
@@ -542,6 +581,7 @@ auto Game::cut(float angle) -> void
       fragment.alive=false;
       changed=true;
       ++m_destroyed;
+      if ( object.lamp ) m_lights.erase( object.id );
       const auto center=object.position+fragment.collider.offset;
       if (object.intact!=engine::Model::Count) ++m_furnitureDestroyed;
       m_effects.emit(ParticleType::Debris,center,18,fragment.material);
@@ -710,9 +750,25 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
-    recordEffectsState(static_cast<int>(m_effects.particleCount()),static_cast<int>(m_effects.decalCount()),
-      static_cast<int>(m_effects.surfaceDecalCount()),static_cast<int>(m_bleeding.size()+2U),
-      static_cast<int>(m_selectedLights),m_furnitureDestroyed);
+    const auto lamps = std::ranges::count_if(
+        m_destructibles,
+        [ this ]( const Destructible& object ) -> bool
+        {
+          return object.lamp && m_lights.contains( object.id );
+        } );
+    const auto enemyLights =
+        std::ranges::count_if( m_enemies,
+                               [ this ]( const Enemy& enemy ) -> bool
+                               {
+                                 return m_lights.contains( enemy.id );
+                               } );
+    recordEffectsState( static_cast<int>( m_effects.particleCount() ),
+                        static_cast<int>( m_effects.decalCount() ),
+                        static_cast<int>( m_effects.surfaceDecalCount() ),
+                        static_cast<int>( m_bleeding.size() + 2U ),
+                        static_cast<int>( m_selectedLights ),
+                        m_furnitureDestroyed, static_cast<int>( lamps ),
+                        static_cast<int>( enemyLights ) );
     recordCollisionState(m_contact,static_cast<unsigned int>(m_shapeTests),m_showColliders?1:0);
     recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_effects.particleCount()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
   }
@@ -794,6 +850,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       shape(queue,engine::Mesh::Quad,{ep,.025F},{1.35F,1.1F,1.0F},{ep.x,0,0,10},{1,1,1,0});
       continue;
     }
+    const auto lightIndex = static_cast<std::size_t>( enemy.id - enemyBase );
+    if ( lightIndex < enemyLightColors.size() )
+    {
+      const Attachment enemyLight{ { .22F, 0, 1.12F } };
+      m_lights.set( enemy.id,
+                    enemyLight.worldPosition( { ep, 0 }, enemy.facing ), 5.0F,
+                    enemyLightColors.at( lightIndex ) );
+    }
     const auto d=direction(enemy.facing);
     const glm::vec2 side{-d.y,d.x};
     const auto sway=std::sin(m_time*8.0F+ep.x)*.18F;
@@ -841,7 +905,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   const Attachment sawLight{{1.0F+m_sawLength,0,1.4F}};
   m_lights.set(1,playerLight.worldPosition({p,0},facing),8.0F,{1.0F,.90F,.72F,2.6F});
   m_lights.set(2,sawLight.worldPosition({p,0},saw),5.5F,{1.0F,.36F,.06F,m_cutting?8.5F:0.0F});
-  queue.setAmbient({.34F,.36F,.39F});
+  queue.setAmbient( { .30F, .32F, .36F } );
   m_selectedLights=m_lights.submit(queue,{p,.6F});
 }
 

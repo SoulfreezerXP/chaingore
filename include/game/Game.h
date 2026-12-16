@@ -42,6 +42,7 @@ private:
     std::vector<DamageFragment> fragments;
     bool damaged{};
     bool glass{};
+    bool lamp{};
     glm::vec4 color{.87F,.81F,.71F,0};
   };
   struct Enemy
@@ -58,6 +59,7 @@ private:
   auto reset() -> void;
   auto addWall(glm::vec2 start,glm::vec2 end,float bottom=0.0F,float height=2.8F) -> void;
   auto addWindow() -> void;
+  auto addLamp( engine::ObjectId id, glm::vec2 position ) -> void;
   auto drawDestructibles(engine::RenderQueue& queue) const -> void;
   auto rebuildCollider(const Destructible& object) -> void;
   auto addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void;

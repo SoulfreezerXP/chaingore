@@ -31,6 +31,7 @@ try {
     }
   }
   await page.waitForFunction(()=>window.isoEffects&&window.isoEffects.emitters>=2&&window.isoEffects.lights>4);
+  await page.waitForFunction(()=>window.isoEffects.lamps===3&&window.isoEffects.enemyLights===4);
   await page.waitForFunction(()=>window.isoCollision);
   await page.keyboard.press('k');
   await page.waitForFunction(()=>window.isoCollision.visible===1);
@@ -97,6 +98,8 @@ try {
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
   await page.waitForFunction(()=>window.isoState.remaining<55);
+  await page.waitForFunction(()=>window.isoEffects.enemyLights===3);
+  await page.waitForFunction(()=>window.isoEffects.lamps===2);
   await page.waitForTimeout(1000);
   assert.equal(await page.evaluate(()=>window.isoState.active),1,'Holding Space must keep the saw active');
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
@@ -149,10 +152,18 @@ try {
   await page.waitForFunction(()=>window.isoState.length>2.2);
   await page.keyboard.press('b');
   await page.waitForFunction(()=>window.isoState.particles>1000);
+  const stressStart=await page.evaluate(()=>window.isoPerf);
+  const stressSample=await page.waitForFunction(previous=>{
+    const current=window.isoPerf;
+    return current&&JSON.stringify(current)!==JSON.stringify(previous)&&window.isoEffects.particles>0
+      ? current : false;
+  },stressStart);
+  console.log('A9 performance (1024x768, Chromium SwiftShader, particle burst): '+JSON.stringify(await stressSample.jsonValue()));
   assert.equal((await page.request.get('http://127.0.0.1:8765/music.mp3')).status(),200);
   // Drive the real player to the nearest bed with normal movement controls.
   await page.keyboard.press('r');
-  await page.waitForFunction(()=>window.isoState.destroyed===0&&window.isoEffects.furniture===0);
+  await page.waitForFunction(()=>window.isoState.destroyed===0&&window.isoEffects.furniture===0&&
+    window.isoEffects.lamps===3&&window.isoEffects.enemyLights===4);
   await page.keyboard.down('Space');
   await page.keyboard.down('ArrowDown');
   await page.waitForFunction(()=>window.isoState.y<-2.6,undefined,{timeout:30000});
