@@ -105,6 +105,7 @@ private:
   LightRegistry m_lights;
   ParticleEmitter m_sawEmitter;
   ParticleEmitter m_chimneyEmitter;
+  ParticleEmitter m_campfireSmoke;
   std::vector<ParticleEmitter> m_bleeding;
   std::size_t m_selectedLights{};
   int m_furnitureDestroyed{};

@@ -72,7 +72,7 @@ void main(){
     return;
   }
   // Object-specific surface artwork on selected local box faces.
-  if(vLayer==7.||vLayer==16.){
+  if(vLayer==7.||vLayer==16.||vLayer==39.){
     if(aNormal.z<.5) vLayer=14.;
   }else if(vLayer==18.){
     if(abs(aNormal.y)<.5) vLayer=4.;
@@ -103,7 +103,7 @@ void main(){
     vUV=aUV*max(span*.70,vec2(1.));
   }
   vec2 artSize=vec2(512.);
-  if(vLayer==7.||vLayer==16.) artSize=vec2(512.,268.);
+  if(vLayer==7.||vLayer==16.||vLayer==39.) artSize=vec2(512.,268.);
   else if(vLayer==18.) artSize=vec2(144.,52.);
   else if(vLayer==19.) artSize=vec2(144.,61.);
   else if(vLayer==20.) artSize=vec2(64.,32.);
@@ -111,7 +111,7 @@ void main(){
   else if(vLayer==22.) artSize=vec2(256.,512.);
   else if(vLayer==23.) artSize=vec2(144.,26.);
   else if(vLayer==24.) artSize=vec2(16.,64.);
-  if(vLayer==7.||vLayer==16.||(vLayer>=18.&&vLayer<=24.))
+  if(vLayer==7.||vLayer==16.||vLayer==39.||(vLayer>=18.&&vLayer<=24.))
     vUV=(vec2(.5)+aUV*(artSize-vec2(1.)))/512.;
   if(vLayer>=30.&&vLayer<=33.){
     float index=vLayer-30.;
@@ -154,7 +154,7 @@ float visibility(vec3 n,vec3 key){
 }
 float normalStrength(float layer){
   if(layer==1.||layer==30.) return 1.15;
-  if(layer==7.||layer==16.) return 1.35;
+  if(layer==7.||layer==16.||layer==31.) return 1.35;
   if(layer==5.||layer==25.) return .55;
   if(layer==26.||layer==15.) return .7;
   if(layer>=18.&&layer<=24.) return .75;
@@ -187,6 +187,7 @@ void main(){
   if(vLayer>=30.&&vLayer<=33.) baseLayer=29.;
   if(vLayer==37.) baseLayer=17.;
   if(vLayer==38.) baseLayer=30.;
+  if(vLayer==39.) baseLayer=31.;
 
   vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
   vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
@@ -311,7 +312,7 @@ auto sphereVertices( int rings = 12, int slices = 16 ) -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=31;
+constexpr int layers=32;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -364,9 +365,9 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 31> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals","masonry"};
+  constexpr std::array<const char*, 32> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals","masonry","roof-wood"};
   // Existing art plus separately authored material pairs.
-  constexpr std::array<Region,31> regions{
+  constexpr std::array<Region,32> regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false},
     Region{.x=0,.y=0,.width=0,.height=0,.effect=false},
     Region{.x=194,.y=131,.width=125,.height=124,.effect=false},
@@ -380,7 +381,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     Region{.x=328,.y=116,.width=60,.height=57,.effect=true},
     Region{.x=390,.y=116,.width=58,.height=57,.effect=true},
     Region{.x=454,.y=126,.width=53,.height=36,.effect=true},
-    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
+    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
   constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);

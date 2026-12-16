@@ -24,19 +24,29 @@ function authorFarmMaterials(){
    return {[name+"-color.png"]:pngIndexed(c,palette(...colors),H),[name+"-normal.png"]:pngIndexed(n,np,H)};
  }
  function roof(x,y,s){
-   const H=268, panel=Math.floor(x/64),course=Math.min(2,Math.floor(y/90));
-   // Forty-eight narrow ribs across the 12.7 m roof; eight metal sheets,
-   // three horizontal courses. Relief and weathering are separate fields.
-   const rib=(1+Math.cos(TAU*x/W*48))*.5;
-   const crease=Math.pow(rib,2.1);
-   const broad=noise(x,y,13,8,s,H),medium=noise(x,y,31,25,s+11,H),fine=noise(x,y,128,100,s+15,H);
-   const runoff=noise(x,y,81,4,s+31,H);
-   const corrosion=clamp((broad*.56+medium*.25+runoff*.19-.38)*2.65);
-   const sideEdge=Math.min(x%64,63-x%64),lap=Math.min(y%90,89-y%90);
-   const seam=(sideEdge<2?.13:0)+(lap<2?.19:0);
-   const screw=(sideEdge<4&&(Math.abs(y%45-6)<1.6))?1:0;
-   const v=.57+(hash(panel,course,s+1)-.5)*.24+(fine-.5)*.12+(medium-.5)*.12+(runoff-.5)*.08-seam-screw*.16-corrosion*.12;
-   return [v,corrosion,.12+.53*crease+(lap<3?.18:0)+(sideEdge<2?.07:0)+screw*.08-(fine-.5)*corrosion*.035];
+   const H=268,panel=Math.floor(x/64),course=Math.min(2,Math.floor(y/90));
+   const rib=Math.pow((1+Math.cos(TAU*x/W*48))*.5,2.1);
+   const broad=noise(x,y,13,9,s,H),medium=noise(x,y,37,28,s+11,H),fine=noise(x,y,128,100,s+15,H);
+   const streak=noise(x,y,119,5,s+31,H),pits=noise(x,y,90,81,s+71,H);
+   const rust=clamp((broad*.35+medium*.28+streak*.24+pits*.13-.39)*3.2);
+   const edge=Math.min(x%64,63-x%64),lap=Math.min(y%90,89-y%90);
+   const seam=(edge<2?.13:0)+(lap<2?.19:0);
+   const screw=(edge<4&&Math.abs(y%45-6)<1.6)?1:0;
+   const flake=rust>.5&&pits>.68?.13:0;
+   const v=.53+(hash(panel,course,s+1)-.5)*.28+(fine-.5)*.18+(medium-.5)*.12+(streak-.5)*.11-seam-screw*.16-rust*.12-flake;
+   return [v,rust,.12+.53*rib+(lap<3?.18:0)+(edge<2?.07:0)+screw*.08-(fine-.5)*rust*.065];
+ }
+ function shingles(x,y){
+   const H=268,row=Math.floor(y/16),fy=y%16;
+   const shift=hash(row,0,410)*15,xx=x+shift;
+   const col=Math.floor(xx/16),fx=xx%16;
+   const warp=noise(x,y,43,13,411,H),grain=noise(x,y,151,9,412,H);
+   const stain=noise(x,y,17,13,413,H),fine=noise(x,y,140,110,414,H);
+   const split=fx<1.6+warp*1.1?1:0,lap=fy<2?1:0;
+   const tone=hash(col,row,415);
+   const v=.48+tone*.27+(grain-.5)*.21+(stain-.5)*.17+(fine-.5)*.10-split*.25-lap*.23;
+   const relief=.28+.38*(fy/15)-split*.19-lap*.10+(grain-.5)*.055;
+   return [v,clamp(.19+stain*.65+tone*.08),relief];
  }
  function masonry(x,y){
    const H=512,rows=4,step=H/rows,row=Math.floor(y/step),shift=row%2?W/6:0,xx=(x+shift)%W;
@@ -45,8 +55,9 @@ function authorFarmMaterials(){
    const relief=smooth(clamp((edge-1)/12)),stone=hash(col,row,904),coarse=noise(x,y,22,22,905,H),fine=noise(x,y,94,94,906,H);
    return [.30+relief*(.19+stone*.30)+(coarse-.5)*.14+(fine-.5)*.08,.24+stone*.40,.12+.65*relief+(coarse-.5)*.12*relief+(fine-.5)*.04];
  }
- return {...material("roof-large-front",268,[[115,128,133],[111,54,33]],(x,y)=>roof(x,y,1401),1.25,false),
- ...material("roof-large-back",268,[[104,119,127],[107,53,31]],(x,y)=>roof(x,y,1513),1.25,false),
+ return {...material("roof-large-front",268,[[93,107,117],[103,49,32]],(x,y)=>roof(x,y,1401),1.25,false),
+ ...material("roof-large-back",268,[[89,101,110],[99,48,31]],(x,y)=>roof(x,y,1513),1.25,false),
+ ...material("roof-wood",268,[[118,105,86],[78,81,66]],shingles,1.35,false),
  ...material("masonry",512,[[116,119,111],[131,103,77]],masonry,1.15,true)};
 }
 const output = process.argv[2];

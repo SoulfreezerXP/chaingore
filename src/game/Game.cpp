@@ -40,6 +40,8 @@ constexpr float wallCell=.25F;
 constexpr float worldEdge = 80;
 constexpr engine::ObjectId playerId=1;
 constexpr engine::ObjectId farmhouseId = 2;
+constexpr engine::ObjectId campfireLightId = 7;
+constexpr glm::vec2 campfirePosition{ -4.4F, -3.2F };
 constexpr std::array<glm::vec2, 4> outposts{
     { { -50, 8 }, { 50, 8 }, { -8, -50 }, { 8, 50 } } };
 constexpr engine::ObjectId wallBase=100;
@@ -71,6 +73,38 @@ auto shape(engine::RenderQueue& queue,engine::Mesh mesh,glm::vec3 position,glm::
 auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
 {
   shape(queue,engine::Mesh::Box,position,scale,material,color);
+}
+
+// Small reusable decorative fire trial: logs, a stone ring, animated luminous
+// volumes and the existing smoke/light systems. Not a gameplay hazard.
+auto drawCampfire( engine::RenderQueue& queue, glm::vec2 center, float time ) -> void
+{
+  for ( int index = 0; index < 9; ++index )
+  {
+    const auto angle = static_cast<float>( index ) * ( 2.0F * pi / 9.0F );
+    const auto offset = direction( angle ) * .48F;
+    shape( queue, engine::Mesh::Sphere, { center + offset, .09F },
+           { .31F, .23F, .18F }, { angle, 0, 0, 38 },
+           { .61F, .59F, .54F, 0 } );
+  }
+  for ( int index = 0; index < 4; ++index )
+  {
+    const auto angle = static_cast<float>( index ) * pi * .25F;
+    box( queue, { center, .13F + .025F * static_cast<float>( index ) },
+         { .72F, .14F, .13F }, { angle, 0, 0, 8 },
+         { .34F, .24F, .17F, 0 } );
+  }
+  for ( int index = 0; index < 6; ++index )
+  {
+    const auto phase = static_cast<float>( index ) * 2.39996F;
+    const auto flicker = .5F + .5F * std::sin( time * 10.0F + phase );
+    const auto offset = direction( phase + time * .6F ) * ( .07F + .12F * flicker );
+    const auto height = .29F + .42F * flicker;
+    shape( queue, engine::Mesh::Particle, { center + offset, .19F + height * .42F },
+           { .13F + .06F * flicker, .13F, height },
+           { phase, .16F * std::sin( time * 6.0F + phase ), 0, 17 },
+           { 1.0F, .30F + .40F * flicker, .045F, .85F } );
+  }
 }
 
 // The same transparent artwork can be placed independently on any flat floor.
@@ -444,6 +478,7 @@ auto Game::reset() -> void
   m_bleeding.reserve(55);
   m_sawEmitter=ParticleEmitter{ParticleType::Spark,55.0F};
   m_chimneyEmitter=ParticleEmitter{ParticleType::Smoke,14.0F};
+  m_campfireSmoke = ParticleEmitter{ ParticleType::Smoke, 5.0F };
   m_selectedLights=0;
   m_furnitureDestroyed=0;
   m_lights.set( 5, { -8.5F, 3.0F, 2.1F }, 6.0F, { .48F, .63F, .85F, 1.3F } );
@@ -924,6 +959,10 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if ( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps( { 10, 2, 6.20F },
                                                         { 1, 1, 1 }, 10 ) )
     m_chimneyEmitter.advance( m_effects, dt );
+  m_campfireSmoke.setPose( { campfirePosition, .62F }, 0.0F );
+  if ( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps(
+           { campfirePosition, .62F }, { 1, 1, 1 }, 10 ) )
+    m_campfireSmoke.advance( m_effects, dt );
   for (auto& emitter : m_bleeding) emitter.advance(m_effects,dt);
   std::erase_if(m_bleeding,[](const ParticleEmitter& emitter) -> bool {return emitter.expired();});
   m_effects.update(m_damageRegistry,dt);
@@ -933,7 +972,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     recordEffectsState( static_cast<int>( m_effects.particleCount() ),
                         static_cast<int>( m_effects.decalCount() ),
                         static_cast<int>( m_effects.surfaceDecalCount() ),
-                        static_cast<int>( m_bleeding.size() + 2U ),
+                        static_cast<int>( m_bleeding.size() + 3U ),
                         static_cast<int>( m_selectedLights ),
                         m_furnitureDestroyed, m_lamps, m_enemyLights );
     recordCollisionState(m_contact,static_cast<unsigned int>(m_shapeTests),m_showColliders?1:0);
@@ -958,8 +997,15 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
   if ( const auto tree = m_trees.find( id ); tree != m_trees.end() )
   {
     const auto pos = tree->second;
-    queue.addModel(engine::Model::Tree,{.position={pos,0.0F},.scale={1.0F,1.0F,1.0F},
-      .rotationMaterial={pos.x*.4F,0,0,0},.color={.95F,.97F,.89F,0}});
+    const auto variation = .5F + .5F * std::sin( pos.x * 2.17F + pos.y * 1.39F );
+    const auto height = .89F + variation * .23F;
+    queue.addModel( engine::Model::Tree,
+                    { .position = { pos, 0.0F },
+                      .scale = { 1.0F, 1.0F, height },
+                      .rotationMaterial = { pos.x * .4F, 0, 0, 0 },
+                      .color = { .79F + .16F * variation,
+                                 .85F + .12F * variation,
+                                 .75F + .14F * variation, 0 } } );
   }
 
   else if ( const auto shrub = m_shrubs.find( id ); shrub != m_shrubs.end() )
@@ -987,11 +1033,15 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
                         std::abs( camera.y - center.y ) < 6;
     if ( !inside )
     {
+      // Trial two roof families on the existing house instances. Asset
+      // selection remains explicit here until level authoring is designed.
+      const bool woodenRoof = center.x < -20.0F || center.y > 20.0F;
       for ( const float side : { -1.0F, 1.0F } )
       {
+        const auto roof = woodenRoof ? 39.0F : ( side > 0 ? 7.0F : 16.0F );
         box( queue, { center.x, center.y + side * 3.1F, 3.95F },
              { 12.7F, 6.65F, .20F },
-             { 0, 0, -side * .37F, side > 0 ? 7.0F : 16.0F }, { 1, 1, 1, 0 } );
+             { 0, 0, -side * .37F, roof }, { 1, 1, 1, 0 } );
         box( queue, { center.x, center.y + side * 6.19F, 2.77F },
              { 12.8F, .19F, .23F }, { 0, 0, 0, 14 }, { .61F, .46F, .35F, 0 } );
       }
@@ -1029,9 +1079,12 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
   const auto d = direction( enemy.facing );
   const glm::vec2 side{ -d.y, d.x };
   const auto sway = std::sin( m_time * 8.0F + ep.x ) * .18F;
+  constexpr std::array<glm::vec4, 4> coats{ { { .55F, .47F, .36F, 0 },
+    { .43F, .48F, .49F, 0 }, { .55F, .39F, .31F, 0 }, { .43F, .49F, .36F, 0 } } };
+  const auto coat = coats.at( static_cast<std::size_t>( enemy.id ) % coats.size() );
   modelPart( queue, engine::Model::ActorTorso, { ep, .88F },
              { .48F, .62F, .70F }, { enemy.facing, 0, 0, 4 },
-             { .55F, .47F, .36F, 0 } );
+             coat );
   modelPart( queue, engine::Model::EnemyHead, { ep + d * .07F, 1.42F },
              { .38F, .42F, .44F }, { enemy.facing, 0, 0, 17 },
              { .76F, .72F, .52F, 0 } );
@@ -1071,6 +1124,10 @@ auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p, float facing,
                 { 1.0F, .87F, .71F, 2.0F } );
   m_lights.set( 2, sawLight.worldPosition( { p, 0 }, saw ), 5.5F,
                 { 1.0F, .36F, .06F, m_cutting ? 8.5F : 0.0F } );
+  const auto fireStrength = 3.9F + .45F * std::sin( m_time * 7.0F ) +
+                            .25F * std::sin( m_time * 13.0F );
+  m_lights.set( campfireLightId, { campfirePosition, .8F }, 5.0F,
+                { 1.0F, .46F, .13F, fireStrength } );
   queue.setAmbient( { .20F, .23F, .29F } );
   m_selectedLights = m_lights.submit( queue, { p, .6F } );
 }
@@ -1092,6 +1149,8 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
   queue.setShadowOnly( true );
   for ( const auto id : draws.shadowOnly ) drawOwner( queue, id, p );
   queue.setShadowOnly( false );
+  if ( view.overlaps( { campfirePosition, .5F }, { 1, 1, 1 } ) )
+    drawCampfire( queue, campfirePosition, m_time );
   if ( m_surfaceDetails && view.overlaps( { 3, 0, 0 }, { 16, 12, 1 } ) )
     drawSurfaceDetails( queue );
   actor( queue, p, facing, phase, saw, m_sawLength,

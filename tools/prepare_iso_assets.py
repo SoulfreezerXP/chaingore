@@ -132,7 +132,8 @@ for name in ("wall", "plaster", "foliage", "cloth", "housing", "metal", "skin"):
 
 # A11 reusable roof and masonry surfaces; source art and relief-authored maps.
 for name, dimensions in (("roof-large-front", (512, 268)),
-                         ("roof-large-back", (512, 268)), ("masonry", size)):
+                         ("roof-large-back", (512, 268)), ("masonry", size),
+                         ("roof-wood", (512, 268))):
     for kind in ("color", "normal"):
         filename = name + "-" + kind + ".png"
         with Image.open(source / "a11" / filename) as image:
