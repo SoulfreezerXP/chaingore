@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys
-from PIL import Image, ImageOps, ImageEnhance, ImageFilter, ImageDraw
+from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 
 source = Path(__file__).resolve().parents[1] / "assets" / "iso" / "materials"
 output = Path(sys.argv[1])
@@ -31,24 +31,9 @@ Image.new("RGB", size, (128, 128, 255)).save(output / "skin-normal.png")
 # Object-specific artwork from the preserved Goldstandard environment atlas.
 # Rectangular art occupies the lower-left of each square GPU array layer;
 # the shader samples the authored rectangle, not a stretched square.
-from math import sqrt
 
 with Image.open(source.parent / "environment.png") as atlas:
     art = atlas.convert("RGB")
-
-def height_normal(color, strength):
-    height = color.convert("L").filter(ImageFilter.GaussianBlur(.8))
-    w, h = height.size
-    px = height.load()
-    result = Image.new("RGB", (w, h))
-    normal = result.load()
-    for y in range(h):
-        for x in range(w):
-            dx = (px[max(x-1, 0), y] - px[min(x+1, w-1), y]) * strength / 255
-            dy = (px[x, min(y+1, h-1)] - px[x, max(y-1, 0)]) * strength / 255
-            z = sqrt(1 + dx*dx + dy*dy)
-            normal[x, y] = tuple(round((v/z*.5+.5)*255) for v in (dx, dy, 1))
-    return result
 
 def padded(image):
     w, h = image.size
@@ -62,8 +47,9 @@ def padded(image):
         result.paste(result.crop((0, 512-h, 512, 513-h)).resize((512, 512-h)), (0, 0))
     return result
 
-def save_art(name, color, strength=.85):
-    normal = height_normal(color, strength)
+def save_art(name, color):
+    with Image.open(source / "a6" / (name + "-normal.png")) as image:
+        normal = image.convert("RGB").resize(color.size, Image.Resampling.BILINEAR)
     padded(color).save(output / (name + "-color.png"))
     padded(normal).save(output / (name + "-normal.png"))
 
@@ -77,23 +63,23 @@ def painted(name, dimensions):
             raise ValueError(f"Unexpected aspect ratio for {name}: {image.size}")
         return image.convert("RGB").resize(dimensions, Image.Resampling.LANCZOS)
 
-save_art("wall", painted("wall", size), 1.15)
-save_art("grass", painted("grass", size), 1.05)
-save_art("floor", painted("floor", size), .8)
-save_art("wood", painted("floor", size), .8)
-save_art("foliage", ImageEnhance.Color(crop((4, 4, 188, 188), size)).enhance(1.15), .8)
-save_art("roof-large-front", painted("roof-large-front", (512, 268)), .95)
-save_art("roof-large-back", painted("roof-large-back", (512, 268)), .95)
+save_art("wall", painted("wall", size))
+save_art("grass", painted("grass", size))
+save_art("floor", painted("floor", size))
+save_art("wood", painted("floor", size))
+save_art("foliage", ImageEnhance.Color(crop((4, 4, 188, 188), size)).enhance(1.15))
+save_art("roof-large-front", painted("roof-large-front", (512, 268)))
+save_art("roof-large-back", painted("roof-large-back", (512, 268)))
 
 # Separate upholstery pieces rather than pasting a complete couch sprite.
-save_art("couch-back", crop((187, 260, 321, 295), (144, 52)), .9)
-save_art("couch-seat", crop((191, 296, 321, 343), (144, 61)), .65)
-save_art("couch-arm-side", crop((170, 286, 187, 345), (64, 32)).transpose(Image.Transpose.ROTATE_180), .6)
-save_art("couch-front", crop((195, 330, 319, 346), (144, 26)), .65)
-save_art("couch-arm-top", art.crop((170, 286, 188, 344)).resize((16, 64), Image.Resampling.LANCZOS), .65)
-save_art("bed-top", crop((202, 357, 398, 419), (144, 75)), .7)
+save_art("couch-back", crop((187, 260, 321, 295), (144, 52)))
+save_art("couch-seat", crop((191, 296, 321, 343), (144, 61)))
+save_art("couch-arm-side", crop((170, 286, 187, 345), (64, 32)).transpose(Image.Transpose.ROTATE_180))
+save_art("couch-front", crop((195, 330, 319, 346), (144, 26)))
+save_art("couch-arm-top", art.crop((170, 286, 188, 344)).resize((16, 64), Image.Resampling.LANCZOS))
+save_art("bed-top", crop((202, 357, 398, 419), (144, 75)))
 # Individual cabinet artwork, with the original volumetric geometry unchanged.
-save_art("cabinet-front", painted("cabinet-front", (256, 512)), .85)
+save_art("cabinet-front", painted("cabinet-front", (256, 512)))
 
 # A4: separate secondary materials and independent grayscale spatial masks.
 def a4_image(name, extension):
@@ -102,8 +88,8 @@ def a4_image(name, extension):
             raise ValueError(f"Expected square A4 asset: {name}")
         return image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
 
-save_art("soil", a4_image("soil-color", ".jpg"), .9)
-save_art("plaster", a4_image("plaster-color", ".jpg"), .55)
+save_art("soil", a4_image("soil-color", ".jpg"))
+save_art("plaster", a4_image("plaster-color", ".jpg"))
 
 for name in ("ground-mask", "wall-mask"):
     mask = a4_image(name, ".png")
@@ -126,11 +112,3 @@ for index, name in enumerate(("leaf-litter", "gravel", "dirt-wear", "floor-scuff
 decal_atlas.save(output / "surface-decals-color.png")
 Image.new("RGB", size, (128, 128, 255)).save(output / "surface-decals-normal.png")
 
-# Temporary A5 diagnostic decal: real RGBA pixels through the same quad path.
-probe = Image.new("RGBA", size)
-brush = ImageDraw.Draw(probe)
-brush.ellipse((26, 26, 485, 485), outline=(255, 0, 255, 255), width=52)
-brush.polygon(((256, 91), (145, 245), (213, 245), (213, 416),
-               (299, 416), (299, 245), (367, 245)), fill=(255, 0, 255, 255))
-probe.save(output / "decal-probe-color.png")
-Image.new("RGB", size, (128, 128, 255)).save(output / "decal-probe-normal.png")

@@ -598,10 +598,6 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   if ( m_surfaceDetails )
   {
     drawSurfaceDetails( queue );
-    // Deliberately conspicuous temporary texture for the A5 visibility proof.
-    shape( queue, engine::Mesh::Quad, {-4.5F, -2.0F, .024F},
-           {2.8F, 2.8F, 1.0F}, {0.0F, 0.0F, 0.0F, 34.0F},
-           {1.0F, 1.0F, 1.0F, 0.0F} );
   }
   for (const auto& mark : m_bloodMarks)
   {

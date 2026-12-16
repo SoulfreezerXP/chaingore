@@ -133,6 +133,13 @@ float visibility(vec3 n,vec3 key){
     sum+=step(s.z-bias,texture(uShadow,s.xy+vec2(float(x),float(y))*texel).r);
   return sum/9.;
 }
+float normalStrength(float layer){
+  if(layer==1.||layer==7.||layer==16.) return 1.65;
+  if(layer==5.||layer==25.) return 1.25;
+  if(layer==26.||layer==15.) return .7;
+  if(layer>=18.&&layer<=24.) return .75;
+  return 1.;
+}
 void main(){
   vec3 N=normalize(vNormal);
   vec3 geometricNormal=N;
@@ -143,9 +150,10 @@ void main(){
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
   float baseLayer=vLayer==29.?1.:vLayer;
   if(vLayer>=30.&&vLayer<=33.) baseLayer=29.;
-  else if(vLayer==34.) baseLayer=30.;
+
   vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
   vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
+  bump.xy*=normalStrength(baseLayer);
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
   float weight=0.;
   float secondaryLayer=25.;
@@ -163,16 +171,17 @@ void main(){
     vec3 otherColor=texture(uAlbedo,vec3(vUV,secondaryLayer)).rgb;
     vec3 otherNormal=texture(uNormal,vec3(vUV,secondaryLayer)).rgb*2.-1.;
     surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
-    bump=normalize(mix(bump,otherNormal,weight));
+    otherNormal.xy*=normalStrength(secondaryLayer);
+    bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
   }
-  bump.xy*=1.35;
+
   if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
   if(texel.a<.035) discard;
   vec3 base=surfaceColor*pow(max(vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(vec3(.40,.42,.45)+vec3(1.45,1.29,1.12)*max(dot(N,key),0.)*shadow);
+  vec3 lit=base*(vec3(.34,.36,.39)+vec3(1.35,1.22,1.08)*max(dot(N,key),0.)*shadow);
   float gloss=(vLayer==3.||vLayer==13.)?.32:(vLayer==15.?.012:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
@@ -262,7 +271,7 @@ auto sphereVertices() -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=31;
+constexpr int layers=30;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -304,13 +313,7 @@ struct Region
   int width;
   int height;
   bool effect;
-  float bump;
 };
-
-auto byte(float value) -> std::uint8_t
-{
-  return static_cast<std::uint8_t>(std::clamp(value,0.0F,1.0F)*255.0F);
-}
 
 auto makeTextures(const std::array<GLuint,2>& textures) -> bool
 {
@@ -321,22 +324,22 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 31> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals","decal-probe"};
+  constexpr std::array<const char*, 30> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals"};
   // Existing artwork with a dedicated stone color and normal map for walls.
-  constexpr std::array<Region,31> regions{
-    Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
-    Region{.x=0,.y=0,.width=0,.height=0,.effect=false,.bump=0.0F},
-    Region{.x=194,.y=131,.width=125,.height=124,.effect=false,.bump=2.1F},
-    Region{.x=79,.y=17,.width=100,.height=47,.effect=true,.bump=1.3F},
-    Region{.x=255,.y=365,.width=44,.height=43,.effect=false,.bump=.7F},
-    Region{.x=2,.y=2,.width=188,.height=188,.effect=false,.bump=1.7F},
-    Region{.x=194,.y=2,.width=124,.height=124,.effect=false,.bump=2.5F},
-    Region{.x=594,.y=32,.width=220,.height=122,.effect=false,.bump=3.2F},
-    Region{.x=194,.y=133,.width=125,.height=120,.effect=false,.bump=2.7F},
-    Region{.x=263,.y=116,.width=62,.height=57,.effect=true,.bump=0.0F},
-    Region{.x=328,.y=116,.width=60,.height=57,.effect=true,.bump=0.0F},
-    Region{.x=390,.y=116,.width=58,.height=57,.effect=true,.bump=0.0F},
-    Region{.x=454,.y=126,.width=53,.height=36,.effect=true,.bump=0.0F},
+  constexpr std::array<Region,30> regions{
+    Region{.x=384,.y=130,.width=62,.height=60,.effect=false},
+    Region{.x=0,.y=0,.width=0,.height=0,.effect=false},
+    Region{.x=194,.y=131,.width=125,.height=124,.effect=false},
+    Region{.x=79,.y=17,.width=100,.height=47,.effect=true},
+    Region{.x=255,.y=365,.width=44,.height=43,.effect=false},
+    Region{.x=2,.y=2,.width=188,.height=188,.effect=false},
+    Region{.x=194,.y=2,.width=124,.height=124,.effect=false},
+    Region{.x=594,.y=32,.width=220,.height=122,.effect=false},
+    Region{.x=194,.y=133,.width=125,.height=120,.effect=false},
+    Region{.x=263,.y=116,.width=62,.height=57,.effect=true},
+    Region{.x=328,.y=116,.width=60,.height=57,.effect=true},
+    Region{.x=390,.y=116,.width=58,.height=57,.effect=true},
+    Region{.x=454,.y=126,.width=53,.height=36,.effect=true},
     Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
@@ -370,7 +373,6 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
       continue;
     }
     const auto& region = regions[ layer ];
-    std::vector<float> height(pixelCount);
     const auto& atlas=region.effect?fx:env;
     for (int y=0;y<textureSize;++y)
     {
@@ -379,27 +381,11 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
         const auto sx=region.x+x*region.width/textureSize;
         const auto sy=region.y+(textureSize-1-y)*region.height/textureSize;
         const auto index=(static_cast<std::size_t>(sy)*atlas.width+static_cast<std::size_t>(sx))*4U;
-        const auto pixel=static_cast<std::size_t>(y)*static_cast<std::size_t>(textureSize)+static_cast<std::size_t>(x);
         for (std::size_t k=0;k<4U;++k)
         {
           albedo.push_back(atlas.pixels[index+k]);
         }
-        height[pixel]=(.2126F*static_cast<float>(atlas.pixels[index])+
-          .7152F*static_cast<float>(atlas.pixels[index+1U])+
-          .0722F*static_cast<float>(atlas.pixels[index+2U]))/255.0F;
-      }
-    }
-    const auto sample=[&height](int x,int y) -> float
-    {
-      return height[static_cast<std::size_t>((y+textureSize)%textureSize)*static_cast<std::size_t>(textureSize)+static_cast<std::size_t>((x+textureSize)%textureSize)];
-    };
-    for (int y=0;y<textureSize;++y)
-    {
-      for (int x=0;x<textureSize;++x)
-      {
-        const auto n=glm::normalize(glm::vec3{(sample(x-2,y)-sample(x+2,y))*region.bump,
-          (sample(x,y-2)-sample(x,y+2))*region.bump,1.0F});
-        normals.insert(normals.end(),{byte(n.x*.5F+.5F),byte(n.y*.5F+.5F),byte(n.z*.5F+.5F),255});
+        normals.insert(normals.end(),{128,128,255,255});
       }
     }
   }

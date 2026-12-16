@@ -41,6 +41,22 @@ execute_process(
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wall-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/grass-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/floor-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wood-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/foliage-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/roof-large-front-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/roof-large-back-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-back-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-seat-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-arm-side-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-front-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-arm-top-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/bed-top-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/cabinet-front-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/soil-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/plaster-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/floor-color.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/grass-color.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-back-color.jpg"
@@ -227,5 +243,4 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-normal.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-color.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/decal-probe-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/decal-probe-normal.png")
+)
