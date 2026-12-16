@@ -118,3 +118,14 @@ for index, name in enumerate(("leaf-litter", "gravel", "dirt-wear", "floor-scuff
 decal_atlas.save(output / "surface-decals-color.png")
 Image.new("RGB", size, (128, 128, 255)).save(output / "surface-decals-normal.png")
 
+
+# A11 original independently authored color/normal pairs. The former plaster
+# slot is now a matching weathered timber variant; keep the A4 coverage mask.
+# No normals are calculated from colors during packaging or rendering.
+for name in ("wall", "plaster", "foliage", "cloth", "housing", "metal", "skin"):
+    for kind in ("color", "normal"):
+        filename = name + "-" + kind + ".png"
+        with Image.open(source / "a11" / filename) as image:
+            if image.size != size:
+                raise ValueError(f"Unexpected A11 dimensions: {filename}")
+            image.convert("RGB").save(output / filename)

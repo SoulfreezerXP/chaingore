@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   const page=await browser.newPage({viewport:{width:1100,height:840}});
@@ -12,6 +13,7 @@ try {
   page.on('requestfailed',request=>console.error('Browser request failed:',request.url(),request.failure()?.errorText));
   await page.goto('http://127.0.0.1:8765/index.html');
   await page.waitForFunction(()=>window.isoState, undefined, {timeout:30000});
+  assert(await page.locator('#touch-controls').isHidden(),'Touch controls must be hidden on desktop');
   assert(loadedModels.some(s=>s.includes('tree.glb (2 primitives)')),'Tree GLB must load both material parts');
   assert(loadedModels.some(s=>s.includes('stool.glb (1 primitives)')),'Stool GLB must load');
   for (const [name,count] of [['couch',5],['bed',3],['cabinet',3],['table',2],['shrub',2],['grass',1]]) {
@@ -90,6 +92,8 @@ try {
   assert(Math.abs(fullscreen.width/fullscreen.height-fullscreen.cssWidth/fullscreen.cssHeight)<.004,'Drawing buffer must match display aspect');
   assert(fullscreen.height<=768,'Keep the vertical render budget');
   const fullscreenShot=await capture();
+  mkdirSync('screenshots',{recursive:true});
+  writeFileSync('screenshots/fullscreen-farm.png',PNG.sync.write(fullscreenShot));
   let fullscreenLit=0;
   for(let i=0;i<fullscreenShot.data.length;i+=4) if(fullscreenShot.data[i]+fullscreenShot.data[i+1]+fullscreenShot.data[i+2]>120)fullscreenLit++;
   assert(fullscreenLit>fullscreenShot.width*fullscreenShot.height*.05,'Fullscreen scene is blank or almost black');
@@ -101,6 +105,7 @@ try {
   await page.setViewportSize({width:1100,height:840});
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
+  await page.screenshot({path:'screenshots/saw-action.png',timeout:60000});
   await page.waitForFunction(()=>window.isoState.remaining<55);
   await page.waitForFunction(()=>window.isoEffects.enemyLights===3);
   await page.waitForFunction(()=>window.isoEffects.lamps===6);
@@ -177,5 +182,38 @@ try {
   await page.keyboard.up('ArrowDown');
   await page.keyboard.up('Space');
   assert.deepEqual(errors,[]);
-  console.log('ISO browser smoke, rendered pixels, fullscreen aspect ratio and rendering, wall cutting, movement, saw upgrade and particle burst passed.');
+  console.log('ISO desktop browser regression passed.');
+  await page.close();
+  // Actual Chromium touch events on a phone-like landscape viewport.
+  const mobile = await browser.newPage({viewport:{width:720,height:405},
+    isMobile:true,hasTouch:true,deviceScaleFactor:1,
+    userAgent:'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36'});
+  const mobileErrors=[];
+  mobile.on('pageerror',e=>mobileErrors.push(String(e)));
+  await mobile.goto('http://127.0.0.1:8765/index.html');
+  await mobile.waitForFunction(()=>window.isoState,undefined,{timeout:60000});
+  assert(await mobile.locator('#touch-controls').isVisible(),'Mobile must show touch controls');
+  const mobileStart=await mobile.evaluate(()=>window.isoState);
+  const cdp=await mobile.context().newCDPSession(mobile);
+  const stick=await mobile.locator('#touch-stick').boundingBox();
+  assert(stick);
+  const point={x:stick.x+stick.width*.16,y:stick.y+stick.height*.5};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await mobile.waitForFunction(({x,y})=>window.isoState.x+window.isoState.y<x+y-.5,mobileStart,{timeout:60000});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const stopped=await mobile.evaluate(()=>window.isoState);
+  await mobile.waitForTimeout(500);
+  const afterRelease=await mobile.evaluate(()=>window.isoState);
+  // A slow software frame may process the final already queued tick.
+  assert(Math.abs(afterRelease.x+afterRelease.y-stopped.x-stopped.y)<1.6,'Release must stop mobile movement');
+  const saw=await mobile.locator('#touch-saw').boundingBox();
+  assert(saw);
+  const before=await mobile.evaluate(()=>window.isoState.attacks);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:saw.x+saw.width/2,y:saw.y+saw.height/2}]});
+  await mobile.waitForFunction(n=>window.isoState.attacks>n,before,{timeout:60000});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await mobile.waitForFunction(()=>document.getElementById('touch-saw').dataset.active==='false');
+  await mobile.screenshot({path:'screenshots/mobile-controls.png',timeout:60000});
+  assert.deepEqual(mobileErrors,[]);
+  console.log('Mobile joystick, saw touch events and desktop hiding passed.');
 } finally {await browser.close();}

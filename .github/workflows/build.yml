@@ -54,6 +54,13 @@ jobs:
           cp 'assets/CHAINSAW OVERDRIVE.mp3' build/music.mp3
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: iso-visual-check
+          path: screenshots/
+          if-no-files-found: ignore
       - name: Package ISO preview
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         run: |

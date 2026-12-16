@@ -25,10 +25,37 @@ html:fullscreen #controls{display:none}
 #progress-fill{height:100%;width:100%;background:linear-gradient(#b35a3d,#791d1d)}
 #sound-controls{position:absolute;bottom:15%;right:2%;display:flex;gap:4px}
 #sound-controls button{background:#24252add;color:#e5d6be;border:1px solid #6d6554;padding:4px 7px;cursor:pointer}
+
+#touch-controls[hidden]{display:none!important}
+#touch-controls{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:end;padding:0 4% max(10px,env(safe-area-inset-bottom));pointer-events:none;z-index:5}
+#touch-stick,#touch-saw,#touch-fullscreen{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#touch-stick{position:relative;width:clamp(86px,22vmin,136px);aspect-ratio:1;border:2px solid #b1aa8ea0;border-radius:50%;background:#151919a8;box-shadow:0 2px 8px #0008}
+#touch-stick::before,#touch-stick::after{content:"";position:absolute;background:#c3bca840;pointer-events:none}
+#touch-stick::before{inset:49% 12%;height:2px}#touch-stick::after{inset:12% 49%;width:2px}
+#touch-knob{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#b3ad91a8;border:1px solid #ded5b4b0;pointer-events:none}
+#touch-actions{display:flex;align-items:end;gap:8px;pointer-events:none}
+#touch-saw,#touch-fullscreen{color:#f4dfbb;background:#24211fbd;border:2px solid #a69273;border-radius:50%;font:bold 12px system-ui}
+#touch-saw{width:clamp(72px,18vmin,108px);aspect-ratio:1;background:#713c28c9}
+#touch-saw[data-active="true"]{background:#a84e2a}
+#touch-fullscreen{width:42px;height:42px;font-size:19px}
+html.touch-mode #hud{padding:0 30%;gap:3px;bottom:2%}
+html.touch-mode #hud .orb{width:34px;font-size:8px}
+html.touch-mode #status{font-size:9px;padding:3px}
+html.touch-mode #sound-controls{bottom:25%;right:2%}
+@media (orientation:landscape){
+  html.touch-mode body{overflow:hidden}
+  html.touch-mode main{width:100vw;height:100dvh;max-width:none}
+  html.touch-mode #canvas{width:100%;height:100%}
+  html.touch-mode #controls{display:none}
+}
+@media (orientation:portrait){
+  html.touch-mode:not(:fullscreen) main{width:100vw}
+  html.touch-mode:not(:fullscreen) #touch-controls{position:fixed}
+}
 </style>
 </head>
 <body>
-<main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ISO 3D / Outdoor test</div><div id="objective"><span id="remaining">8 / 8 LEFT</span><div id="progress"><div id="progress-fill"></div></div></div><div id="sound-controls"><button id="music" type="button">Music: on</button><button id="sfx" type="button">Saw: on</button></div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div></main>
+<main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ISO 3D / Outdoor test</div><div id="objective"><span id="remaining">8 / 8 LEFT</span><div id="progress"><div id="progress-fill"></div></div></div><div id="sound-controls"><button id="music" type="button">Music: on</button><button id="sfx" type="button">Saw: on</button></div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div><div id="touch-controls" hidden><div id="touch-stick" aria-label="Movement joystick"><div id="touch-knob"></div></div><div id="touch-actions"><button id="touch-fullscreen" type="button" aria-label="Fullscreen">&#x26F6;</button><button id="touch-saw" type="button" aria-label="Saw attack">SAW</button></div></div></main>
 <p id="controls"><kbd>WASD / arrows</kbd> screen axes · <kbd>Space</kbd> single saw swing · <kbd>Q / E</kbd> saw length · <kbd>N</kbd> normal maps on/off · <kbd>V</kbd> A5 decals on/off · <kbd>B</kbd> particle burst · <kbd>R</kbd> reset · <kbd>F3</kbd> performance · <button id="fullscreen" type="button" aria-pressed="false">F4 — Fullscreen</button><span id="fullscreen-error" role="status"></span></p>
 <script>
 (() => {
@@ -37,7 +64,8 @@ html:fullscreen #controls{display:none}
   const canvas = document.getElementById('canvas');
   function syncCanvas() {
     let width = 1024, height = 768;
-    if (document.fullscreenElement) {
+    if (document.fullscreenElement || (document.documentElement.classList.contains('touch-mode') &&
+        matchMedia('(orientation: landscape)').matches)) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const aspect = rect.width / rect.height;
@@ -129,6 +157,101 @@ html:fullscreen #controls{display:none}
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){music.pause();if(ctx)ctx.suspend().catch(()=>{});}
   });
+})();
+</script>
+
+<script>
+(() => {
+  const panel = document.getElementById('touch-controls');
+  const stick = document.getElementById('touch-stick');
+  const knob = document.getElementById('touch-knob');
+  const saw = document.getElementById('touch-saw');
+  const media = matchMedia('(pointer: coarse) and (hover: none)');
+  const mobile = navigator.userAgentData?.mobile === true ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let movePointer = null, sawPointer = null;
+  let movement = new Set();
+  const key = (code, pressed) => window.dispatchEvent(new KeyboardEvent(
+    pressed ? 'keydown' : 'keyup', {
+      code, key: code === 'Space' ? ' ' : code, bubbles: true,
+      cancelable: true, repeat: false
+    }));
+  function setMovement(next) {
+    for (const code of movement) if (!next.has(code)) key(code, false);
+    for (const code of next) if (!movement.has(code)) key(code, true);
+    movement = next;
+  }
+  function releaseMove() {
+    movePointer = null;
+    setMovement(new Set());
+    knob.style.transform = 'translate(-50%, -50%)';
+  }
+  function releaseSaw() {
+    if (sawPointer !== null) key('Space', false);
+    sawPointer = null;
+    saw.dataset.active = 'false';
+  }
+  function releaseAll() { releaseMove(); releaseSaw(); }
+  function layout() {
+    const enabled = mobile && media.matches && navigator.maxTouchPoints > 0;
+    panel.hidden = !enabled;
+    document.documentElement.classList.toggle('touch-mode', enabled);
+    if (!enabled) releaseAll();
+    window.dispatchEvent(new Event('resize'));
+  }
+  function move(event) {
+    const r = stick.getBoundingClientRect();
+    const radius = r.width * .35;
+    const dx = (event.clientX - r.left - r.width / 2) / radius;
+    const dy = (event.clientY - r.top - r.height / 2) / radius;
+    const magnitude = Math.hypot(dx, dy), scale = Math.max(1, magnitude);
+    knob.style.transform = 'translate(-50%, -50%) translate(' +
+      dx / scale * radius + 'px, ' + dy / scale * radius + 'px)';
+    const next = new Set();
+    if (magnitude > .26) {
+      // Quantize the stick to the existing eight screen-relative directions.
+      const octant = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8;
+      if ([0, 1, 7].includes(octant)) next.add('ArrowRight');
+      if ([3, 4, 5].includes(octant)) next.add('ArrowLeft');
+      if ([1, 2, 3].includes(octant)) next.add('ArrowDown');
+      if ([5, 6, 7].includes(octant)) next.add('ArrowUp');
+    }
+    setMovement(next);
+  }
+  stick.addEventListener('pointerdown', event => {
+    if (panel.hidden || event.pointerType !== 'touch' || movePointer !== null) return;
+    event.preventDefault();
+    movePointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    move(event);
+  });
+  stick.addEventListener('pointermove', event => {
+    if (event.pointerId === movePointer) { event.preventDefault(); move(event); }
+  });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    stick.addEventListener(name, event => {
+      if (event.pointerId === movePointer) releaseMove();
+    });
+    saw.addEventListener(name, event => {
+      if (event.pointerId === sawPointer) releaseSaw();
+    });
+  }
+  saw.addEventListener('pointerdown', event => {
+    if (panel.hidden || event.pointerType !== 'touch' || sawPointer !== null) return;
+    event.preventDefault();
+    sawPointer = event.pointerId;
+    saw.setPointerCapture(event.pointerId);
+    saw.dataset.active = 'true';
+    key('Space', true);
+  });
+  window.addEventListener('blur', releaseAll);
+  window.addEventListener('pagehide', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  document.getElementById('touch-fullscreen').addEventListener('click',
+    () => document.getElementById('fullscreen').click());
+  media.addEventListener('change', layout);
+  layout();
 })();
 </script>
 {{{ SCRIPT }}}

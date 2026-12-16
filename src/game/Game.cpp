@@ -139,9 +139,9 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
     return {position+forward*f+right*r,z};
   };
   const float bob=std::sin(phase*2.0F)*.035F;
-  const glm::vec4 coat{.86F,.90F,.77F,0};
-  const glm::vec4 dark{.48F,.54F,.56F,0};
-  const glm::vec4 skin{.91F,.68F,.49F,0};
+  const glm::vec4 coat{.86F,.90F,.78F,0};
+  const glm::vec4 dark{.68F,.72F,.70F,0};
+  const glm::vec4 skin{.98F,.91F,.83F,0};
   const glm::vec4 steel{.73F,.78F,.82F,0};
   modelPart(queue,engine::Model::ActorTorso,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,0},coat);
   modelPart(queue,engine::Model::ActorHead,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,0},skin);
@@ -156,7 +156,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
   if (deploy<.05F)
   {
     const auto back=point(-.38F,0,1.10F+bob);
-    modelPart(queue,engine::Model::SawHousing,back,{.42F,.46F,.48F},{angle,0,0,13},{1.0F,.62F,.26F,0});
+    modelPart(queue,engine::Model::SawHousing,back,{.42F,.46F,.48F},{angle,0,0,13},{.94F,.91F,.86F,0});
     const auto blade=std::min(sawLength,.93F);
     modelPart(queue,engine::Model::SawBlade,back+glm::vec3{0,0,.24F+blade*.5F},{blade,.29F,.12F},
       {angle,-pi*.5F,0,3},steel);
@@ -180,7 +180,7 @@ auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase
       {std::atan2(delta.y,delta.x),-std::atan2(delta.z,horizontal),0,4},coat);
     modelPart(queue,engine::Model::ActorHand,end,{.21F,.20F,.20F},{sawAngle,0,0,17},skin);
   }
-  modelPart(queue,engine::Model::SawHousing,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,0},{1.0F,.70F,.30F,0});
+  modelPart(queue,engine::Model::SawHousing,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,0},{.94F,.91F,.86F,0});
   modelPart(queue,engine::Model::SawBlade,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},{sawAngle,0,0,0},steel);
   modelPart(queue,engine::Model::SawTip,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,0},steel);
   const auto teeth=static_cast<int>(sawLength/.14F);
@@ -924,7 +924,7 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
   {
     const auto pos = tree->second;
     queue.addModel(engine::Model::Tree,{.position={pos,0.0F},.scale={1.0F,1.0F,1.0F},
-      .rotationMaterial={pos.x*.4F,0,0,0},.color={.85F,.85F,.78F,0}});
+      .rotationMaterial={pos.x*.4F,0,0,0},.color={.95F,.97F,.89F,0}});
   }
 
   else if ( const auto shrub = m_shrubs.find( id ); shrub != m_shrubs.end() )
@@ -932,7 +932,7 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
     const auto pos = shrub->second;
     const auto size=.72F+.18F*std::sin(pos.x);
     queue.addModel(engine::Model::Shrub,{.position={pos,0.0F},.scale={size,size,size},
-      .rotationMaterial={pos.y,0,0,0},.color={.65F,.78F,.49F,0}});
+      .rotationMaterial={pos.y,0,0,0},.color={.83F,.90F,.70F,0}});
     for (int i=0;i<8;++i)
     {
       const auto angle=static_cast<float>(i)*2.39996F;
@@ -940,7 +940,7 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
       const auto grassSize=.65F+.13F*static_cast<float>(i%4);
       queue.addModel(engine::Model::Grass,{.position={pos+offset,0.0F},
         .scale={grassSize,grassSize,grassSize},.rotationMaterial={angle,0,0,0},
-        .color={.65F,.78F,.47F,0}});
+        .color={.89F,.94F,.72F,0}});
     }
   }
   else
@@ -996,7 +996,7 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
   const auto sway = std::sin( m_time * 8.0F + ep.x ) * .18F;
   modelPart( queue, engine::Model::ActorTorso, { ep, .88F },
              { .48F, .62F, .70F }, { enemy.facing, 0, 0, 4 },
-             { .30F, .26F, .19F, 0 } );
+             { .55F, .47F, .36F, 0 } );
   modelPart( queue, engine::Model::EnemyHead, { ep + d * .07F, 1.42F },
              { .38F, .42F, .44F }, { enemy.facing, 0, 0, 17 },
              { .76F, .72F, .52F, 0 } );
@@ -1005,7 +1005,7 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
     modelPart( queue, engine::Model::ActorLeg,
                { ep + side * ( sign * .18F ) + d * ( sign * sway ), .38F },
                { .23F, .24F, .68F }, { enemy.facing, sign * sway, 0, 4 },
-               { .23F, .21F, .19F, 0 } );
+               { .51F, .45F, .40F, 0 } );
     modelPart( queue, engine::Model::ActorForearm,
                { ep + side * ( sign * .34F ) + d * .17F, 1.04F },
                { .60F, .18F, .20F }, { enemy.facing, -.15F, 0, 17 },
