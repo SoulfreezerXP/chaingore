@@ -16,8 +16,10 @@
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
+#include "game/SceneEffects.h"
 
 extern "C" auto recordCollisionState(unsigned int contact,unsigned int tests,int visible) -> void;
+extern "C" auto recordEffectsState(int particles,int decals,int wallDecals,int emitters,int lights,int furniture) -> void;
 extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length,int attacks,int remaining,int active) -> void;
 
 namespace game
@@ -26,8 +28,6 @@ namespace
 {
 constexpr float pi=std::numbers::pi_v<float>;
 
-constexpr std::size_t particleLimit=20000;
-constexpr std::size_t bloodMarkLimit=9000;
 constexpr float wallHeight=2.8F;
 constexpr float wallThickness=.34F;
 constexpr float wallCell=.25F;
@@ -183,30 +183,43 @@ auto Game::random() -> float
   return static_cast<float>(m_seed>>8U)/16777216.0F;
 }
 
-auto Game::addWall(glm::vec2 start,glm::vec2 end) -> void
+auto Game::addWall(glm::vec2 start,glm::vec2 end,float bottom,float height) -> void
 {
   const auto delta=end-start;
   const auto count=static_cast<int>(std::ceil(glm::length(delta)/wallCell));
   const auto step=delta/static_cast<float>(count);
   const bool alongX=std::abs(delta.x)>std::abs(delta.y);
   const glm::vec3 scale{alongX?std::abs(step.x):wallThickness,
-    alongX?wallThickness:std::abs(step.y),wallHeight};
+    alongX?wallThickness:std::abs(step.y),height};
   Destructible wall{.id=wallBase+static_cast<engine::ObjectId>(m_destructibles.size()),
-    .position={(start+end)*.5F,wallHeight*.5F},.scale=scale+glm::vec3{std::abs(delta.x-step.x),std::abs(delta.y-step.y),0},
+    .position={(start+end)*.5F,bottom+height*.5F},.scale=scale+glm::vec3{std::abs(delta.x-step.x),std::abs(delta.y-step.y),0},
     .fragments={}};
   wall.fragments.reserve(static_cast<std::size_t>(count));
   for (int i=0;i<count;++i)
   {
-    const glm::vec3 center{start+step*(static_cast<float>(i)+.5F),wallHeight*.5F};
+    const glm::vec3 center{start+step*(static_cast<float>(i)+.5F),bottom+height*.5F};
     wall.fragments.push_back({.collider={.offset=center-wall.position,.halfExtent=scale*.5F}});
   }
   m_destructibles.push_back(std::move(wall));
 }
 
+auto Game::addWindow() -> void
+{
+  // Real wall opening and a separately destructible, transparent pane.
+  addWall({1,-6},{1,2.5F});
+  addWall({1,4},{1,6});
+  addWall({1,2.5F},{1,4},0.0F,1.0F);
+  addWall({1,2.5F},{1,4},2.1F,.7F);
+  Destructible pane{.id=wallBase+static_cast<engine::ObjectId>(m_destructibles.size()),
+    .position={1,3.25F,1.55F},.scale={.045F,1.5F,1.1F},.fragments={},.glass=true};
+  pane.fragments.push_back({.collider={.halfExtent=pane.scale*.5F},.material=3.0F});
+  m_destructibles.push_back(std::move(pane));
+}
+
 auto Game::addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void
 {
   Destructible object{.id=id,.position={pos,0},.intact=model,.yaw=yaw,.fragments={}};
-  object.fragments.reserve(11);
+  object.fragments.reserve(12);
   const auto add=[&](engine::Model fragment,glm::vec3 center,glm::vec3 half,float material) -> void
   {
     const auto c=std::cos(yaw);
@@ -222,6 +235,46 @@ auto Game::addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,fl
     add(engine::Model::TableFragmentLeg1,{-.39F,-.26F,.30F},{.05F,.05F,.30F},14);
     add(engine::Model::TableFragmentLeg2,{.39F,.26F,.30F},{.05F,.05F,.30F},14);
     add(engine::Model::TableFragmentLeg3,{.39F,-.26F,.30F},{.05F,.05F,.30F},14);
+  }
+  else if (model==engine::Model::Bed)
+  {
+    object.scale={2.4F,1.33F,1.385F};
+    object.color={.87F,.83F,.75F,0};
+    add(engine::Model::BedFragment0_0,{0.0F,0.0F,0.24F},{1.2F,0.625F,0.16F},14);
+    add(engine::Model::BedFragment0_1,{-1.03F,0.5F,0.1F},{0.065F,0.065F,0.1F},14);
+    add(engine::Model::BedFragment0_2,{-1.03F,-0.5F,0.1F},{0.065F,0.065F,0.1F},14);
+    add(engine::Model::BedFragment0_3,{1.03F,0.5F,0.1F},{0.065F,0.065F,0.1F},14);
+    add(engine::Model::BedFragment0_4,{1.03F,-0.5F,0.1F},{0.065F,0.065F,0.1F},14);
+    add(engine::Model::BedFragment0_5,{-1.1F,0.0F,0.76F},{0.085F,0.665F,0.625F},14);
+    add(engine::Model::BedFragment0_6,{1.12F,0.0F,0.4F},{0.065F,0.63F,0.34F},14);
+    add(engine::Model::BedFragment1_0,{0.0F,0.0F,0.53F},{1.09F,0.58F,0.16F},21);
+    add(engine::Model::BedFragment2_0,{-0.67F,0.28F,0.76F},{0.24F,0.25F,0.07F},4);
+    add(engine::Model::BedFragment2_1,{-0.67F,-0.28F,0.76F},{0.24F,0.25F,0.07F},4);
+  }
+  else if (model==engine::Model::Cabinet)
+  {
+    object.scale={0.99F,0.884F,2.015F};
+    object.color={.85F,.78F,.66F,0};
+    add(engine::Model::CabinetFragment0_0,{0.0F,0.0F,1.0F},{0.475F,0.36F,0.965F},14);
+    add(engine::Model::CabinetFragment0_1,{0.0F,0.0F,1.97F},{0.495F,0.375F,0.045F},14);
+    add(engine::Model::CabinetFragment0_2,{0.0F,0.0F,0.08F},{0.49F,0.375F,0.065F},14);
+    add(engine::Model::CabinetFragment0_3,{0.0F,-0.38F,0.24F},{0.43F,0.025F,0.12F},14);
+    add(engine::Model::CabinetFragment1_0,{-0.23F,-0.37F,1.12F},{0.215F,0.028F,0.785F},22);
+    add(engine::Model::CabinetFragment1_1,{0.23F,-0.37F,1.12F},{0.215F,0.028F,0.785F},22);
+    add(engine::Model::CabinetFragment2_0,{-0.041F,-0.42F,1.03F},{0.017F,0.022F,0.09F},3);
+    add(engine::Model::CabinetFragment2_1,{0.041F,-0.42F,1.03F},{0.017F,0.022F,0.09F},3);
+  }
+  else if (model==engine::Model::Stool)
+  {
+    object.scale={0.8F,0.7F,0.7F};
+    object.color={.73F,.59F,.43F,0};
+    add(engine::Model::StoolFragment0_0,{0.0F,0.0F,0.64F},{0.4F,0.35F,0.06F},14);
+    add(engine::Model::StoolFragment0_1,{-0.29F,0.24F,0.28F},{0.05F,0.05F,0.28F},14);
+    add(engine::Model::StoolFragment0_2,{-0.29F,-0.24F,0.28F},{0.05F,0.05F,0.28F},14);
+    add(engine::Model::StoolFragment0_3,{0.29F,0.24F,0.28F},{0.05F,0.05F,0.28F},14);
+    add(engine::Model::StoolFragment0_4,{0.29F,-0.24F,0.28F},{0.05F,0.05F,0.28F},14);
+    add(engine::Model::StoolFragment0_5,{0.0F,0.24F,0.21F},{0.29F,0.033F,0.033F},14);
+    add(engine::Model::StoolFragment0_6,{0.0F,-0.24F,0.21F},{0.29F,0.033F,0.033F},14);
   }
   else
   {
@@ -266,19 +319,27 @@ auto Game::rebuildCollider(const Destructible& object) -> void
     damage.shapes.push_back(collider);
   }
   m_damageRegistry.insert(std::move(damage));
+  if (object.damaged) m_effects.removeUnsupported(m_damageRegistry,object.id);
 }
 
 auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
 {
   for (const auto& object : m_destructibles)
   {
+    if (object.glass)
+    {
+      if (!object.damaged)
+        queue.addTransparent({.position=object.position,.scale={object.scale.z,object.scale.y,1},
+          .rotationMaterial={0,pi*.5F,0,36},.color={.32F,.58F,.64F,.30F}});
+      continue;
+    }
     if (!object.damaged)
     {
       if (object.intact==engine::Model::Count)
         box(queue,object.position,object.scale,{0,0,0,29},{1,1,1,0});
       else
         queue.addModel(object.intact,{.position=object.position,.scale={1,1,1},
-          .rotationMaterial={object.yaw,0,0,0},.color={.87F,.81F,.71F,0}});
+          .rotationMaterial={object.yaw,0,0,0},.color=object.color});
       continue;
     }
     for (const auto& fragment : object.fragments)
@@ -289,7 +350,7 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
           {0,0,0,fragment.material},{1,1,1,0});
       else
         queue.addModel(fragment.model,{.position=object.position,.scale={1,1,1},
-          .rotationMaterial={object.yaw,0,0,0},.color={.87F,.81F,.71F,0}});
+          .rotationMaterial={object.yaw,0,0,0},.color=object.color});
     }
   }
 }
@@ -297,10 +358,18 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
 auto Game::reset() -> void
 {
   m_destructibles.clear();
-  m_bloodMarks.clear();
-  m_bloodMarks.reserve(bloodMarkLimit);
-  m_particles.clear();
-  m_particles.reserve(particleLimit);
+  m_effects.clear();
+  m_lights.clear();
+  m_bleeding.clear();
+  m_bleeding.reserve(55);
+  m_sawEmitter={.type=ParticleType::Spark,.attachment={.offset={0,0,0}},.rate=55.0F};
+  m_chimneyEmitter={.type=ParticleType::Smoke,.attachment={.offset={0,0,0}},.rate=14.0F};
+  m_selectedLights=0;
+  m_furnitureDestroyed=0;
+  m_lights.set(3,{3.5F,-3.0F,2.4F},9.0F,{1.0F,.65F,.32F,2.3F});
+  m_lights.set(4,{10.0F,3.0F,2.4F},9.0F,{.46F,.75F,1.0F,1.8F});
+  m_lights.set(5,{-8.5F,3.0F,2.1F},6.0F,{.55F,.72F,.38F,1.6F});
+  m_lights.set(6,{13.5F,-7.0F,2.6F},8.0F,{.85F,.50F,.25F,1.5F});
   m_position={-2,0};
   m_previous=m_position;
   m_facing=0;
@@ -322,7 +391,7 @@ auto Game::reset() -> void
   m_cutting=false;
   m_enemies.clear();
   // Contiguous wall spans over a hidden local collision grid.
-  addWall({1,-6},{1,6});
+  addWindow();
   addWall({13,-6},{13,6});
   addWall({1,-6},{6,-6});
   addWall({8,-6},{13,-6});
@@ -356,19 +425,6 @@ auto Game::initialize(engine::Engine& engine) -> void
   reset();
 }
 
-auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood,float material) -> void
-{
-  for (int i=0;i<count && m_particles.size()<particleLimit;++i)
-  {
-    const auto angle=random()*2.0F*pi;
-    const auto speed=1.0F+random()*(sparks?8.0F:4.0F);
-    const auto d=direction(angle);
-    const auto size=sparks?.025F+random()*.065F:(blood?.12F+random()*.22F:.07F+random()*.17F);
-    m_particles.push_back({.position=position,.previous=position,.velocity={d*speed,1.0F+random()*5.0F},
-      .lifetime=.45F+random()*(sparks?.7F:1.6F),.size=size,.spin=random()*7.0F,.spark=sparks,.blood=blood,.material=material});
-  }
-}
-
 auto Game::registerColliders() -> void
 {
   m_registry.clear();
@@ -382,11 +438,11 @@ auto Game::registerColliders() -> void
   add(playerId,{m_position,0},{.24F,.24F,.76F},{0,0,.8F});
   engine::ObjectId id=propBase;
   for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
-    add(id++,{pos,0},{1.19F,.64F,.42F},{0,0,.42F});
+    addFurniture(id++,pos,engine::Model::Bed,0.0F);
   for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
     addFurniture(id++,pos,engine::Model::Couch,0.0F);
   for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
-    add(id++,{pos,0},{.46F,.36F,.99F},{0,0,.99F});
+    addFurniture(id++,pos,engine::Model::Cabinet,0.0F);
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
     glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
     add(id++,{pos,0},{.26F,.26F,1.3F},{0,0,1.3F});
@@ -394,8 +450,8 @@ auto Game::registerColliders() -> void
   {
     addFurniture(id++,pos,engine::Model::Table,.12F);
   }
+  addFurniture(id++,{5.8F,-2.2F},engine::Model::Stool,.2F);
   for (const auto& object : m_destructibles) rebuildCollider(object);
-  add(id++,{5.8F,-2.2F,0},{.39F,.34F,.35F},{0,0,.35F},.2F);
   // Preserve the original playable boundaries, as real three-dimensional boxes.
   for (const float sign : {-1.0F,1.0F})
   {
@@ -464,22 +520,33 @@ auto Game::cut(float angle) -> void
     {
       enemy.alive=false;
       m_registry.erase(enemy.id);
-      enemy.bleedTime=1.1F;
-      enemy.bleedClock=0;
       --m_remaining;
-      burst({enemy.position,.9F},110,false,true);
+      m_effects.emit(ParticleType::Blood,{enemy.position,.9F},110);
+      m_effects.emit(ParticleType::Debris,{enemy.position,.85F},24,4.0F);
+      m_bleeding.push_back({.type=ParticleType::Blood,.position={enemy.position,.65F},.rate=90.0F,.remaining=1.1F});
     }
   }
   // Use one query for every prepared fragment, regardless of render asset origin.
-  const engine::CompoundCollider blade{.id=playerId,.position={start,m_sawHeight},
-    .shapes={{.halfExtent={.24F,.24F,.70F}}}};
-  auto hits=engine::CollisionHandler::checkMovement(m_damageRegistry,blade,{end,m_sawHeight}).contacts;
+  const engine::CompoundCollider blade{.id=playerId,.position={start,.80F},
+    .shapes={{.halfExtent={.24F,.24F,.85F}}}};
+  auto hits=engine::CollisionHandler::checkMovement(m_damageRegistry,blade,{end,.80F}).contacts;
   const auto initial=engine::CollisionHandler::checkOverlap(m_damageRegistry,blade);
   hits.insert(hits.end(),initial.begin(),initial.end());
   if (hits.empty()) return;
   for (auto& object : m_destructibles)
   {
     bool changed=false;
+    const auto destroy=[&](DamageFragment& fragment) -> void
+    {
+      if (!fragment.alive) return;
+      fragment.alive=false;
+      changed=true;
+      ++m_destroyed;
+      const auto center=object.position+fragment.collider.offset;
+      if (object.intact!=engine::Model::Count) ++m_furnitureDestroyed;
+      m_effects.emit(ParticleType::Debris,center,18,fragment.material);
+      m_effects.emit(ParticleType::Spark,center,24);
+    };
     // Keep the index mapping stable until all contacts for this object are consumed.
     std::size_t activeIndex=0;
     for (auto& fragment : object.fragments)
@@ -488,15 +555,20 @@ auto Game::cut(float angle) -> void
       const auto index=activeIndex++;
       if (!std::ranges::any_of(hits,[&](const engine::CollisionHit& hit) -> bool
         { return hit.objectId==object.id&&hit.targetShape==index; })) continue;
-      fragment.alive=false;
-      changed=true;
-      ++m_destroyed;
-      const auto center=object.position+fragment.collider.offset;
-      burst(center,18,false,false,fragment.material);
-      burst(center,24,true);
+      destroy(fragment);
     }
     if (changed)
     {
+      // Simple support failure, not rigid-body physics. An inaccessible upper
+      // part must not float forever once the cabinet carcass is gone.
+      if (object.intact==engine::Model::Cabinet && !object.fragments.front().alive)
+      {
+        for (auto& fragment : object.fragments) destroy(fragment);
+      }
+      if (object.intact==engine::Model::Bed && !object.fragments.front().alive)
+      {
+        for (std::size_t i=7;i<object.fragments.size();++i) destroy(object.fragments.at(i));
+      }
       object.damaged=true;
       rebuildCollider(object);
     }
@@ -544,8 +616,8 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       if (event.key==Key::K && newPress) m_showColliders=!m_showColliders;
       if (event.key==Key::B)
       {
-        burst({m_position,.9F},5000,true);
-        burst({m_position,.6F},2000,false);
+        m_effects.emit(ParticleType::Spark,{m_position,.9F},5000);
+        m_effects.emit(ParticleType::Debris,{m_position,.6F},2000);
       }
     }
     else
@@ -619,20 +691,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   for (auto& enemy : m_enemies)
   {
     enemy.previous=enemy.position;
-    if (!enemy.alive)
-    {
-      if (enemy.bleedTime>0.0F)
-      {
-        enemy.bleedTime-=dt;
-        enemy.bleedClock-=dt;
-        if (enemy.bleedClock<=0.0F)
-        {
-          enemy.bleedClock+=.09F;
-          burst({enemy.position,.65F},26,false,true);
-        }
-      }
-      continue;
-    }
+    if (!enemy.alive) continue;
     const auto step=enemy.patrol*(std::cos(m_time*.8F+enemy.phase)*dt);
     if (glm::dot(step,step)>.000001F)
     {
@@ -640,37 +699,22 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       enemy.position=moveActor(enemy.id,step);
     }
   }
-  for (auto& p : m_particles)
-  {
-    p.previous=p.position;
-    p.lifetime-=dt;
-    p.velocity.z-=dt*10.0F;
-    p.position+=p.velocity*dt;
-    if (p.position.z<p.size*.5F)
-    {
-      if (p.blood)
-      {
-        if (m_bloodMarks.size()<bloodMarkLimit)
-        {
-          m_bloodMarks.push_back({.position={p.position.x,p.position.y},.size=p.size*3.1F,
-            .angle=p.spin,.layer=9.0F+std::floor(std::fmod(p.spin,3.0F))});
-        }
-        p.lifetime=0.0F;
-        continue;
-      }
-      p.position.z=p.size*.5F;
-      p.velocity.z=std::abs(p.velocity.z)*.30F;
-      p.velocity.x*=.75F;
-      p.velocity.y*=.75F;
-    }
-    p.spin+=dt*7.0F;
-  }
-  std::erase_if(m_particles,[](const Particle& p) -> bool {return p.lifetime<=0;});
+  m_sawEmitter.attachment.offset={1.0F+m_sawLength,0,m_sawHeight};
+  m_sawEmitter.setPose({m_position,0},m_sawAngle);
+  if (m_cutting) m_sawEmitter.advance(m_effects,dt);
+  m_chimneyEmitter.setPose({10,2,6.20F},0.0F);
+  m_chimneyEmitter.advance(m_effects,dt);
+  for (auto& emitter : m_bleeding) emitter.advance(m_effects,dt);
+  std::erase_if(m_bleeding,[](const ParticleEmitter& emitter) -> bool {return emitter.remaining<=0.0F;});
+  m_effects.update(m_damageRegistry,dt);
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
+    recordEffectsState(static_cast<int>(m_effects.particleCount()),static_cast<int>(m_effects.decalCount()),
+      static_cast<int>(m_effects.surfaceDecalCount()),static_cast<int>(m_bleeding.size()+2U),
+      static_cast<int>(m_selectedLights),m_furnitureDestroyed);
     recordCollisionState(m_contact,static_cast<unsigned int>(m_shapeTests),m_showColliders?1:0);
-    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
+    recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_effects.particleCount()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
   }
 }
 
@@ -707,26 +751,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   }
   drawDestructibles(queue);
   // External model assets; preserve the existing collision layout.
-  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
-  {
-    queue.addModel(engine::Model::Bed,{.position={pos,0.0F},.scale={1,1,1},
-      .rotationMaterial={},.color={.87F,.83F,.75F,0}});
-  }
 
-  for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
-  {
-    queue.addModel(engine::Model::Cabinet,{.position={pos,0.0F},.scale={1,1,1},
-      .rotationMaterial={},.color={.85F,.78F,.66F,0}});
-  }
+
+
   if ( m_surfaceDetails )
   {
     drawSurfaceDetails( queue );
   }
-  for (const auto& mark : m_bloodMarks)
-  {
-    shape(queue,engine::Mesh::Quad,{mark.position,.031F},{mark.size,mark.size*.76F,1},
-      {mark.angle,0,0,mark.layer},{1,1,1,0});
-  }
+
 
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
     glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
@@ -735,8 +767,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       .rotationMaterial={pos.x*.4F,0,0,0},.color={.85F,.85F,.78F,0}});
   }
 
-  queue.addModel(engine::Model::Stool,{.position={5.8F,-2.2F,0.0F},.scale={1,1,1},
-    .rotationMaterial={.2F,0,0,0},.color={.73F,.59F,.43F,0}});
+
   for (const auto& pos : {glm::vec2{-9,4},glm::vec2{-7,7},glm::vec2{-1,8},
     glm::vec2{14.5F,5},glm::vec2{8,-9},glm::vec2{-9,-8},glm::vec2{2,7.2F},
     glm::vec2{12,-7.4F},glm::vec2{-4,-8},glm::vec2{15,-3}})
@@ -776,23 +807,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
         {enemy.facing,-.15F,0,17},{.68F,.63F,.46F,0});
     }
   }
-  for (const auto& part : m_particles)
-  {
-    const auto pos=part.previous+(part.position-part.previous)*alpha;
-    const float size=part.size;
-    if (part.blood)
-    {
-      shape(queue,engine::Mesh::Quad,pos,{size*2.7F,size*2.7F,1.0F},{.785F,0,.81F,9.0F+std::floor(std::fmod(part.spin,3.0F))},{1,1,1,0});
-    }
-    else if (part.spark)
-    {
-      box(queue,pos,{size*2.7F,size,size},{part.spin,part.spin*.6F,0,4},{1,.47F,.08F,1.3F});
-    }
-    else
-    {
-      box(queue,pos,{size,size*.7F,size*.9F},{part.spin,part.spin*.8F,part.spin*.5F,part.material},{.90F,.81F,.67F,0});
-    }
-  }
+  m_effects.draw(queue,m_damageRegistry,alpha);
   if (m_showColliders)
   {
     for (const auto& [id,object] : m_registry.objects())
@@ -821,12 +836,13 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       }
     }
   }
-  auto& lights=queue.lights();
-  lights[0]={.positionRadius={p.x,p.y,2.0F,8.0F},.colorStrength={1.0F,.90F,.72F,2.6F}};
-  lights[1]={.positionRadius={3.5F,-3.0F,2.4F,9.0F},.colorStrength={1.0F,.65F,.32F,2.3F}};
-  lights[2]={.positionRadius={10.0F,3.0F,2.4F,9.0F},.colorStrength={.46F,.75F,1.0F,1.8F}};
-  const auto tip=p+direction(saw)*(1.0F+m_sawLength);
-  lights[3]={.positionRadius={tip.x,tip.y,1.4F,5.5F},.colorStrength={1.0F,.36F,.06F,m_cutting?8.5F:0.0F}};
+  // Light positions use the same interpolated pose as their visible owners.
+  const Attachment playerLight{.offset={0,0,2.0F}};
+  const Attachment sawLight{.offset={1.0F+m_sawLength,0,1.4F}};
+  m_lights.set(1,playerLight.worldPosition({p,0},facing),8.0F,{1.0F,.90F,.72F,2.6F});
+  m_lights.set(2,sawLight.worldPosition({p,0},saw),5.5F,{1.0F,.36F,.06F,m_cutting?8.5F:0.0F});
+  queue.setAmbient({.34F,.36F,.39F});
+  m_selectedLights=m_lights.submit(queue,{p,.6F});
 }
 
 auto Game::terminate() -> void

@@ -136,8 +136,10 @@ uniform bool uNormalEnabled;
 uniform sampler2D uShadow;
 in vec4 vShadow;
 uniform vec3 uCamera;
-uniform vec4 uLightPositions[4];
-uniform vec4 uLightColors[4];
+uniform vec4 uLightPositions[12];
+uniform vec4 uLightColors[12];
+uniform int uLightCount;
+uniform vec3 uAmbient;
 out vec4 outColor;
 float visibility(vec3 n,vec3 key){
   vec3 s=vShadow.xyz/vShadow.w*.5+.5;
@@ -157,6 +159,21 @@ float normalStrength(float layer){
   return 1.;
 }
 void main(){
+  if(vLayer==35.){
+    vec2 p=vUV*2.-1.;
+    float r=length(p);
+    float detail=.82+.18*sin(p.x*11.+sin(p.y*8.))*cos(p.y*9.);
+    float opacity=(1.-smoothstep(.15,1.,r))*detail*vColor.a;
+    if(opacity<.012) discard;
+    outColor=vec4(vColor.rgb,opacity);
+    return;
+  }
+  if(vLayer==36.){
+    float edge=1.-smoothstep(.005,.04,min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y)));
+    float streak=1.-smoothstep(.01,.06,abs(vUV.x+vUV.y*.23-.62));
+    outColor=vec4(mix(vColor.rgb,vec3(.8,.94,1.),max(edge,streak*.4)),vColor.a+edge*.25);
+    return;
+  }
   vec3 N=normalize(vNormal);
   vec3 geometricNormal=N;
   vec3 dp1=dFdx(vWorld),dp2=dFdy(vWorld);
@@ -197,10 +214,10 @@ void main(){
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(vec3(.34,.36,.39)+vec3(1.35,1.22,1.08)*max(dot(N,key),0.)*shadow);
+  vec3 lit=base*(uAmbient+vec3(1.35,1.22,1.08)*max(dot(N,key),0.)*shadow);
   float gloss=(vLayer==3.||vLayer==13.)?.32:((vLayer==5.||vLayer==25.||vLayer==15.)?.008:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
-  for(int i=0;i<4;i++){
+  for(int i=0;i<uLightCount;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
     float dist=length(d);
     float a=max(0.,1.-dist/max(uLightPositions[i].w,.01));
@@ -520,7 +537,32 @@ auto OpenGLRenderer::initializeModels() -> bool
     "/assets/iso/models/couch-fragment-3-0.glb",
     "/assets/iso/models/couch-fragment-3-1.glb",
     "/assets/iso/models/couch-fragment-4-0.glb",
-    "/assets/iso/models/couch-fragment-4-1.glb"};
+    "/assets/iso/models/couch-fragment-4-1.glb",
+    "/fragments/bed-fragment-0-0.glb",
+    "/fragments/bed-fragment-0-1.glb",
+    "/fragments/bed-fragment-0-2.glb",
+    "/fragments/bed-fragment-0-3.glb",
+    "/fragments/bed-fragment-0-4.glb",
+    "/fragments/bed-fragment-0-5.glb",
+    "/fragments/bed-fragment-0-6.glb",
+    "/fragments/bed-fragment-1-0.glb",
+    "/fragments/bed-fragment-2-0.glb",
+    "/fragments/bed-fragment-2-1.glb",
+    "/fragments/cabinet-fragment-0-0.glb",
+    "/fragments/cabinet-fragment-0-1.glb",
+    "/fragments/cabinet-fragment-0-2.glb",
+    "/fragments/cabinet-fragment-0-3.glb",
+    "/fragments/cabinet-fragment-1-0.glb",
+    "/fragments/cabinet-fragment-1-1.glb",
+    "/fragments/cabinet-fragment-2-0.glb",
+    "/fragments/cabinet-fragment-2-1.glb",
+    "/fragments/stool-fragment-0-0.glb",
+    "/fragments/stool-fragment-0-1.glb",
+    "/fragments/stool-fragment-0-2.glb",
+    "/fragments/stool-fragment-0-3.glb",
+    "/fragments/stool-fragment-0-4.glb",
+    "/fragments/stool-fragment-0-5.glb",
+    "/fragments/stool-fragment-0-6.glb"};
   for (std::size_t index=0; index<paths.size(); ++index)
   {
     const auto model=loadStaticMesh(paths.at(index));
@@ -594,6 +636,8 @@ auto OpenGLRenderer::initialize() -> bool
   m_camera=glGetUniformLocation(m_program,"uCamera");
   m_lightPositions=glGetUniformLocation(m_program,"uLightPositions[0]");
   m_lightColors=glGetUniformLocation(m_program,"uLightColors[0]");
+  m_lightCount=glGetUniformLocation(m_program,"uLightCount");
+  m_ambient=glGetUniformLocation(m_program,"uAmbient");
   glUniform1i(glGetUniformLocation(m_program,"uAlbedo"),0);
   glUniform1i(glGetUniformLocation(m_program,"uNormal"),1);
   m_normalEnabled=glGetUniformLocation(m_program,"uNormalEnabled");
@@ -690,13 +734,16 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
     glm::lookAt(eye,center,glm::vec3{0,0,1});
   glUniformMatrix4fv(m_viewProjection,1,GL_FALSE,glm::value_ptr(matrix));
   glUniform3fv(m_camera,1,glm::value_ptr(eye));
-  std::array<glm::vec4,4> positions{};
-  std::array<glm::vec4,4> colors{};
+  std::array<glm::vec4,maxPointLights> positions{};
+  std::array<glm::vec4,maxPointLights> colors{};
   for (std::size_t i=0;i<positions.size();++i)
   {
     positions[i]=renderQueue.lights()[i].positionRadius;
     colors[i]=renderQueue.lights()[i].colorStrength;
   }
+  const auto ambient=renderQueue.ambient();
+  glUniform3fv(m_ambient,1,glm::value_ptr(ambient));
+  glUniform1i(m_lightCount,static_cast<GLint>(renderQueue.lightCount()));
   glUniform4fv(m_lightPositions,static_cast<GLsizei>(positions.size()),glm::value_ptr(positions.front()));
   glUniform4fv(m_lightColors,static_cast<GLsizei>(colors.size()),glm::value_ptr(colors.front()));
   drawBatch(m_box,renderQueue.boxes());
@@ -706,6 +753,13 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
   drawBatch(m_quad,renderQueue.quads());
+  auto transparent=renderQueue.transparent();
+  const auto viewDirection=glm::normalize(eye-center);
+  std::ranges::sort(transparent,[viewDirection](const Instance& a,const Instance& b) -> bool
+  {
+    return glm::dot(a.position,viewDirection)<glm::dot(b.position,viewDirection);
+  });
+  drawBatch(m_quad,transparent);
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
   glBindVertexArray(0);

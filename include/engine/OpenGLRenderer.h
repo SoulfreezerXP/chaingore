@@ -55,5 +55,7 @@ private:
   GLint m_normalEnabled{};
   GLint m_lightPositions{};
   GLint m_lightColors{};
+  GLint m_lightCount{};
+  GLint m_ambient{};
 };
 } // namespace engine

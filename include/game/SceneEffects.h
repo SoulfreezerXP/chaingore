@@ -1,0 +1,93 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <vector>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+#include "engine/CollisionHandler.h"
+#include "engine/RenderQueue.h"
+
+namespace game
+{
+// The owner supplies its pose. An attachment has no owning pointer.
+struct Attachment
+{
+  glm::vec3 offset{};
+  [[nodiscard]] auto worldPosition(glm::vec3 origin,float yaw) const -> glm::vec3;
+};
+
+enum class ParticleType : std::uint8_t { Debris, Spark, Blood, Smoke };
+
+class ParticleSystem
+{
+public:
+  auto clear() -> void;
+  auto emit(ParticleType type,glm::vec3 position,int count,float material=1.0F) -> void;
+  auto update(const engine::WorldRegistry& surfaces,float dt) -> void;
+  auto draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void;
+  auto removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void;
+  [[nodiscard]] auto particleCount() const -> std::size_t { return m_particles.size(); }
+  [[nodiscard]] auto decalCount() const -> std::size_t { return m_decals.size(); }
+  [[nodiscard]] auto surfaceDecalCount() const -> std::size_t;
+
+private:
+  struct Particle
+  {
+    glm::vec3 position{};
+    glm::vec3 previous{};
+    glm::vec3 velocity{};
+    float lifetime{};
+    float duration{};
+    float size{};
+    float spin{};
+    float material{};
+    ParticleType type{};
+  };
+  struct Decal
+  {
+    // Surface-local position/normal if attached, world-space otherwise.
+    glm::vec3 position{};
+    glm::vec3 normal{0,0,1};
+    engine::ObjectId support{};
+    float size{};
+    float angle{};
+    float layer{};
+  };
+  auto random() -> float;
+  auto addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,
+    engine::ObjectId support,float size,float spin) -> void;
+  std::vector<Particle> m_particles;
+  std::vector<Decal> m_decals;
+  std::uint32_t m_seed{468027U};
+};
+
+// Particles survive the emitter. Owners may attach, move or stop emitters independently.
+struct ParticleEmitter
+{
+  ParticleType type{ParticleType::Debris};
+  Attachment attachment{};
+  glm::vec3 position{};
+  float rate{};
+  float remaining{-1.0F};
+  float carry{};
+  auto setPose(glm::vec3 origin,float yaw) -> void;
+  auto advance(ParticleSystem& system,float dt) -> void;
+};
+
+// Separate sparse spatial index over light influence bounds, not movement colliders.
+class LightRegistry
+{
+public:
+  auto clear() -> void;
+  auto set(engine::ObjectId id,glm::vec3 position,float radius,glm::vec4 colorStrength) -> void;
+  auto erase(engine::ObjectId id) -> void;
+  [[nodiscard]] auto submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t;
+
+private:
+  engine::WorldRegistry m_index;
+  std::map<engine::ObjectId,engine::Light> m_lights;
+};
+} // namespace game

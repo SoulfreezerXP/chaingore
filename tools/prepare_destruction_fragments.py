@@ -1,6 +1,7 @@
 """A9: extract authored rounded-box components without modifying their geometry or UVs."""
 import json
 import struct
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "assets/iso/models"
@@ -8,7 +9,7 @@ def read(name):
     data = (ROOT / (name + ".glb")).read_bytes()
     size = struct.unpack_from("<I", data, 12)[0]
     return json.loads(data[20:20+size]), data[28+size:]
-def write(name, source, binary, selections):
+def write(name, source, binary, selections, output=ROOT):
     views, accessors, primitives = [], [], []
     out = bytearray()
     def accessor(data, kind, component, count, target):
@@ -43,7 +44,7 @@ def write(name, source, binary, selections):
                materials=source["materials"], buffers=[dict(byteLength=len(out))], bufferViews=views, accessors=accessors)
     text = json.dumps(doc,separators=(",",":")).encode()
     text += b" " * (-len(text)%4)
-    (ROOT/(name+".glb")).write_bytes(struct.pack("<4sII",b"glTF",2,28+len(text)+len(out))+
+    (output/(name+".glb")).write_bytes(struct.pack("<4sII",b"glTF",2,28+len(text)+len(out))+
           struct.pack("<I4s",len(text),b"JSON")+text+struct.pack("<I4s",len(out),b"BIN\0")+out)
 def main():
     source, binary = read("table")
@@ -54,5 +55,16 @@ def main():
     for p, count in enumerate([4,1,2,2,2]):
         for i in range(count):
             write("couch-fragment-"+str(p)+"-"+str(i),source,binary,[(p,[i])])
+def extended(output):
+    output.mkdir(parents=True, exist_ok=True)
+    for name, counts in (("bed", [7,1,2]), ("cabinet", [4,2,2]), ("stool", [7])):
+        source, binary = read(name)
+        for p, count in enumerate(counts):
+            for i in range(count):
+                write(f"{name}-fragment-{p}-{i}",source,binary,[(p,[i])],output)
+
 if __name__=="__main__":
-    main()
+    if len(sys.argv)==2:
+        extended(Path(sys.argv[1]))
+    else:
+        main()

@@ -24,6 +24,13 @@ try {
     ...[4,1,2,2,2].flatMap((n,p)=>Array.from({length:n},(_,i)=>'couch-fragment-'+p+'-'+i))]) {
     assert(loadedModels.some(s=>s.includes(name+'.glb (')),name+' must load');
   }
+  for (const [name,counts] of [['bed',[7,1,2]],['cabinet',[4,2,2]],['stool',[7]]]) {
+    for (let p=0;p<counts.length;p++) for(let i=0;i<counts[p];i++) {
+      const file=name+'-fragment-'+p+'-'+i+'.glb';
+      assert(loadedModels.some(s=>s.includes(file+' (')),file+' must load');
+    }
+  }
+  await page.waitForFunction(()=>window.isoEffects&&window.isoEffects.emitters>=2&&window.isoEffects.lights>4);
   await page.waitForFunction(()=>window.isoCollision);
   await page.keyboard.press('k');
   await page.waitForFunction(()=>window.isoCollision.visible===1);
@@ -94,6 +101,7 @@ try {
   assert.equal(await page.evaluate(()=>window.isoState.active),1,'Holding Space must keep the saw active');
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
   await page.keyboard.up('Space');
+  await page.waitForFunction(()=>window.isoEffects.decals>0);
   // Project world positions onto the fixed ISO camera's ground-plane axes.
   const state=()=>page.evaluate(()=>window.isoState);
   const screenX=s=>s.x+s.y;
@@ -142,6 +150,17 @@ try {
   await page.keyboard.press('b');
   await page.waitForFunction(()=>window.isoState.particles>1000);
   assert.equal((await page.request.get('http://127.0.0.1:8765/music.mp3')).status(),200);
+  // Drive the real player to the nearest bed with normal movement controls.
+  await page.keyboard.press('r');
+  await page.waitForFunction(()=>window.isoState.destroyed===0&&window.isoEffects.furniture===0);
+  await page.keyboard.down('Space');
+  await page.keyboard.down('ArrowDown');
+  await page.waitForFunction(()=>window.isoState.y<-2.6,undefined,{timeout:30000});
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(()=>window.isoEffects.furniture>0,undefined,{timeout:30000});
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowDown');
+  await page.keyboard.up('Space');
   assert.deepEqual(errors,[]);
   console.log('ISO browser smoke, rendered pixels, fullscreen aspect ratio and rendering, wall cutting, movement, saw upgrade and particle burst passed.');
 } finally {await browser.close();}

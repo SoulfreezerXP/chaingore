@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 #include <set>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "engine/CollisionHandler.h"
 #include "engine/GameInterface.h"
 #include "engine/RenderQueue.h"
+#include "game/SceneEffects.h"
 
 namespace game
 {
@@ -23,7 +25,7 @@ public:
   auto terminate() -> void override;
 
 private:
-  struct MeshFragment
+  struct DamageFragment
   {
     engine::CollisionShape collider{};
     engine::Model model{engine::Model::Count};
@@ -37,30 +39,11 @@ private:
     engine::Model intact{engine::Model::Count};
     float yaw{};
     glm::vec3 scale{};
-    std::vector<MeshFragment> fragments;
+    std::vector<DamageFragment> fragments;
     bool damaged{};
+    bool glass{};
+    glm::vec4 color{.87F,.81F,.71F,0};
   };
-  struct BloodMark
-  {
-    glm::vec2 position{};
-    float size{};
-    float angle{};
-    float layer{};
-  };
-
-  struct Particle
-  {
-    glm::vec3 position{};
-    glm::vec3 previous{};
-    glm::vec3 velocity{};
-    float lifetime{};
-    float size{};
-    float spin{};
-    bool spark{};
-    bool blood{};
-    float material{1.0F};
-  };
-
   struct Enemy
   {
     glm::vec2 position{};
@@ -69,18 +52,16 @@ private:
     glm::vec2 patrol{};
     engine::ObjectId id{};
     float phase{};
-    float bleedTime{};
-    float bleedClock{};
     bool alive{true};
   };
 
   auto reset() -> void;
-  auto addWall(glm::vec2 start,glm::vec2 end) -> void;
+  auto addWall(glm::vec2 start,glm::vec2 end,float bottom=0.0F,float height=2.8F) -> void;
+  auto addWindow() -> void;
   auto drawDestructibles(engine::RenderQueue& queue) const -> void;
   auto rebuildCollider(const Destructible& object) -> void;
   auto addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void;
   auto random() -> float;
-  auto burst(glm::vec3 position,int count,bool sparks,bool blood=false,float material=1.0F) -> void;
   auto registerColliders() -> void;
   auto moveActor(engine::ObjectId id,glm::vec2 step) -> glm::vec2;
   engine::WorldRegistry m_registry;
@@ -97,8 +78,13 @@ private:
   bool m_normalMapping{true};
   bool m_surfaceDetails{true};
   std::vector<Destructible> m_destructibles;
-  std::vector<BloodMark> m_bloodMarks;
-  std::vector<Particle> m_particles;
+  ParticleSystem m_effects;
+  LightRegistry m_lights;
+  ParticleEmitter m_sawEmitter;
+  ParticleEmitter m_chimneyEmitter;
+  std::vector<ParticleEmitter> m_bleeding;
+  std::size_t m_selectedLights{};
+  int m_furnitureDestroyed{};
   std::vector<Enemy> m_enemies;
   int m_remaining{};
   glm::vec2 m_position{};

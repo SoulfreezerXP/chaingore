@@ -45,6 +45,8 @@ jobs:
         run: cmake --build build --parallel
       - name: Collision unit tests
         run: node build/collision-tests.js
+      - name: A9 effects and destruction unit tests
+        run: node build/effects-tests.js
       - name: Browser smoke and gameplay test
         run: |
           npm install --no-save playwright pngjs

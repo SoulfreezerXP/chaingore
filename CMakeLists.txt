@@ -47,6 +47,10 @@ execute_process(
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_destruction_fragments.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/bed.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/cabinet.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/stool.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wall-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/grass-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/floor-normal.png"
@@ -83,7 +87,14 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_destruction_fragments.py" "${CMAKE_CURRENT_BINARY_DIR}/destruction-models"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+file(GLOB DESTRUCTION_MODELS "${CMAKE_CURRENT_BINARY_DIR}/destruction-models/*.glb")
+
 set(SOURCES
+  src/game/SceneEffects.cpp
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
   src/engine/StaticMesh.cpp
@@ -96,6 +107,7 @@ set(SOURCES
   src/game/Game.cpp
 )
 set(HEADERS
+  include/game/SceneEffects.h
   include/engine/ActionQueue.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
@@ -154,6 +166,11 @@ add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.c
 target_include_directories(collision-tests PRIVATE include)
 target_link_libraries(collision-tests PRIVATE glm::glm)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
+add_executable(effects-tests tests/effects.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp)
+target_include_directories(effects-tests PRIVATE include)
+target_link_libraries(effects-tests PRIVATE glm::glm)
+target_compile_options(effects-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_options(effects-tests PRIVATE -sEXIT_RUNTIME=1)
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)
@@ -199,10 +216,12 @@ target_link_options(game PRIVATE
   --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/destruction-models@/fragments\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
+  ${DESTRUCTION_MODELS}
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
