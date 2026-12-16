@@ -100,15 +100,22 @@ addToLibrary({
     const c=document.getElementById('map').getContext('2d');
     c.clearRect(0,0,128,128);
     c.strokeStyle='#807c72';c.lineWidth=2;
-    c.fillStyle='#31432b';c.fillRect(4,4,120,120);
-    const scale=128/160;
+    // Match the horizontal movement axes of the isometric gameplay camera.
+    const scale=60/160;
+    c.save();
+    c.transform(scale,scale,scale,-scale,64,64);
+    c.fillStyle='#31432b';
+    c.fillRect(-80,-80,160,160);
     c.fillStyle='#645641';
-    c.fillRect(0,63,128,2);
-    c.fillRect(63,0,2,128);
+    c.fillRect(-80,-2,160,4);
+    c.fillRect(-2,-80,4,160);
+    c.lineWidth=1/(Math.SQRT2*scale);
     for(const [cx,cy] of [[7,0],[-50,8],[50,8],[-8,-50],[8,50]]) {
-      c.strokeRect(64+(cx-6)*scale,64+(cy-6)*scale,12*scale,12*scale);
+      c.strokeRect(cx-6,cy-6,12,12);
     }
-    c.fillStyle='#ffcf80';c.beginPath();c.arc(64+x*scale,64+y*scale,3,0,Math.PI*2);c.fill();
+    c.restore();
+    c.fillStyle='#ffcf80';c.beginPath();
+    c.arc(64+(x+y)*scale,64+(x-y)*scale,3,0,Math.PI*2);c.fill();
   }
 });
 
