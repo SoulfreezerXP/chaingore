@@ -31,13 +31,17 @@ try {
     }
   }
   await page.waitForFunction(()=>window.isoEffects&&window.isoEffects.emitters>=2&&window.isoEffects.lights>4);
-  await page.waitForFunction(()=>window.isoEffects.lamps===3&&window.isoEffects.enemyLights===4);
+  await page.waitForFunction(()=>window.isoEffects.lamps===7&&window.isoEffects.enemyLights===4);
   await page.waitForFunction(()=>window.isoCollision);
   await page.keyboard.press('k');
   await page.waitForFunction(()=>window.isoCollision.visible===1);
   await page.keyboard.press('k');
   await page.waitForFunction(()=>window.isoCollision.visible===0);
   const first=await page.evaluate(()=>window.isoState);
+  const world=await page.evaluate(()=>window.isoWorld);
+  assert(world.total>400&&world.active>0&&world.active<55&&world.visible>0&&world.visible<world.total/2);
+  assert(Math.abs(world.x-first.x)<.001&&Math.abs(world.y-first.y)<.001);
+  console.log('A10 initial view',world);
   // Capture the canvas region directly: locator.screenshot waits for consecutive
   // stable animation frames, which can stall under software WebGL rendering.
   const capture=async()=>{
@@ -99,7 +103,7 @@ try {
   await page.waitForFunction(()=>window.isoState.destroyed>0);
   await page.waitForFunction(()=>window.isoState.remaining<55);
   await page.waitForFunction(()=>window.isoEffects.enemyLights===3);
-  await page.waitForFunction(()=>window.isoEffects.lamps===2);
+  await page.waitForFunction(()=>window.isoEffects.lamps===6);
   await page.waitForTimeout(1000);
   assert.equal(await page.evaluate(()=>window.isoState.active),1,'Holding Space must keep the saw active');
   assert.equal(await page.evaluate(()=>window.isoState.attacks),1,'Holding Space must not retrigger');
@@ -163,7 +167,7 @@ try {
   // Drive the real player to the nearest bed with normal movement controls.
   await page.keyboard.press('r');
   await page.waitForFunction(()=>window.isoState.destroyed===0&&window.isoEffects.furniture===0&&
-    window.isoEffects.lamps===3&&window.isoEffects.enemyLights===4);
+    window.isoEffects.lamps===7&&window.isoEffects.enemyLights===4);
   await page.keyboard.down('Space');
   await page.keyboard.down('ArrowDown');
   await page.waitForFunction(()=>window.isoState.y<-2.6,undefined,{timeout:30000});

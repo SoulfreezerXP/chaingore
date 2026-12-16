@@ -1,11 +1,12 @@
-#include "game/SceneEffects.h"
-#include "engine/CollisionHandler.h"
-#include "engine/RenderQueue.h"
-
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <numbers>
+
+#include "engine/CollisionHandler.h"
+#include "engine/RenderQueue.h"
+#include "game/SceneEffects.h"
+#include "game/SceneIndex.h"
 
 namespace
 {
@@ -19,8 +20,33 @@ auto require(bool condition,const char* message) -> void
 }
 }
 
+auto testScrolling() -> void;
+
 auto main() -> int
 {
+  testScrolling();
+  const engine::IsoView camera{};
+  game::SceneIndex index;
+  index.insert( 1, { 0, 0, 0 }, { 5, 5, 1 }, game::UpdateMode::Nearby );
+  index.insert( 2, { 100, 100, 0 }, { 1, 1, 1 }, game::UpdateMode::Always );
+  index.insert( 3, { 10, 10, 0 }, { 1, 1, 1 }, game::UpdateMode::Nearby );
+  index.insert( 4, { -10, -10, 5 }, { 1, 1, 1 }, game::UpdateMode::Static );
+  const auto updates = index.updates( camera );
+  require( updates == std::vector<engine::ObjectId>{ 1, 3, 2 },
+           "Deduplicate cells and update nearby and always objects" );
+  index.move( 1, { 45, 45, 0 } );
+  index.move( 3, { 0, 0, 0 } );
+  const auto draws = index.drawList( camera );
+  require( draws.visible == std::vector<engine::ObjectId>{ 3 },
+           "Requery after movement" );
+  require( draws.shadowOnly == std::vector<engine::ObjectId>{ 4 },
+           "Offscreen shadow caster must reach the image" );
+  for ( engine::ObjectId i = 5; i < 1005; ++i )
+    index.insert( i, { static_cast<float>( i ) + 100, 50, 1 }, { 1, 1, 1 },
+                  game::UpdateMode::Nearby );
+  require( index.drawList( camera ).visible == draws.visible &&
+               index.updates( camera ).size() == 2,
+           "Distant additions must leave local work unchanged" );
   game::LightRegistry lights;
   engine::RenderQueue queue;
   lights.set(1,{19,0,0},4,{1,1,1,1});

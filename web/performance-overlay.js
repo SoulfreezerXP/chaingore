@@ -101,8 +101,14 @@ addToLibrary({
     c.clearRect(0,0,128,128);
     c.strokeStyle='#807c72';c.lineWidth=2;
     c.fillStyle='#31432b';c.fillRect(4,4,120,120);
-    c.strokeRect(69,46,33,36);
-    c.fillStyle='#ffcf80';c.beginPath();c.arc(64+x*5,64+y*5,3,0,Math.PI*2);c.fill();
+    const scale=128/160;
+    c.fillStyle='#645641';
+    c.fillRect(0,63,128,2);
+    c.fillRect(63,0,2,128);
+    for(const [cx,cy] of [[7,0],[-50,8],[50,8],[-8,-50],[8,50]]) {
+      c.strokeRect(64+(cx-6)*scale,64+(cy-6)*scale,12*scale,12*scale);
+    }
+    c.fillStyle='#ffcf80';c.beginPath();c.arc(64+x*scale,64+y*scale,3,0,Math.PI*2);c.fill();
   }
 });
 
@@ -121,6 +127,9 @@ addToLibrary({
 });
 
 addToLibrary({
+  recordWorldState: function(total,active,visible,shadows,x,y) {
+    window.isoWorld={total,active,visible,shadows,x,y};
+  },
   recordEffectsState: function(particles,decals,wallDecals,emitters,lights,furniture,lamps,enemyLights) {
     window.isoEffects={particles,decals,wallDecals,emitters,lights,furniture,lamps,enemyLights};
   }

@@ -3,13 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
-
-#include <glm/geometric.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
+#include <numbers>
+#include <utility>
 
 #include "engine/CollisionHandler.h"
+#include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
 
 namespace game
@@ -29,6 +30,13 @@ auto rotateYaw(glm::vec3 point,float yaw) -> glm::vec3
   return {point.x*c-point.y*s,point.x*s+point.y*c,point.z};
 }
 
+constexpr float decalCellSize = 4.0F;
+auto floorCell( glm::vec3 position ) -> std::pair<int, int>
+{
+  return { static_cast<int>( std::floor( position.x / decalCellSize ) ),
+           static_cast<int>( std::floor( position.y / decalCellSize ) ) };
+}
+
 auto supportYaw(const engine::CompoundCollider& support) -> float
 {
   return support.shapes.front().rotation.x;
@@ -44,8 +52,10 @@ auto ParticleSystem::clear() -> void
 {
   m_particles.clear();
   m_particles.reserve(particleLimit);
-  m_decals.clear();
-  m_decals.reserve(decalLimit);
+  m_floor.clear();
+  m_attached.clear();
+  m_decalCount = 0;
+  m_surfaceCount = 0;
   m_seed=468027U;
 }
 
@@ -95,7 +105,7 @@ auto ParticleSystem::emit(ParticleType type,glm::vec3 position,int count,float m
 auto ParticleSystem::addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,
   engine::ObjectId support,float size,float spin) -> void
 {
-  if (m_decals.size()>=decalLimit) return;
+  if ( m_decalCount >= decalLimit ) return;
   if (support!=0)
   {
     const auto found=surfaces.objects().find(support);
@@ -104,8 +114,15 @@ auto ParticleSystem::addDecal(const engine::WorldRegistry& surfaces,glm::vec3 po
     position=rotateYaw(position-found->second.position,-yaw);
     normal=rotateYaw(normal,-yaw);
   }
-  m_decals.push_back({.position=position,.normal=normal,.support=support,.size=size,.angle=spin,
-    .layer=9.0F+std::floor(std::fmod(spin,3.0F))});
+  ++m_decalCount;
+  if ( support != 0 ) ++m_surfaceCount;
+  auto& group =
+      support == 0 ? m_floor[ floorCell( position ) ] : m_attached[ support ];
+  group.push_back( { .position = position,
+                     .normal = normal,
+                     .size = size,
+                     .angle = spin,
+                     .layer = 9.0F + std::floor( std::fmod( spin, 3.0F ) ) } );
 }
 
 auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> void
@@ -171,53 +188,77 @@ auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> v
 
 auto ParticleSystem::removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void
 {
+  const auto group = m_attached.find( support );
+  if ( group == m_attached.end() ) return;
   const auto found=surfaces.objects().find(support);
-  if (found==surfaces.objects().end())
-  {
-    std::erase_if(m_decals,[support](const Decal& decal) -> bool {return decal.support==support;});
-    return;
-  }
-  const auto yaw=supportYaw(found->second);
   engine::CompoundCollider probe{.shapes={{.halfExtent={.015F,.015F,.015F}}}};
-  std::erase_if(m_decals,[&](const Decal& decal) -> bool
-  {
-    if (decal.support!=support) return false;
-    probe.position=found->second.position+rotateYaw(decal.position-decal.normal*.018F,yaw);
-    const auto hits=engine::CollisionHandler::checkOverlap(surfaces,probe);
-    return !std::ranges::any_of(hits,[support](const engine::CollisionHit& hit) -> bool
-      {return hit.objectId==support;});
-  });
-}
-
-auto ParticleSystem::surfaceDecalCount() const -> std::size_t
-{
-  return static_cast<std::size_t>(std::ranges::count_if(m_decals,[](const Decal& decal) -> bool
-    {return decal.support!=0;}));
+  const auto removed = std::erase_if(
+      group->second,
+      [ & ]( const Decal& decal ) -> bool
+      {
+        if ( found == surfaces.objects().end() ) return true;
+        const auto yaw = supportYaw( found->second );
+        probe.position =
+            found->second.position +
+            rotateYaw( decal.position - decal.normal * .018F, yaw );
+        const auto hits =
+            engine::CollisionHandler::checkOverlap( surfaces, probe );
+        return !std::ranges::any_of(
+            hits,
+            [ support ]( const engine::CollisionHit& hit ) -> bool
+            {
+              return hit.objectId == support;
+            } );
+      } );
+  m_decalCount -= removed;
+  m_surfaceCount -= removed;
+  if ( group->second.empty() ) m_attached.erase( group );
 }
 
 auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void
 {
-  for (const auto& decal : m_decals)
+  const engine::IsoView view{ queue.camera() };
+  const auto drawMark = [ & ]( const Decal& decal, glm::vec3 position,
+                               glm::vec3 normal ) -> void
   {
-    auto position=decal.position;
-    auto normal=decal.normal;
-    if (decal.support!=0)
-    {
-      const auto found=surfaces.objects().find(decal.support);
-      if (found==surfaces.objects().end()) continue;
-      const auto yaw=supportYaw(found->second);
-      position=found->second.position+rotateYaw(position,yaw);
-      normal=rotateYaw(normal,yaw);
-    }
+    if ( !view.overlaps( position, glm::vec3{ decal.size } ) ) return;
     const auto yaw=std::abs(normal.z)>.999F?decal.angle:std::atan2(normal.y,normal.x);
     const auto pitch=std::acos(std::clamp(normal.z,-1.0F,1.0F));
     queue.add(engine::Mesh::Quad,{.position=position,.scale={decal.size,decal.size*.76F,1},
       .rotationMaterial={yaw,pitch,0,decal.layer},.color={1,1,1,0}});
+  };
+  const auto bounds = view.queryHalf() + glm::vec3{ 1 };
+  const auto low = floorCell( view.center() - bounds );
+  const auto high = floorCell( view.center() + bounds );
+  for ( int x = low.first; x <= high.first; ++x )
+  {
+    for ( int y = low.second; y <= high.second; ++y )
+    {
+      const auto group = m_floor.find( { x, y } );
+      if ( group == m_floor.end() ) continue;
+      for ( const auto& decal : group->second )
+        drawMark( decal, decal.position, decal.normal );
+    }
+  }
+  if ( !m_attached.empty() )
+  {
+    for ( const auto id : surfaces.candidates( view.center() - bounds,
+                                               view.center() + bounds ) )
+    {
+      const auto group = m_attached.find( id );
+      if ( group == m_attached.end() ) continue;
+      const auto& object = surfaces.objects().at( id );
+      const auto angle = supportYaw( object );
+      for ( const auto& decal : group->second )
+        drawMark( decal, object.position + rotateYaw( decal.position, angle ),
+                  rotateYaw( decal.normal, angle ) );
+    }
   }
   for (const auto& particle : m_particles)
   {
     const auto position=particle.previous+(particle.position-particle.previous)*alpha;
     const auto size=particle.size;
+    if ( !view.overlaps( position, glm::vec3{ size * 3.0F } ) ) continue;
     switch (particle.type)
     {
       case ParticleType::Blood:
@@ -316,9 +357,8 @@ auto LightRegistry::erase(engine::ObjectId id) -> void
 
 auto LightRegistry::submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t
 {
-  // Conservative world bounds for the prototype orthographic camera.
-  // Influence bounds, rather than source position, decide membership.
-  constexpr glm::vec3 viewHalf{16,16,8};
+  const engine::IsoView view{ cameraCenter };
+  const auto viewHalf = view.queryHalf();
   const auto minimum=cameraCenter-viewHalf;
   const auto maximum=cameraCenter+viewHalf;
   auto candidates=m_index.candidates(minimum,maximum);
@@ -327,10 +367,7 @@ auto LightRegistry::submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) co
     const auto& light=m_lights.at(id);
     if (light.colorStrength.w<=0.0F) return true;
     const glm::vec3 position{light.positionRadius};
-    const glm::vec3 closest{std::clamp(position.x,minimum.x,maximum.x),
-      std::clamp(position.y,minimum.y,maximum.y),std::clamp(position.z,minimum.z,maximum.z)};
-    const auto offset=position-closest;
-    return glm::dot(offset,offset)>light.positionRadius.w*light.positionRadius.w;
+    return !view.reaches( position, light.positionRadius.w );
   });
   const auto score=[&](engine::ObjectId id) -> float
   {

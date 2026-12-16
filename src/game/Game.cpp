@@ -4,20 +4,24 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
-#include <utility>
-
-#include <glm/geometric.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
+#include <numbers>
+#include <set>
+#include <utility>
 
 #include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
+#include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
 #include "game/SceneEffects.h"
+#include "game/SceneIndex.h"
 
+extern "C" auto recordWorldState( int total, int active, int visible,
+                                  int shadows, float x, float y ) -> void;
 extern "C" auto recordCollisionState(unsigned int contact,unsigned int tests,int visible) -> void;
 extern "C" auto recordEffectsState( int particles, int decals, int wallDecals,
                                     int emitters, int lights, int furniture,
@@ -33,7 +37,11 @@ constexpr float pi=std::numbers::pi_v<float>;
 constexpr float wallHeight=2.8F;
 constexpr float wallThickness=.34F;
 constexpr float wallCell=.25F;
+constexpr float worldEdge = 80;
 constexpr engine::ObjectId playerId=1;
+constexpr engine::ObjectId farmhouseId = 2;
+constexpr std::array<glm::vec2, 4> outposts{
+    { { -50, 8 }, { 50, 8 }, { -8, -50 }, { 8, 50 } } };
 constexpr engine::ObjectId wallBase=100;
 constexpr engine::ObjectId enemyBase=10000;
 constexpr engine::ObjectId propBase=20000;
@@ -68,6 +76,7 @@ auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4
 // The same transparent artwork can be placed independently on any flat floor.
 auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
 {
+  const engine::IsoView view{ queue.camera() };
   struct SurfaceDetail
   {
     glm::vec2 position;
@@ -106,6 +115,9 @@ auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
   };
   for ( const auto& detail : details )
   {
+    if ( !view.overlaps( { detail.position, 0 },
+                         glm::vec3{ glm::length( detail.size ) * .5F } ) )
+      continue;
     shape( queue, engine::Mesh::Quad, {detail.position, .018F},
            {detail.size, 1.0F}, {detail.angle, 0.0F, 0.0F, detail.material},
            {1.0F, 1.0F, 1.0F, 0.0F} );
@@ -235,6 +247,7 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
   lamp.fragments.push_back(
       { .collider = { .halfExtent = size * .5F }, .material = 4.0F } );
   m_destructibles.push_back( std::move( lamp ) );
+  ++m_lamps;
   m_lights.set( id, { position, 1.30F }, 7.0F, { 1.0F, .66F, .30F, 4.0F } );
 }
 
@@ -344,10 +357,9 @@ auto Game::rebuildCollider(const Destructible& object) -> void
   if (object.damaged) m_effects.removeUnsupported(m_damageRegistry,object.id);
 }
 
-auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
+auto Game::drawDestructible( engine::RenderQueue& queue,
+                             const Destructible& object ) const -> void
 {
-  for (const auto& object : m_destructibles)
-  {
     if ( object.lamp )
     {
       if ( !object.damaged )
@@ -361,14 +373,14 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
                { .46F, .44F, .32F }, { 0, 0, 0, 4 },
                { 1.0F, .68F, .32F, .85F } );
       }
-      continue;
+      return;
     }
     if (object.glass)
     {
       if (!object.damaged)
         queue.addTransparent({.position=object.position,.scale={object.scale.z,object.scale.y,1},
           .rotationMaterial={0,pi*.5F,0,36},.color={.32F,.58F,.64F,.30F}});
-      continue;
+      return;
     }
     if (!object.damaged)
     {
@@ -377,7 +389,7 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
       else
         queue.addModel(object.intact,{.position=object.position,.scale={1,1,1},
           .rotationMaterial={object.yaw,0,0,0},.color=object.color});
-      continue;
+      return;
     }
     for (const auto& fragment : object.fragments)
     {
@@ -390,10 +402,18 @@ auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
           .rotationMaterial={object.yaw,0,0,0},.color=object.color});
     }
   }
-}
 
 auto Game::reset() -> void
 {
+  m_scene.clear();
+  m_active.clear();
+  m_trees.clear();
+  m_shrubs.clear();
+  m_houses.clear();
+  m_damageOwners.clear();
+  m_lamps = 0;
+  m_enemyLights = 0;
+  m_reportTicks = 0;
   m_destructibles.clear();
   m_effects.clear();
   m_lights.clear();
@@ -446,7 +466,17 @@ auto Game::reset() -> void
     const auto col=static_cast<float>(i%7);
     const int rowIndex=i/7;
     const auto row=static_cast<float>(rowIndex);
-    const glm::vec2 pos{-15.5F+col*4.4F,i<21?8.0F+row*1.65F:-8.0F-(row-3.0F)*2.1F};
+    glm::vec2 pos{ -15.5F + col * 4.4F, i < 21
+                                            ? 8.0F + row * 1.65F
+                                            : -8.0F - ( row - 3.0F ) * 2.1F };
+    if ( i >= 33 )
+    {
+      const auto site = static_cast<std::size_t>( ( i - 33 ) / 4 );
+      pos = outposts.at( site ) +
+            glm::vec2{ -4.5F + 3.0F * static_cast<float>( ( i - 33 ) % 4 ),
+                       -8.5F };
+      if ( site == 0 ) pos.y = -4.5F;
+    }
     m_enemies.push_back({.position=pos,.previous=pos,
       .patrol=i%2==0?glm::vec2{1.4F,0}:glm::vec2{0,1.4F},.phase=static_cast<float>(i)*.83F});
   }
@@ -458,6 +488,75 @@ auto Game::initialize(engine::Engine& engine) -> void
 {
   m_engine=&engine;
   reset();
+}
+
+auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
+{
+  m_trees.emplace( id, position );
+  m_registry.insert( { .id = id,
+                       .position = { position, 0 },
+                       .shapes = { { .offset = { 0, 0, 1.3F },
+                                     .halfExtent = { .26F, .26F, 1.3F } } } } );
+  m_scene.insert( id, { position, 3 }, { 3, 3, 3.5F }, UpdateMode::Static );
+}
+
+auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
+{
+  m_shrubs.emplace( id, position );
+  m_scene.insert( id, { position, .85F }, { 2.8F, 2.8F, 1.1F },
+                  UpdateMode::Static );
+}
+
+auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
+{
+  m_houses.emplace( id, center );
+  m_scene.insert( id, { center, 3.2F }, { 6.7F, 6.7F, 3.3F },
+                  UpdateMode::Static );
+}
+
+auto Game::populateOutskirts( engine::ObjectId& nextId ) -> void
+{
+  for ( const auto& center : outposts )
+  {
+    addHouse( nextId++, center );
+    addWall( center + glm::vec2{ -6, -6 }, center + glm::vec2{ -6, 6 } );
+    addWall( center + glm::vec2{ 6, -6 }, center + glm::vec2{ 6, 6 } );
+    addWall( center + glm::vec2{ -6, 6 }, center + glm::vec2{ 6, 6 } );
+    addWall( center + glm::vec2{ -6, -6 }, center + glm::vec2{ -1, -6 } );
+    addWall( center + glm::vec2{ 1, -6 }, center + glm::vec2{ 6, -6 } );
+    addFurniture( nextId++, center + glm::vec2{ -3, 3 }, engine::Model::Bed,
+                  0 );
+    addFurniture( nextId++, center + glm::vec2{ 2, -2 }, engine::Model::Table,
+                  center.x * .04F );
+    addFurniture( nextId++, center + glm::vec2{ 3, 4 }, engine::Model::Cabinet,
+                  0 );
+    addLamp( nextId++, center + glm::vec2{ -3, 1.5F } );
+    addTree( nextId++, center + glm::vec2{ 6.8F, -6.8F } );
+    // Independent exterior light, selected even when the tree is offscreen.
+    m_lights.set( nextId++, { center + glm::vec2{ 6.8F, -6.8F }, 2.4F }, 8,
+                  { .4F, .65F, .83F, 2.1F } );
+  }
+  // Seeded groves leave both tracks and all doorways clear.
+  for ( int x = -10; x < 10; ++x )
+  {
+    for ( int y = -10; y < 10; ++y )
+    {
+      const glm::vec2 pos{ 8.0F * static_cast<float>( x ) + 1 + random() * 6,
+                           8.0F * static_cast<float>( y ) + 1 + random() * 6 };
+      if ( std::abs( pos.x ) < 4 || std::abs( pos.y ) < 4 ||
+           ( std::abs( pos.x ) < 19 && std::abs( pos.y ) < 18 ) )
+        continue;
+      if ( std::ranges::any_of( outposts,
+                                [ & ]( glm::vec2 center ) -> bool
+                                {
+                                  return glm::length( center - pos ) < 11;
+                                } ) )
+        continue;
+      if ( random() < .63F ) addTree( nextId++, pos );
+      addShrub( nextId++,
+                pos + glm::vec2{ random() * 3 - 1.5F, random() * 3 - 1.5F } );
+    }
+  }
 }
 
 auto Game::registerColliders() -> void
@@ -480,7 +579,7 @@ auto Game::registerColliders() -> void
     addFurniture(id++,pos,engine::Model::Cabinet,0.0F);
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
     glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
-    add(id++,{pos,0},{.26F,.26F,1.3F},{0,0,1.3F});
+    addTree( id++, pos );
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
     addFurniture(id++,pos,engine::Model::Table,.12F);
@@ -489,12 +588,36 @@ auto Game::registerColliders() -> void
   addLamp( id++, { 1.55F, -.42F } );
   addLamp( id++, { 1.85F, 3.25F } );
   addLamp( id++, { 10.0F, 1.70F } );
-  for (const auto& object : m_destructibles) rebuildCollider(object);
-  // Preserve the original playable boundaries, as real three-dimensional boxes.
-  for (const float sign : {-1.0F,1.0F})
+  for ( const auto& pos :
+        { glm::vec2{ -9, 4 }, glm::vec2{ -7, 7 }, glm::vec2{ -1, 8 },
+          glm::vec2{ 14.5F, 5 }, glm::vec2{ 8, -9 }, glm::vec2{ -9, -8 },
+          glm::vec2{ 2, 7.2F }, glm::vec2{ 12, -7.4F }, glm::vec2{ -4, -8 },
+          glm::vec2{ 15, -3 } } )
+    addShrub( id++, pos );
+  addHouse( farmhouseId, { 7, 0 } );
+  populateOutskirts( id );
+  for ( std::size_t index = 0; index < m_destructibles.size(); ++index )
   {
-    add(id++,{sign*23.5F,0,2},{.5F,24,2});
-    add(id++,{0,sign*23.5F,2},{24,.5F,2});
+    const auto& object = m_destructibles.at( index );
+    m_damageOwners.emplace( object.id, index );
+    rebuildCollider( object );
+    auto center = object.position;
+    auto extent = object.scale * .5F;
+    if ( object.intact != engine::Model::Count )
+    {
+      // Include rotated furniture, overhanging meshes and damage variants.
+      center.z += 1.0F;
+      extent = { 1.75F, 1.75F, 1.5F };
+    }
+    m_scene.insert( object.id, center, extent + glm::vec3{ .05F },
+                    UpdateMode::Static );
+  }
+  for ( const float sign : { -1.0F, 1.0F } )
+  {
+    add( id++, { sign * ( worldEdge + .5F ), 0, 2 },
+         { .5F, worldEdge + 1, 2 } );
+    add( id++, { 0, sign * ( worldEdge + .5F ), 2 },
+         { worldEdge + 1, .5F, 2 } );
   }
   for (std::size_t i=0;i<m_enemies.size();++i)
   {
@@ -511,6 +634,10 @@ auto Game::registerColliders() -> void
     enemy.position={candidate.position.x,candidate.position.y};
     enemy.previous=enemy.position;
     m_registry.insert(std::move(candidate));
+    // Keep an extra tick of travel in visual bounds for interpolation.
+    m_scene.insert(
+        enemy.id, { enemy.position, .85F }, { .95F, .95F, .95F },
+        i < enemyLightColors.size() ? UpdateMode::Always : UpdateMode::Nearby );
   }
 }
 
@@ -552,12 +679,17 @@ auto Game::cut(float angle) -> void
     const auto t=std::clamp(glm::dot(point-start,segment)/glm::dot(segment,segment),0.0F,1.0F);
     return glm::length(point-start-segment*t);
   };
-  for (auto& enemy : m_enemies)
+  for ( const auto id : m_active )
   {
+    auto& enemy = m_enemies.at( id - enemyBase );
     if (enemy.alive && distance(enemy.position)<.60F)
     {
       enemy.alive=false;
       m_registry.erase(enemy.id);
+      m_scene.insert( id, { enemy.position, .05F }, { .95F, .95F, .1F },
+                      UpdateMode::Static );
+      enemy.previous = enemy.position;
+      if ( m_lights.contains( id ) ) --m_enemyLights;
       m_lights.erase( enemy.id );
       --m_remaining;
       m_effects.emit(ParticleType::Blood,{enemy.position,.9F},110);
@@ -572,8 +704,11 @@ auto Game::cut(float angle) -> void
   const auto initial=engine::CollisionHandler::checkOverlap(m_damageRegistry,blade);
   hits.insert(hits.end(),initial.begin(),initial.end());
   if (hits.empty()) return;
-  for (auto& object : m_destructibles)
+  std::set<engine::ObjectId> owners;
+  for ( const auto& hit : hits ) owners.insert( hit.objectId );
+  for ( const auto id : owners )
   {
+    auto& object = m_destructibles.at( m_damageOwners.at( id ) );
     bool changed=false;
     const auto destroy=[&](DamageFragment& fragment) -> void
     {
@@ -581,7 +716,11 @@ auto Game::cut(float angle) -> void
       fragment.alive=false;
       changed=true;
       ++m_destroyed;
-      if ( object.lamp ) m_lights.erase( object.id );
+      if ( object.lamp )
+      {
+        --m_lamps;
+        m_lights.erase( object.id );
+      }
       const auto center=object.position+fragment.collider.offset;
       if (object.intact!=engine::Model::Count) ++m_furnitureDestroyed;
       m_effects.emit(ParticleType::Debris,center,18,fragment.material);
@@ -668,6 +807,8 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   }
 
   const auto dt=static_cast<float>(deltaTime);
+  // Snapshot once before movement. Registry mutations affect the next query.
+  m_active = m_scene.updates( engine::IsoView{ { m_position, .6F } } );
   m_previous=m_position;
   m_previousFacing=m_facing;
   m_previousSawAngle=m_sawAngle;
@@ -728,8 +869,9 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       cut(std::lerp(m_previousSawAngle,m_sawAngle,static_cast<float>(i)*.25F));
     }
   }
-  for (auto& enemy : m_enemies)
+  for ( const auto id : m_active )
   {
+    auto& enemy = m_enemies.at( id - enemyBase );
     enemy.previous=enemy.position;
     if (!enemy.alive) continue;
     const auto step=enemy.patrol*(std::cos(m_time*.8F+enemy.phase)*dt);
@@ -737,97 +879,57 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     {
       enemy.facing=std::atan2(step.y,step.x);
       enemy.position=moveActor(enemy.id,step);
+      m_scene.move( id, { enemy.position, .85F } );
     }
   }
   m_sawEmitter.setOffset({1.0F+m_sawLength,0,m_sawHeight});
   m_sawEmitter.setPose({m_position,0},m_sawAngle);
   if (m_cutting) m_sawEmitter.advance(m_effects,dt);
   m_chimneyEmitter.setPose({10,2,6.20F},0.0F);
-  m_chimneyEmitter.advance(m_effects,dt);
+  if ( engine::IsoView{ { m_position, .6F } }.overlaps( { 10, 2, 6.20F },
+                                                        { 1, 1, 1 }, 10 ) )
+    m_chimneyEmitter.advance( m_effects, dt );
   for (auto& emitter : m_bleeding) emitter.advance(m_effects,dt);
   std::erase_if(m_bleeding,[](const ParticleEmitter& emitter) -> bool {return emitter.expired();});
   m_effects.update(m_damageRegistry,dt);
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
-    const auto lamps = std::ranges::count_if(
-        m_destructibles,
-        [ this ]( const Destructible& object ) -> bool
-        {
-          return object.lamp && m_lights.contains( object.id );
-        } );
-    const auto enemyLights =
-        std::ranges::count_if( m_enemies,
-                               [ this ]( const Enemy& enemy ) -> bool
-                               {
-                                 return m_lights.contains( enemy.id );
-                               } );
     recordEffectsState( static_cast<int>( m_effects.particleCount() ),
                         static_cast<int>( m_effects.decalCount() ),
                         static_cast<int>( m_effects.surfaceDecalCount() ),
                         static_cast<int>( m_bleeding.size() + 2U ),
                         static_cast<int>( m_selectedLights ),
-                        m_furnitureDestroyed, static_cast<int>( lamps ),
-                        static_cast<int>( enemyLights ) );
+                        m_furnitureDestroyed, m_lamps, m_enemyLights );
     recordCollisionState(m_contact,static_cast<unsigned int>(m_shapeTests),m_showColliders?1:0);
     recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_effects.particleCount()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
   }
 }
 
-auto Game::draw(engine::RenderQueue& queue) -> void
+auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
+                      glm::vec2 camera ) const -> void
 {
-  const auto alpha=queue.alpha();
-  const auto p=m_previous+(m_position-m_previous)*alpha;
-  const auto facing=std::lerp(m_previousFacing,m_facing,alpha);
-  const auto saw=std::lerp(m_previousSawAngle,m_sawAngle,alpha);
-  const auto phase=std::lerp(m_previousWalk,m_walk,alpha);
-  queue.setCamera({p,0.6F});
-  queue.setNormalMapping(m_normalMapping);
-  box(queue,{0,0,-.13F},{50,50,.24F},{0,0,0,5},{1,1,1,0});
-  box(queue,{7,0,-.015F},{12,12,.03F},{0,0,0,2},{1,1,1,0});
-  const bool inside=p.x>1.0F&&p.x<13.0F&&std::abs(p.y)<6.0F;
-  if (!inside)
+  if ( id >= enemyBase && id < enemyBase + m_enemies.size() )
   {
-    for (const float side : {-1.0F,1.0F})
-    {
-      box(queue,{7,side*3.1F,3.95F},{12.7F,6.65F,.20F},{0,0,-side*.37F,side>0?7.0F:16.0F},{1,1,1,0});
-      box(queue,{7,side*6.19F,2.77F},{12.8F,.19F,.23F},{0,0,0,14},{.61F,.46F,.35F,0});
-    }
-    box(queue,{7,0,5.16F},{12.9F,.34F,.23F},{0,0,0,14},{.84F,.74F,.62F,0});
-    box(queue,{10,2,4.81F},{.88F,.90F,2.5F},{0,0,0,1},{.90F,.82F,.74F,0});
-    box(queue,{10,2,6.10F},{1.10F,1.12F,.15F},{0,0,0,1},{.73F,.69F,.62F,0});
-    for (const float x : {1.0F,13.0F})
-    {
-      for (int course=0;course<16;++course)
-      {
-        const float fraction=(static_cast<float>(course)+.5F)/16.0F;
-        box(queue,{x,0,wallHeight+fraction*2.35F},{wallThickness,12.0F*(1.0F-fraction),2.35F/16.0F},{0,0,0,1},{1,1,1,0});
-      }
-    }
+    drawEnemy( queue, m_enemies.at( id - enemyBase ) );
+    return;
   }
-  drawDestructibles(queue);
-  // External model assets; preserve the existing collision layout.
-
-
-
-  if ( m_surfaceDetails )
+  if ( const auto found = m_damageOwners.find( id );
+       found != m_damageOwners.end() )
   {
-    drawSurfaceDetails( queue );
+    drawDestructible( queue, m_destructibles.at( found->second ) );
+    return;
   }
-
-
-  for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
-    glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
+  if ( const auto tree = m_trees.find( id ); tree != m_trees.end() )
   {
+    const auto pos = tree->second;
     queue.addModel(engine::Model::Tree,{.position={pos,0.0F},.scale={1.0F,1.0F,1.0F},
       .rotationMaterial={pos.x*.4F,0,0,0},.color={.85F,.85F,.78F,0}});
   }
 
-
-  for (const auto& pos : {glm::vec2{-9,4},glm::vec2{-7,7},glm::vec2{-1,8},
-    glm::vec2{14.5F,5},glm::vec2{8,-9},glm::vec2{-9,-8},glm::vec2{2,7.2F},
-    glm::vec2{12,-7.4F},glm::vec2{-4,-8},glm::vec2{15,-3}})
+  else if ( const auto shrub = m_shrubs.find( id ); shrub != m_shrubs.end() )
   {
+    const auto pos = shrub->second;
     const auto size=.72F+.18F*std::sin(pos.x);
     queue.addModel(engine::Model::Shrub,{.position={pos,0.0F},.scale={size,size,size},
       .rotationMaterial={pos.y,0,0,0},.color={.65F,.78F,.49F,0}});
@@ -841,41 +943,133 @@ auto Game::draw(engine::RenderQueue& queue) -> void
         .color={.65F,.78F,.47F,0}});
     }
   }
-  actor(queue,p,facing,phase,saw,m_sawLength,std::lerp(m_previousSawHeight,m_sawHeight,alpha),std::lerp(m_previousDeploy,m_deploy,alpha),m_cutting);
-  for (const auto& enemy : m_enemies)
+  else
   {
-    const auto ep=enemy.previous+(enemy.position-enemy.previous)*alpha;
-    if (!enemy.alive)
+    const auto center = m_houses.at( id );
+    box( queue, { center, -.015F }, { 12, 12, .03F }, { 0, 0, 0, 2 },
+         { 1, 1, 1, 0 } );
+    const bool inside = std::abs( camera.x - center.x ) < 6 &&
+                        std::abs( camera.y - center.y ) < 6;
+    if ( !inside )
     {
-      shape(queue,engine::Mesh::Quad,{ep,.025F},{1.35F,1.1F,1.0F},{ep.x,0,0,10},{1,1,1,0});
-      continue;
-    }
-    const auto lightIndex = static_cast<std::size_t>( enemy.id - enemyBase );
-    if ( lightIndex < enemyLightColors.size() )
-    {
-      const Attachment enemyLight{ { .22F, 0, 1.12F } };
-      m_lights.set( enemy.id,
-                    enemyLight.worldPosition( { ep, 0 }, enemy.facing ), 5.0F,
-                    enemyLightColors.at( lightIndex ) );
-    }
-    const auto d=direction(enemy.facing);
-    const glm::vec2 side{-d.y,d.x};
-    const auto sway=std::sin(m_time*8.0F+ep.x)*.18F;
-    modelPart(queue,engine::Model::ActorTorso,{ep,.88F},{.48F,.62F,.70F},{enemy.facing,0,0,4},{.30F,.26F,.19F,0});
-    modelPart(queue,engine::Model::EnemyHead,{ep+d*.07F,1.42F},{.38F,.42F,.44F},{enemy.facing,0,0,17},{.76F,.72F,.52F,0});
-    for (const float sign : {-1.0F,1.0F})
-    {
-      modelPart(queue,engine::Model::ActorLeg,{ep+side*(sign*.18F)+d*(sign*sway),.38F},{.23F,.24F,.68F},
-        {enemy.facing,sign*sway,0,4},{.23F,.21F,.19F,0});
-      modelPart(queue,engine::Model::ActorForearm,{ep+side*(sign*.34F)+d*.17F,1.04F},{.60F,.18F,.20F},
-        {enemy.facing,-.15F,0,17},{.68F,.63F,.46F,0});
+      for ( const float side : { -1.0F, 1.0F } )
+      {
+        box( queue, { center.x, center.y + side * 3.1F, 3.95F },
+             { 12.7F, 6.65F, .20F },
+             { 0, 0, -side * .37F, side > 0 ? 7.0F : 16.0F }, { 1, 1, 1, 0 } );
+        box( queue, { center.x, center.y + side * 6.19F, 2.77F },
+             { 12.8F, .19F, .23F }, { 0, 0, 0, 14 }, { .61F, .46F, .35F, 0 } );
+      }
+      box( queue, { center, 5.16F }, { 12.9F, .34F, .23F }, { 0, 0, 0, 14 },
+           { .84F, .74F, .62F, 0 } );
+      box( queue, { center.x + 3, center.y + 2, 4.81F }, { .88F, .90F, 2.5F },
+           { 0, 0, 0, 1 }, { .90F, .82F, .74F, 0 } );
+      box( queue, { center.x + 3, center.y + 2, 6.10F }, { 1.10F, 1.12F, .15F },
+           { 0, 0, 0, 1 }, { .73F, .69F, .62F, 0 } );
+      for ( const float x : { -6.0F, 6.0F } )
+      {
+        for ( int course = 0; course < 16; ++course )
+        {
+          const float fraction = ( static_cast<float>( course ) + .5F ) / 16.0F;
+          box( queue, { center.x + x, center.y, wallHeight + fraction * 2.35F },
+               { wallThickness, 12.0F * ( 1.0F - fraction ), 2.35F / 16.0F },
+               { 0, 0, 0, 1 }, { 1, 1, 1, 0 } );
+        }
+      }
     }
   }
+}
+
+auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
+    -> void
+{
+  const auto alpha = queue.alpha();
+  const auto ep = enemy.previous + ( enemy.position - enemy.previous ) * alpha;
+  if ( !enemy.alive )
+  {
+    shape( queue, engine::Mesh::Quad, { ep, .025F }, { 1.35F, 1.1F, 1.0F },
+           { ep.x, 0, 0, 10 }, { 1, 1, 1, 0 } );
+    return;
+  }
+  const auto d = direction( enemy.facing );
+  const glm::vec2 side{ -d.y, d.x };
+  const auto sway = std::sin( m_time * 8.0F + ep.x ) * .18F;
+  modelPart( queue, engine::Model::ActorTorso, { ep, .88F },
+             { .48F, .62F, .70F }, { enemy.facing, 0, 0, 4 },
+             { .30F, .26F, .19F, 0 } );
+  modelPart( queue, engine::Model::EnemyHead, { ep + d * .07F, 1.42F },
+             { .38F, .42F, .44F }, { enemy.facing, 0, 0, 17 },
+             { .76F, .72F, .52F, 0 } );
+  for ( const float sign : { -1.0F, 1.0F } )
+  {
+    modelPart( queue, engine::Model::ActorLeg,
+               { ep + side * ( sign * .18F ) + d * ( sign * sway ), .38F },
+               { .23F, .24F, .68F }, { enemy.facing, sign * sway, 0, 4 },
+               { .23F, .21F, .19F, 0 } );
+    modelPart( queue, engine::Model::ActorForearm,
+               { ep + side * ( sign * .34F ) + d * .17F, 1.04F },
+               { .60F, .18F, .20F }, { enemy.facing, -.15F, 0, 17 },
+               { .68F, .63F, .46F, 0 } );
+  }
+}
+
+auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p, float facing,
+                         float saw ) -> void
+{
+  // Resolve attached lights independently of visible geometry.
+  m_enemyLights = 0;
+  for ( std::size_t index = 0; index < enemyLightColors.size(); ++index )
+  {
+    const auto& enemy = m_enemies.at( index );
+    if ( !enemy.alive ) continue;
+    ++m_enemyLights;
+    const auto ep =
+        enemy.previous + ( enemy.position - enemy.previous ) * queue.alpha();
+    const Attachment light{ { .22F, 0, 1.12F } };
+    m_lights.set( enemy.id, light.worldPosition( { ep, 0 }, enemy.facing ),
+                  5.0F, enemyLightColors.at( index ) );
+  }
+  // Light positions use the same interpolated pose as their visible owners.
+  const Attachment playerLight{ { 0, 0, 2.0F } };
+  const Attachment sawLight{ { 1.0F + m_sawLength, 0, 1.4F } };
+  m_lights.set( 1, playerLight.worldPosition( { p, 0 }, facing ), 8.0F,
+                { 1.0F, .90F, .72F, 2.6F } );
+  m_lights.set( 2, sawLight.worldPosition( { p, 0 }, saw ), 5.5F,
+                { 1.0F, .36F, .06F, m_cutting ? 8.5F : 0.0F } );
+  queue.setAmbient( { .30F, .32F, .36F } );
+  m_selectedLights = m_lights.submit( queue, { p, .6F } );
+}
+
+auto Game::draw( engine::RenderQueue& queue ) -> void
+{
+  const auto alpha = queue.alpha();
+  const auto p = m_previous + ( m_position - m_previous ) * alpha;
+  const auto facing = std::lerp( m_previousFacing, m_facing, alpha );
+  const auto saw = std::lerp( m_previousSawAngle, m_sawAngle, alpha );
+  const auto phase = std::lerp( m_previousWalk, m_walk, alpha );
+  queue.setCamera( { p, 0.6F } );
+  queue.setNormalMapping( m_normalMapping );
+  box( queue, { 0, 0, -.13F }, { 208, 208, .24F }, { 0, 0, 0, 5 },
+       { 1, 1, 1, 0 } );
+  const engine::IsoView view{ queue.camera() };
+  const auto draws = m_scene.drawList( view );
+  for ( const auto id : draws.visible ) drawOwner( queue, id, p );
+  queue.setShadowOnly( true );
+  for ( const auto id : draws.shadowOnly ) drawOwner( queue, id, p );
+  queue.setShadowOnly( false );
+  if ( m_surfaceDetails && view.overlaps( { 3, 0, 0 }, { 16, 12, 1 } ) )
+    drawSurfaceDetails( queue );
+  actor( queue, p, facing, phase, saw, m_sawLength,
+         std::lerp( m_previousSawHeight, m_sawHeight, alpha ),
+         std::lerp( m_previousDeploy, m_deploy, alpha ), m_cutting );
   m_effects.draw(queue,m_damageRegistry,alpha);
   if (m_showColliders)
   {
-    for (const auto& [id,object] : m_registry.objects())
+    const auto bounds = view.queryHalf();
+    for ( const auto id : m_registry.candidates( view.center() - bounds,
+                                                 view.center() + bounds ) )
     {
+      const auto& object = m_registry.objects().at( id );
       for (const auto& collider : object.shapes)
       {
         const auto center=object.position+collider.offset;
@@ -900,13 +1094,11 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       }
     }
   }
-  // Light positions use the same interpolated pose as their visible owners.
-  const Attachment playerLight{{0,0,2.0F}};
-  const Attachment sawLight{{1.0F+m_sawLength,0,1.4F}};
-  m_lights.set(1,playerLight.worldPosition({p,0},facing),8.0F,{1.0F,.90F,.72F,2.6F});
-  m_lights.set(2,sawLight.worldPosition({p,0},saw),5.5F,{1.0F,.36F,.06F,m_cutting?8.5F:0.0F});
-  queue.setAmbient( { .30F, .32F, .36F } );
-  m_selectedLights=m_lights.submit(queue,{p,.6F});
+  selectLights( queue, p, facing, saw );
+  recordWorldState( static_cast<int>( m_scene.size() ),
+                    static_cast<int>( m_active.size() ),
+                    static_cast<int>( draws.visible.size() ),
+                    static_cast<int>( draws.shadowOnly.size() ), p.x, p.y );
 }
 
 auto Game::terminate() -> void

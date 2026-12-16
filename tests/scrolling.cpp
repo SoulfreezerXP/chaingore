@@ -1,0 +1,158 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+
+#include "engine/Engine.h"
+#include "engine/platform/Platform.h"
+#include "game/Game.h"
+
+namespace
+{
+struct Sample
+{
+  int total{};
+  int active{};
+  int visible{};
+  int destroyed{};
+  int decals{};
+  int lamps{};
+};
+
+Sample scene;
+
+auto check( bool ok, const char* message ) -> void
+{
+  if ( !ok )
+  {
+    std::cerr << message << '\n';
+    std::exit( EXIT_FAILURE );
+  }
+}
+}  // namespace
+
+// The Node test drives the normal game update and render queue without WebGL.
+namespace engine::Platform
+{
+auto initialize() -> bool
+{
+  return true;
+}
+auto run( Engine&, InputQueue& ) -> void
+{
+}
+auto terminate() -> void
+{
+}
+}  // namespace engine::Platform
+
+extern "C" auto recordWorldState( int total, int active, int visible, int,
+                                  float, float ) -> void
+{
+  scene.total = total;
+  scene.active = active;
+  scene.visible = visible;
+}
+extern "C" auto recordIsoState( float, float, int destroyed, int, float, int,
+                                int, int ) -> void
+{
+  scene.destroyed = destroyed;
+}
+extern "C" auto recordEffectsState( int, int decals, int, int, int, int,
+                                    int lamps, int ) -> void
+{
+  scene.decals = decals;
+  scene.lamps = lamps;
+}
+extern "C" auto recordCollisionState( unsigned int, unsigned int, int ) -> void
+{
+}
+
+auto testScrolling() -> void
+{
+  using engine::Key;
+  engine::Engine engine{ nullptr };
+  game::Game game;
+  game.initialize( engine );
+  engine::EventQueue input;
+  engine::RenderQueue queue;
+  const auto advance = [ & ]( int count ) -> void
+  {
+    for ( int tick = 0; tick < count; ++tick )
+    {
+      input.swapQueues();
+      game.update( .02, input );
+    }
+    queue.clear();
+    queue.setAlpha( .5F );
+    game.draw( queue );
+  };
+  advance( 5 );
+  input.push( { Key::Space, true } );
+  advance( 20 );
+  input.push( { Key::Space, false } );
+  // Let the emitter and every airborne droplet expire before counting marks.
+  advance( 200 );
+  const auto home = scene;
+  const auto stains = [ & ]()
+  {
+    return std::ranges::count_if( queue.quads(),
+                                  []( const engine::Instance& item ) -> bool
+                                  {
+                                    return item.rotationMaterial.w >= 9 &&
+                                           item.rotationMaterial.w <= 11;
+                                  } );
+  };
+  const auto marks = stains();
+  check( home.destroyed > 0 && home.decals > 0 && home.lamps == 6 && marks > 0,
+         "Damage and stains required at origin" );
+  input.push( { Key::Left, true } );
+  input.push( { Key::Up, true } );
+  advance( 300 );
+  const auto west = scene;
+  std::cout << "A10 total " << home.total << ", active/visible at origin "
+            << home.active << "/" << home.visible << ", west " << west.active
+            << "/" << west.visible << ", camera x " << queue.camera().x << '\n';
+  check( std::abs( queue.camera().x + 49.92F ) < .01F,
+         "Interpolated follow camera must pass the old boundary" );
+  check( west.active < home.active && west.active > 0 &&
+             west.visible < west.total / 2,
+         "Update and draw sets must follow camera" );
+  check( stains() == 0 && west.decals == home.decals,
+         "Distant stains stay stored and leave the draw queue" );
+  check( !queue.models( engine::Model::Bed ).empty(),
+         "Outpost furniture enters view" );
+  check( queue.lightCount() >= 2, "Outpost lighting was lost" );
+  input.push( { Key::Left, false } );
+  input.push( { Key::Right, true } );
+  advance( 50 );
+  check( queue.camera().y > 7.8F, "Outpost doorway must be traversable" );
+  advance( 55 );
+  check( queue.camera().y > 13 && queue.camera().y < 14,
+         "Outpost wall must block movement" );
+  input.push( { Key::Up, false } );
+  input.push( { Key::Right, false } );
+  input.push( { Key::Left, true } );
+  input.push( { Key::Down, true } );
+  advance( 85 );
+  input.push( { Key::Left, false } );
+  input.push( { Key::Right, true } );
+  advance( 300 );
+  check( std::abs( queue.camera().x + 2.08F ) < .02F &&
+             std::abs( queue.camera().y ) < .2F,
+         "Return trip must reach the start" );
+  std::cout << "Home/return marks " << marks << "/" << stains() << ", stored "
+            << home.decals << "/" << scene.decals << ", lamps " << home.lamps
+            << "/" << scene.lamps << ", damage " << home.destroyed << "/"
+            << scene.destroyed << "\n";
+  check( scene.destroyed == home.destroyed && scene.lamps == home.lamps &&
+             stains() == marks,
+         "Damage, lamps and marks must survive the round trip" );
+  input.push( { Key::ReleaseAll, true } );
+  input.push( { Key::R, true } );
+  advance( 5 );
+  check( scene.total == home.total && scene.decals == 0 &&
+             scene.destroyed == 0 && scene.lamps == 7,
+         "Reset must restore one clean world" );
+  std::cout << "A10 round trip, collisions, persistence and reset passed\n";
+}

@@ -31,35 +31,60 @@ struct Light
   glm::vec4 colorStrength{};
 };
 
+struct OpaqueInstances
+{
+  std::array<std::vector<Instance>, static_cast<std::size_t>( Model::Count )>
+      models;
+  std::vector<Instance> boxes;
+  std::vector<Instance> spheres;
+};
+
 class RenderQueue
 {
 public:
+  auto setShadowOnly( bool enabled ) -> void
+  {
+    m_shadowOnly = enabled;
+  }
+  [[nodiscard]] auto visible() const -> const OpaqueInstances&
+  {
+    return m_visible;
+  }
+  [[nodiscard]] auto shadowCasters() const -> const OpaqueInstances&
+  {
+    return m_casters;
+  }
   auto add( Mesh mesh, const Instance& instance ) -> void
   {
     if ( mesh == Mesh::Box )
     {
-      m_boxes.push_back( instance );
+      opaque().boxes.push_back( instance );
     }
     else if ( mesh == Mesh::Sphere )
     {
-      m_spheres.push_back( instance );
+      opaque().spheres.push_back( instance );
     }
     else
     {
-      m_quads.push_back( instance );
+      if ( !m_shadowOnly ) m_quads.push_back( instance );
     }
   }
 
   auto addModel( Model model, const Instance& instance ) -> void
   {
-    m_models.at(static_cast<std::size_t>(model)).push_back(instance);
+    opaque()
+        .models.at( static_cast<std::size_t>( model ) )
+        .push_back( instance );
   }
   [[nodiscard]] auto models( Model model ) const -> const std::vector<Instance>&
   {
-    return m_models.at(static_cast<std::size_t>(model));
+    return m_visible.models.at( static_cast<std::size_t>( model ) );
   }
 
-  auto addTransparent(const Instance& instance) -> void { m_transparent.push_back(instance); }
+  auto addTransparent( const Instance& instance ) -> void
+  {
+    if ( !m_shadowOnly ) m_transparent.push_back( instance );
+  }
   [[nodiscard]] auto transparent() const -> const std::vector<Instance>& { return m_transparent; }
   auto setAmbient(glm::vec3 color) -> void { m_ambient=color; }
   [[nodiscard]] auto ambient() const -> glm::vec3 { return m_ambient; }
@@ -71,27 +96,41 @@ public:
   auto setAlpha( float alpha ) -> void { m_alpha = alpha; }
   [[nodiscard]] auto alpha() const -> float { return m_alpha; }
   [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
-  [[nodiscard]] auto boxes() const -> const std::vector<Instance>& { return m_boxes; }
-  [[nodiscard]] auto spheres() const -> const std::vector<Instance>& { return m_spheres; }
+  [[nodiscard]] auto boxes() const -> const std::vector<Instance>&
+  {
+    return m_visible.boxes;
+  }
+  [[nodiscard]] auto spheres() const -> const std::vector<Instance>&
+  {
+    return m_visible.spheres;
+  }
   [[nodiscard]] auto quads() const -> const std::vector<Instance>& { return m_quads; }
   [[nodiscard]] auto lights() -> std::array<Light, maxPointLights>& { return m_lights; }
   [[nodiscard]] auto lights() const -> const std::array<Light, maxPointLights>& { return m_lights; }
 
   auto clear() -> void
   {
-    m_boxes.clear();
-    m_spheres.clear();
+    for ( auto* batch : { &m_visible, &m_casters } )
+    {
+      batch->boxes.clear();
+      batch->spheres.clear();
+      for ( auto& instances : batch->models ) instances.clear();
+    }
+    m_shadowOnly = false;
     m_quads.clear();
     m_transparent.clear();
     m_lightCount=0;
-    for (auto& instances : m_models) instances.clear();
     m_lights = {};
   }
 
 private:
-  std::array<std::vector<Instance>, static_cast<std::size_t>(Model::Count)> m_models;
-  std::vector<Instance> m_boxes;
-  std::vector<Instance> m_spheres;
+  auto opaque() -> OpaqueInstances&
+  {
+    return m_shadowOnly ? m_casters : m_visible;
+  }
+  OpaqueInstances m_visible;
+  OpaqueInstances m_casters;
+  bool m_shadowOnly{};
   std::vector<Instance> m_quads;
   std::array<Light, maxPointLights> m_lights{};
   std::vector<Instance> m_transparent;

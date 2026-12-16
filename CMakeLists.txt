@@ -107,6 +107,8 @@ set(SOURCES
   src/game/Game.cpp
 )
 set(HEADERS
+  include/engine/IsoView.h
+  include/game/SceneIndex.h
   include/game/SceneEffects.h
   include/engine/ActionQueue.h
   include/engine/GameObject.h
@@ -166,7 +168,10 @@ add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.c
 target_include_directories(collision-tests PRIVATE include)
 target_link_libraries(collision-tests PRIVATE glm::glm)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
-add_executable(effects-tests tests/effects.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp)
+add_executable(effects-tests
+  tests/effects.cpp tests/scrolling.cpp
+  src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
+  src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
 target_include_directories(effects-tests PRIVATE include)
 target_link_libraries(effects-tests PRIVATE glm::glm)
 target_compile_options(effects-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)

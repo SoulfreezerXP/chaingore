@@ -36,7 +36,7 @@ private:
   using ModelParts = std::vector<ModelPart>;
   std::array<ModelParts, static_cast<std::size_t>(Model::Count)> m_models;
   auto initializeModels() -> bool;
-  auto drawModels( const RenderQueue& queue ) const -> void;
+  auto drawModels( const OpaqueInstances& instances ) const -> void;
 
   static auto initializeBatch( Batch& batch, const std::vector<float>& vertices ) -> void;
   static auto drawBatch( const Batch& batch, const std::vector<Instance>& instances ) -> void;

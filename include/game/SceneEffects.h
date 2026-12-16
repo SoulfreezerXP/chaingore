@@ -40,8 +40,14 @@ public:
   auto draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void;
   auto removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void;
   [[nodiscard]] auto particleCount() const -> std::size_t { return m_particles.size(); }
-  [[nodiscard]] auto decalCount() const -> std::size_t { return m_decals.size(); }
-  [[nodiscard]] auto surfaceDecalCount() const -> std::size_t;
+  [[nodiscard]] auto decalCount() const -> std::size_t
+  {
+    return m_decalCount;
+  }
+  [[nodiscard]] auto surfaceDecalCount() const -> std::size_t
+  {
+    return m_surfaceCount;
+  }
 
 private:
   struct Particle
@@ -61,7 +67,6 @@ private:
     // Surface-local position/normal if attached, world-space otherwise.
     glm::vec3 position{};
     glm::vec3 normal{0,0,1};
-    engine::ObjectId support{};
     float size{};
     float angle{};
     float layer{};
@@ -70,7 +75,10 @@ private:
   auto addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,
     engine::ObjectId support,float size,float spin) -> void;
   std::vector<Particle> m_particles;
-  std::vector<Decal> m_decals;
+  std::map<std::pair<int, int>, std::vector<Decal>> m_floor;
+  std::map<engine::ObjectId, std::vector<Decal>> m_attached;
+  std::size_t m_decalCount{};
+  std::size_t m_surfaceCount{};
   std::uint32_t m_seed{468027U};
 };
 

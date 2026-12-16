@@ -8,19 +8,20 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <numbers>
 #include <span>
 #include <string>
 #include <vector>
 
-#include <glm/geometric.hpp>
-#include <glm/ext/matrix_clip_space.hpp>
-#include <glm/ext/matrix_transform.hpp>
-#include <glm/ext/vector_float2.hpp>
-#include <glm/ext/vector_float3.hpp>
-#include <glm/ext/vector_float4.hpp>
-#include <glm/gtc/type_ptr.hpp>
+#include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
 #include "engine/StaticMesh.h"
 
@@ -191,9 +192,14 @@ void main(){
   float weight=0.;
   float secondaryLayer=25.;
   if(vLayer==5.&&geometricNormal.z>.95){
-    // Ground mask covers the actual 50 x 50 scene; no path geometry.
+    // Fade the original courtyard into branching dirt tracks in world space.
     vec2 maskUV=clamp((vWorld.xy+25.)/50.,vec2(.5/512.),vec2(511.5/512.));
-    weight=texture(uAlbedo,vec3(maskUV,27.)).r;
+    vec2 world=vWorld.xy;
+    float outer=smoothstep(17.,25.,max(abs(world.x),abs(world.y)));
+    vec2 tracks=abs(world+1.5*sin(world.yx*.14));
+    float edge=.26*sin(world.x*3.1)*cos(world.y*2.7);
+    float path=1.-smoothstep(1.1,2.4,min(tracks.x,tracks.y)+edge);
+    weight=mix(texture(uAlbedo,vec3(maskUV,27.)).r,path*.83,outer);
   }else if(vLayer==29.&&abs(geometricNormal.z)<.5){
     // World-aligned wall masks stay fixed when the destructible spans split.
     vec2 maskUV=vec2(vUV.x/(.75*7.),clamp(vWorld.z/2.8,.5/512.,511.5/512.));
@@ -592,11 +598,11 @@ auto OpenGLRenderer::initializeModels() -> bool
   return glGetError()==GL_NO_ERROR;
 }
 
-auto OpenGLRenderer::drawModels(const RenderQueue& queue) const -> void
+auto OpenGLRenderer::drawModels( const OpaqueInstances& batches ) const -> void
 {
   for (std::size_t index=0; index<m_models.size(); ++index)
   {
-    auto instances=queue.models(static_cast<Model>(index));
+    auto instances = batches.models.at( index );
     if (instances.empty()) continue;
     for (const auto& part : m_models.at(index))
     {
@@ -708,7 +714,7 @@ auto OpenGLRenderer::prepareResources(std::span<const FrameID>) -> bool
 auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
 {
   const auto center=renderQueue.camera();
-  const auto key=glm::normalize(glm::vec3{-.6F,-.4F,1.0F});
+  const auto key = glm::normalize( IsoView::sun );
   const auto lightMatrix=glm::ortho(-15.0F,15.0F,-15.0F,15.0F,.1F,70.0F)*
     glm::lookAt(center+key*30.0F,center,glm::vec3{0,0,1});
   glBindFramebuffer(GL_FRAMEBUFFER,m_shadowFramebuffer);
@@ -720,7 +726,11 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glPolygonOffset(1.5F,2.0F);
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
-  drawModels(renderQueue);
+  drawModels( renderQueue.visible() );
+  const auto& casters = renderQueue.shadowCasters();
+  drawBatch( m_box, casters.boxes );
+  drawBatch( m_sphere, casters.spheres );
+  drawModels( casters );
   glDisable(GL_POLYGON_OFFSET_FILL);
   glBindFramebuffer(GL_FRAMEBUFFER,0);
   glViewport(0,0,1024,768);
@@ -729,9 +739,11 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUseProgram(m_program);
   glUniform1i(m_normalEnabled,renderQueue.normalMapping()?1:0);
   glUniformMatrix4fv(m_lightMatrix,1,GL_FALSE,glm::value_ptr(lightMatrix));
-  const auto eye=center+glm::vec3{12,-12,16};
-  const auto matrix=glm::ortho(-10.8F,10.8F,-8.1F,8.1F,.1F,65.0F)*
-    glm::lookAt(eye,center,glm::vec3{0,0,1});
+  const auto eye = center + IsoView::eyeOffset;
+  const auto matrix =
+      glm::ortho( -IsoView::half.x, IsoView::half.x, -IsoView::half.y,
+                  IsoView::half.y, .1F, 65.0F ) *
+      glm::lookAt( eye, center, glm::vec3{ 0, 0, 1 } );
   glUniformMatrix4fv(m_viewProjection,1,GL_FALSE,glm::value_ptr(matrix));
   glUniform3fv(m_camera,1,glm::value_ptr(eye));
   std::array<glm::vec4,maxPointLights> positions{};
@@ -748,7 +760,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUniform4fv(m_lightColors,static_cast<GLsizei>(colors.size()),glm::value_ptr(colors.front()));
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
-  drawModels(renderQueue);
+  drawModels( renderQueue.visible() );
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);

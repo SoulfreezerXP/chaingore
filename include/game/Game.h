@@ -5,14 +5,16 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include <map>
 #include <set>
 #include <vector>
 
-#include "engine/EventQueue.h"
 #include "engine/CollisionHandler.h"
+#include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/RenderQueue.h"
 #include "game/SceneEffects.h"
+#include "game/SceneIndex.h"
 
 namespace game
 {
@@ -60,7 +62,26 @@ private:
   auto addWall(glm::vec2 start,glm::vec2 end,float bottom=0.0F,float height=2.8F) -> void;
   auto addWindow() -> void;
   auto addLamp( engine::ObjectId id, glm::vec2 position ) -> void;
-  auto drawDestructibles(engine::RenderQueue& queue) const -> void;
+  auto drawDestructible( engine::RenderQueue& queue,
+                         const Destructible& object ) const -> void;
+  auto drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
+                  glm::vec2 camera ) const -> void;
+  auto drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
+      -> void;
+  auto populateOutskirts( engine::ObjectId& nextId ) -> void;
+  auto addTree( engine::ObjectId id, glm::vec2 position ) -> void;
+  auto addShrub( engine::ObjectId id, glm::vec2 position ) -> void;
+  auto addHouse( engine::ObjectId id, glm::vec2 center ) -> void;
+  auto selectLights( engine::RenderQueue& queue, glm::vec2 player, float facing,
+                     float saw ) -> void;
+  SceneIndex m_scene;
+  std::map<engine::ObjectId, std::size_t> m_damageOwners;
+  std::map<engine::ObjectId, glm::vec2> m_trees;
+  std::map<engine::ObjectId, glm::vec2> m_shrubs;
+  std::map<engine::ObjectId, glm::vec2> m_houses;
+  std::vector<engine::ObjectId> m_active;
+  int m_lamps{};
+  int m_enemyLights{};
   auto rebuildCollider(const Destructible& object) -> void;
   auto addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void;
   auto random() -> float;
