@@ -112,3 +112,16 @@ for name in ("ground-mask", "wall-mask"):
         raise ValueError(f"Blend mask has insufficient coverage: {name}")
     mask.save(output / (name + "-color.png"))
     Image.new("RGB", size, (128, 128, 255)).save(output / (name + "-normal.png"))
+
+# A5: reusable surface decals. Four independent RGBA sources share one layer.
+# Leave a transparent gutter; OpenGL uploads the image bottom-to-top.
+decal_atlas = Image.new("RGBA", size)
+for index, name in enumerate(("leaf-litter", "gravel", "dirt-wear", "floor-scuffs")):
+    with Image.open(source / "a5" / (name + ".png")) as image:
+        detail = image.convert("RGBA")
+        if detail.getchannel("A").getextrema()[0] != 0:
+            raise ValueError(f"Missing transparency: {name}")
+        detail = detail.resize((240, 240), Image.Resampling.LANCZOS)
+        decal_atlas.paste(detail, ((index % 2)*256+8, (1-index//2)*256+8))
+decal_atlas.save(output / "surface-decals-color.png")
+Image.new("RGB", size, (128, 128, 255)).save(output / "surface-decals-normal.png")

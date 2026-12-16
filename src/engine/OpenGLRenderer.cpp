@@ -96,6 +96,11 @@ void main(){
   else if(vLayer==24.) artSize=vec2(16.,64.);
   if(vLayer==7.||vLayer==16.||(vLayer>=18.&&vLayer<=24.))
     vUV=(vec2(.5)+aUV*(artSize-vec2(1.)))/512.;
+  if(vLayer>=30.&&vLayer<=33.){
+    float index=vLayer-30.;
+    vec2 origin=vec2(mod(index,2.),floor(index/2.))*256.;
+    vUV=(origin+vec2(8.5)+aUV*239.)/512.;
+  }
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -136,6 +141,7 @@ void main(){
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
   float baseLayer=vLayer==29.?1.:vLayer;
+  if(vLayer>=30.&&vLayer<=33.) baseLayer=29.;
   vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
   vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
@@ -254,7 +260,7 @@ auto sphereVertices() -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=29;
+constexpr int layers=30;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -313,9 +319,9 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 29> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask"};
+  constexpr std::array<const char*, 30> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals"};
   // Existing artwork with a dedicated stone color and normal map for walls.
-  constexpr std::array<Region,29> regions{
+  constexpr std::array<Region,30> regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
     Region{.x=0,.y=0,.width=0,.height=0,.effect=false,.bump=0.0F},
     Region{.x=194,.y=131,.width=125,.height=124,.effect=false,.bump=2.1F},

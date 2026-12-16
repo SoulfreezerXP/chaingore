@@ -1,6 +1,7 @@
 #include "game/Game.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -52,6 +53,53 @@ auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4
 auto oval(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
 {
   shape(queue,engine::Mesh::Sphere,position,scale,material,color);
+}
+
+// The same transparent artwork can be placed independently on any flat floor.
+auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
+{
+  struct SurfaceDetail
+  {
+    glm::vec2 position;
+    glm::vec2 size;
+    float angle;
+    float material;
+  };
+  constexpr float leaves = 30.0F;
+  constexpr float gravel = 31.0F;
+  constexpr float dirt = 32.0F;
+  constexpr float scuffs = 33.0F;
+  const std::array details{
+    SurfaceDetail{ {-5.6F, -2.0F}, {3.8F, 2.5F}, .3F, leaves },
+    SurfaceDetail{ {-3.4F, 3.8F}, {3.0F, 2.0F}, -.7F, leaves },
+    SurfaceDetail{ {-8.8F, 3.6F}, {4.0F, 3.0F}, 1.1F, leaves },
+    SurfaceDetail{ {-6.1F, 6.7F}, {3.2F, 2.5F}, -.3F, leaves },
+    SurfaceDetail{ {-.4F, 7.7F}, {3.3F, 2.3F}, .6F, leaves },
+    SurfaceDetail{ {15.1F, 5.3F}, {3.6F, 2.9F}, 1.8F, leaves },
+    SurfaceDetail{ {8.4F, -8.7F}, {3.2F, 2.1F}, -.2F, leaves },
+    SurfaceDetail{ {-9.0F, -8.5F}, {3.1F, 2.1F}, .8F, leaves },
+    SurfaceDetail{ {-.1F, -3.4F}, {2.3F, 1.4F}, .5F, gravel },
+    SurfaceDetail{ {-2.6F, -6.5F}, {3.0F, 1.5F}, -.2F, gravel },
+    SurfaceDetail{ {6.1F, -7.0F}, {2.8F, 1.3F}, .1F, gravel },
+    SurfaceDetail{ {11.7F, -7.6F}, {3.1F, 1.6F}, .8F, gravel },
+    SurfaceDetail{ {-10.0F, -3.2F}, {2.6F, 1.5F}, 1.7F, gravel },
+    SurfaceDetail{ {-1.0F, 2.6F}, {4.6F, 2.8F}, .7F, dirt },
+    SurfaceDetail{ {-5.8F, -5.3F}, {4.0F, 2.9F}, .4F, dirt },
+    SurfaceDetail{ {-.5F, -5.2F}, {3.0F, 2.0F}, -.1F, dirt },
+    SurfaceDetail{ {7.0F, -5.4F}, {1.8F, 1.1F}, .4F, dirt },
+    SurfaceDetail{ {7.2F, -3.8F}, {2.1F, 1.4F}, 1.3F, scuffs },
+    SurfaceDetail{ {4.8F, -1.9F}, {2.5F, 1.4F}, .1F, scuffs },
+    SurfaceDetail{ {10.5F, -1.1F}, {2.1F, 1.2F}, .2F, scuffs },
+    SurfaceDetail{ {3.7F, 2.0F}, {2.4F, 1.6F}, .9F, scuffs },
+    SurfaceDetail{ {9.7F, 4.2F}, {2.0F, 1.2F}, -.1F, scuffs },
+    SurfaceDetail{ {5.4F, 5.0F}, {2.7F, 1.5F}, .8F, dirt }
+  };
+  for ( const auto& detail : details )
+  {
+    shape( queue, engine::Mesh::Quad, {detail.position, .018F},
+           {detail.size, 1.0F}, {detail.angle, 0.0F, 0.0F, detail.material},
+           {1.0F, 1.0F, 1.0F, 0.0F} );
+  }
 }
 
 auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,float sawHeight,float deploy,bool cutting) -> void
@@ -543,6 +591,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   {
     box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,22},{1,1,1,0});
   }
+  drawSurfaceDetails( queue );
   for (const auto& mark : m_bloodMarks)
   {
     shape(queue,engine::Mesh::Quad,{mark.position,.031F},{mark.size,mark.size*.76F,1},
