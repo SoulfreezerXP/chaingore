@@ -10,3 +10,5 @@
 - cloth: Poly Haven denim_fabric, https://polyhaven.com/a/denim_fabric, CC0 1.0; source https://github.com/zuujis-cc0/polyhaven-textures-textiles-and-leather/tree/main/denim_fabric/1k . Color stylized and maps resized for the prototype.
 - grass: Poly Haven grass_ground, https://polyhaven.com/a/grass_ground, CC0 1.0; source https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2/tree/main/grass_ground/1k . Color stylized and maps resized for the prototype.
 - wood: Poly Haven wooden_rough_planks, https://polyhaven.com/a/wooden_rough_planks, CC0 1.0; source https://github.com/zuujis-cc0/polyhaven-textures-wood-4/tree/main/wooden_rough_planks/1k . Color stylized and maps resized for the prototype.
+
+Build 84: original deterministic A11 corrugated steel (front/back variants) and masonry color/normal pairs, authored by `tools/author_a11_farm.mjs`. Roof textures retain existing 512×268 UV layout and are reusable across buildings; wood and existing roof source art are retained for future variants. No third-party artwork added.

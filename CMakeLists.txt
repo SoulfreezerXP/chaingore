@@ -47,6 +47,12 @@ execute_process(
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-color.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-back-color.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-back-normal.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/masonry-color.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/masonry-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/wall-color.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/wall-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/plaster-color.png"
@@ -290,6 +296,8 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/masonry-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/masonry-normal.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-normal.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-front-color.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-front-normal.png"

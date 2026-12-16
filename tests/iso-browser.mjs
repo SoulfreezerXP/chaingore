@@ -189,6 +189,7 @@ try {
   await page.keyboard.up('ArrowRight');
   await page.keyboard.up('ArrowDown');
   await page.keyboard.up('Space');
+  await saveVisual('interior.jpg',path=>page.screenshot({path,type:'jpeg',quality:90,timeout:15000}));
   assert.deepEqual(errors,[]);
   console.log('ISO desktop browser regression passed.');
   await page.close();

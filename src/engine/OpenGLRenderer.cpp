@@ -89,8 +89,8 @@ void main(){
     if(abs(aNormal.y)<.5) vLayer=14.;
   }
   // Surface UVs remain fixed as contiguous wall spans are cut apart.
-  // Selector 29 uses stone layer 1 with a separate plaster coverage mask.
-  if(vLayer==1.||vLayer==29.){
+  // Selector 29 blends timber variants; selector 38 is reusable masonry.
+  if(vLayer==1.||vLayer==29.||vLayer==38.){
     vec3 n=abs(vNormal);
     if(n.z>.5) vUV=vWorld.xy*.75;
     else if(n.x>.5) vUV=vec2(vWorld.y,vWorld.z)*.75;
@@ -153,7 +153,7 @@ float visibility(vec3 n,vec3 key){
   return sum/9.;
 }
 float normalStrength(float layer){
-  if(layer==1.) return 1.15;
+  if(layer==1.||layer==30.) return 1.15;
   if(layer==7.||layer==16.) return 1.35;
   if(layer==5.||layer==25.) return .55;
   if(layer==26.||layer==15.) return .7;
@@ -186,6 +186,7 @@ void main(){
   float baseLayer=vLayer==29.?1.:vLayer;
   if(vLayer>=30.&&vLayer<=33.) baseLayer=29.;
   if(vLayer==37.) baseLayer=17.;
+  if(vLayer==38.) baseLayer=30.;
 
   vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
   vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
@@ -222,7 +223,7 @@ void main(){
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(uAmbient+vec3(.88,.87,.91)*max(dot(N,key),0.)*shadow);
+  vec3 lit=base*(uAmbient+vec3(.68,.72,.83)*max(dot(N,key),0.)*shadow);
   float gloss=(vLayer==37.)?.17:(vLayer==3.||vLayer==13.)?.32:((vLayer==5.||vLayer==25.||vLayer==15.)?.008:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<uLightCount;i++){
@@ -236,7 +237,7 @@ void main(){
   }
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
-  lit=mix(lit,vec3(.13,.17,.13),fog*.20);
+  lit=mix(lit,vec3(.09,.12,.17),fog*.25);
   if(vLayer>=9.&&vLayer<=12.){
     lit=base*(.72+.28*shadow);
   }
@@ -310,7 +311,7 @@ auto sphereVertices( int rings = 12, int slices = 16 ) -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=30;
+constexpr int layers=31;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -363,9 +364,9 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 30> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals"};
-  // Existing artwork with a dedicated stone color and normal map for walls.
-  constexpr std::array<Region,30> regions{
+  constexpr std::array<const char*, 31> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals","masonry"};
+  // Existing art plus separately authored material pairs.
+  constexpr std::array<Region,31> regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false},
     Region{.x=0,.y=0,.width=0,.height=0,.effect=false},
     Region{.x=194,.y=131,.width=125,.height=124,.effect=false},
@@ -379,7 +380,7 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     Region{.x=328,.y=116,.width=60,.height=57,.effect=true},
     Region{.x=390,.y=116,.width=58,.height=57,.effect=true},
     Region{.x=454,.y=126,.width=53,.height=36,.effect=true},
-    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
+    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
   std::vector<std::uint8_t> albedo;
   std::vector<std::uint8_t> normals;
   constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);

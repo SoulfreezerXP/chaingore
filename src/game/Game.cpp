@@ -375,11 +375,34 @@ auto Game::drawDestructible( engine::RenderQueue& queue,
       }
       return;
     }
-    if (object.glass)
+    if ( object.glass )
     {
-      if (!object.damaged)
-        queue.addTransparent({.position=object.position,.scale={object.scale.z,object.scale.y,1},
-          .rotationMaterial={0,pi*.5F,0,36},.color={.32F,.58F,.64F,.30F}});
+      if ( !object.damaged )
+      {
+        const bool alongX = object.scale.x > object.scale.y;
+        const auto width = alongX ? object.scale.x : object.scale.y;
+        const auto yaw = alongX ? pi * .5F : 0.0F;
+        const glm::vec3 tangent = alongX ? glm::vec3{ 1, 0, 0 }
+                                       : glm::vec3{ 0, 1, 0 };
+        const glm::vec3 frame = alongX ? glm::vec3{ .075F, .24F, 1.20F }
+                                     : glm::vec3{ .24F, .075F, 1.20F };
+        const glm::vec3 rail = alongX ? glm::vec3{ width + .12F, .24F, .08F }
+                                    : glm::vec3{ .24F, width + .12F, .08F };
+        const glm::vec4 timber{ .50F, .41F, .31F, 0 };
+        for ( const float offset : { -.5F, 0.0F, .5F } )
+        {
+          box( queue, object.position + tangent * ( width * offset ),
+               frame, { 0, 0, 0, 14 }, timber );
+          box( queue, object.position + glm::vec3{ 0, 0, object.scale.z * offset },
+               rail, { 0, 0, 0, 14 }, timber );
+        }
+        queue.addTransparent(
+            { .position = object.position,
+              .scale = { object.scale.z, width, 1 },
+              .rotationMaterial = { yaw, pi * .5F, 0, 36 },
+              .color = alongX ? glm::vec4{ .85F, .51F, .19F, .46F }
+                              : glm::vec4{ .32F, .58F, .64F, .30F } } );
+      }
       return;
     }
     if (!object.damaged)
@@ -423,8 +446,8 @@ auto Game::reset() -> void
   m_chimneyEmitter=ParticleEmitter{ParticleType::Smoke,14.0F};
   m_selectedLights=0;
   m_furnitureDestroyed=0;
-  m_lights.set(5,{-8.5F,3.0F,2.1F},6.0F,{.55F,.72F,.38F,1.6F});
-  m_lights.set(6,{13.5F,-7.0F,2.6F},8.0F,{.85F,.50F,.25F,1.5F});
+  m_lights.set( 5, { -8.5F, 3.0F, 2.1F }, 6.0F, { .48F, .63F, .85F, 1.3F } );
+  m_lights.set( 6, { 9.75F, -6.25F, 1.6F }, 5.0F, { 1.0F, .54F, .18F, 3.2F } );
   m_position={-2,0};
   m_previous=m_position;
   m_facing=0;
@@ -449,7 +472,19 @@ auto Game::reset() -> void
   addWindow();
   addWall({13,-6},{13,6});
   addWall({1,-6},{6,-6});
-  addWall({8,-6},{13,-6});
+  addWall( { 8, -6 }, { 9.0F, -6 } );
+  addWall( { 10.5F, -6 }, { 13, -6 } );
+  addWall( { 9.0F, -6 }, { 10.5F, -6 }, 0.0F, 1.0F );
+  addWall( { 9.0F, -6 }, { 10.5F, -6 }, 2.1F, .7F );
+  Destructible frontPane{
+      .id = wallBase + static_cast<engine::ObjectId>( m_destructibles.size() ),
+      .position = { 9.75F, -6, 1.55F },
+      .scale = { 1.5F, .045F, 1.1F },
+      .fragments = {},
+      .glass = true };
+  frontPane.fragments.push_back(
+      { .collider = { .halfExtent = frontPane.scale * .5F }, .material = 3.0F } );
+  m_destructibles.push_back( std::move( frontPane ) );
   addWall({1,6},{13,6});
   addWall({1,0},{5,0});
   addWall({7,0},{13,0});
@@ -963,9 +998,9 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
       box( queue, { center, 5.16F }, { 12.9F, .34F, .23F }, { 0, 0, 0, 14 },
            { .84F, .74F, .62F, 0 } );
       box( queue, { center.x + 3, center.y + 2, 4.81F }, { .88F, .90F, 2.5F },
-           { 0, 0, 0, 1 }, { .90F, .82F, .74F, 0 } );
+           { 0, 0, 0, 38 }, { .94F, .91F, .87F, 0 } );
       box( queue, { center.x + 3, center.y + 2, 6.10F }, { 1.10F, 1.12F, .15F },
-           { 0, 0, 0, 1 }, { .73F, .69F, .62F, 0 } );
+           { 0, 0, 0, 38 }, { .73F, .69F, .62F, 0 } );
       for ( const float x : { -6.0F, 6.0F } )
       {
         for ( int course = 0; course < 16; ++course )
@@ -1033,10 +1068,10 @@ auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p, float facing,
   const Attachment playerLight{ { 0, 0, 2.0F } };
   const Attachment sawLight{ { 1.0F + m_sawLength, 0, 1.4F } };
   m_lights.set( 1, playerLight.worldPosition( { p, 0 }, facing ), 8.0F,
-                { 1.0F, .90F, .72F, 2.6F } );
+                { 1.0F, .87F, .71F, 2.0F } );
   m_lights.set( 2, sawLight.worldPosition( { p, 0 }, saw ), 5.5F,
                 { 1.0F, .36F, .06F, m_cutting ? 8.5F : 0.0F } );
-  queue.setAmbient( { .22F, .25F, .30F } );
+  queue.setAmbient( { .20F, .23F, .29F } );
   m_selectedLights = m_lights.submit( queue, { p, .6F } );
 }
 
