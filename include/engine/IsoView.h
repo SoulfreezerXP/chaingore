@@ -10,12 +10,13 @@
 namespace engine
 {
 // Orthonormal axes shared with the orthographic renderer. The camera target
-// moves, while the orientation and the size of the viewport stay fixed.
+// moves while the orientation stays fixed; horizontal extent follows the viewport.
 class IsoView
 {
 public:
-  explicit IsoView( glm::vec3 target = {} )
+  explicit IsoView( glm::vec3 target = {}, float aspect = 4.0F / 3.0F )
       : m_center( target ),
+        m_half( 8.1F * aspect, 8.1F ),
         m_right( glm::normalize( glm::vec3{ 1, 1, 0 } ) ),
         m_up( glm::normalize( glm::cross( eyeOffset, m_right ) ) )
   {
@@ -26,7 +27,10 @@ public:
   }
   static constexpr glm::vec3 eyeOffset{ 12, -12, 16 };
   static constexpr glm::vec3 sun{ -.6F, -.4F, 1 };
-  static constexpr glm::vec2 half{ 10.8F, 8.1F };
+  [[nodiscard]] auto halfExtent() const -> glm::vec2
+  {
+    return m_half;
+  }
   [[nodiscard]] auto project( glm::vec3 point ) const -> glm::vec2
   {
     const auto delta = point - m_center;
@@ -38,14 +42,14 @@ public:
   {
     const auto offset = glm::abs( project( point ) );
     return offset.x <=
-               half.x + margin + glm::dot( glm::abs( m_right ), extent ) &&
-           offset.y <= half.y + margin + glm::dot( glm::abs( m_up ), extent );
+               m_half.x + margin + glm::dot( glm::abs( m_right ), extent ) &&
+           offset.y <= m_half.y + margin + glm::dot( glm::abs( m_up ), extent );
   }
 
   [[nodiscard]] auto reaches( glm::vec3 point, float radius ) const -> bool
   {
     const auto distance =
-        glm::max( glm::abs( project( point ) ) - half, glm::vec2{ 0 } );
+        glm::max( glm::abs( project( point ) ) - m_half, glm::vec2{ 0 } );
     return glm::dot( distance, distance ) <= radius * radius;
   }
 
@@ -55,8 +59,8 @@ public:
   {
     constexpr float height = 12;
     const auto diagonal =
-        ( half.y + margin + height * m_up.z ) / ( m_up.y - m_up.x );
-    const auto span = ( half.x + margin ) * m_right.x + diagonal;
+        ( m_half.y + margin + height * m_up.z ) / ( m_up.y - m_up.x );
+    const auto span = ( m_half.x + margin ) * m_right.x + diagonal;
     return { span, span, height };
   }
 
@@ -69,6 +73,7 @@ public:
 
 private:
   glm::vec3 m_center;
+  glm::vec2 m_half;
   glm::vec3 m_right;
   glm::vec3 m_up;
 };

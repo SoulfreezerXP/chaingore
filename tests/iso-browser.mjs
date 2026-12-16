@@ -75,7 +75,7 @@ try {
   console.log('A6 normal comparison pixels: '+changed+' / '+restored);
   await page.keyboard.press('v');
   await page.keyboard.press('v');
-  // The fixed 4:3 render surface must remain undistorted in fullscreen.
+  // Fullscreen fills the monitor; drawing buffer and projection share its aspect.
   await page.setViewportSize({width:1280,height:720});
   await page.keyboard.press('F4');
   await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
@@ -86,10 +86,9 @@ try {
     return {width:canvas.width,height:canvas.height,cssWidth:rect.width,cssHeight:rect.height,
       viewportWidth:innerWidth,viewportHeight:innerHeight};
   });
-  assert.equal(fullscreen.width,1024);
-  assert.equal(fullscreen.height,768);
-  assert(Math.abs(fullscreen.cssWidth/fullscreen.cssHeight-4/3)<.02,'Fullscreen must preserve the camera aspect ratio');
-  assert(fullscreen.cssWidth<=fullscreen.viewportWidth+1&&fullscreen.cssHeight<=fullscreen.viewportHeight+1,'Fullscreen canvas must fit the viewport');
+  assert(Math.abs(fullscreen.cssWidth-fullscreen.viewportWidth)<=1&&Math.abs(fullscreen.cssHeight-fullscreen.viewportHeight)<=1,'Fullscreen must fill both viewport dimensions');
+  assert(Math.abs(fullscreen.width/fullscreen.height-fullscreen.cssWidth/fullscreen.cssHeight)<.004,'Drawing buffer must match display aspect');
+  assert(fullscreen.height<=768,'Keep the vertical render budget');
   const fullscreenShot=await capture();
   let fullscreenLit=0;
   for(let i=0;i<fullscreenShot.data.length;i+=4) if(fullscreenShot.data[i]+fullscreenShot.data[i+1]+fullscreenShot.data[i+2]>120)fullscreenLit++;
@@ -97,6 +96,7 @@ try {
   await page.keyboard.press('F4');
   await page.waitForFunction(()=>document.fullscreenElement===null);
   await page.waitForFunction(()=>document.getElementById('fullscreen').getAttribute('aria-pressed')==='false');
+  await page.waitForFunction(()=>document.getElementById('canvas').width===1024&&document.getElementById('canvas').height===768);
   assert.equal(await page.locator('#fullscreen-error').textContent(),'');
   await page.setViewportSize({width:1100,height:840});
   await page.keyboard.down('Space');

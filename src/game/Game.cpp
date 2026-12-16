@@ -76,7 +76,7 @@ auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4
 // The same transparent artwork can be placed independently on any flat floor.
 auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
 {
-  const engine::IsoView view{ queue.camera() };
+  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
   struct SurfaceDetail
   {
     glm::vec2 position;
@@ -808,7 +808,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
 
   const auto dt=static_cast<float>(deltaTime);
   // Snapshot once before movement. Registry mutations affect the next query.
-  m_active = m_scene.updates( engine::IsoView{ { m_position, .6F } } );
+  m_active = m_scene.updates( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() } );
   m_previous=m_position;
   m_previousFacing=m_facing;
   m_previousSawAngle=m_sawAngle;
@@ -886,7 +886,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_sawEmitter.setPose({m_position,0},m_sawAngle);
   if (m_cutting) m_sawEmitter.advance(m_effects,dt);
   m_chimneyEmitter.setPose({10,2,6.20F},0.0F);
-  if ( engine::IsoView{ { m_position, .6F } }.overlaps( { 10, 2, 6.20F },
+  if ( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps( { 10, 2, 6.20F },
                                                         { 1, 1, 1 }, 10 ) )
     m_chimneyEmitter.advance( m_effects, dt );
   for (auto& emitter : m_bleeding) emitter.advance(m_effects,dt);
@@ -1036,7 +1036,7 @@ auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p, float facing,
                 { 1.0F, .90F, .72F, 2.6F } );
   m_lights.set( 2, sawLight.worldPosition( { p, 0 }, saw ), 5.5F,
                 { 1.0F, .36F, .06F, m_cutting ? 8.5F : 0.0F } );
-  queue.setAmbient( { .30F, .32F, .36F } );
+  queue.setAmbient( { .22F, .25F, .30F } );
   m_selectedLights = m_lights.submit( queue, { p, .6F } );
 }
 
@@ -1051,7 +1051,7 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
   queue.setNormalMapping( m_normalMapping );
   box( queue, { 0, 0, -.13F }, { 208, 208, .24F }, { 0, 0, 0, 5 },
        { 1, 1, 1, 0 } );
-  const engine::IsoView view{ queue.camera() };
+  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
   const auto draws = m_scene.drawList( view );
   for ( const auto id : draws.visible ) drawOwner( queue, id, p );
   queue.setShadowOnly( true );

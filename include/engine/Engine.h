@@ -22,6 +22,14 @@ public:
   auto run( GameInterface& game ) -> void;
   auto terminate() -> void;
   auto setPaused( bool paused ) -> void;
+  auto setViewport( int width, int height ) -> void
+  {
+    m_renderQueue.setViewport( width, height );
+  }
+  [[nodiscard]] auto aspectRatio() const -> float
+  {
+    return m_renderQueue.aspectRatio();
+  }
   struct FrameResult
   {
     bool running;

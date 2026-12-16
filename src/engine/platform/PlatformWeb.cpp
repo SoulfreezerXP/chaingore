@@ -55,7 +55,16 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
 
 auto onFrame( double time, void* data ) -> bool
 {
-  return runFrameWithPerformanceOverlay( *static_cast<Engine*>( data ), time );
+  auto& engine = *static_cast<Engine*>( data );
+  int width{};
+  int height{};
+  if ( emscripten_webgl_get_drawing_buffer_size(
+           emscripten_webgl_get_current_context(), &width, &height ) ==
+       EMSCRIPTEN_RESULT_SUCCESS )
+  {
+    engine.setViewport( width, height );
+  }
+  return runFrameWithPerformanceOverlay( engine, time );
 }
 
 auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,

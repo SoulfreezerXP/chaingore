@@ -217,7 +217,7 @@ auto ParticleSystem::removeUnsupported(const engine::WorldRegistry& surfaces,eng
 
 auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void
 {
-  const engine::IsoView view{ queue.camera() };
+  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
   const auto drawMark = [ & ]( const Decal& decal, glm::vec3 position,
                                glm::vec3 normal ) -> void
   {
@@ -262,28 +262,31 @@ auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry
     switch (particle.type)
     {
       case ParticleType::Blood:
-        queue.add(
-            engine::Mesh::Quad,
-            { .position = position,
-              .scale = { size * 2.8F,
-                         size * ( 1.3F + std::fmod( particle.spin, 1.3F ) ),
-                         1 },
-              .rotationMaterial = { .785F, 0, .81F + particle.spin,
-                                    9.0F + std::floor( std::fmod( particle.spin,
-                                                                  3.0F ) ) },
-              .color = { 1, 1, 1, 0 } } );
+      {
+        const auto horizontal = std::sqrt( particle.velocity.x * particle.velocity.x +
+                                           particle.velocity.y * particle.velocity.y );
+        const auto speed = glm::length( particle.velocity );
+        queue.add( engine::Mesh::Particle,
+                   { .position = position,
+                     .scale = { size * ( .65F + std::min( speed * .12F, 1.4F ) ),
+                                size * .57F, size * .57F },
+                     .rotationMaterial = {
+                         std::atan2( particle.velocity.y, particle.velocity.x ),
+                         -std::atan2( particle.velocity.z, horizontal ), 0, 37 },
+                     .color = { .51F, .045F, .027F, 0 } } );
         break;
+      }
       case ParticleType::Spark:
         queue.add(engine::Mesh::Box,{.position=position,.scale={size*2.7F,size,size},
           .rotationMaterial={particle.spin,particle.spin*.6F,0,4},.color={1,.47F,.08F,1.3F}});
         break;
       case ParticleType::Bone:
-        queue.add( engine::Mesh::Box,
+        queue.add( engine::Mesh::Particle,
                    { .position = position,
                      .scale = { size * 1.65F, size * .35F, size * .44F },
                      .rotationMaterial = { particle.spin, particle.spin * .8F,
-                                           particle.spin * .5F, 4 },
-                     .color = { .79F, .72F, .57F, 0 } } );
+                                           particle.spin * .5F, 17 },
+                     .color = { .88F, .84F, .73F, 0 } } );
         break;
       case ParticleType::Debris:
         queue.add(
@@ -357,7 +360,7 @@ auto LightRegistry::erase(engine::ObjectId id) -> void
 
 auto LightRegistry::submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t
 {
-  const engine::IsoView view{ cameraCenter };
+  const engine::IsoView view{ cameraCenter, queue.aspectRatio() };
   const auto viewHalf = view.queryHalf();
   const auto minimum=cameraCenter-viewHalf;
   const auto maximum=cameraCenter+viewHalf;

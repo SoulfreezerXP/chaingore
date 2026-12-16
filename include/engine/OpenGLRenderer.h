@@ -45,6 +45,7 @@ private:
   Batch m_box;
   Batch m_sphere;
   Batch m_quad;
+  Batch m_particle;
   GLuint m_depthProgram{};
   GLuint m_shadowFramebuffer{};
   GLuint m_shadowTexture{};

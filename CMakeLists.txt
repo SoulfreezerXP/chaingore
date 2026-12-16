@@ -48,6 +48,12 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_destruction_fragments.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wall-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wall-normal.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/floor-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/floor-normal.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-normal.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/bed.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/cabinet.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/stool.glb"

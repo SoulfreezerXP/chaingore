@@ -153,7 +153,8 @@ float visibility(vec3 n,vec3 key){
   return sum/9.;
 }
 float normalStrength(float layer){
-  if(layer==1.||layer==7.||layer==16.) return 1.65;
+  if(layer==1.) return 1.15;
+  if(layer==7.||layer==16.) return 1.35;
   if(layer==5.||layer==25.) return .55;
   if(layer==26.||layer==15.) return .7;
   if(layer>=18.&&layer<=24.) return .75;
@@ -184,6 +185,7 @@ void main(){
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
   float baseLayer=vLayer==29.?1.:vLayer;
   if(vLayer>=30.&&vLayer<=33.) baseLayer=29.;
+  if(vLayer==37.) baseLayer=17.;
 
   vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
   vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
@@ -220,8 +222,8 @@ void main(){
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
-  vec3 lit=base*(uAmbient+vec3(1.35,1.22,1.08)*max(dot(N,key),0.)*shadow);
-  float gloss=(vLayer==3.||vLayer==13.)?.32:((vLayer==5.||vLayer==25.||vLayer==15.)?.008:.075);
+  vec3 lit=base*(uAmbient+vec3(.88,.87,.91)*max(dot(N,key),0.)*shadow);
+  float gloss=(vLayer==37.)?.17:(vLayer==3.||vLayer==13.)?.32:((vLayer==5.||vLayer==25.||vLayer==15.)?.008:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<uLightCount;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
@@ -283,11 +285,9 @@ auto boxVertices() -> std::vector<float>
   return data;
 }
 
-auto sphereVertices() -> std::vector<float>
+auto sphereVertices( int rings = 12, int slices = 16 ) -> std::vector<float>
 {
   std::vector<float> data;
-  constexpr int rings=12;
-  constexpr int slices=16;
   constexpr float pi=std::numbers::pi_v<float>;
   constexpr std::array corners{glm::vec2{0,0},glm::vec2{1,0},glm::vec2{1,1},
     glm::vec2{0,0},glm::vec2{1,1},glm::vec2{0,1}};
@@ -655,6 +655,7 @@ auto OpenGLRenderer::initialize() -> bool
   initializeBatch(m_box,boxVertices());
   initializeBatch(m_sphere,sphereVertices());
   initializeBatch(m_quad,quadVertices());
+  initializeBatch( m_particle, sphereVertices( 4, 6 ) );
   if (!initializeModels()) return false;
   const auto dvs=compileShader(GL_VERTEX_SHADER,vertexSource);
   const auto dfs=compileShader(GL_FRAGMENT_SHADER,depthSource);
@@ -715,7 +716,10 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
 {
   const auto center=renderQueue.camera();
   const auto key = glm::normalize( IsoView::sun );
-  const auto lightMatrix=glm::ortho(-15.0F,15.0F,-15.0F,15.0F,.1F,70.0F)*
+  const IsoView view{ center, renderQueue.aspectRatio() };
+  const auto half = view.halfExtent();
+  const auto shadowHalf = std::max( 15.0F, half.x + 4.2F );
+  const auto lightMatrix=glm::ortho(-shadowHalf,shadowHalf,-shadowHalf,shadowHalf,.1F,70.0F)*
     glm::lookAt(center+key*30.0F,center,glm::vec3{0,0,1});
   glBindFramebuffer(GL_FRAMEBUFFER,m_shadowFramebuffer);
   glViewport(0,0,shadowSize,shadowSize);
@@ -733,7 +737,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   drawModels( casters );
   glDisable(GL_POLYGON_OFFSET_FILL);
   glBindFramebuffer(GL_FRAMEBUFFER,0);
-  glViewport(0,0,1024,768);
+  glViewport( 0, 0, renderQueue.width(), renderQueue.height() );
   glClearColor(.035F,.044F,.06F,1.0F);
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   glUseProgram(m_program);
@@ -741,8 +745,8 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUniformMatrix4fv(m_lightMatrix,1,GL_FALSE,glm::value_ptr(lightMatrix));
   const auto eye = center + IsoView::eyeOffset;
   const auto matrix =
-      glm::ortho( -IsoView::half.x, IsoView::half.x, -IsoView::half.y,
-                  IsoView::half.y, .1F, 65.0F ) *
+      glm::ortho( -half.x, half.x, -half.y,
+                  half.y, .1F, 65.0F ) *
       glm::lookAt( eye, center, glm::vec3{ 0, 0, 1 } );
   glUniformMatrix4fv(m_viewProjection,1,GL_FALSE,glm::value_ptr(matrix));
   glUniform3fv(m_camera,1,glm::value_ptr(eye));
@@ -761,6 +765,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
   drawModels( renderQueue.visible() );
+  drawBatch( m_particle, renderQueue.particles() );
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
@@ -779,7 +784,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
 
 auto OpenGLRenderer::terminate() -> void
 {
-  for (const auto* batch : {&m_box,&m_sphere,&m_quad})
+  for (const auto* batch : {&m_box,&m_sphere,&m_quad,&m_particle})
   {
     glDeleteVertexArrays(1,&batch->vao);
     glDeleteBuffers(1,&batch->vertices);
@@ -803,6 +808,7 @@ auto OpenGLRenderer::terminate() -> void
   m_box={};
   m_sphere={};
   m_quad={};
+  m_particle={};
   m_depthProgram=0;
   m_shadowFramebuffer=0;
   m_shadowTexture=0;

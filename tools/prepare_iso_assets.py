@@ -6,13 +6,21 @@ source = Path(__file__).resolve().parents[1] / "assets" / "iso" / "materials"
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
 size = (512, 512)
-names = ("bark", "metal", "housing", "cloth")
+names = ("bark", "metal", "housing", "cloth", "wall", "floor", "wood")
 for name in names:
     with Image.open(source / (name + "-color.jpg")) as image:
         color = image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
     with Image.open(source / (name + "-normal.jpg")) as image:
         normal = image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
-    if name != "wall":
+    if name in ("wall", "floor", "wood"):
+        # Matched original albedo and OpenGL normal maps; no relief from luminance.
+        # Mild color-only grading preserves the source's surface correspondence.
+        smooth = color.filter(ImageFilter.MedianFilter(3))
+        color = Image.blend(color, ImageOps.posterize(smooth, 6), .25)
+        color = ImageEnhance.Color(color).enhance(.72 if name == "wood" else .85)
+        color = ImageEnhance.Contrast(color).enhance(1.08)
+        color = ImageEnhance.Brightness(color).enhance(.86 if name == "wall" else .74)
+    else:
         smooth = color.filter(ImageFilter.MedianFilter(3))
         color = Image.blend(color, ImageOps.posterize(smooth, 5), .55)
         color = ImageEnhance.Color(color).enhance(.78)
@@ -63,10 +71,8 @@ def painted(name, dimensions):
             raise ValueError(f"Unexpected aspect ratio for {name}: {image.size}")
         return image.convert("RGB").resize(dimensions, Image.Resampling.LANCZOS)
 
-save_art("wall", painted("wall", size))
+# Wall, floor and wood are generated from matched source pairs above.
 save_art("grass", painted("grass", size))
-save_art("floor", painted("floor", size))
-save_art("wood", painted("floor", size))
 save_art("foliage", ImageEnhance.Color(crop((4, 4, 188, 188), size)).enhance(1.15))
 save_art("roof-large-front", painted("roof-large-front", (512, 268)))
 save_art("roof-large-back", painted("roof-large-back", (512, 268)))

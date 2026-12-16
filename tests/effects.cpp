@@ -26,6 +26,10 @@ auto main() -> int
 {
   testScrolling();
   const engine::IsoView camera{};
+  const engine::IsoView wide{ { 0, 0, 0 }, 16.0F / 9.0F };
+  require( !camera.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ) &&
+               wide.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ),
+           "Wider viewport reveals additional geometry without scaling it" );
   game::SceneIndex index;
   index.insert( 1, { 0, 0, 0 }, { 5, 5, 1 }, game::UpdateMode::Nearby );
   index.insert( 2, { 100, 100, 0 }, { 1, 1, 1 }, game::UpdateMode::Always );
@@ -76,6 +80,10 @@ auto main() -> int
   surfaces.insert({.id=2,.position={.65F,0,1.5F},
     .shapes={{.halfExtent={.15F,6,1.5F},.type=engine::CollisionType::NonBlocking}}});
   effects.emit(game::ParticleType::Blood,{0,0,.8F},160);
+  queue.clear();
+  effects.draw( queue, surfaces, 1.0F );
+  require( queue.particles().size() == 160 && queue.quads().empty(),
+           "Airborne blood uses the volumetric particle batch" );
   for (int i=0;i<130;++i) effects.update(surfaces,.02F);
   require(effects.surfaceDecalCount()>0,"Blood must attach to a contacted wall");
   require(effects.decalCount()>effects.surfaceDecalCount(),"Blood must also stain the ground");
