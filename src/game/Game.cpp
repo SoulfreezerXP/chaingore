@@ -12,6 +12,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 
+#include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
