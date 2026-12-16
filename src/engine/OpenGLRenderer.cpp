@@ -72,7 +72,8 @@ void main(){
     if(abs(aNormal.y)<.5) vLayer=14.;
   }
   // Surface UVs remain fixed as contiguous wall spans are cut apart.
-  if(vLayer==1.){
+  // Selector 29 uses stone layer 1 with a separate plaster coverage mask.
+  if(vLayer==1.||vLayer==29.){
     vec3 n=abs(vNormal);
     if(n.z>.5) vUV=vWorld.xy*.75;
     else if(n.x>.5) vUV=vec2(vWorld.y,vWorld.z)*.75;
@@ -93,7 +94,7 @@ void main(){
   else if(vLayer==22.) artSize=vec2(256.,512.);
   else if(vLayer==23.) artSize=vec2(144.,26.);
   else if(vLayer==24.) artSize=vec2(16.,64.);
-  if(vLayer==7.||vLayer==16.||vLayer>=18.)
+  if(vLayer==7.||vLayer==16.||(vLayer>=18.&&vLayer<=24.))
     vUV=(vec2(.5)+aUV*(artSize-vec2(1.)))/512.;
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
@@ -134,12 +135,32 @@ void main(){
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
-  vec3 bump=texture(uNormal,vec3(vUV,vLayer)).rgb*2.-1.;
+  float baseLayer=vLayer==29.?1.:vLayer;
+  vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
+  vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
+  vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
+  float weight=0.;
+  float secondaryLayer=25.;
+  if(vLayer==5.&&geometricNormal.z>.95){
+    // Ground mask covers the actual 50 x 50 scene; no path geometry.
+    vec2 maskUV=clamp((vWorld.xy+25.)/50.,vec2(.5/512.),vec2(511.5/512.));
+    weight=texture(uAlbedo,vec3(maskUV,27.)).r;
+  }else if(vLayer==29.&&abs(geometricNormal.z)<.5){
+    // World-aligned wall masks stay fixed when the destructible spans split.
+    vec2 maskUV=vec2(vUV.x/(.75*7.),clamp(vWorld.z/2.8,.5/512.,511.5/512.));
+    weight=texture(uAlbedo,vec3(maskUV,28.)).r;
+    secondaryLayer=26.;
+  }
+  if((vLayer==5.&&geometricNormal.z>.95)||(vLayer==29.&&abs(geometricNormal.z)<.5)){
+    vec3 otherColor=texture(uAlbedo,vec3(vUV,secondaryLayer)).rgb;
+    vec3 otherNormal=texture(uNormal,vec3(vUV,secondaryLayer)).rgb*2.-1.;
+    surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
+    bump=normalize(mix(bump,otherNormal,weight));
+  }
   bump.xy*=1.35;
   if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
-  vec4 texel=texture(uAlbedo,vec3(vUV,vLayer));
   if(texel.a<.035) discard;
-  vec3 base=pow(max(texel.rgb*vColor.rgb,vec3(0.)),vec3(2.2));
+  vec3 base=surfaceColor*pow(max(vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
@@ -233,7 +254,7 @@ auto sphereVertices() -> std::vector<float>
 }
 
 constexpr int textureSize=512;
-constexpr int layers=25;
+constexpr int layers=29;
 constexpr GLsizei shadowSize=2048;
 constexpr auto depthSource=R"GLSL(#version 300 es
 precision highp float;
@@ -292,9 +313,9 @@ auto makeTextures(const std::array<GLuint,2>& textures) -> bool
     return false;
   }
   constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 25> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top"};
+  constexpr std::array<const char*, 29> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask"};
   // Existing artwork with a dedicated stone color and normal map for walls.
-  constexpr std::array regions{
+  constexpr std::array<Region,29> regions{
     Region{.x=384,.y=130,.width=62,.height=60,.effect=false,.bump=1.6F},
     Region{.x=0,.y=0,.width=0,.height=0,.effect=false,.bump=0.0F},
     Region{.x=194,.y=131,.width=125,.height=124,.effect=false,.bump=2.1F},

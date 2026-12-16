@@ -184,7 +184,7 @@ auto Game::drawWalls(engine::RenderQueue& queue) const -> void
       const auto& b=m_blocks[last];
       const auto delta=b.position-a.position;
       const auto scale=a.scale+glm::vec3{std::abs(delta.x),std::abs(delta.y),0};
-      box(queue,(a.position+b.position)*.5F,scale,{0,0,0,1},{1,1,1,0});
+      box(queue,(a.position+b.position)*.5F,scale,{0,0,0,29},{1,1,1,0});
       first=last+1U;
     }
   }
@@ -500,7 +500,6 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   queue.setCamera({p,0.6F});
   queue.setNormalMapping(m_normalMapping);
   box(queue,{0,0,-.13F},{50,50,.24F},{0,0,0,5},{1,1,1,0});
-  box(queue,{0,-7.2F,-.015F},{50,2.4F,.03F},{0,0,0,6},{1,1,1,0});
   box(queue,{7,0,-.015F},{12,12,.03F},{0,0,0,2},{1,1,1,0});
   const bool inside=p.x>1.0F&&p.x<13.0F&&std::abs(p.y)<6.0F;
   if (!inside)

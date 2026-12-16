@@ -94,3 +94,21 @@ save_art("couch-arm-top", art.crop((170, 286, 188, 344)).resize((16, 64), Image.
 save_art("bed-top", crop((202, 357, 398, 419), (144, 75)), .7)
 # Individual cabinet artwork, with the original volumetric geometry unchanged.
 save_art("cabinet-front", painted("cabinet-front", (256, 512)), .85)
+
+# A4: separate secondary materials and independent grayscale spatial masks.
+def a4_image(name, extension):
+    with Image.open(source / "a4" / (name + extension)) as image:
+        if image.width != image.height:
+            raise ValueError(f"Expected square A4 asset: {name}")
+        return image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+
+save_art("soil", a4_image("soil-color", ".jpg"), .9)
+save_art("plaster", a4_image("plaster-color", ".jpg"), .55)
+
+for name in ("ground-mask", "wall-mask"):
+    mask = a4_image(name, ".png")
+    lo, hi = mask.getchannel("R").getextrema()
+    if lo > 4 or hi < 180:
+        raise ValueError(f"Blend mask has insufficient coverage: {name}")
+    mask.save(output / (name + "-color.png"))
+    Image.new("RGB", size, (128, 128, 255)).save(output / (name + "-normal.png"))

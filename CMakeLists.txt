@@ -46,6 +46,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-back-color.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-front-color.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/wall-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/ground-mask.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/plaster-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/soil-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/wall-mask.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/cabinet-front-color.jpg"
 )
 execute_process(
@@ -208,4 +212,12 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-front-color.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-front-normal.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-top-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-top-normal.png")
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-top-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/soil-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/soil-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/plaster-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/plaster-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/ground-mask-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/ground-mask-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-normal.png")
