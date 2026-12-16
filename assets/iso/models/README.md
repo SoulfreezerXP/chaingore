@@ -1,0 +1,1 @@
+Original generated static GLB test assets. Tree and stool use named material slots mapped to existing game textures; geometry, UVs and normals are stored in the GLB. No external copyrighted art. Embedded GLB image/material import and skeletal animation are not implemented in this initial proof.

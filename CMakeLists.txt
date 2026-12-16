@@ -30,7 +30,13 @@ FetchContent_Declare(nlohmann_json
   URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SYSTEM)
-FetchContent_MakeAvailable(glm nlohmann_json)
+FetchContent_Declare(cgltf
+  URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SOURCE_SUBDIR unused)
+FetchContent_MakeAvailable(glm nlohmann_json cgltf)
+add_library(cgltf_impl STATIC src/thirdparty/cgltf_impl.cpp)
+target_include_directories(cgltf_impl SYSTEM PUBLIC "${cgltf_SOURCE_DIR}")
 
 find_program(EMBUILDER NAMES embuilder REQUIRED)
 execute_process(
@@ -80,6 +86,7 @@ execute_process(
 set(SOURCES
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
+  src/engine/StaticMesh.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -92,6 +99,7 @@ set(HEADERS
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
+  include/engine/StaticMesh.h
   include/engine/Engine.h
   include/engine/EventQueue.h
   include/engine/GameInterface.h
@@ -143,7 +151,7 @@ add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)
-target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
+target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json cgltf_impl)
 set_target_properties(game PROPERTIES
   OUTPUT_NAME index
   SUFFIX ".html"
@@ -193,6 +201,8 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/tree.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/stool.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"

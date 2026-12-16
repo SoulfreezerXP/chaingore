@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <string_view>
@@ -12,6 +13,7 @@ namespace engine
 using FrameID = std::string_view;
 enum class RenderLayerID : std::uint8_t { World, Overlay };
 enum class Mesh : std::uint8_t { Box, Sphere, Quad };
+enum class Model : std::uint8_t { Tree, Stool, Count };
 
 struct Instance
 {
@@ -46,6 +48,15 @@ public:
     }
   }
 
+  auto addModel( Model model, const Instance& instance ) -> void
+  {
+    m_models.at(static_cast<std::size_t>(model)).push_back(instance);
+  }
+  [[nodiscard]] auto models( Model model ) const -> const std::vector<Instance>&
+  {
+    return m_models.at(static_cast<std::size_t>(model));
+  }
+
   auto setCamera( glm::vec3 target ) -> void { m_camera = target; }
   auto setNormalMapping( bool enabled ) -> void { m_normalMapping=enabled; }
   [[nodiscard]] auto normalMapping() const -> bool { return m_normalMapping; }
@@ -63,10 +74,12 @@ public:
     m_boxes.clear();
     m_spheres.clear();
     m_quads.clear();
+    for (auto& instances : m_models) instances.clear();
     m_lights = {};
   }
 
 private:
+  std::array<std::vector<Instance>, static_cast<std::size_t>(Model::Count)> m_models;
   std::vector<Instance> m_boxes;
   std::vector<Instance> m_spheres;
   std::vector<Instance> m_quads;

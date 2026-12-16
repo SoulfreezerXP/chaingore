@@ -608,16 +608,8 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
     glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
   {
-    box(queue,{pos,1.25F},{.42F,.42F,2.5F},{0,0,0,8},{.83F,.77F,.69F,0});
-    for (int branch=0;branch<15;++branch)
-    {
-      const auto angle=static_cast<float>(branch)*2.39996F;
-      const auto d=direction(angle);
-      const auto z=2.15F+static_cast<float>(branch%5)*.49F;
-      const auto radius=.55F+static_cast<float>(branch%3)*.17F;
-      const auto shade=.70F+static_cast<float>(branch%4)*.08F;
-      oval(queue,{pos+d*radius,z},{1.30F,1.12F,1.48F},{angle,0,.15F,15},{shade*.85F,shade,shade*.70F,0});
-    }
+    queue.addModel(engine::Model::Tree,{.position={pos,0.0F},.scale={1.0F,1.0F,1.0F},
+      .rotationMaterial={pos.x*.4F,0,0,0},.color={.85F,.85F,.78F,0}});
   }
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
@@ -629,6 +621,8 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
     oval(queue,{pos.x,pos.y-.39F,.53F},{.16F,.09F,.17F},{0,0,0,3},{1,.67F,.15F,.18F});
   }
+  queue.addModel(engine::Model::Stool,{.position={5.8F,-2.2F,0.0F},.scale={1.0F,1.0F,1.0F},
+    .rotationMaterial={.2F,0,0,0},.color={1,1,1,0}});
   actor(queue,p,facing,phase,saw,m_sawLength,std::lerp(m_previousSawHeight,m_sawHeight,alpha),std::lerp(m_previousDeploy,m_deploy,alpha),m_cutting);
   for (const auto& enemy : m_enemies)
   {

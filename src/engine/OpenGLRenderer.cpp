@@ -22,6 +22,7 @@
 #include <glm/ext/vector_float4.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include "engine/RenderQueue.h"
+#include "engine/StaticMesh.h"
 
 namespace engine
 {
@@ -54,6 +55,13 @@ void main(){
   vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
   vUV=aUV;
   vLayer=iRotationMaterial.w;
+  if(vLayer>=40.){
+    vLayer-=40.;
+    vColor=iColor;
+    vShadow=uLightMatrix*vec4(vWorld,1.);
+    gl_Position=uViewProjection*vec4(vWorld,1.);
+    return;
+  }
   // Object-specific surface artwork on selected local box faces.
   if(vLayer==7.||vLayer==16.){
     if(aNormal.z<.5) vLayer=14.;
@@ -464,6 +472,44 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
   glDrawArraysInstanced(GL_TRIANGLES,0,batch.vertexCount,static_cast<GLsizei>(count));
 }
 
+auto OpenGLRenderer::initializeModels() -> bool
+{
+  constexpr std::array paths{"/assets/iso/models/tree.glb","/assets/iso/models/stool.glb"};
+  for (std::size_t index=0; index<paths.size(); ++index)
+  {
+    const auto model=loadStaticMesh(paths.at(index));
+    if (model.empty()) return false;
+    auto& parts=m_models.at(index);
+    for (const auto& source : model)
+    {
+      float layer=4.0F;
+      if (source.material=="bark") layer=8.0F;
+      else if (source.material=="foliage") layer=15.0F;
+      else if (source.material=="wood") layer=14.0F;
+      else if (source.material=="metal") layer=3.0F;
+      auto& part=parts.emplace_back();
+      part.material=layer+40.0F;
+      initializeBatch(part.batch,source.vertices);
+    }
+    std::cout<<"GLB loaded: "<<paths.at(index)<<" ("<<parts.size()<<" primitives)\n";
+  }
+  return glGetError()==GL_NO_ERROR;
+}
+
+auto OpenGLRenderer::drawModels(const RenderQueue& queue) const -> void
+{
+  for (std::size_t index=0; index<m_models.size(); ++index)
+  {
+    auto instances=queue.models(static_cast<Model>(index));
+    if (instances.empty()) continue;
+    for (const auto& part : m_models.at(index))
+    {
+      for (auto& instance : instances) instance.rotationMaterial.w=part.material;
+      drawBatch(part.batch,instances);
+    }
+  }
+}
+
 auto OpenGLRenderer::initialize() -> bool
 {
   const auto vs=compileShader(GL_VERTEX_SHADER,vertexSource);
@@ -505,6 +551,7 @@ auto OpenGLRenderer::initialize() -> bool
   initializeBatch(m_box,boxVertices());
   initializeBatch(m_sphere,sphereVertices());
   initializeBatch(m_quad,quadVertices());
+  if (!initializeModels()) return false;
   const auto dvs=compileShader(GL_VERTEX_SHADER,vertexSource);
   const auto dfs=compileShader(GL_FRAGMENT_SHADER,depthSource);
   if (dvs==0 || dfs==0)
@@ -575,6 +622,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glPolygonOffset(1.5F,2.0F);
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
+  drawModels(renderQueue);
   glDisable(GL_POLYGON_OFFSET_FILL);
   glBindFramebuffer(GL_FRAMEBUFFER,0);
   glViewport(0,0,1024,768);
@@ -599,6 +647,7 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUniform4fv(m_lightColors,static_cast<GLsizei>(colors.size()),glm::value_ptr(colors.front()));
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
+  drawModels(renderQueue);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
@@ -615,6 +664,16 @@ auto OpenGLRenderer::terminate() -> void
     glDeleteVertexArrays(1,&batch->vao);
     glDeleteBuffers(1,&batch->vertices);
     glDeleteBuffers(1,&batch->instances);
+  }
+  for (auto& model : m_models)
+  {
+    for (auto& part : model)
+    {
+      glDeleteVertexArrays(1,&part.batch.vao);
+      glDeleteBuffers(1,&part.batch.vertices);
+      glDeleteBuffers(1,&part.batch.instances);
+    }
+    model.clear();
   }
   glDeleteTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
   glDeleteProgram(m_program);
