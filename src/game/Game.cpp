@@ -574,26 +574,21 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   drawWalls(queue);
-  // Individually textured 3D furniture; preserve the existing collision layout.
-  for ( const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}} )
+  // External model assets; preserve the existing collision layout.
+  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
   {
-    box(queue,{pos,.25F},{2.4F,1.25F,.36F},{0,0,0,14},{.82F,.71F,.60F,0});
-    box(queue,{pos,.55F},{2.25F,1.17F,.30F},{0,0,0,21},{1,1,1,0});
-    box(queue,{pos+glm::vec2{-.92F,0},.80F},{.16F,1.33F,1.28F},{0,0,0,14},{.72F,.55F,.39F,0});
+    queue.addModel(engine::Model::Bed,{.position={pos,0.0F},.scale={1,1,1},
+      .rotationMaterial={},.color={.87F,.83F,.75F,0}});
   }
-  for ( const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}} )
+  for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
   {
-    box(queue,{pos,.24F},{2.2F,.96F,.40F},{0,0,0,23},{1,1,1,0});
-    box(queue,{pos,.53F},{2.1F,.89F,.27F},{0,0,0,19},{1,1,1,0});
-    box(queue,{pos+glm::vec2{0,.39F},.90F},{2.2F,.24F,.80F},{0,0,0,18},{1,1,1,0});
-    for ( const float side : {-.99F,.99F} )
-    {
-      box(queue,{pos+glm::vec2{side,0},.69F},{.24F,.99F,.50F},{0,0,0,20},{1,1,1,0});
-    }
+    queue.addModel(engine::Model::Couch,{.position={pos,0.0F},.scale={1,1,1},
+      .rotationMaterial={},.color={.88F,.83F,.75F,0}});
   }
-  for ( const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}} )
+  for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
   {
-    box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,22},{1,1,1,0});
+    queue.addModel(engine::Model::Cabinet,{.position={pos,0.0F},.scale={1,1,1},
+      .rotationMaterial={},.color={.85F,.78F,.66F,0}});
   }
   if ( m_surfaceDetails )
   {
@@ -613,16 +608,28 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   }
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
-    box(queue,{pos,.32F},{1.0F,.72F,.64F},{.12F,0,0,2},{.94F,.90F,.85F,0});
-    box(queue,{pos,.67F},{1.04F,.74F,.12F},{.12F,0,0,2},{.95F,.92F,.86F,0});
-    for (const float x : {-.35F,.35F})
-    {
-      box(queue,{pos.x+x,pos.y,.37F},{.09F,.77F,.75F},{.12F,0,0,3},{.52F,.51F,.43F,0});
-    }
-    oval(queue,{pos.x,pos.y-.39F,.53F},{.16F,.09F,.17F},{0,0,0,3},{1,.67F,.15F,.18F});
+    queue.addModel(engine::Model::Table,{.position={pos,0.0F},.scale={1,1,1},
+      .rotationMaterial={.12F,0,0,0},.color={.79F,.68F,.54F,0}});
   }
-  queue.addModel(engine::Model::Stool,{.position={5.8F,-2.2F,0.0F},.scale={1.0F,1.0F,1.0F},
-    .rotationMaterial={.2F,0,0,0},.color={1,1,1,0}});
+  queue.addModel(engine::Model::Stool,{.position={5.8F,-2.2F,0.0F},.scale={1,1,1},
+    .rotationMaterial={.2F,0,0,0},.color={.73F,.59F,.43F,0}});
+  for (const auto& pos : {glm::vec2{-9,4},glm::vec2{-7,7},glm::vec2{-1,8},
+    glm::vec2{14.5F,5},glm::vec2{8,-9},glm::vec2{-9,-8},glm::vec2{2,7.2F},
+    glm::vec2{12,-7.4F},glm::vec2{-4,-8},glm::vec2{15,-3}})
+  {
+    const auto size=.72F+.18F*std::sin(pos.x);
+    queue.addModel(engine::Model::Shrub,{.position={pos,0.0F},.scale={size,size,size},
+      .rotationMaterial={pos.y,0,0,0},.color={.65F,.78F,.49F,0}});
+    for (int i=0;i<8;++i)
+    {
+      const auto angle=static_cast<float>(i)*2.39996F;
+      const auto offset=direction(angle)*(.65F+.17F*static_cast<float>(i));
+      const auto grassSize=.65F+.13F*static_cast<float>(i%4);
+      queue.addModel(engine::Model::Grass,{.position={pos+offset,0.0F},
+        .scale={grassSize,grassSize,grassSize},.rotationMaterial={angle,0,0,0},
+        .color={.65F,.78F,.47F,0}});
+    }
+  }
   actor(queue,p,facing,phase,saw,m_sawLength,std::lerp(m_previousSawHeight,m_sawHeight,alpha),std::lerp(m_previousDeploy,m_deploy,alpha),m_cutting);
   for (const auto& enemy : m_enemies)
   {

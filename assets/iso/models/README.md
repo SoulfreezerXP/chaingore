@@ -1,1 +1,3 @@
-Original generated static GLB test assets. Tree and stool use named material slots mapped to existing game textures; geometry, UVs and normals are stored in the GLB. No external copyrighted art. Embedded GLB image/material import and skeletal animation are not implemented in this initial proof.
+# Original ISO model assets — A7
+
+Eight self-generated GLB 2.0 models: tree, stool, couch, bed, cabinet, table, shrub, grass. No third-party model artwork. Geometry, normals and UVs are stored in the files. Named material slots bind to the existing game color and normal texture arrays. Furniture has rounded geometry, distinct surface parts and preserved prototype placement. Vegetation uses genuine mesh geometry, not camera-facing impostors. These are experimental procedural assets, not final artist-authored art. Embedded image import, skeletal animation, external placement manifest and a reusable asset authoring compiler remain open. No new dependencies.

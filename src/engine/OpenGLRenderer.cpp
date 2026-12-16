@@ -57,6 +57,14 @@ void main(){
   vLayer=iRotationMaterial.w;
   if(vLayer>=40.){
     vLayer-=40.;
+    vec2 size=vec2(512.);
+    if(vLayer==18.) size=vec2(144.,52.);
+    else if(vLayer==19.) size=vec2(144.,61.);
+    else if(vLayer==20.) size=vec2(64.,32.);
+    else if(vLayer==21.) size=vec2(144.,75.);
+    else if(vLayer==22.) size=vec2(256.,512.);
+    else if(vLayer==23.) size=vec2(144.,26.);
+    if(vLayer>=18.&&vLayer<=24.) vUV=(vec2(.5)+aUV*(size-vec2(1.)))/512.;
     vColor=iColor;
     vShadow=uLightMatrix*vec4(vWorld,1.);
     gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -143,7 +151,7 @@ float visibility(vec3 n,vec3 key){
 }
 float normalStrength(float layer){
   if(layer==1.||layer==7.||layer==16.) return 1.65;
-  if(layer==5.||layer==25.) return 1.25;
+  if(layer==5.||layer==25.) return .55;
   if(layer==26.||layer==15.) return .7;
   if(layer>=18.&&layer<=24.) return .75;
   return 1.;
@@ -190,7 +198,7 @@ void main(){
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
   vec3 lit=base*(vec3(.34,.36,.39)+vec3(1.35,1.22,1.08)*max(dot(N,key),0.)*shadow);
-  float gloss=(vLayer==3.||vLayer==13.)?.32:(vLayer==15.?.012:.075);
+  float gloss=(vLayer==3.||vLayer==13.)?.32:((vLayer==5.||vLayer==25.||vLayer==15.)?.008:.075);
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<4;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
@@ -199,7 +207,7 @@ void main(){
     vec3 L=d/max(dist,.001);
     float diffuse=max(dot(N,L),0.);
     float spec=pow(max(dot(N,normalize(L+viewDir)),0.),20.);
-    lit+=(base*diffuse+spec*.12)*uLightColors[i].rgb*uLightColors[i].w*a*a;
+    lit+=(base*diffuse+spec*((vLayer==5.||vLayer==25.||vLayer==15.)?.012:.12))*uLightColors[i].rgb*uLightColors[i].w*a*a;
   }
   lit+=vColor.rgb*vColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
@@ -474,7 +482,9 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
 
 auto OpenGLRenderer::initializeModels() -> bool
 {
-  constexpr std::array paths{"/assets/iso/models/tree.glb","/assets/iso/models/stool.glb"};
+  constexpr std::array paths{"/assets/iso/models/tree.glb","/assets/iso/models/stool.glb",
+    "/assets/iso/models/couch.glb","/assets/iso/models/bed.glb","/assets/iso/models/cabinet.glb",
+    "/assets/iso/models/table.glb","/assets/iso/models/shrub.glb","/assets/iso/models/grass.glb"};
   for (std::size_t index=0; index<paths.size(); ++index)
   {
     const auto model=loadStaticMesh(paths.at(index));
@@ -487,6 +497,12 @@ auto OpenGLRenderer::initializeModels() -> bool
       else if (source.material=="foliage") layer=15.0F;
       else if (source.material=="wood") layer=14.0F;
       else if (source.material=="metal") layer=3.0F;
+      else if (source.material=="sofa-front") layer=23.0F;
+      else if (source.material=="sofa-seat") layer=19.0F;
+      else if (source.material=="sofa-back") layer=18.0F;
+      else if (source.material=="sofa-arm") layer=20.0F;
+      else if (source.material=="bed-top") layer=21.0F;
+      else if (source.material=="cabinet-front") layer=22.0F;
       auto& part=parts.emplace_back();
       part.material=layer+40.0F;
       initializeBatch(part.batch,source.vertices);
