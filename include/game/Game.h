@@ -10,6 +10,7 @@
 #include "engine/EventQueue.h"
 #include "engine/CollisionHandler.h"
 #include "engine/GameInterface.h"
+#include "engine/RenderQueue.h"
 
 namespace game
 {
@@ -22,19 +23,23 @@ public:
   auto terminate() -> void override;
 
 private:
-  struct Block
+  struct MeshFragment
   {
-    glm::vec3 position{};
-    glm::vec3 scale{};
+    engine::CollisionShape collider{};
+    engine::Model model{engine::Model::Count};
+    float material{29.0F};
     bool alive{true};
   };
-
-  struct Wall
+  struct Destructible
   {
-    std::size_t first{};
-    std::size_t count{};
+    engine::ObjectId id{};
+    glm::vec3 position{};
+    engine::Model intact{engine::Model::Count};
+    float yaw{};
+    glm::vec3 scale{};
+    std::vector<MeshFragment> fragments;
+    bool damaged{};
   };
-
   struct BloodMark
   {
     glm::vec2 position{};
@@ -53,6 +58,7 @@ private:
     float spin{};
     bool spark{};
     bool blood{};
+    float material{1.0F};
   };
 
   struct Enemy
@@ -70,12 +76,15 @@ private:
 
   auto reset() -> void;
   auto addWall(glm::vec2 start,glm::vec2 end) -> void;
-  auto drawWalls(engine::RenderQueue& queue) const -> void;
+  auto drawDestructibles(engine::RenderQueue& queue) const -> void;
+  auto rebuildCollider(const Destructible& object) -> void;
+  auto addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void;
   auto random() -> float;
-  auto burst(glm::vec3 position,int count,bool sparks,bool blood=false) -> void;
+  auto burst(glm::vec3 position,int count,bool sparks,bool blood=false,float material=1.0F) -> void;
   auto registerColliders() -> void;
   auto moveActor(engine::ObjectId id,glm::vec2 step) -> glm::vec2;
   engine::WorldRegistry m_registry;
+  engine::WorldRegistry m_damageRegistry;
   engine::ObjectId m_contact{};
   std::size_t m_shapeTests{};
   bool m_showColliders{};
@@ -87,8 +96,7 @@ private:
   float m_targetFacing{};
   bool m_normalMapping{true};
   bool m_surfaceDetails{true};
-  std::vector<Block> m_blocks;
-  std::vector<Wall> m_walls;
+  std::vector<Destructible> m_destructibles;
   std::vector<BloodMark> m_bloodMarks;
   std::vector<Particle> m_particles;
   std::vector<Enemy> m_enemies;

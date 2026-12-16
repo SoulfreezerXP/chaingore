@@ -191,45 +191,112 @@ auto Game::addWall(glm::vec2 start,glm::vec2 end) -> void
   const bool alongX=std::abs(delta.x)>std::abs(delta.y);
   const glm::vec3 scale{alongX?std::abs(step.x):wallThickness,
     alongX?wallThickness:std::abs(step.y),wallHeight};
-  m_walls.push_back({.first=m_blocks.size(),.count=static_cast<std::size_t>(count)});
+  Destructible wall{.id=wallBase+static_cast<engine::ObjectId>(m_destructibles.size()),
+    .position={(start+end)*.5F,wallHeight*.5F},.scale=scale+glm::vec3{std::abs(delta.x-step.x),std::abs(delta.y-step.y),0},
+    .fragments={}};
+  wall.fragments.reserve(static_cast<std::size_t>(count));
   for (int i=0;i<count;++i)
   {
-    m_blocks.push_back({.position={start+step*(static_cast<float>(i)+.5F),wallHeight*.5F},.scale=scale});
+    const glm::vec3 center{start+step*(static_cast<float>(i)+.5F),wallHeight*.5F};
+    wall.fragments.push_back({.collider={.offset=center-wall.position,.halfExtent=scale*.5F}});
   }
+  m_destructibles.push_back(std::move(wall));
 }
 
-auto Game::drawWalls(engine::RenderQueue& queue) const -> void
+auto Game::addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void
 {
-  for (const auto& wall : m_walls)
+  Destructible object{.id=id,.position={pos,0},.intact=model,.yaw=yaw,.fragments={}};
+  object.fragments.reserve(11);
+  const auto add=[&](engine::Model fragment,glm::vec3 center,glm::vec3 half,float material) -> void
   {
-    const auto end=wall.first+wall.count;
-    auto first=wall.first;
-    while (first<end)
+    const auto c=std::cos(yaw);
+    const auto s=std::sin(yaw);
+    object.fragments.push_back({.collider={.offset={center.x*c-center.y*s,center.x*s+center.y*c,center.z},
+      .halfExtent=half,.rotation={yaw,0,0}},.model=fragment,.material=material});
+  };
+  if (model==engine::Model::Table)
+  {
+    object.scale={1.04F,.74F,.785F};
+    add(engine::Model::TableFragmentTop,{0,0,.605F},{.52F,.37F,.18F},14);
+    add(engine::Model::TableFragmentLeg0,{-.39F,.26F,.30F},{.05F,.05F,.30F},14);
+    add(engine::Model::TableFragmentLeg1,{-.39F,-.26F,.30F},{.05F,.05F,.30F},14);
+    add(engine::Model::TableFragmentLeg2,{.39F,.26F,.30F},{.05F,.05F,.30F},14);
+    add(engine::Model::TableFragmentLeg3,{.39F,-.26F,.30F},{.05F,.05F,.30F},14);
+  }
+  else
+  {
+    object.scale={2.22F,1.0F,1.24F};
+    add(engine::Model::CouchFragment0_0,{-.90F,.32F,.09F},{.07F,.07F,.09F},14);
+    add(engine::Model::CouchFragment0_1,{-.90F,-.32F,.09F},{.07F,.07F,.09F},14);
+    add(engine::Model::CouchFragment0_2,{.90F,.32F,.09F},{.07F,.07F,.09F},14);
+    add(engine::Model::CouchFragment0_3,{.90F,-.32F,.09F},{.07F,.07F,.09F},14);
+    add(engine::Model::CouchFragment1_0,{0,0,.28F},{1.1F,.48F,.20F},23);
+    add(engine::Model::CouchFragment2_0,{-.53F,-.04F,.54F},{.49F,.38F,.125F},19);
+    add(engine::Model::CouchFragment2_1,{.53F,-.04F,.54F},{.49F,.38F,.125F},19);
+    add(engine::Model::CouchFragment3_0,{-.53F,.36F,.88F},{.51F,.14F,.36F},18);
+    add(engine::Model::CouchFragment3_1,{.53F,.36F,.88F},{.51F,.14F,.36F},18);
+    add(engine::Model::CouchFragment4_0,{-.99F,0,.67F},{.12F,.48F,.27F},20);
+    add(engine::Model::CouchFragment4_1,{.99F,0,.67F},{.12F,.48F,.27F},20);
+  }
+  m_destructibles.push_back(std::move(object));
+}
+
+auto Game::rebuildCollider(const Destructible& object) -> void
+{
+  engine::CompoundCollider compound{.id=object.id,.position=object.position,.shapes={}};
+  if (!object.damaged && object.intact!=engine::Model::Table)
+  {
+    const float z=object.intact==engine::Model::Count?0.0F:object.scale.z*.5F;
+    compound.shapes.push_back({.offset={0,0,z},.halfExtent=object.scale*.5F,.rotation={object.yaw,0,0}});
+  }
+  else
+  {
+    compound.shapes.reserve(object.fragments.size());
+    for (const auto& fragment : object.fragments)
+      if (fragment.alive) compound.shapes.push_back(fragment.collider);
+  }
+  m_registry.insert(std::move(compound));
+  engine::CompoundCollider damage{.id=object.id,.position=object.position,.shapes={}};
+  damage.shapes.reserve(object.fragments.size());
+  for (const auto& fragment : object.fragments)
+  {
+    if (!fragment.alive) continue;
+    auto collider=fragment.collider;
+    collider.type=engine::CollisionType::NonBlocking;
+    damage.shapes.push_back(collider);
+  }
+  m_damageRegistry.insert(std::move(damage));
+}
+
+auto Game::drawDestructibles(engine::RenderQueue& queue) const -> void
+{
+  for (const auto& object : m_destructibles)
+  {
+    if (!object.damaged)
     {
-      if (!m_blocks[first].alive)
-      {
-        ++first;
-        continue;
-      }
-      auto last=first;
-      while (last+1U<end && m_blocks[last+1U].alive)
-      {
-        ++last;
-      }
-      const auto& a=m_blocks[first];
-      const auto& b=m_blocks[last];
-      const auto delta=b.position-a.position;
-      const auto scale=a.scale+glm::vec3{std::abs(delta.x),std::abs(delta.y),0};
-      box(queue,(a.position+b.position)*.5F,scale,{0,0,0,29},{1,1,1,0});
-      first=last+1U;
+      if (object.intact==engine::Model::Count)
+        box(queue,object.position,object.scale,{0,0,0,29},{1,1,1,0});
+      else
+        queue.addModel(object.intact,{.position=object.position,.scale={1,1,1},
+          .rotationMaterial={object.yaw,0,0,0},.color={.87F,.81F,.71F,0}});
+      continue;
+    }
+    for (const auto& fragment : object.fragments)
+    {
+      if (!fragment.alive) continue;
+      if (fragment.model==engine::Model::Count)
+        box(queue,object.position+fragment.collider.offset,fragment.collider.halfExtent*2.0F,
+          {0,0,0,fragment.material},{1,1,1,0});
+      else
+        queue.addModel(fragment.model,{.position=object.position,.scale={1,1,1},
+          .rotationMaterial={object.yaw,0,0,0},.color={.87F,.81F,.71F,0}});
     }
   }
 }
 
 auto Game::reset() -> void
 {
-  m_blocks.clear();
-  m_walls.clear();
+  m_destructibles.clear();
   m_bloodMarks.clear();
   m_bloodMarks.reserve(bloodMarkLimit);
   m_particles.clear();
@@ -289,7 +356,7 @@ auto Game::initialize(engine::Engine& engine) -> void
   reset();
 }
 
-auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood) -> void
+auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood,float material) -> void
 {
   for (int i=0;i<count && m_particles.size()<particleLimit;++i)
   {
@@ -298,13 +365,14 @@ auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood) -> void
     const auto d=direction(angle);
     const auto size=sparks?.025F+random()*.065F:(blood?.12F+random()*.22F:.07F+random()*.17F);
     m_particles.push_back({.position=position,.previous=position,.velocity={d*speed,1.0F+random()*5.0F},
-      .lifetime=.45F+random()*(sparks?.7F:1.6F),.size=size,.spin=random()*7.0F,.spark=sparks,.blood=blood});
+      .lifetime=.45F+random()*(sparks?.7F:1.6F),.size=size,.spin=random()*7.0F,.spark=sparks,.blood=blood,.material=material});
   }
 }
 
 auto Game::registerColliders() -> void
 {
   m_registry.clear();
+  m_damageRegistry.clear();
   m_contact=0;
   m_shapeTests=0;
   const auto add=[this](engine::ObjectId id,glm::vec3 pos,glm::vec3 half,glm::vec3 offset={},float yaw=0.0F) -> void
@@ -312,16 +380,11 @@ auto Game::registerColliders() -> void
     m_registry.insert({.id=id,.position=pos,.shapes={{.offset=offset,.halfExtent=half,.rotation={yaw,0,0}}}});
   };
   add(playerId,{m_position,0},{.24F,.24F,.76F},{0,0,.8F});
-  for (std::size_t i=0;i<m_blocks.size();++i)
-  {
-    const auto& block=m_blocks.at(i);
-    if (block.alive) add(wallBase+static_cast<engine::ObjectId>(i),block.position,block.scale*.5F);
-  }
   engine::ObjectId id=propBase;
   for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
     add(id++,{pos,0},{1.19F,.64F,.42F},{0,0,.42F});
   for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
-    add(id++,{pos,0},{1.09F,.47F,.58F},{0,0,.58F});
+    addFurniture(id++,pos,engine::Model::Couch,0.0F);
   for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
     add(id++,{pos,0},{.46F,.36F,.99F},{0,0,.99F});
   for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
@@ -329,16 +392,9 @@ auto Game::registerColliders() -> void
     add(id++,{pos,0},{.26F,.26F,1.3F},{0,0,1.3F});
   for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
-    // A real compound: tabletop and four legs.
-    engine::CompoundCollider table{.id=id++,.position={pos,0},.shapes={}};
-    table.shapes.reserve(5);
-    table.shapes.push_back({.offset={0,0,.64F},.halfExtent={.52F,.37F,.065F},.rotation={.12F,0,0}});
-    for (const float x : {-.39F,.39F})
-      for (const float y : {-.26F,.26F})
-        table.shapes.push_back({.offset={x*std::cos(.12F)-y*std::sin(.12F),x*std::sin(.12F)+y*std::cos(.12F),.30F},
-          .halfExtent={.05F,.05F,.30F},.rotation={.12F,0,0}});
-    m_registry.insert(std::move(table));
+    addFurniture(id++,pos,engine::Model::Table,.12F);
   }
+  for (const auto& object : m_destructibles) rebuildCollider(object);
   add(id++,{5.8F,-2.2F,0},{.39F,.34F,.35F},{0,0,.35F},.2F);
   // Preserve the original playable boundaries, as real three-dimensional boxes.
   for (const float sign : {-1.0F,1.0F})
@@ -414,15 +470,35 @@ auto Game::cut(float angle) -> void
       burst({enemy.position,.9F},110,false,true);
     }
   }
-  for (auto& block : m_blocks)
+  // Use one query for every prepared fragment, regardless of render asset origin.
+  const engine::CompoundCollider blade{.id=playerId,.position={start,m_sawHeight},
+    .shapes={{.halfExtent={.24F,.24F,.70F}}}};
+  auto hits=engine::CollisionHandler::checkMovement(m_damageRegistry,blade,{end,m_sawHeight}).contacts;
+  const auto initial=engine::CollisionHandler::checkOverlap(m_damageRegistry,blade);
+  hits.insert(hits.end(),initial.begin(),initial.end());
+  if (hits.empty()) return;
+  for (auto& object : m_destructibles)
   {
-    if (block.alive && distance(glm::vec2{block.position.x,block.position.y})<.38F)
+    bool changed=false;
+    // Keep the index mapping stable until all contacts for this object are consumed.
+    std::size_t activeIndex=0;
+    for (auto& fragment : object.fragments)
     {
-      block.alive=false;
-      m_registry.erase(wallBase+static_cast<engine::ObjectId>(&block-m_blocks.data()));
+      if (!fragment.alive) continue;
+      const auto index=activeIndex++;
+      if (!std::ranges::any_of(hits,[&](const engine::CollisionHit& hit) -> bool
+        { return hit.objectId==object.id&&hit.targetShape==index; })) continue;
+      fragment.alive=false;
+      changed=true;
       ++m_destroyed;
-      burst({block.position.x,block.position.y,.98F},18,false);
-      burst({block.position.x,block.position.y,.98F},24,true);
+      const auto center=object.position+fragment.collider.offset;
+      burst(center,18,false,false,fragment.material);
+      burst(center,24,true);
+    }
+    if (changed)
+    {
+      object.damaged=true;
+      rebuildCollider(object);
     }
   }
 }
@@ -629,18 +705,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
       }
     }
   }
-  drawWalls(queue);
+  drawDestructibles(queue);
   // External model assets; preserve the existing collision layout.
   for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
   {
     queue.addModel(engine::Model::Bed,{.position={pos,0.0F},.scale={1,1,1},
       .rotationMaterial={},.color={.87F,.83F,.75F,0}});
   }
-  for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
-  {
-    queue.addModel(engine::Model::Couch,{.position={pos,0.0F},.scale={1,1,1},
-      .rotationMaterial={},.color={.88F,.83F,.75F,0}});
-  }
+
   for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
   {
     queue.addModel(engine::Model::Cabinet,{.position={pos,0.0F},.scale={1,1,1},
@@ -662,11 +734,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     queue.addModel(engine::Model::Tree,{.position={pos,0.0F},.scale={1.0F,1.0F,1.0F},
       .rotationMaterial={pos.x*.4F,0,0,0},.color={.85F,.85F,.78F,0}});
   }
-  for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
-  {
-    queue.addModel(engine::Model::Table,{.position={pos,0.0F},.scale={1,1,1},
-      .rotationMaterial={.12F,0,0,0},.color={.79F,.68F,.54F,0}});
-  }
+
   queue.addModel(engine::Model::Stool,{.position={5.8F,-2.2F,0.0F},.scale={1,1,1},
     .rotationMaterial={.2F,0,0,0},.color={.73F,.59F,.43F,0}});
   for (const auto& pos : {glm::vec2{-9,4},glm::vec2{-7,7},glm::vec2{-1,8},
@@ -722,7 +790,7 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
     else
     {
-      box(queue,pos,{size,size*.7F,size*.9F},{part.spin,part.spin*.8F,part.spin*.5F,1},{.90F,.81F,.67F,0});
+      box(queue,pos,{size,size*.7F,size*.9F},{part.spin,part.spin*.8F,part.spin*.5F,part.material},{.90F,.81F,.67F,0});
     }
   }
   if (m_showColliders)

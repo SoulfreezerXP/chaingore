@@ -504,7 +504,23 @@ auto OpenGLRenderer::initializeModels() -> bool
     "/assets/iso/models/saw-housing.glb",
     "/assets/iso/models/saw-blade.glb",
     "/assets/iso/models/saw-tip.glb",
-    "/assets/iso/models/saw-tooth.glb"};
+    "/assets/iso/models/saw-tooth.glb",
+    "/assets/iso/models/table-fragment-top.glb",
+    "/assets/iso/models/table-fragment-leg0.glb",
+    "/assets/iso/models/table-fragment-leg1.glb",
+    "/assets/iso/models/table-fragment-leg2.glb",
+    "/assets/iso/models/table-fragment-leg3.glb",
+    "/assets/iso/models/couch-fragment-0-0.glb",
+    "/assets/iso/models/couch-fragment-0-1.glb",
+    "/assets/iso/models/couch-fragment-0-2.glb",
+    "/assets/iso/models/couch-fragment-0-3.glb",
+    "/assets/iso/models/couch-fragment-1-0.glb",
+    "/assets/iso/models/couch-fragment-2-0.glb",
+    "/assets/iso/models/couch-fragment-2-1.glb",
+    "/assets/iso/models/couch-fragment-3-0.glb",
+    "/assets/iso/models/couch-fragment-3-1.glb",
+    "/assets/iso/models/couch-fragment-4-0.glb",
+    "/assets/iso/models/couch-fragment-4-1.glb"};
   for (std::size_t index=0; index<paths.size(); ++index)
   {
     const auto model=loadStaticMesh(paths.at(index));
