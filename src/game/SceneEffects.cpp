@@ -37,7 +37,7 @@ auto supportYaw(const engine::CompoundCollider& support) -> float
 
 auto Attachment::worldPosition(glm::vec3 origin,float yaw) const -> glm::vec3
 {
-  return origin+rotateYaw(offset,yaw);
+  return origin+rotateYaw(m_offset,yaw);
 }
 
 auto ParticleSystem::clear() -> void
@@ -247,20 +247,20 @@ auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry
 
 auto ParticleEmitter::setPose(glm::vec3 origin,float yaw) -> void
 {
-  position=attachment.worldPosition(origin,yaw);
+  m_position=m_attachment.worldPosition(origin,yaw);
 }
 
 auto ParticleEmitter::advance(ParticleSystem& system,float dt) -> void
 {
-  if (remaining>=0.0F)
+  if (m_remaining>=0.0F)
   {
-    dt=std::min(dt,remaining);
-    remaining-=dt;
+    dt=std::min(dt,m_remaining);
+    m_remaining-=dt;
   }
-  carry+=rate*dt;
-  const auto count=static_cast<int>(carry);
-  carry-=static_cast<float>(count);
-  if (count>0) system.emit(type,position,count);
+  m_carry+=m_rate*dt;
+  const auto count=static_cast<int>(m_carry);
+  m_carry-=static_cast<float>(count);
+  if (count>0) system.emit(m_type,m_position,count);
 }
 
 auto LightRegistry::clear() -> void

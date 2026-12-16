@@ -13,10 +13,13 @@
 namespace game
 {
 // The owner supplies its pose. An attachment has no owning pointer.
-struct Attachment
+class Attachment
 {
-  glm::vec3 offset{};
+public:
+  explicit Attachment(glm::vec3 offset={}) : m_offset(offset) {}
   [[nodiscard]] auto worldPosition(glm::vec3 origin,float yaw) const -> glm::vec3;
+private:
+  glm::vec3 m_offset{};
 };
 
 enum class ParticleType : std::uint8_t { Debris, Spark, Blood, Smoke };
@@ -65,16 +68,22 @@ private:
 };
 
 // Particles survive the emitter. Owners may attach, move or stop emitters independently.
-struct ParticleEmitter
+class ParticleEmitter
 {
-  ParticleType type{ParticleType::Debris};
-  Attachment attachment{};
-  glm::vec3 position{};
-  float rate{};
-  float remaining{-1.0F};
-  float carry{};
+public:
+  explicit ParticleEmitter(ParticleType type=ParticleType::Debris,float rate=0.0F,float duration=-1.0F,
+    glm::vec3 position={}) : m_type(type),m_position(position),m_rate(rate),m_remaining(duration) {}
+  auto setOffset(glm::vec3 offset) -> void { m_attachment=Attachment{offset}; }
   auto setPose(glm::vec3 origin,float yaw) -> void;
   auto advance(ParticleSystem& system,float dt) -> void;
+  [[nodiscard]] auto expired() const -> bool { return m_remaining==0.0F; }
+private:
+  ParticleType m_type{ParticleType::Debris};
+  Attachment m_attachment{};
+  glm::vec3 m_position{};
+  float m_rate{};
+  float m_remaining{-1.0F};
+  float m_carry{};
 };
 
 // Separate sparse spatial index over light influence bounds, not movement colliders.

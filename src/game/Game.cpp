@@ -362,8 +362,8 @@ auto Game::reset() -> void
   m_lights.clear();
   m_bleeding.clear();
   m_bleeding.reserve(55);
-  m_sawEmitter={.type=ParticleType::Spark,.attachment={.offset={0,0,0}},.rate=55.0F};
-  m_chimneyEmitter={.type=ParticleType::Smoke,.attachment={.offset={0,0,0}},.rate=14.0F};
+  m_sawEmitter=ParticleEmitter{ParticleType::Spark,55.0F};
+  m_chimneyEmitter=ParticleEmitter{ParticleType::Smoke,14.0F};
   m_selectedLights=0;
   m_furnitureDestroyed=0;
   m_lights.set(3,{3.5F,-3.0F,2.4F},9.0F,{1.0F,.65F,.32F,2.3F});
@@ -523,7 +523,7 @@ auto Game::cut(float angle) -> void
       --m_remaining;
       m_effects.emit(ParticleType::Blood,{enemy.position,.9F},110);
       m_effects.emit(ParticleType::Debris,{enemy.position,.85F},24,4.0F);
-      m_bleeding.push_back({.type=ParticleType::Blood,.position={enemy.position,.65F},.rate=90.0F,.remaining=1.1F});
+      m_bleeding.emplace_back(ParticleType::Blood,90.0F,1.1F,glm::vec3{enemy.position,.65F});
     }
   }
   // Use one query for every prepared fragment, regardless of render asset origin.
@@ -699,13 +699,13 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       enemy.position=moveActor(enemy.id,step);
     }
   }
-  m_sawEmitter.attachment.offset={1.0F+m_sawLength,0,m_sawHeight};
+  m_sawEmitter.setOffset({1.0F+m_sawLength,0,m_sawHeight});
   m_sawEmitter.setPose({m_position,0},m_sawAngle);
   if (m_cutting) m_sawEmitter.advance(m_effects,dt);
   m_chimneyEmitter.setPose({10,2,6.20F},0.0F);
   m_chimneyEmitter.advance(m_effects,dt);
   for (auto& emitter : m_bleeding) emitter.advance(m_effects,dt);
-  std::erase_if(m_bleeding,[](const ParticleEmitter& emitter) -> bool {return emitter.remaining<=0.0F;});
+  std::erase_if(m_bleeding,[](const ParticleEmitter& emitter) -> bool {return emitter.expired();});
   m_effects.update(m_damageRegistry,dt);
   if (++m_reportTicks>=5)
   {
@@ -837,8 +837,8 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     }
   }
   // Light positions use the same interpolated pose as their visible owners.
-  const Attachment playerLight{.offset={0,0,2.0F}};
-  const Attachment sawLight{.offset={1.0F+m_sawLength,0,1.4F}};
+  const Attachment playerLight{{0,0,2.0F}};
+  const Attachment sawLight{{1.0F+m_sawLength,0,1.4F}};
   m_lights.set(1,playerLight.worldPosition({p,0},facing),8.0F,{1.0F,.90F,.72F,2.6F});
   m_lights.set(2,sawLight.worldPosition({p,0},saw),5.5F,{1.0F,.36F,.06F,m_cutting?8.5F:0.0F});
   queue.setAmbient({.34F,.36F,.39F});

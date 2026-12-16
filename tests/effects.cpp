@@ -32,15 +32,15 @@ auto main() -> int
   require(lights.submit(queue,{0,0,0})==1,"Moved light must reenter the view");
   lights.erase(1);
   require(lights.submit(queue,{0,0,0})==0,"Deleted light must be absent");
-  const game::Attachment attachment{.offset={2,0,1}};
+  const game::Attachment attachment{{2,0,1}};
   const auto pos=attachment.worldPosition({3,4,0},std::numbers::pi_v<float>*.5F);
   require(std::abs(pos.x-3)<.001F&&std::abs(pos.y-6)<.001F&&pos.z==1,"Attachment follows owner rotation and translation");
   game::ParticleSystem effects;
   effects.clear();
-  game::ParticleEmitter emitter{.type=game::ParticleType::Smoke,.rate=10.0F,.remaining=.5F};
+  game::ParticleEmitter emitter{game::ParticleType::Smoke,10.0F,.5F};
   emitter.setPose({0,0,1},0);
   emitter.advance(effects,.5F);
-  require(effects.particleCount()==5&&emitter.remaining==0.0F,"Emitter creates independent particles");
+  require(effects.particleCount()==5&&emitter.expired(),"Emitter creates independent particles");
   engine::WorldRegistry surfaces;
   effects.update(surfaces,.1F);
   queue.clear();
