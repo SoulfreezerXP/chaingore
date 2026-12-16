@@ -20,6 +20,11 @@ try {
   for (const [name,count] of [["actor-torso",2],["actor-head",2],["actor-leg",1],["actor-boot",2],["actor-arm",1],["actor-forearm",1],["actor-hand",1],["enemy-head",1],["saw-housing",2],["saw-blade",1],["saw-tip",1],["saw-tooth",1]]) {
     assert(loadedModels.some(s=>s.includes(name+'.glb ('+count+' primitives)')),name+' GLB must load all material parts');
   }
+  await page.waitForFunction(()=>window.isoCollision);
+  await page.keyboard.press('k');
+  await page.waitForFunction(()=>window.isoCollision.visible===1);
+  await page.keyboard.press('k');
+  await page.waitForFunction(()=>window.isoCollision.visible===0);
   const first=await page.evaluate(()=>window.isoState);
   // Capture the canvas region directly: locator.screenshot waits for consecutive
   // stable animation frames, which can stall under software WebGL rendering.

@@ -20,7 +20,7 @@ enum class Key : std::uint8_t
   Q,
   E,
   R,
-  B, N, V,
+  B, N, V, K,
   ReleaseAll
 };
 

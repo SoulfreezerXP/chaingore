@@ -87,6 +87,7 @@ set(SOURCES
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
   src/engine/StaticMesh.cpp
+  src/engine/CollisionHandler.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -100,6 +101,7 @@ set(HEADERS
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
   include/engine/StaticMesh.h
+  include/engine/CollisionHandler.h
   include/engine/Engine.h
   include/engine/EventQueue.h
   include/engine/GameInterface.h
@@ -148,6 +150,10 @@ add_custom_command(
 )
 add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
 
+add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp)
+target_include_directories(collision-tests PRIVATE include)
+target_link_libraries(collision-tests PRIVATE glm::glm)
+target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)

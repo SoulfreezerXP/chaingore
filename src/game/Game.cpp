@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <utility>
 
 #include <glm/geometric.hpp>
 #include <glm/ext/vector_float2.hpp>
@@ -15,6 +16,7 @@
 #include "engine/EventQueue.h"
 #include "engine/RenderQueue.h"
 
+extern "C" auto recordCollisionState(unsigned int contact,unsigned int tests,int visible) -> void;
 extern "C" auto recordIsoState(float x,float y,int destroyed,int particles,float length,int attacks,int remaining,int active) -> void;
 
 namespace game
@@ -28,6 +30,10 @@ constexpr std::size_t bloodMarkLimit=9000;
 constexpr float wallHeight=2.8F;
 constexpr float wallThickness=.34F;
 constexpr float wallCell=.25F;
+constexpr engine::ObjectId playerId=1;
+constexpr engine::ObjectId wallBase=100;
+constexpr engine::ObjectId enemyBase=10000;
+constexpr engine::ObjectId propBase=20000;
 
 auto direction(float angle) -> glm::vec2
 {
@@ -273,6 +279,7 @@ auto Game::reset() -> void
       .patrol=i%2==0?glm::vec2{1.4F,0}:glm::vec2{0,1.4F},.phase=static_cast<float>(i)*.83F});
   }
   m_remaining=static_cast<int>(m_enemies.size());
+  registerColliders();
 }
 
 auto Game::initialize(engine::Engine& engine) -> void
@@ -294,18 +301,93 @@ auto Game::burst(glm::vec3 position,int count,bool sparks,bool blood) -> void
   }
 }
 
-auto Game::blocked(glm::vec2 position) const -> bool
+auto Game::registerColliders() -> void
 {
-  if (std::abs(position.x)>23.0F||std::abs(position.y)>23.0F)
+  m_registry.clear();
+  m_contact=0;
+  m_shapeTests=0;
+  const auto add=[this](engine::ObjectId id,glm::vec3 pos,glm::vec3 half,glm::vec3 offset={},float yaw=0.0F) -> void
   {
-    return true;
+    m_registry.insert({.id=id,.position=pos,.shapes={{.offset=offset,.halfExtent=half,.rotation={yaw,0,0}}}});
+  };
+  add(playerId,{m_position,0},{.24F,.24F,.76F},{0,0,.8F});
+  for (std::size_t i=0;i<m_blocks.size();++i)
+  {
+    const auto& block=m_blocks.at(i);
+    if (block.alive) add(wallBase+static_cast<engine::ObjectId>(i),block.position,block.scale*.5F);
   }
-  return std::ranges::any_of(m_blocks,[position](const Block& block) -> bool
+  engine::ObjectId id=propBase;
+  for (const auto& pos : {glm::vec2{3,-3},glm::vec2{10,3}})
+    add(id++,{pos,0},{1.19F,.64F,.42F},{0,0,.42F});
+  for (const auto& pos : {glm::vec2{4,4},glm::vec2{10,-4}})
+    add(id++,{pos,0},{1.09F,.47F,.58F},{0,0,.58F});
+  for (const auto& pos : {glm::vec2{2,-5},glm::vec2{12,5}})
+    add(id++,{pos,0},{.46F,.36F,.99F},{0,0,.99F});
+  for (const auto& pos : {glm::vec2{-8.5F,3.0F},glm::vec2{-6.0F,7.0F},glm::vec2{-.5F,8.0F},
+    glm::vec2{15.5F,5.0F},glm::vec2{8.5F,-8.5F},glm::vec2{-8.5F,-8.0F}})
+    add(id++,{pos,0},{.26F,.26F,1.3F},{0,0,1.3F});
+  for (const auto& pos : {glm::vec2{3.5F,5.2F},glm::vec2{-4.8F,-6.5F},glm::vec2{5.0F,-2.5F}})
   {
-    return block.alive&&
-      std::abs(position.x-block.position.x)<block.scale.x*.5F+.28F&&
-      std::abs(position.y-block.position.y)<block.scale.y*.5F+.28F;
-  });
+    // A real compound: tabletop and four legs.
+    engine::CompoundCollider table{.id=id++,.position={pos,0},.shapes={}};
+    table.shapes.reserve(5);
+    table.shapes.push_back({.offset={0,0,.64F},.halfExtent={.52F,.37F,.065F},.rotation={.12F,0,0}});
+    for (const float x : {-.39F,.39F})
+      for (const float y : {-.26F,.26F})
+        table.shapes.push_back({.offset={x*std::cos(.12F)-y*std::sin(.12F),x*std::sin(.12F)+y*std::cos(.12F),.30F},
+          .halfExtent={.05F,.05F,.30F},.rotation={.12F,0,0}});
+    m_registry.insert(std::move(table));
+  }
+  add(id++,{5.8F,-2.2F,0},{.39F,.34F,.35F},{0,0,.35F},.2F);
+  // Preserve the original playable boundaries, as real three-dimensional boxes.
+  for (const float sign : {-1.0F,1.0F})
+  {
+    add(id++,{sign*23.5F,0,2},{.5F,24,2});
+    add(id++,{0,sign*23.5F,2},{24,.5F,2});
+  }
+  for (std::size_t i=0;i<m_enemies.size();++i)
+  {
+    auto& enemy=m_enemies.at(i);
+    enemy.id=enemyBase+static_cast<engine::ObjectId>(i);
+    // Initial spawn must not intersect furniture or another actor.
+    auto candidate=engine::CompoundCollider{.id=enemy.id,.position={enemy.position,0},
+      .shapes={{.offset={0,0,.76F},.halfExtent={.22F,.22F,.72F}}}};
+    for (int attempt=0;attempt<24;++attempt)
+    {
+      if (engine::CollisionHandler::checkOverlap(m_registry,candidate).empty()) break;
+      candidate.position.y+=.32F;
+    }
+    enemy.position={candidate.position.x,candidate.position.y};
+    enemy.previous=enemy.position;
+    m_registry.insert(std::move(candidate));
+  }
+}
+
+auto Game::moveActor(engine::ObjectId id,glm::vec2 step) -> glm::vec2
+{
+  auto position=m_registry.objects().at(id).position;
+  glm::vec3 remaining{step,0};
+  for (int iteration=0;iteration<3;++iteration)
+  {
+    if (glm::dot(remaining,remaining)<1.e-10F) break;
+    const auto target=position+remaining;
+    const auto result=engine::CollisionHandler::checkMovement(m_registry,id,target);
+    m_shapeTests+=result.shapeTests;
+    position=result.allowedPosition;
+    m_registry.move(id,position);
+    if (id==playerId&&!result.contacts.empty()) m_contact=result.contacts.front().objectId;
+    remaining=target-position;
+    bool blocked=false;
+    for (const auto& hit : result.contacts)
+    {
+      if (hit.type!=engine::CollisionType::Blocking) continue;
+      const auto inward=glm::dot(remaining,hit.normal);
+      if (inward<0.0F) remaining-=hit.normal*inward;
+      blocked=true;
+    }
+    if (!blocked) break;
+  }
+  return {position.x,position.y};
 }
 
 auto Game::cut(float angle) -> void
@@ -324,6 +406,7 @@ auto Game::cut(float angle) -> void
     if (enemy.alive && distance(enemy.position)<.60F)
     {
       enemy.alive=false;
+      m_registry.erase(enemy.id);
       enemy.bleedTime=1.1F;
       enemy.bleedClock=0;
       --m_remaining;
@@ -335,6 +418,7 @@ auto Game::cut(float angle) -> void
     if (block.alive && distance(glm::vec2{block.position.x,block.position.y})<.38F)
     {
       block.alive=false;
+      m_registry.erase(wallBase+static_cast<engine::ObjectId>(&block-m_blocks.data()));
       ++m_destroyed;
       burst({block.position.x,block.position.y,.98F},18,false);
       burst({block.position.x,block.position.y,.98F},24,true);
@@ -380,6 +464,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       {
         m_surfaceDetails = !m_surfaceDetails;
       }
+      if (event.key==Key::K && newPress) m_showColliders=!m_showColliders;
       if (event.key==Key::B)
       {
         burst({m_position,.9F},5000,true);
@@ -401,6 +486,8 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_previousDeploy=m_deploy;
   m_previousWalk=m_walk;
   m_time+=dt;
+  m_contact=0;
+  m_shapeTests=0;
   // Resolve held keys independently per screen axis in physical press order.
   glm::vec2 movement{};
   for (const auto key : m_pressOrder)
@@ -431,14 +518,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     m_targetFacing = std::atan2( movement.y, movement.x );
     m_facing=turn(m_facing,m_targetFacing,dt*23.0F);
     const auto step=movement*dt*8.0F;
-    if (!blocked(m_position+glm::vec2{step.x,0}))
-    {
-      m_position.x+=step.x;
-    }
-    if (!blocked(m_position+glm::vec2{0,step.y}))
-    {
-      m_position.y+=step.y;
-    }
+    m_position=moveActor(playerId,step);
     m_walk+=dt*19.0F;
   }
   else
@@ -480,14 +560,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
     if (glm::dot(step,step)>.000001F)
     {
       enemy.facing=std::atan2(step.y,step.x);
-      if (!blocked(enemy.position+glm::vec2{step.x,0}))
-      {
-        enemy.position.x+=step.x;
-      }
-      if (!blocked(enemy.position+glm::vec2{0,step.y}))
-      {
-        enemy.position.y+=step.y;
-      }
+      enemy.position=moveActor(enemy.id,step);
     }
   }
   for (auto& p : m_particles)
@@ -519,6 +592,7 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   if (++m_reportTicks>=5)
   {
     m_reportTicks=0;
+    recordCollisionState(m_contact,static_cast<unsigned int>(m_shapeTests),m_showColliders?1:0);
     recordIsoState(m_position.x,m_position.y,m_destroyed,static_cast<int>(m_particles.size()),m_sawLength,m_attacks,m_remaining,static_cast<int>(m_cutting));
   }
 }
@@ -648,6 +722,34 @@ auto Game::draw(engine::RenderQueue& queue) -> void
     else
     {
       box(queue,pos,{size,size*.7F,size*.9F},{part.spin,part.spin*.8F,part.spin*.5F,1},{.90F,.81F,.67F,0});
+    }
+  }
+  if (m_showColliders)
+  {
+    for (const auto& [id,object] : m_registry.objects())
+    {
+      for (const auto& collider : object.shapes)
+      {
+        const auto center=object.position+collider.offset;
+        const auto half=collider.halfExtent;
+        const glm::vec4 color=id==m_contact?glm::vec4{1,.25F,.1F,.9F}:glm::vec4{.15F,1,.25F,.65F};
+        // Actual collider edges, not a second opaque model. Current debug shapes use yaw only.
+        const auto yaw=collider.rotation.x;
+        const auto rotate=[yaw](glm::vec3 local) -> glm::vec3
+        {
+          return {local.x*std::cos(yaw)-local.y*std::sin(yaw),local.x*std::sin(yaw)+local.y*std::cos(yaw),local.z};
+        };
+        constexpr float thickness=.018F;
+        for (const float sign : {-1.0F,1.0F})
+        {
+          for (const float side : {-1.0F,1.0F})
+          {
+            box(queue,center+rotate({0,side*half.y,sign*half.z}),{half.x*2,thickness,thickness},{yaw,0,0,4},color);
+            box(queue,center+rotate({side*half.x,0,sign*half.z}),{thickness,half.y*2,thickness},{yaw,0,0,4},color);
+            box(queue,center+rotate({side*half.x,sign*half.y,0}),{thickness,thickness,half.z*2},{yaw,0,0,4},color);
+          }
+        }
+      }
     }
   }
   auto& lights=queue.lights();

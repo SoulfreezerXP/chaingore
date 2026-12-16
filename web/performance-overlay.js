@@ -105,3 +105,17 @@ addToLibrary({
     c.fillStyle='#ffcf80';c.beginPath();c.arc(64+x*5,64+y*5,3,0,Math.PI*2);c.fill();
   }
 });
+
+addToLibrary({
+  recordCollisionState: function(contact,tests,visible) {
+    window.isoCollision={contact,tests,visible};
+    let panel=document.getElementById('collision-debug');
+    if (!panel) {
+      panel=document.createElement('pre'); panel.id='collision-debug';
+      panel.style.cssText='position:fixed;bottom:8px;left:8px;background:#000b;color:#9ce6a0;padding:8px;z-index:10;pointer-events:none';
+      document.body.appendChild(panel);
+    }
+    panel.hidden=!visible;
+    panel.textContent='CONTACT '+contact+' | SHAPE TESTS / TICK '+tests;
+  }
+});

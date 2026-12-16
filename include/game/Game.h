@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "engine/EventQueue.h"
+#include "engine/CollisionHandler.h"
 #include "engine/GameInterface.h"
 
 namespace game
@@ -60,6 +61,7 @@ private:
     glm::vec2 previous{};
     float facing{};
     glm::vec2 patrol{};
+    engine::ObjectId id{};
     float phase{};
     float bleedTime{};
     float bleedClock{};
@@ -71,7 +73,12 @@ private:
   auto drawWalls(engine::RenderQueue& queue) const -> void;
   auto random() -> float;
   auto burst(glm::vec3 position,int count,bool sparks,bool blood=false) -> void;
-  [[nodiscard]] auto blocked(glm::vec2 position) const -> bool;
+  auto registerColliders() -> void;
+  auto moveActor(engine::ObjectId id,glm::vec2 step) -> glm::vec2;
+  engine::WorldRegistry m_registry;
+  engine::ObjectId m_contact{};
+  std::size_t m_shapeTests{};
+  bool m_showColliders{};
   auto cut(float angle) -> void;
 
   engine::Engine* m_engine{};
