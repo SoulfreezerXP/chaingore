@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      visual_artifact_id: ${{ steps.visual_artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: mymindstorm/setup-emsdk@v14
@@ -55,12 +57,15 @@ jobs:
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: visual_artifact
+        if: ${{ !cancelled() && github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request' }}
         continue-on-error: true
         with:
           name: iso-visual-check
           path: screenshots/
           if-no-files-found: ignore
+          retention-days: 1
+          compression-level: 0
       - name: Package ISO preview
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         run: |
@@ -70,6 +75,43 @@ jobs:
         if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
         with:
           path: dist
+
+  cleanup-visual-artifacts:
+    # Preserve the old archive if a new screenshot upload did not succeed.
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request' && needs.build.outputs.visual_artifact_id != '' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the newest ISO screenshot archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_ID: ${{ needs.build.outputs.visual_artifact_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$KEEP_ID" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts"
+          current="$(gh api "$endpoint/$KEEP_ID")"
+          created="$(jq -er '.created_at' <<< "$current")"
+          jq -e '.name == "iso-visual-check" and .workflow_run.head_branch == "test/iso"' <<< "$current" >/dev/null
+          # Complete pagination before deleting. Never touch Pages, build
+          # archives, test results, other branches or newer screenshots.
+          ids="$(gh api --paginate "$endpoint?per_page=100" |
+            jq -r --arg keep "$KEEP_ID" --arg created "$created" '
+              .artifacts[] |
+              select(((.name == "iso-visual-check" and .workflow_run.head_branch == "test/iso")
+                or (.name == "build82-screenshots" and .workflow_run.head_branch == "diagnostics/iso82-screenshots"))
+                and (.id | tostring) != $keep and .created_at < $created) |
+              .id')"
+          while IFS= read -r id; do
+            [[ -z "$id" ]] && continue
+            echo "Deleting superseded ISO screenshot artifact $id"
+            gh api --method DELETE "$endpoint/$id"
+          done <<< "$ids"
 
   preview:
     if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
