@@ -11,10 +11,8 @@
 #include <vector>
 #include <glm/geometric.hpp>
 #include <glm/matrix.hpp>
-#include <glm/mat3x3.hpp>
-#include <glm/mat4x4.hpp>
-#include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
+#include <glm/ext/matrix_float3x3.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace engine
@@ -73,10 +71,6 @@ auto appendNode(const cgltf_node& node, std::vector<StaticMeshPart>& output) -> 
       if (!appendPrimitive(node.mesh->primitives[i],world,output)) return false;
     }
   }
-  for (cgltf_size i=0;i<node.children_count;++i)
-  {
-    if (!appendNode(*node.children[i],output)) return false;
-  }
   return true;
 }
 } // namespace
@@ -94,12 +88,23 @@ auto loadStaticMesh(const char* path) -> std::vector<StaticMeshPart>
   if (scene==nullptr && data->scenes_count>0) scene=&data->scenes[0];
   if (scene==nullptr) return {};
   std::vector<StaticMeshPart> parts;
+  std::vector<const cgltf_node*> pending;
   for (cgltf_size i=0;i<scene->nodes_count;++i)
   {
-    if (!appendNode(*scene->nodes[i],parts))
+    pending.push_back(scene->nodes[i]);
+  }
+  while (!pending.empty())
+  {
+    const auto* node=pending.back();
+    pending.pop_back();
+    if (!appendNode(*node,parts))
     {
       std::cerr<<"Unsupported static GLB primitive: "<<path<<'\n';
       return {};
+    }
+    for (cgltf_size i=0;i<node->children_count;++i)
+    {
+      pending.push_back(node->children[i]);
     }
   }
   return parts;
