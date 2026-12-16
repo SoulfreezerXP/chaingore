@@ -50,11 +50,6 @@ auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4
   shape(queue,engine::Mesh::Box,position,scale,material,color);
 }
 
-auto oval(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4 material,glm::vec4 color) -> void
-{
-  shape(queue,engine::Mesh::Sphere,position,scale,material,color);
-}
-
 // The same transparent artwork can be placed independently on any flat floor.
 auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
 {

@@ -28,13 +28,13 @@ jobs:
           wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 22
-          sudo apt-get install -y clang-format-22 clang-tidy-22
+          sudo apt-get install -y clang-format-22 clang-tidy-22 python3-pil
           em++ --version
           clang-format-22 --version
           clang-tidy-22 --version
       - name: Configure
         run: |
-          python3 -c 'import PIL' || python3 -m pip install Pillow
+          /usr/bin/python3 -c 'import PIL'
           emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Clang-Format (advisory)
         continue-on-error: true
