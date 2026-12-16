@@ -453,7 +453,7 @@ auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vert
   glEnableVertexAttribArray(2);
   glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(6U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
-  glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(60000U*sizeof(Instance)),nullptr,GL_STREAM_DRAW);
+  // Allocate instance storage on demand, rather than reserving 60000 for every model part.
   constexpr std::array offsets{offsetof(Instance,position),offsetof(Instance,scale),
     offsetof(Instance,rotationMaterial),offsetof(Instance,color)};
   for (GLuint i=0;i<4;++i)
@@ -476,7 +476,15 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
   const auto count=std::min(instances.size(),std::size_t{60000});
   glBindVertexArray(batch.vao);
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
-  glBufferSubData(GL_ARRAY_BUFFER,0,static_cast<GLsizeiptr>(count*sizeof(Instance)),instances.data());
+  if (count>batch.instanceCapacity)
+  {
+    glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(count*sizeof(Instance)),instances.data(),GL_STREAM_DRAW);
+    batch.instanceCapacity=count;
+  }
+  else
+  {
+    glBufferSubData(GL_ARRAY_BUFFER,0,static_cast<GLsizeiptr>(count*sizeof(Instance)),instances.data());
+  }
   glDrawArraysInstanced(GL_TRIANGLES,0,batch.vertexCount,static_cast<GLsizei>(count));
 }
 

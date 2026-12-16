@@ -21,12 +21,18 @@ try {
     assert(loadedModels.some(s=>s.includes(name+'.glb ('+count+' primitives)')),name+' GLB must load all material parts');
   }
   const first=await page.evaluate(()=>window.isoState);
-  const shot=PNG.sync.read(await page.locator('#canvas').screenshot());
+  // Capture the canvas region directly: locator.screenshot waits for consecutive
+  // stable animation frames, which can stall under software WebGL rendering.
+  const capture=async()=>{
+    const bounds=await page.locator('#canvas').boundingBox({timeout:30000});
+    assert(bounds&&bounds.width>0&&bounds.height>0,'Canvas must have visible bounds');
+    return PNG.sync.read(await page.screenshot({clip:bounds,timeout:60000}));
+  };
+  const shot=await capture();
   let lit=0;
   for(let i=0;i<shot.data.length;i+=4) if(shot.data[i]+shot.data[i+1]+shot.data[i+2]>120)lit++;
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
   // A6: compare the same view with normal mapping enabled and disabled.
-  const capture=async()=>PNG.sync.read(await page.locator('#canvas').screenshot());
   const difference=(a,b)=>{
     let count=0;
     for(let i=0;i<a.data.length;i+=4) {
@@ -34,6 +40,7 @@ try {
     }
     return count;
   };
+  console.log('Initial scene rendered; capturing normal-map comparison.');
   const normalOn=await capture();
   await page.keyboard.press('n');
   await page.waitForTimeout(300);
@@ -62,7 +69,7 @@ try {
   assert.equal(fullscreen.height,768);
   assert(Math.abs(fullscreen.cssWidth/fullscreen.cssHeight-4/3)<.02,'Fullscreen must preserve the camera aspect ratio');
   assert(fullscreen.cssWidth<=fullscreen.viewportWidth+1&&fullscreen.cssHeight<=fullscreen.viewportHeight+1,'Fullscreen canvas must fit the viewport');
-  const fullscreenShot=PNG.sync.read(await page.locator('#canvas').screenshot());
+  const fullscreenShot=await capture();
   let fullscreenLit=0;
   for(let i=0;i<fullscreenShot.data.length;i+=4) if(fullscreenShot.data[i]+fullscreenShot.data[i+1]+fullscreenShot.data[i+2]>120)fullscreenLit++;
   assert(fullscreenLit>fullscreenShot.width*fullscreenShot.height*.05,'Fullscreen scene is blank or almost black');

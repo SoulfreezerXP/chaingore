@@ -25,6 +25,7 @@ private:
     GLuint vertices{};
     GLuint instances{};
     GLsizei vertexCount{};
+    mutable std::size_t instanceCapacity{};
   };
 
   struct ModelPart
