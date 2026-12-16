@@ -15,6 +15,30 @@ try {
   let lit=0;
   for(let i=0;i<shot.data.length;i+=4) if(shot.data[i]+shot.data[i+1]+shot.data[i+2]>120)lit++;
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
+  // The fixed 4:3 render surface must remain undistorted in fullscreen.
+  await page.setViewportSize({width:1280,height:720});
+  await page.keyboard.press('F4');
+  await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
+  await page.waitForFunction(()=>document.getElementById('fullscreen').getAttribute('aria-pressed')==='true');
+  const fullscreen=await page.evaluate(()=>{
+    const canvas=document.getElementById('canvas');
+    const rect=canvas.getBoundingClientRect();
+    return {width:canvas.width,height:canvas.height,cssWidth:rect.width,cssHeight:rect.height,
+      viewportWidth:innerWidth,viewportHeight:innerHeight};
+  });
+  assert.equal(fullscreen.width,1024);
+  assert.equal(fullscreen.height,768);
+  assert(Math.abs(fullscreen.cssWidth/fullscreen.cssHeight-4/3)<.02,'Fullscreen must preserve the camera aspect ratio');
+  assert(fullscreen.cssWidth<=fullscreen.viewportWidth+1&&fullscreen.cssHeight<=fullscreen.viewportHeight+1,'Fullscreen canvas must fit the viewport');
+  const fullscreenShot=PNG.sync.read(await page.locator('#canvas').screenshot());
+  let fullscreenLit=0;
+  for(let i=0;i<fullscreenShot.data.length;i+=4) if(fullscreenShot.data[i]+fullscreenShot.data[i+1]+fullscreenShot.data[i+2]>120)fullscreenLit++;
+  assert(fullscreenLit>fullscreenShot.width*fullscreenShot.height*.05,'Fullscreen scene is blank or almost black');
+  await page.keyboard.press('F4');
+  await page.waitForFunction(()=>document.fullscreenElement===null);
+  await page.waitForFunction(()=>document.getElementById('fullscreen').getAttribute('aria-pressed')==='false');
+  assert.equal(await page.locator('#fullscreen-error').textContent(),'');
+  await page.setViewportSize({width:1100,height:840});
   await page.keyboard.down('Space');
   await page.waitForFunction(()=>window.isoState.destroyed>0);
   await page.waitForFunction(()=>window.isoState.remaining<55);
@@ -71,5 +95,5 @@ try {
   await page.waitForFunction(()=>window.isoState.particles>1000);
   assert.equal((await page.request.get('http://127.0.0.1:8765/music.mp3')).status(),200);
   assert.deepEqual(errors,[]);
-  console.log('ISO browser smoke, rendered pixels, wall cutting, movement, saw upgrade and particle burst passed.');
+  console.log('ISO browser smoke, rendered pixels, fullscreen aspect ratio and rendering, wall cutting, movement, saw upgrade and particle burst passed.');
 } finally {await browser.close();}

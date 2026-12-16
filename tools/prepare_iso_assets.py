@@ -6,7 +6,7 @@ source = Path(__file__).resolve().parents[1] / "assets" / "iso" / "materials"
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
 size = (512, 512)
-names = ("wall", "bark", "metal", "housing", "cloth", "wood")
+names = ("bark", "metal", "housing", "cloth")
 for name in names:
     with Image.open(source / (name + "-color.jpg")) as image:
         color = image.convert("RGB").resize(size, Image.Resampling.LANCZOS)
@@ -70,18 +70,20 @@ def save_art(name, color, strength=.85):
 def crop(rect, dimensions):
     return art.crop(rect).resize(dimensions, Image.Resampling.LANCZOS)
 
-save_art("grass", crop((0, 0, 192, 192), size), 1.05)
-save_art("floor", crop((192, 128, 320, 256), size), .8)
-save_art("foliage", ImageEnhance.Color(crop((4, 4, 188, 188), size)).enhance(1.15), .8)
+# A3: new, separately stored painted source artwork. Keep source proportions.
+def painted(name, dimensions):
+    with Image.open(source / "a3" / (name + "-color.jpg")) as image:
+        if abs(image.width / image.height - dimensions[0] / dimensions[1]) > .015:
+            raise ValueError(f"Unexpected aspect ratio for {name}: {image.size}")
+        return image.convert("RGB").resize(dimensions, Image.Resampling.LANCZOS)
 
-# Rectify the two broad roof planes, excluding the existing 2D chimney
-# (the actual scene already has a volumetric chimney).
-roof = art.copy()
-roof.paste(art.crop((800, 28, 875, 151)), (881, 28))
-save_art("roof-large-front", roof.transform((512, 268), Image.Transform.QUAD,
-    (490, 14, 612, 226, 884, 226, 1008, 14), Image.Resampling.BICUBIC), .95)
-save_art("roof-large-back", art.transform((512, 268), Image.Transform.QUAD,
-    (612, 253, 490, 463, 1008, 463, 884, 253), Image.Resampling.BICUBIC), .95)
+save_art("wall", painted("wall", size), 1.15)
+save_art("grass", painted("grass", size), 1.05)
+save_art("floor", painted("floor", size), .8)
+save_art("wood", painted("floor", size), .8)
+save_art("foliage", ImageEnhance.Color(crop((4, 4, 188, 188), size)).enhance(1.15), .8)
+save_art("roof-large-front", painted("roof-large-front", (512, 268)), .95)
+save_art("roof-large-back", painted("roof-large-back", (512, 268)), .95)
 
 # Separate upholstery pieces rather than pasting a complete couch sprite.
 save_art("couch-back", crop((187, 260, 321, 295), (144, 52)), .9)
@@ -90,9 +92,5 @@ save_art("couch-arm-side", crop((170, 286, 187, 345), (64, 32)).transpose(Image.
 save_art("couch-front", crop((195, 330, 319, 346), (144, 26)), .65)
 save_art("couch-arm-top", art.crop((170, 286, 188, 344)).resize((16, 64), Image.Resampling.LANCZOS), .65)
 save_art("bed-top", crop((202, 357, 398, 419), (144, 75)), .7)
-# Build a tall cabinet facade from three individually detailed drawer panels.
-cabinet = Image.new("RGB", (64, 128), (74, 40, 24))
-drawer = crop((65, 380, 126, 425), (60, 38))
-for y in (4, 45, 86):
-    cabinet.paste(drawer, (2, y))
-save_art("cabinet-front", cabinet, .85)
+# Individual cabinet artwork, with the original volumetric geometry unchanged.
+save_art("cabinet-front", painted("cabinet-front", (256, 512)), .85)

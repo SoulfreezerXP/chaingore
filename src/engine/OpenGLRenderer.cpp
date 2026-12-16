@@ -90,7 +90,7 @@ void main(){
   else if(vLayer==19.) artSize=vec2(144.,61.);
   else if(vLayer==20.) artSize=vec2(64.,32.);
   else if(vLayer==21.) artSize=vec2(144.,75.);
-  else if(vLayer==22.) artSize=vec2(64.,128.);
+  else if(vLayer==22.) artSize=vec2(256.,512.);
   else if(vLayer==23.) artSize=vec2(144.,26.);
   else if(vLayer==24.) artSize=vec2(16.,64.);
   if(vLayer==7.||vLayer==16.||vLayer>=18.)

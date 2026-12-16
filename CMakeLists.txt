@@ -39,6 +39,15 @@ execute_process(
 )
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/floor-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/grass-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-back-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-front-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/wall-color.jpg"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/cabinet-front-color.jpg"
+)
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py" "${CMAKE_CURRENT_BINARY_DIR}/iso-materials"
   COMMAND_ERROR_IS_FATAL ANY
