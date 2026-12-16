@@ -15,6 +15,32 @@ try {
   let lit=0;
   for(let i=0;i<shot.data.length;i+=4) if(shot.data[i]+shot.data[i+1]+shot.data[i+2]>120)lit++;
   assert(lit>shot.width*shot.height*.05,'Scene is blank or almost black');
+  // A5 diagnostic: a real alpha-textured magenta mark must appear, disappear,
+  // and reappear with the A5-only toggle. No lighting or camera changes.
+  const magentaPixels=image=>{
+    let count=0;
+    for(let i=0;i<image.data.length;i+=4) {
+      const r=image.data[i],g=image.data[i+1],b=image.data[i+2];
+      if(r>160&&b>135&&g<100&&r>g*1.6&&b>g*1.6)count++;
+    }
+    return count;
+  };
+  const waitForProbe=async(predicate,label)=>{
+    let count=0;
+    for(let i=0;i<20;i++) {
+      count=magentaPixels(PNG.sync.read(await page.locator('#canvas').screenshot()));
+      if(predicate(count))return count;
+      await page.waitForTimeout(100);
+    }
+    assert(predicate(count),label+' (magenta pixels: '+count+')');
+    return count;
+  };
+  const probeOn=await waitForProbe(n=>n>300,'A5 probe is not visible');
+  await page.keyboard.press('v');
+  const probeOff=await waitForProbe(n=>n<probeOn*.15,'A5 probe did not disappear');
+  await page.keyboard.press('v');
+  const probeAgain=await waitForProbe(n=>n>probeOn*.7,'A5 probe did not reappear');
+  console.log('A5 decal probe pixels: on='+probeOn+', off='+probeOff+', on='+probeAgain);
   // The fixed 4:3 render surface must remain undistorted in fullscreen.
   await page.setViewportSize({width:1280,height:720});
   await page.keyboard.press('F4');

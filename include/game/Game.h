@@ -79,6 +79,7 @@ private:
   std::vector<engine::Key> m_pressOrder;
   float m_targetFacing{};
   bool m_normalMapping{true};
+  bool m_surfaceDetails{true};
   std::vector<Block> m_blocks;
   std::vector<Wall> m_walls;
   std::vector<BloodMark> m_bloodMarks;

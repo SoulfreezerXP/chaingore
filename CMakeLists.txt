@@ -226,4 +226,6 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-color.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-normal.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-normal.png")
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-normal.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/decal-probe-color.png"
+  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/decal-probe-normal.png")

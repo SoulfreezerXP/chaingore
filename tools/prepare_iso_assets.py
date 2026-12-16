@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys
-from PIL import Image, ImageOps, ImageEnhance, ImageFilter
+from PIL import Image, ImageOps, ImageEnhance, ImageFilter, ImageDraw
 
 source = Path(__file__).resolve().parents[1] / "assets" / "iso" / "materials"
 output = Path(sys.argv[1])
@@ -125,3 +125,12 @@ for index, name in enumerate(("leaf-litter", "gravel", "dirt-wear", "floor-scuff
         decal_atlas.paste(detail, ((index % 2)*256+8, (1-index//2)*256+8))
 decal_atlas.save(output / "surface-decals-color.png")
 Image.new("RGB", size, (128, 128, 255)).save(output / "surface-decals-normal.png")
+
+# Temporary A5 diagnostic decal: real RGBA pixels through the same quad path.
+probe = Image.new("RGBA", size)
+brush = ImageDraw.Draw(probe)
+brush.ellipse((26, 26, 485, 485), outline=(255, 0, 255, 255), width=52)
+brush.polygon(((256, 91), (145, 245), (213, 245), (213, 416),
+               (299, 416), (299, 245), (367, 245)), fill=(255, 0, 255, 255))
+probe.save(output / "decal-probe-color.png")
+Image.new("RGB", size, (128, 128, 255)).save(output / "decal-probe-normal.png")

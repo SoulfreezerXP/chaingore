@@ -395,6 +395,10 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
       {
         m_normalMapping=!m_normalMapping;
       }
+      if ( event.key == Key::V && newPress )
+      {
+        m_surfaceDetails = !m_surfaceDetails;
+      }
       if (event.key==Key::B)
       {
         burst({m_position,.9F},5000,true);
@@ -591,7 +595,14 @@ auto Game::draw(engine::RenderQueue& queue) -> void
   {
     box(queue,{pos,1.0F},{.95F,.72F,2.0F},{0,0,0,22},{1,1,1,0});
   }
-  drawSurfaceDetails( queue );
+  if ( m_surfaceDetails )
+  {
+    drawSurfaceDetails( queue );
+    // Deliberately conspicuous temporary texture for the A5 visibility proof.
+    shape( queue, engine::Mesh::Quad, {-4.5F, -2.0F, .024F},
+           {2.8F, 2.8F, 1.0F}, {0.0F, 0.0F, 0.0F, 34.0F},
+           {1.0F, 1.0F, 1.0F, 0.0F} );
+  }
   for (const auto& mark : m_bloodMarks)
   {
     shape(queue,engine::Mesh::Quad,{mark.position,.031F},{mark.size,mark.size*.76F,1},
