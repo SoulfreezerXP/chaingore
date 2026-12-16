@@ -89,6 +89,7 @@ auto loadStaticMesh(const char* path) -> std::vector<StaticMeshPart>
   if (scene==nullptr) return {};
   std::vector<StaticMeshPart> parts;
   std::vector<const cgltf_node*> pending;
+  pending.reserve(data->nodes_count);
   for (cgltf_size i=0;i<scene->nodes_count;++i)
   {
     pending.push_back(scene->nodes[i]);
