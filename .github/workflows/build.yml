@@ -2,7 +2,7 @@ name: Build and preview
 
 on:
   push:
-    branches: [main, develop, 'feature/*', 'test/iso']
+    branches: [main, develop, 'feature/**']
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -64,17 +64,17 @@ jobs:
           retention-days: 1
           compression-level: 0
       - name: Package verified preview
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de
           cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/f8c3a97b625e41d08e74ac9f136b52de/
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
+        if: github.event_name != 'pull_request'
         with:
           path: dist
 
   preview:
-    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     concurrency:
