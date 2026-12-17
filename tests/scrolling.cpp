@@ -88,8 +88,14 @@ auto testScrolling() -> void
     game.draw( queue );
   };
   advance( 5 );
+  check( queue.models( engine::Model::ImportedPlayer ).size() == 1 &&
+             queue.models( engine::Model::ImportedSaw ).size() == 1,
+         "Static player and separate stowed saw must enter the render queue" );
   input.push( { Key::Space, true } );
   advance( 20 );
+  check( queue.models( engine::Model::ImportedPlayer ).size() == 1 &&
+             queue.models( engine::Model::ImportedSaw ).size() == 1,
+         "Static player and separate deployed saw must enter the render queue" );
   input.push( { Key::Space, false } );
   // Let the emitter and every airborne droplet expire before counting marks.
   advance( 200 );

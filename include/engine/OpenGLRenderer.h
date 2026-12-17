@@ -38,7 +38,7 @@ private:
   auto initializeModels() -> bool;
   auto drawModels( const OpaqueInstances& instances ) const -> void;
 
-  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices ) -> void;
+  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices, bool vertexColors = false ) -> void;
   static auto drawBatch( const Batch& batch, const std::vector<Instance>& instances ) -> void;
   GLuint m_program{};
   std::array<GLuint, 2> m_textures{};

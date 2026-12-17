@@ -47,6 +47,9 @@ execute_process(
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_triposr_models.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/player.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/chainsaw.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-color.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-color.png"
@@ -120,6 +123,11 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 file(GLOB DESTRUCTION_MODELS "${CMAKE_CURRENT_BINARY_DIR}/destruction-models/*.glb")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_triposr_models.py" "${CMAKE_CURRENT_BINARY_DIR}/triposr-models"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+set(TRIPOSR_MODELS "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/player.glb" "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/chainsaw.glb")
 
 set(SOURCES
   src/game/SceneEffects.cpp
@@ -250,11 +258,13 @@ target_link_options(game PRIVATE
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/destruction-models@/fragments\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/triposr-models@/triposr-models\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   ${DESTRUCTION_MODELS}
+  ${TRIPOSR_MODELS}
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"

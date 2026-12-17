@@ -8,6 +8,7 @@ namespace engine
 struct StaticMeshPart
 {
   std::string material;
+  bool vertexColors{};
   std::vector<float> vertices;
 };
 

@@ -38,12 +38,14 @@ layout(location=3) in vec3 iPosition;
 layout(location=4) in vec3 iScale;
 layout(location=5) in vec4 iRotationMaterial;
 layout(location=6) in vec4 iColor;
+layout(location=7) in vec3 aVertexColor;
 uniform mat4 uViewProjection;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUV;
+out vec3 vVertexColor;
 flat out vec4 vColor;
 flat out float vLayer;
 void main(){
@@ -55,6 +57,7 @@ void main(){
   vWorld=iPosition+r*(aPosition*iScale);
   vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
   vUV=aUV;
+  vVertexColor=aVertexColor;
   vLayer=iRotationMaterial.w;
   if(vLayer>=40.){
     vLayer-=40.;
@@ -129,6 +132,7 @@ precision highp sampler2DArray;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUV;
+in vec3 vVertexColor;
 flat in vec4 vColor;
 flat in float vLayer;
 uniform sampler2DArray uAlbedo;
@@ -221,10 +225,13 @@ void main(){
   if(vLayer==38.) baseLayer=30.;
   if(vLayer==39.) baseLayer=31.;
 
-  vec4 texel=texture(uAlbedo,vec3(vUV,baseLayer));
-  vec3 bump=texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
+  // Layer 41 uses opaque, interpolated linear glTF vertex colors.
+  bool vertexColored=vLayer==41.;
+  if(vertexColored) baseLayer=0.;
+  vec4 texel=vertexColored?vec4(1.):texture(uAlbedo,vec3(vUV,baseLayer));
+  vec3 bump=vertexColored?vec3(0.,0.,1.):texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
   bump.xy*=normalStrength(baseLayer);
-  vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
+  vec3 surfaceColor=vertexColored?max(vVertexColor,vec3(0.)):pow(max(texel.rgb,vec3(0.)),vec3(2.2));
   float weight=0.;
   float secondaryLayer=25.;
   if(vLayer==5.&&geometricNormal.z>.95){
@@ -250,7 +257,7 @@ void main(){
     bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
   }
 
-  if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
+  if(!vertexColored && uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
   if(texel.a<.035) discard;
   vec3 base=surfaceColor*pow(max(vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
@@ -493,22 +500,29 @@ auto quadVertices() -> std::vector<float>
 
 OpenGLRenderer::~OpenGLRenderer() = default;
 
-auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vertices) -> void
+auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vertices,
+                                      bool vertexColors) -> void
 {
-  batch.vertexCount=static_cast<GLsizei>(vertices.size()/8U);
+  const auto elements=vertexColors?11U:8U;
+  batch.vertexCount=static_cast<GLsizei>(vertices.size()/elements);
   glGenVertexArrays(1,&batch.vao);
   glGenBuffers(1,&batch.vertices);
   glGenBuffers(1,&batch.instances);
   glBindVertexArray(batch.vao);
   glBindBuffer(GL_ARRAY_BUFFER,batch.vertices);
   glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(vertices.size()*sizeof(float)),vertices.data(),GL_STATIC_DRAW);
-  constexpr GLsizei stride=8*static_cast<GLsizei>(sizeof(float));
+  const auto stride=static_cast<GLsizei>(elements*sizeof(float));
   glEnableVertexAttribArray(0);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,nullptr);
   glEnableVertexAttribArray(1);
   glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(3U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
   glEnableVertexAttribArray(2);
   glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(6U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
+  if (vertexColors)
+  {
+    glEnableVertexAttribArray(7);
+    glVertexAttribPointer(7,3,GL_FLOAT,GL_FALSE,stride,reinterpret_cast<const void*>(8U*sizeof(float))); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
+  }
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
   // Allocate instance storage on demand, rather than reserving 60000 for every model part.
   constexpr std::array offsets{offsetof(Instance,position),offsetof(Instance,scale),
@@ -602,7 +616,10 @@ auto OpenGLRenderer::initializeModels() -> bool
     "/fragments/stool-fragment-0-3.glb",
     "/fragments/stool-fragment-0-4.glb",
     "/fragments/stool-fragment-0-5.glb",
-    "/fragments/stool-fragment-0-6.glb"};
+    "/fragments/stool-fragment-0-6.glb",
+    "/triposr-models/player.glb",
+    "/triposr-models/chainsaw.glb"};
+  static_assert(paths.size()==static_cast<std::size_t>(Model::Count));
   for (std::size_t index=0; index<paths.size(); ++index)
   {
     const auto model=loadStaticMesh(paths.at(index));
@@ -624,8 +641,8 @@ auto OpenGLRenderer::initializeModels() -> bool
       else if (source.material=="bed-top") layer=21.0F;
       else if (source.material=="cabinet-front") layer=22.0F;
       auto& part=parts.emplace_back();
-      part.material=layer+40.0F;
-      initializeBatch(part.batch,source.vertices);
+      part.material=source.vertexColors?81.0F:layer+40.0F;
+      initializeBatch(part.batch,source.vertices,source.vertexColors);
     }
     std::cout<<"GLB loaded: "<<paths.at(index)<<" ("<<parts.size()<<" primitives)\n";
   }

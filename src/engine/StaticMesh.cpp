@@ -26,16 +26,20 @@ auto appendPrimitive(const cgltf_primitive& primitive, const glm::mat4& world,
   const auto* positions=cgltf_find_accessor(&primitive,cgltf_attribute_type_position,0);
   const auto* normals=cgltf_find_accessor(&primitive,cgltf_attribute_type_normal,0);
   const auto* uvs=cgltf_find_accessor(&primitive,cgltf_attribute_type_texcoord,0);
-  if (positions==nullptr || normals==nullptr || uvs==nullptr) return false;
-  if (positions->count!=normals->count || positions->count!=uvs->count) return false;
+  const auto* colors=cgltf_find_accessor(&primitive,cgltf_attribute_type_color,0);
+  if (positions==nullptr || normals==nullptr || (uvs==nullptr && colors==nullptr)) return false;
+  if (positions->count!=normals->count ||
+      (uvs!=nullptr && positions->count!=uvs->count) ||
+      (colors!=nullptr && (positions->count!=colors->count ||
+        (colors->type!=cgltf_type_vec3 && colors->type!=cgltf_type_vec4)))) return false;
   const auto count=primitive.indices!=nullptr ? primitive.indices->count : positions->count;
   if (count==0 || count%3U!=0U || count>3000000U) return false;
   const glm::mat3 linear{world};
   if (std::abs(glm::determinant(linear))<1.e-8F) return false;
   const auto normalMatrix=glm::transpose(glm::inverse(linear));
   StaticMeshPart part{.material=primitive.material!=nullptr && primitive.material->name!=nullptr
-    ? std::string{primitive.material->name} : std::string{},.vertices={}};
-  part.vertices.reserve(count*8U);
+    ? std::string{primitive.material->name} : std::string{},.vertexColors=colors!=nullptr,.vertices={}};
+  part.vertices.reserve(count*(part.vertexColors?11U:8U));
   for (cgltf_size i=0;i<count;++i)
   {
     const auto index=primitive.indices!=nullptr ? cgltf_accessor_read_index(primitive.indices,i) : i;
@@ -45,7 +49,7 @@ auto appendPrimitive(const cgltf_primitive& primitive, const glm::mat4& world,
     std::array<float,2> uv{};
     if (cgltf_accessor_read_float(positions,index,p.data(),p.size())==0 ||
         cgltf_accessor_read_float(normals,index,n.data(),n.size())==0 ||
-        cgltf_accessor_read_float(uvs,index,uv.data(),uv.size())==0) return false;
+        (uvs!=nullptr && cgltf_accessor_read_float(uvs,index,uv.data(),uv.size())==0)) return false;
     const auto position=world*glm::vec4{p.at(0),p.at(1),p.at(2),1.0F};
     const auto transformed=normalMatrix*glm::vec3{n.at(0),n.at(1),n.at(2)};
     if (glm::dot(transformed,transformed)<1.e-10F) return false;
@@ -53,6 +57,12 @@ auto appendPrimitive(const cgltf_primitive& primitive, const glm::mat4& world,
     // glTF Y-up, OpenGL world Z-up; image upload flips the V coordinate.
     part.vertices.insert(part.vertices.end(),{position.x,-position.z,position.y,
       normal.x,-normal.z,normal.y,uv.at(0),1.0F-uv.at(1)});
+    if (colors!=nullptr)
+    {
+      std::array<float,4> color{};
+      if (cgltf_accessor_read_float(colors,index,color.data(),color.size())==0) return false;
+      part.vertices.insert(part.vertices.end(),{color.at(0),color.at(1),color.at(2)});
+    }
   }
   output.push_back(std::move(part));
   return true;

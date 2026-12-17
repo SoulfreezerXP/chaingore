@@ -170,68 +170,29 @@ auto modelPart(engine::RenderQueue& queue,engine::Model model,glm::vec3 position
   queue.addModel(model,{.position=position,.scale=scale,.rotationMaterial=rotation,.color=color});
 }
 
+// Visual feasibility trial: the imported player remains in its source A-pose.
+// Gameplay, collision, camera and the saw's reach are unchanged.
 auto actor(engine::RenderQueue& queue,glm::vec2 position,float angle,float phase,float sawAngle,float sawLength,float sawHeight,float deploy,bool cutting) -> void
 {
   const auto forward=direction(angle);
-  const glm::vec2 right{-forward.y,forward.x};
-  const auto point=[&](float f,float r,float z) -> glm::vec3
-  {
-    return {position+forward*f+right*r,z};
-  };
   const float bob=std::sin(phase*2.0F)*.035F;
-  const glm::vec4 coat{.86F,.90F,.78F,0};
-  const glm::vec4 dark{.68F,.72F,.70F,0};
-  const glm::vec4 skin{.98F,.91F,.83F,0};
-  const glm::vec4 steel{.73F,.78F,.82F,0};
-  modelPart(queue,engine::Model::ActorTorso,point(0,0,.91F+bob),{.56F,.67F,.77F},{angle,0,0,0},coat);
-  modelPart(queue,engine::Model::ActorHead,point(.10F,0,1.49F+bob),{.45F,.46F,.48F},{angle,0,0,0},skin);
-  for (const int i : {-1,1})
-  {
-    const auto side=static_cast<float>(i);
-    const auto swing=std::sin(phase)*side*.24F;
-    modelPart(queue,engine::Model::ActorLeg,point(swing*.45F,side*.17F,.43F),{.24F,.27F,.67F},{angle,swing,0,4},dark);
-    modelPart(queue,engine::Model::ActorBoot,point(swing+.08F,side*.17F,.13F),{.40F,.28F,.25F},{angle,0,0,3},dark);
-    modelPart(queue,engine::Model::ActorArm,point(.14F,side*.36F,1.12F+bob),{.28F,.29F,.47F},{angle,-.40F,0,4},coat);
-  }
+  const glm::vec4 originalColor{1,1,1,0};
+  modelPart(queue,engine::Model::ImportedPlayer,{position,bob},{1,1,1},
+    {angle,0,0,0},originalColor);
   if (deploy<.05F)
   {
-    const auto back=point(-.38F,0,1.10F+bob);
-    modelPart(queue,engine::Model::SawHousing,back,{.42F,.46F,.48F},{angle,0,0,13},{.94F,.91F,.86F,0});
-    const auto blade=std::min(sawLength,.93F);
-    modelPart(queue,engine::Model::SawBlade,back+glm::vec3{0,0,.24F+blade*.5F},{blade,.29F,.12F},
-      {angle,-pi*.5F,0,3},steel);
+    const auto back=position-forward*.50F;
+    modelPart(queue,engine::Model::ImportedSaw,{back,.70F+bob},
+      {1.17F,1.17F,1.17F},{angle,-pi*.5F,0,0},originalColor);
     return;
   }
-  sawLength=std::lerp(std::min(sawLength,.93F),sawLength,deploy);
   const auto sawDir=direction(sawAngle);
-  const glm::vec2 sawRight{-sawDir.y,sawDir.x};
-  const auto sawPoint=[&](float f,float r,float z) -> glm::vec3
-  {
-    return {position+sawDir*f+sawRight*r,z+bob+sawHeight-.98F};
-  };
-  for (const int i : {-1,1})
-  {
-    const auto side=static_cast<float>(i);
-    const auto start=point(.15F,side*.33F,1.08F+bob);
-    const auto end=sawPoint(.58F,side*.16F,.98F);
-    const auto delta=end-start;
-    const auto horizontal=glm::length(glm::vec2{delta.x,delta.y});
-    modelPart(queue,engine::Model::ActorForearm,(start+end)*.5F,{glm::length(delta)+.16F,.21F,.21F},
-      {std::atan2(delta.y,delta.x),-std::atan2(delta.z,horizontal),0,4},coat);
-    modelPart(queue,engine::Model::ActorHand,end,{.21F,.20F,.20F},{sawAngle,0,0,17},skin);
-  }
-  modelPart(queue,engine::Model::SawHousing,sawPoint(.61F,0,.98F),{.64F,.47F,.45F},{sawAngle,0,0,0},{.94F,.91F,.86F,0});
-  modelPart(queue,engine::Model::SawBlade,sawPoint(.91F+sawLength*.5F,0,.98F),{sawLength,.31F,.15F},{sawAngle,0,0,0},steel);
-  modelPart(queue,engine::Model::SawTip,sawPoint(.91F+sawLength,0,.98F),{.31F,.31F,.15F},{sawAngle,0,0,0},steel);
-  const auto teeth=static_cast<int>(sawLength/.14F);
-  for (int i=0;i<teeth;++i)
-  {
-    const float f=.94F+static_cast<float>(i)*.14F+std::fmod(cutting?phase*.1F:0.0F,.12F);
-    for (const float side : {-.17F,.17F})
-    {
-      modelPart(queue,engine::Model::SawTooth,sawPoint(f,side,.98F),{.12F,.10F,.19F},{sawAngle,0,0,3},{.85F,.87F,.89F,0});
-    }
-  }
+  const auto root=position+sawDir*.28F;
+  const float blade=std::lerp(std::min(sawLength,.93F),sawLength,deploy);
+  const float vibration=cutting?std::sin(phase*24.0F)*.012F:0.0F;
+  // The unrigged tool is independently posed, not attached to animated hands.
+  modelPart(queue,engine::Model::ImportedSaw,{root,sawHeight+bob+vibration},
+    {blade+.78F,1.17F,1.17F},{sawAngle,0,0,0},originalColor);
 }
 } // namespace
 
