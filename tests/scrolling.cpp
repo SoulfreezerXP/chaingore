@@ -147,11 +147,13 @@ auto testScrolling() -> void
   // clear lower center, preserved upper band, neighboring intact wall.
   const auto wallAt = [ & ]( float y, float z ) -> bool
   {
+    const auto walls = queue.boxes().find( 29U );
+    if ( walls == queue.boxes().end() ) return false;
     return std::ranges::any_of(
-        queue.visible().boxes,
+        walls->second,
         [ y, z ]( const engine::Instance& box ) -> bool
         {
-          return box.material == 29 &&
+          return box.material == 29U &&
                  std::abs( box.position.x - 1.0F ) < .001F &&
                  std::abs( box.position.y - y ) < box.scale.y * .5F &&
                  std::abs( box.position.z - z ) < box.scale.z * .5F;

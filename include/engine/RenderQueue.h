@@ -6,6 +6,7 @@
 #include <glm/vec3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
+#include <map>
 #include <vector>
 
 #include "engine/Model3D.h"
@@ -33,11 +34,13 @@ struct Light
   glm::vec4 colorStrength{};
 };
 
+using PrimitiveBatches = std::map<MaterialID, std::vector<Instance>>;
+
 struct OpaqueInstances
 {
   std::vector<std::vector<Instance>> models;
-  std::vector<Instance> boxes;
-  std::vector<Instance> spheres;
+  PrimitiveBatches boxes;
+  PrimitiveBatches spheres;
 };
 
 class RenderQueue
@@ -59,15 +62,15 @@ public:
   {
     if ( mesh == Mesh::Box )
     {
-      opaque().boxes.push_back( instance );
+      opaque().boxes[ instance.material ].push_back( instance );
     }
     else if ( mesh == Mesh::Sphere )
     {
-      opaque().spheres.push_back( instance );
+      opaque().spheres[ instance.material ].push_back( instance );
     }
     else if ( mesh == Mesh::Particle )
     {
-      if ( !m_shadowOnly ) m_particles.push_back( instance );
+      if ( !m_shadowOnly ) m_particles[ instance.material ].push_back( instance );
     }
     else
     {
@@ -116,9 +119,15 @@ public:
   {
     return static_cast<float>( m_width ) / static_cast<float>( m_height );
   }
-  [[nodiscard]] auto particles() const -> const std::vector<Instance>&
+  [[nodiscard]] auto particles() const -> const PrimitiveBatches&
   {
     return m_particles;
+  }
+  [[nodiscard]] auto particleCount() const -> std::size_t
+  {
+    std::size_t count = 0;
+    for ( const auto& entry : m_particles ) count += entry.second.size();
+    return count;
   }
   auto setCamera( glm::vec3 target ) -> void { m_camera = target; }
   auto setNormalMapping( bool enabled ) -> void { m_normalMapping=enabled; }
@@ -126,11 +135,11 @@ public:
   auto setAlpha( float alpha ) -> void { m_alpha = alpha; }
   [[nodiscard]] auto alpha() const -> float { return m_alpha; }
   [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
-  [[nodiscard]] auto boxes() const -> const std::vector<Instance>&
+  [[nodiscard]] auto boxes() const -> const PrimitiveBatches&
   {
     return m_visible.boxes;
   }
-  [[nodiscard]] auto spheres() const -> const std::vector<Instance>&
+  [[nodiscard]] auto spheres() const -> const PrimitiveBatches&
   {
     return m_visible.spheres;
   }
@@ -142,13 +151,13 @@ public:
   {
     for ( auto* batch : { &m_visible, &m_casters } )
     {
-      batch->boxes.clear();
-      batch->spheres.clear();
+      for ( auto& entry : batch->boxes ) entry.second.clear();
+      for ( auto& entry : batch->spheres ) entry.second.clear();
       for ( auto& instances : batch->models ) instances.clear();
     }
     m_shadowOnly = false;
     m_quads.clear();
-    m_particles.clear();
+    for ( auto& entry : m_particles ) entry.second.clear();
     m_transparent.clear();
     m_lightCount=0;
     m_lights = {};
@@ -163,7 +172,7 @@ private:
   OpaqueInstances m_casters;
   bool m_shadowOnly{};
   std::vector<Instance> m_quads;
-  std::vector<Instance> m_particles;
+  PrimitiveBatches m_particles;
   std::array<Light, maxPointLights> m_lights{};
   std::vector<Instance> m_transparent;
   glm::vec3 m_ambient{.34F,.36F,.39F};

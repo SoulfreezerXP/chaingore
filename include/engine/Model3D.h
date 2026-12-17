@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <memory>
@@ -50,10 +51,14 @@ struct Material
   float frequency{ 1.F };
   float gloss{ .075F };
   float specular{ .12F };
-  int side{ -1 };
+  std::optional<MaterialID> side;
   TextureRef secondary;
   TextureRef secondaryNormal;
   TextureRef mask;
+  // Mapping parameters for the existing terrain/vertical blend techniques.
+  // XY: offset in source coordinates; ZW: span. Fade is in world units.
+  glm::vec4 maskMapping{ 0, 0, 1, 1 };
+  glm::vec2 blendFade{ 0, 1 };
   float secondaryStrength{ 1.F };
   float normalScale{ 1.F };
   bool clampU{};

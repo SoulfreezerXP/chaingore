@@ -51,6 +51,8 @@ auto SceneAssets::loadSurfaces() -> bool
   {
     const auto prefix = std::string{ "/assets/shared_textures/" } + name;
     engine::Material material;
+    material.alphaMode = engine::AlphaMode::Mask;
+    material.alphaCutoff = .035F;
     material.albedo = m_textures.loadPNG( prefix + "-color.png" );
     const auto normal = prefix + "-normal.png";
     material.normalMap = m_textures.find( normal );
@@ -73,6 +75,8 @@ auto SceneAssets::loadSurfaces() -> bool
   ground.secondary = sources.at( 25 ).albedo;
   ground.secondaryNormal = sources.at( 25 ).normalMap;
   ground.mask = sources.at( 27 ).albedo;
+  ground.maskMapping = { 25.F, 25.F, 50.F, 50.F };
+  ground.blendFade = { 17.F, 25.F };
   ground.secondaryStrength = .55F;
   ground.normalScale = .55F;
   ground.gloss = .008F;
@@ -85,6 +89,7 @@ auto SceneAssets::loadSurfaces() -> bool
   wall.secondary = sources.at( 26 ).albedo;
   wall.secondaryNormal = sources.at( 26 ).normalMap;
   wall.mask = sources.at( 28 ).albedo;
+  wall.maskMapping = { 0, 0, .75F * 7.F, 2.8F };
   wall.secondaryStrength = .7F;
   m_surfaces.at( 38 ) = sources.at( 30 );
   m_surfaces.at( 39 ) = sources.at( 31 );
@@ -104,7 +109,7 @@ auto SceneAssets::loadSurfaces() -> bool
   for ( auto id : { 7U, 16U, 39U } )
   {
     auto& mat = m_surfaces.at( id );
-    mat.side = 14;
+    mat.side = 14U;
     mat.normalScale = 1.35F;
     mat.uv = { .5F / 512, .5F / 512, 511.F / 512, 267.F / 512 };
   }

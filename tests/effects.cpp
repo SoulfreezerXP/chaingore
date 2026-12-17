@@ -96,7 +96,7 @@ auto main() -> int
   effects.emit(game::ParticleType::Blood,{0,0,.8F},160);
   queue.clear();
   effects.draw( queue, surfaces, 1.0F );
-  require( queue.particles().size() == 160 && queue.quads().empty(),
+  require( queue.particleCount() == 160 && queue.quads().empty(),
            "Airborne blood uses the volumetric particle batch" );
   for (int i=0;i<130;++i) effects.update(surfaces,.02F);
   require(effects.surfaceDecalCount()>0,"Blood must attach to a contacted wall");

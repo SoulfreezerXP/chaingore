@@ -7,6 +7,8 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <map>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include "engine/Model3D.h"
@@ -64,12 +66,16 @@ private:
   };
   struct Binding
   {
-    glm::vec4 layers{};
-    glm::vec4 mapping{};
-    glm::vec4 uv{};
-    glm::vec4 lighting{};
-    glm::vec4 blend{};
-    glm::vec4 colorRegion{}, normalRegion{};
+    glm::vec4 layers{}, mapping{}, uv{}, lighting{}, blend{};
+    glm::vec4 colorRegion{}, normalRegion{}, baseColor{}, wrap{};
+    glm::vec4 secondaryRegion{}, secondaryNormalRegion{}, maskRegion{};
+    glm::vec4 maskMapping{}, fade{};
+  };
+  static_assert( sizeof( Binding ) == 14U * sizeof( glm::vec4 ) );
+  struct MaterialBinding
+  {
+    Binding style;
+    std::array<GPUTexture, 5> textures;
   };
   using ModelParts = std::vector<ModelPart>;
   const TextureStore& m_textureStore;
@@ -78,8 +84,6 @@ private:
   std::map<ModelID, ModelParts> m_models;
   std::vector<GPUTexture> m_gpuTextures;
   std::vector<TexturePage> m_texturePages;
-  static constexpr std::size_t maxStyles = 96;
-  std::array<bool, maxStyles> m_uploaded{};
   GLuint m_styles{};
   GLuint m_tiles{};
   GLint m_nextLayer{};
@@ -87,22 +91,22 @@ private:
   std::size_t m_meshUploads{}, m_textureUploads{};
   auto initializeModel( ModelID id ) -> bool;
   auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
-  auto bindMaterial( const Material& mat, GLuint& currentColor,
-                     GLuint& currentNormal ) -> bool;
+  [[nodiscard]] auto resolveMaterial( const Material& material )
+      -> std::optional<MaterialBinding>;
+  auto bindMaterial( const Material& material ) -> bool;
+  auto bindSurface( MaterialID id ) -> bool;
+  auto drawPrimitiveBatches( const Batch& batch, const PrimitiveBatches& groups,
+                             bool depth ) -> void;
+  auto drawOrderedPrimitives( const Batch& batch, std::span<const Instance> instances ) -> void;
   auto drawTransparent( const RenderQueue& queue, glm::vec3 direction ) -> void;
-  GLint m_maskEnabled{}, m_maskUV{}, m_maskRegion{}, m_maskParams{},
-      m_maskWrap{};
-  auto prepareSurfaces( const RenderQueue& queue ) -> void;
+  GLint m_maskEnabled{};
+  auto prepareTextures( const RenderQueue& queue ) -> void;
+  auto generateMipmaps() -> void;
   auto gpuTexture( TextureID id ) -> GPUTexture;
-  auto bindTiles() const -> void;
-  GLint m_modelStyle{}, m_modelUV{}, m_modelLighting{}, m_modelLayers{},
-      m_modelBase{}, m_modelWrap{};
-  GLint m_modelColorRegion{};
-  GLint m_modelNormalRegion{};
 
   static auto initializeBatch( Batch& batch, const Mesh3D& geometry ) -> void;
   static auto drawBatch( const Batch& batch,
-                         const std::vector<Instance>& instances ) -> void;
+                         std::span<const Instance> instances ) -> void;
   GLuint m_program{};
 
   Batch m_box;

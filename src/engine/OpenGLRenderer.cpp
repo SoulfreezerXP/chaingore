@@ -17,7 +17,9 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <limits>
-#include <numbers>
+#include <optional>
+#include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -41,15 +43,15 @@ layout(location=3) in vec3 iPosition;
 layout(location=8) in mat4 iWorld;
 layout(location=4) in vec3 iScale;
 layout(location=5) in vec3 iRotation;
-layout(location=12) in uint iMaterial;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
 uniform mat4 uViewProjection;
-struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;vec4 colorRegion;vec4 normalRegion;};
-layout(std140) uniform Styles{Style styles[96];};
-uniform bool uModelStyle;
-uniform vec4 uModelUV,uModelLighting,uModelLayers;
-flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion;
+struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
+  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
+  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
+  vec4 maskMapping;vec4 fade;};
+layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
+flat out int vSide;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -57,7 +59,6 @@ out vec3 vNormal;
 out vec2 vUV;
 out vec4 vVertexColor;
 flat out vec4 vColor;
-flat out float vLayer;
 void main(){
   vec3 c=cos(iRotation),s=sin(iRotation);
   mat3 rz=mat3(c.x,s.x,0.,-s.x,c.x,0.,0.,0.,1.);
@@ -72,27 +73,20 @@ void main(){
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
-  if(uModelStyle){
-    vLayer=0.;vColorRegion=vec4(0.);vNormalRegion=vec4(0.);
-    vUV=uModelUV.xy+aUV*uModelUV.zw;
-    vLayers=uModelLayers;vLighting=uModelLighting;vBlend=vec4(0.);
-  }else{
-    Style style=styles[int(iMaterial)];
-    if(style.mapping.w>=0.&&aNormal.z<.5)style=styles[int(style.mapping.w)];
-    vColorRegion=style.colorRegion;vNormalRegion=style.normalRegion;vLayers=style.layers;vLighting=style.lighting;vBlend=style.blend;
-    vLayer=style.mapping.x;
-    float rate=style.mapping.z;
-    if(style.mapping.y==1.){
-      vec3 n=abs(vNormal);
-      vUV=(n.z>.5?vWorld.xy:(n.x>.5?vWorld.yz:vWorld.xz))*rate;
-    }else if(style.mapping.y==2.&&abs(vNormal.z)>.95)vUV=vWorld.xy*rate;
-    else if(style.mapping.y==3.){
-      vec3 n=abs(aNormal);
-      vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
-      vUV=aUV*max(span*rate,vec2(1.));
-    }
-    vUV=style.uv.xy+vUV*style.uv.zw;
+  Style style=primaryStyle;
+  vSide=0;
+  if(primaryStyle.mapping.w>.5&&aNormal.z<.5){style=sideStyle;vSide=1;}
+  float rate=style.mapping.z;
+  if(style.mapping.y==1.){
+    vec3 n=abs(vNormal);
+    vUV=(n.z>.5?vWorld.xy:(n.x>.5?vWorld.yz:vWorld.xz))*rate;
+  }else if(style.mapping.y==2.&&abs(vNormal.z)>.95)vUV=vWorld.xy*rate;
+  else if(style.mapping.y==3.){
+    vec3 n=abs(aNormal);
+    vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
+    vUV=aUV*max(span*rate,vec2(1.));
   }
+  vUV=style.uv.xy+vUV*style.uv.zw;
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -105,22 +99,28 @@ in vec3 vNormal;
 in vec2 vUV;
 in vec4 vVertexColor;
 flat in vec4 vColor;
-flat in float vLayer;
-uniform sampler2DArray uAlbedo;
-uniform sampler2DArray uNormal;
+flat in int vSide;
+uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
+uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
 uniform bool uNormalEnabled;
-flat in vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion;
-uniform bool uModelStyle;
-uniform vec4 uModelBase,uModelWrap,uModelColorRegion,uModelNormalRegion;
+struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
+  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
+  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
+  vec4 maskMapping;vec4 fade;};
+layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
 const float TERRAIN=1.,VERTICAL_BLEND=2.,FLAME=3.,SMOKE=4.,GLASS=5.,STAIN=6.;
-vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer){
-  vec2 mode=uModelStyle?uModelWrap.xy:vec2(0.);
+vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer,vec2 uv,vec2 wrapMode){
   if(region.z==1.&&region.w==1.){
-    vec2 uv=mix(vUV,clamp(vUV,uModelWrap.zw,1.-uModelWrap.zw),mode);
-    return texture(images,vec3(uv,layer));
+    vec2 inset=.5/vec2(textureSize(images,0).xy);
+    return texture(images,vec3(mix(uv,clamp(uv,inset,1.-inset),wrapMode),layer));
   }
-  vec2 logical=mix(fract(vUV),clamp(vUV,0.,1.),mode);
+  vec2 logical=mix(fract(uv),clamp(uv,0.,1.),wrapMode);
   return textureLod(images,vec3(region.xy+logical*region.zw,layer),0.);
+}
+vec4 samplePair(highp sampler2DArray primaryImage,highp sampler2DArray sideImage,
+                vec4 region,float layer,vec2 uv,vec2 wrapMode){
+  if(vSide==0)return sampleImage(primaryImage,region,layer,uv,wrapMode);
+  return sampleImage(sideImage,region,layer,uv,wrapMode);
 }
 uniform sampler2D uShadow;
 in vec4 vShadow;
@@ -141,6 +141,10 @@ float visibility(vec3 n,vec3 key){
   return sum/9.;
 }
 void main(){
+  Style style=primaryStyle;
+  if(vSide!=0)style=sideStyle;
+  float vLayer=style.mapping.x;
+  vec4 vLayers=style.layers,vLighting=style.lighting,vBlend=style.blend;
   if(vLayer==FLAME){
     vec2 p=vec2(vUV.x*2.-1.,vUV.y);
     float t=vColor.a;
@@ -194,43 +198,40 @@ void main(){
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
-  vec4 texel=vLayers.x<0.?vec4(1.):sampleImage(uAlbedo,uModelStyle?uModelColorRegion:vColorRegion,vLayers.x);
-  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):sampleImage(uNormal,uModelStyle?uModelNormalRegion:vNormalRegion,vLayers.y).rgb*2.-1.;
+  vec4 texel=vLayers.x<0.?vec4(1.):samplePair(uAlbedo,uSideAlbedo,style.colorRegion,vLayers.x,vUV,style.wrap.xy);
+  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):samplePair(uNormal,uSideNormal,style.normalRegion,vLayers.y,vUV,style.wrap.xy).rgb*2.-1.;
   bump.xy*=vLighting.x;
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
-  if(uModelStyle){
-    surfaceColor*=vVertexColor.rgb*uModelBase.rgb;
-    texel.a*=vVertexColor.a*uModelBase.a;
-    if(vLayers.z==0.)texel.a=1.;
-    if(vLayers.z==1.&&texel.a<vLayers.w)discard;
-  }
+  surfaceColor*=vVertexColor.rgb*style.baseColor.rgb;
+  texel.a*=vVertexColor.a*style.baseColor.a;
+  if(vLayers.z==0.)texel.a=1.;
+  if(vLayers.z==1.&&texel.a<vLayers.w)discard;
   float weight=0.;
 
   if(vLayer==TERRAIN&&geometricNormal.z>.95){
     // Fade the original courtyard into branching dirt tracks in world space.
-    vec2 maskUV=clamp((vWorld.xy+25.)/50.,vec2(.5/512.),vec2(511.5/512.));
+    vec2 maskUV=(vWorld.xy+style.maskMapping.xy)/style.maskMapping.zw;
     vec2 world=vWorld.xy;
-    float outer=smoothstep(17.,25.,max(abs(world.x),abs(world.y)));
+    float outer=smoothstep(style.fade.x,style.fade.y,max(abs(world.x),abs(world.y)));
     vec2 tracks=abs(world+1.5*sin(world.yx*.14));
     float edge=.26*sin(world.x*3.1)*cos(world.y*2.7);
     float path=1.-smoothstep(1.1,2.4,min(tracks.x,tracks.y)+edge);
-    weight=mix(texture(uAlbedo,vec3(maskUV,vBlend.z)).r,path*.83,outer);
+    weight=mix(samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
   }else if(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5){
     // World-aligned wall masks stay fixed when the destructible spans split.
-    vec2 maskUV=vec2(vUV.x/(.75*7.),clamp(vWorld.z/2.8,.5/512.,511.5/512.));
-    weight=texture(uAlbedo,vec3(maskUV,vBlend.z)).r;
+    vec2 maskUV=(vec2(vUV.x,vWorld.z)+style.maskMapping.xy)/style.maskMapping.zw;
+    weight=samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(0.,1.)).r;
 
   }
   if((vLayer==TERRAIN&&geometricNormal.z>.95)||(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5)){
-    vec3 otherColor=texture(uAlbedo,vec3(vUV,vBlend.x)).rgb;
-    vec3 otherNormal=texture(uNormal,vec3(vUV,vBlend.y)).rgb*2.-1.;
+    vec3 otherColor=samplePair(uSecondary,uSideSecondary,style.secondaryRegion,vBlend.x,vUV,style.wrap.xy).rgb;
+    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,style.secondaryNormalRegion,vBlend.y,vUV,style.wrap.xy).rgb*2.-1.;
     surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
     otherNormal.xy*=vBlend.w;
     bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
   }
 
   if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
-  if(!uModelStyle&&texel.a<.035) discard;
   vec3 base=surfaceColor*pow(max(vColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
@@ -281,26 +282,34 @@ constexpr GLsizei shadowSize = 2048;
 constexpr auto depthSource = R"GLSL(#version 300 es
 precision highp float;
 precision highp sampler2DArray;
-uniform sampler2DArray uMask;
-uniform bool uModelStyle;
-uniform vec4 uMaskRegion,uMaskParams;
-uniform vec2 uMaskWrap;
+uniform sampler2DArray uAlbedo,uSideAlbedo;
+uniform bool uMaskEnabled;
+struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
+  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
+  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
+  vec4 maskMapping;vec4 fade;};
+layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
 in vec2 vUV;
 in vec4 vVertexColor;
-void main(){
-  if(!uModelStyle)return;
-  float opacity=vVertexColor.a*uMaskParams.y;
-  if(uMaskParams.x>=0.){
-    vec2 uv=mix(fract(vUV),clamp(vUV,0.,1.),uMaskWrap);
-    if(uMaskRegion.zw==vec2(1.)){
-      vec2 inset=.5/vec2(textureSize(uMask,0).xy);
-      uv=mix(vUV,clamp(vUV,inset,1.-inset),uMaskWrap);
-      opacity*=texture(uMask,vec3(uv,uMaskParams.x)).a;
-    }else{
-      opacity*=textureLod(uMask,vec3(uMaskRegion.xy+uv*uMaskRegion.zw,uMaskParams.x),0.).a;
-    }
+flat in int vSide;
+float opacityAt(highp sampler2DArray image,Style style){
+  vec4 region=style.colorRegion;
+  if(region.z==1.&&region.w==1.){
+    vec2 inset=.5/vec2(textureSize(image,0).xy);
+    vec2 uv=mix(vUV,clamp(vUV,inset,1.-inset),style.wrap.xy);
+    return texture(image,vec3(uv,style.layers.x)).a;
   }
-  if(opacity<uMaskParams.z)discard;
+  vec2 uv=mix(fract(vUV),clamp(vUV,0.,1.),style.wrap.xy);
+  return textureLod(image,vec3(region.xy+uv*region.zw,style.layers.x),0.).a;
+}
+void main(){
+  if(!uMaskEnabled)return;
+  Style style=primaryStyle;
+  if(vSide!=0)style=sideStyle;
+  float opacity=vVertexColor.a*style.baseColor.a;
+  if(style.layers.x>=0.)
+    opacity*=vSide==0?opacityAt(uAlbedo,style):opacityAt(uSideAlbedo,style);
+  if(opacity<style.layers.w)discard;
 }
 )GLSL";
 
@@ -386,15 +395,11 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
                            std::bit_cast<const void*>( offsets[ i ] ) );
     glVertexAttribDivisor( location, 1 );
   }
-  glEnableVertexAttribArray( 12 );
-  glVertexAttribIPointer( 12, 1, GL_UNSIGNED_INT, static_cast<GLsizei>( sizeof( Instance ) ),
-                          std::bit_cast<const void*>( offsetof( Instance, material ) ) );
-  glVertexAttribDivisor( 12, 1 );
   glBindVertexArray( 0 );
 }
 
 auto OpenGLRenderer::drawBatch( const Batch& batch,
-                                const std::vector<Instance>& instances ) -> void
+                                std::span<const Instance> instances ) -> void
 {
   if ( instances.empty() )
   {
@@ -458,14 +463,6 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
   return true;
 }
 
-auto OpenGLRenderer::bindTiles() const -> void
-{
-  for ( const auto unit : { GL_TEXTURE0, GL_TEXTURE1 } )
-  {
-    glActiveTexture( static_cast<GLenum>( unit ) );
-    glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
-  }
-}
 auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
 {
   if ( id == 0 ) return {};
@@ -576,123 +573,164 @@ auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
   ++m_textureUploads;
   return result;
 }
-auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
+auto OpenGLRenderer::generateMipmaps() -> void
 {
-  glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
-  const auto layer = [ this ]( const TextureRef& ref ) -> float
-  {
-    if ( !ref ) return -1.F;
-    const auto tile = gpuTexture( ref->id() );
-    return tile.handle != 0 && tile.handle == m_tiles
-               ? static_cast<float>( tile.layer )
-               : -2.F;
-  };
-  const auto upload = [ & ]( std::size_t id ) -> void
-  {
-    if ( id >= m_surfaces.size() || id >= maxStyles || m_uploaded.at( id ) )
-      return;
-    const auto& mat = m_surfaces.at( id );
-    const Binding binding{
-        .layers = { layer( mat.albedo ), layer( mat.normalMap ), 0, 0 },
-        .mapping = { static_cast<float>( mat.technique ),
-                     static_cast<float>( mat.projection ), mat.frequency,
-                     static_cast<float>( mat.side ) },
-        .uv = mat.uv,
-        .lighting = { mat.normalScale, mat.gloss, mat.specular, 0 },
-        .blend = { layer( mat.secondary ), layer( mat.secondaryNormal ),
-                   layer( mat.mask ), mat.secondaryStrength },
-        .colorRegion =
-            mat.albedo ? gpuTexture( mat.albedo->id() ).region : glm::vec4{},
-        .normalRegion = mat.normalMap ? gpuTexture( mat.normalMap->id() ).region
-                                      : glm::vec4{} };
-    if ( std::min( { binding.layers.x, binding.layers.y, binding.blend.x,
-                     binding.blend.y, binding.blend.z } ) < -1.F )
-    {
-      std::cerr << "Failed to upload surface " << id << '\n';
-      return;
-    }
-    glBufferSubData( GL_UNIFORM_BUFFER,
-                     static_cast<GLintptr>( id * sizeof( Binding ) ),
-                     sizeof( Binding ), &binding );
-    m_uploaded.at( id ) = glGetError() == GL_NO_ERROR;
-  };
-  for ( const auto* items : { &queue.boxes(), &queue.spheres(), &queue.quads(),
-                              &queue.transparent(), &queue.particles() } )
-  {
-    for ( const auto& instance : *items )
-    {
-      const auto id = static_cast<std::size_t>( instance.material );
-      if ( id >= m_surfaces.size() || id >= maxStyles )
-      {
-        std::cerr << "Invalid material " << id << '\n';
-        continue;
-      }
-      upload( id );
-      const auto side = m_surfaces.at( id ).side;
-      if ( side >= 0 ) upload( static_cast<std::size_t>( side ) );
-    }
-  }
-  for ( std::size_t id = 0; id < queue.visible().models.size(); ++id )
-  {
-    if ( queue.visible().models.at( id ).empty() || id >= m_resources.size() )
-      continue;
-    for ( const auto& part : m_resources.at( id )->meshes )
-    {
-      if ( part.material.albedo ) gpuTexture( part.material.albedo->id() );
-      if ( part.material.normalMap ) gpuTexture( part.material.normalMap->id() );
-    }
-  }
-  bindTiles();
-  if ( m_dirty )
-  {
-    glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
-    m_dirty = false;
-    std::cout << "GPU uploads: " << m_meshUploads << " meshes, "
-              << m_textureUploads << " textures, " << m_texturePages.size()
-              << " packed pages\n";
-  }
+  if ( !m_dirty ) return;
+  glActiveTexture( GL_TEXTURE0 );
+  glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
+  glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
+  m_dirty = false;
 }
-auto OpenGLRenderer::bindMaterial( const Material& mat, GLuint& currentColor,
-                                   GLuint& currentNormal ) -> bool
+
+auto OpenGLRenderer::resolveMaterial( const Material& material )
+    -> std::optional<MaterialBinding>
 {
-  const auto color = mat.albedo ? gpuTexture( mat.albedo->id() ) : GPUTexture{};
-  const auto normal =
-      mat.normalMap ? gpuTexture( mat.normalMap->id() ) : GPUTexture{};
-  if ( ( mat.albedo && !color.handle ) || ( mat.normalMap && !normal.handle ) )
+  const std::array references{ material.albedo, material.normalMap,
+                               material.secondary, material.secondaryNormal,
+                               material.mask };
+  std::array<GPUTexture, 5> textures{};
+  for ( std::size_t i = 0; i < references.size(); ++i )
   {
-    std::cerr << "Texture upload failed\n";
+    if ( !references.at( i ) ) continue;
+    textures.at( i ) = gpuTexture( references.at( i )->id() );
+    if ( !textures.at( i ).handle ) return {};
+  }
+  const auto layer = [ & ]( std::size_t i ) -> float
+  {
+    const auto& texture = textures.at( i );
+    return texture.handle ? static_cast<float>( texture.layer ) : -1.F;
+  };
+  return MaterialBinding{
+      .style = { .layers = { layer( 0 ), layer( 1 ),
+                             static_cast<float>( material.alphaMode ), material.alphaCutoff },
+                 .mapping = { static_cast<float>( material.technique ),
+                              static_cast<float>( material.projection ), material.frequency,
+                              material.side ? 1.F : 0.F },
+                 .uv = material.uv,
+                 .lighting = { material.normalScale, material.gloss, material.specular, 0 },
+                 .blend = { layer( 2 ), layer( 3 ), layer( 4 ), material.secondaryStrength },
+                 .colorRegion = textures.at( 0 ).region,
+                 .normalRegion = textures.at( 1 ).region,
+                 .baseColor = material.baseColor,
+                 .wrap = { material.clampU ? 1.F : 0.F, material.clampV ? 1.F : 0.F, 0, 0 },
+                 .secondaryRegion = textures.at( 2 ).region,
+                 .secondaryNormalRegion = textures.at( 3 ).region,
+                 .maskRegion = textures.at( 4 ).region,
+                 .maskMapping = material.maskMapping,
+                 .fade = { material.blendFade, 0, 0 } },
+      .textures = textures };
+}
+
+auto OpenGLRenderer::bindMaterial( const Material& material ) -> bool
+{
+  const auto primary = resolveMaterial( material );
+  if ( !primary )
+  {
+    std::cerr << "Material texture upload failed\n";
     return false;
   }
-  if ( color.handle && color.handle != currentColor )
+  std::optional<MaterialBinding> side;
+  if ( material.side )
   {
-    glActiveTexture( GL_TEXTURE0 );
-    glBindTexture( GL_TEXTURE_2D_ARRAY, color.handle );
-    currentColor = color.handle;
+    if ( *material.side >= m_surfaces.size() ) return false;
+    side = resolveMaterial( m_surfaces.at( *material.side ) );
+    if ( !side ) return false;
   }
-  if ( normal.handle && normal.handle != currentNormal )
+  generateMipmaps();
+  const std::array styles{ primary->style, side ? side->style : Binding{} };
+  glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
+  glBufferSubData( GL_UNIFORM_BUFFER, 0,
+                   static_cast<GLsizeiptr>( sizeof( styles ) ), styles.data() );
+  constexpr std::array<GLenum, 5> primaryUnits{ GL_TEXTURE0, GL_TEXTURE1,
+      GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5 };
+  constexpr std::array<GLenum, 5> sideUnits{ GL_TEXTURE6, GL_TEXTURE7,
+      GL_TEXTURE8, GL_TEXTURE9, GL_TEXTURE10 };
+  const auto bind = []( const std::array<GPUTexture, 5>& textures,
+                        const std::array<GLenum, 5>& units ) -> void
   {
-    glActiveTexture( GL_TEXTURE1 );
-    glBindTexture( GL_TEXTURE_2D_ARRAY, normal.handle );
-    currentNormal = normal.handle;
-  }
-  glUniform4fv( m_modelColorRegion, 1, glm::value_ptr( color.region ) );
-  glUniform4fv( m_modelNormalRegion, 1, glm::value_ptr( normal.region ) );
-  glUniform4fv( m_modelUV, 1, glm::value_ptr( mat.uv ) );
-  glUniform4fv( m_modelBase, 1, glm::value_ptr( mat.baseColor ) );
-  glUniform4f( m_modelWrap, mat.clampU ? 1.F : 0.F, mat.clampV ? 1.F : 0.F,
-               .5F / textureSize, .5F / textureSize );
-  glUniform4f( m_modelLighting, mat.normalScale, mat.gloss, mat.specular, 0 );
-  glUniform4f( m_modelLayers,
-               color.handle ? static_cast<float>( color.layer ) : -1.F,
-               normal.handle ? static_cast<float>( normal.layer ) : -1.F,
-               static_cast<float>( mat.alphaMode ), mat.alphaCutoff );
+    for ( std::size_t i = 0; i < textures.size(); ++i )
+    {
+      if ( !textures.at( i ).handle ) continue;
+      glActiveTexture( units.at( i ) );
+      glBindTexture( GL_TEXTURE_2D_ARRAY, textures.at( i ).handle );
+    }
+  };
+  bind( primary->textures, primaryUnits );
+  if ( side ) bind( side->textures, sideUnits );
   return true;
 }
+
+auto OpenGLRenderer::bindSurface( MaterialID id ) -> bool
+{
+  if ( id >= m_surfaces.size() )
+  {
+    std::cerr << "Unknown material " << id << '\n';
+    return false;
+  }
+  return bindMaterial( m_surfaces.at( id ) );
+}
+
+auto OpenGLRenderer::prepareTextures( const RenderQueue& queue ) -> void
+{
+  // Resolve only materials submitted in this frame, before generating
+  // mipmaps. Repeated resolution hits the virtual-ID cache.
+  const auto prepare = [ this ]( const Material& material ) -> void
+  {
+    static_cast<void>( resolveMaterial( material ) );
+    if ( material.side && *material.side < m_surfaces.size() )
+      static_cast<void>( resolveMaterial( m_surfaces.at( *material.side ) ) );
+  };
+  std::set<MaterialID> used;
+  for ( const auto* groups : { &queue.boxes(), &queue.spheres(), &queue.particles() } )
+    for ( const auto& entry : *groups )
+      if ( !entry.second.empty() ) used.insert( entry.first );
+  for ( const auto* instances : { &queue.quads(), &queue.transparent() } )
+    for ( const auto& instance : *instances ) used.insert( instance.material );
+  for ( const auto id : used )
+    if ( id < m_surfaces.size() ) prepare( m_surfaces.at( id ) );
+  const auto models = [ & ]( const OpaqueInstances& batches, bool shadowOnly ) -> void
+  {
+    for ( std::size_t id = 0; id < batches.models.size(); ++id )
+    {
+      if ( batches.models.at( id ).empty() || id >= m_resources.size() ||
+           !m_resources.at( id ) ) continue;
+      for ( const auto& part : m_resources.at( id )->meshes )
+        if ( !shadowOnly || part.material.alphaMode == AlphaMode::Mask )
+          prepare( part.material );
+    }
+  };
+  models( queue.visible(), false );
+  models( queue.shadowCasters(), true );
+  generateMipmaps();
+}
+
+auto OpenGLRenderer::drawPrimitiveBatches( const Batch& batch,
+                                            const PrimitiveBatches& groups,
+                                            bool depth ) -> void
+{
+  for ( const auto& entry : groups )
+  {
+    if ( entry.second.empty() || ( !depth && !bindSurface( entry.first ) ) ) continue;
+    drawBatch( batch, entry.second );
+  }
+}
+
+auto OpenGLRenderer::drawOrderedPrimitives( const Batch& batch,
+                                             std::span<const Instance> instances ) -> void
+{
+  for ( std::size_t start = 0; start < instances.size(); )
+  {
+    const auto material = instances[ start ].material;
+    auto end = start + 1U;
+    while ( end < instances.size() && instances[ end ].material == material ) ++end;
+    if ( bindSurface( material ) ) drawBatch( batch, instances.subspan( start, end - start ) );
+    start = end;
+  }
+}
+
 auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
     -> void
 {
-  if ( !depth ) glUniform1i( m_modelStyle, 1 );
-  GLuint currentColor = m_tiles, currentNormal = m_tiles;
   for ( std::size_t id = 0; id < batches.models.size(); ++id )
   {
     const auto& instances = batches.models.at( id );
@@ -702,38 +740,16 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
     for ( const auto& part : m_models.at( id ) )
     {
       const auto& mat = *part.material;
-
       if ( mat.alphaMode == AlphaMode::Blend ) continue;
-      if ( depth && mat.alphaMode == AlphaMode::Mask )
-      {
-        const auto mask =
-            mat.albedo ? gpuTexture( mat.albedo->id() ) : GPUTexture{};
-        if ( mat.albedo && !mask.handle ) continue;
-        glActiveTexture( GL_TEXTURE0 );
-        glBindTexture( GL_TEXTURE_2D_ARRAY,
-                       mask.handle ? mask.handle : m_tiles );
-        glUniform1i( m_maskEnabled, 1 );
-        glUniform4fv( m_maskUV, 1, glm::value_ptr( mat.uv ) );
-        glUniform4fv( m_maskRegion, 1, glm::value_ptr( mask.region ) );
-        glUniform4f( m_maskParams,
-                     mask.handle ? static_cast<float>( mask.layer ) : -1.F,
-                     mat.baseColor.a, mat.alphaCutoff, 0 );
-        glUniform2f( m_maskWrap, mat.clampU ? 1.F : 0.F,
-                     mat.clampV ? 1.F : 0.F );
-      }
-      if ( !depth && !bindMaterial( mat, currentColor, currentNormal ) )
-        continue;
+      const bool mask = depth && mat.alphaMode == AlphaMode::Mask;
+      if ( ( !depth || mask ) && !bindMaterial( mat ) ) continue;
+      if ( mask ) glUniform1i( m_maskEnabled, 1 );
       drawBatch( part.batch, instances );
-      if ( depth && mat.alphaMode == AlphaMode::Mask )
-        glUniform1i( m_maskEnabled, 0 );
+      if ( mask ) glUniform1i( m_maskEnabled, 0 );
     }
   }
-  if ( !depth )
-  {
-    glUniform1i( m_modelStyle, 0 );
-    bindTiles();
-  }
 }
+
 auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
                                       glm::vec3 direction ) -> void
 {
@@ -747,12 +763,10 @@ auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
   const auto append = [ & ]( const Instance& instance,
                              const ModelPart* part ) -> void
   {
-    items.push_back( { .instance = &instance,
-                       .part = part,
+    items.push_back( { .instance = &instance, .part = part,
                        .depth = glm::dot( instance.position, direction ) } );
   };
-  for ( const auto& instance : queue.transparent() )
-    append( instance, nullptr );
+  for ( const auto& instance : queue.transparent() ) append( instance, nullptr );
   const auto& models = queue.visible().models;
   for ( std::size_t id = 0; id < models.size(); ++id )
   {
@@ -766,32 +780,24 @@ auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
     }
   }
   std::ranges::stable_sort( items, {}, &Item::depth );
-  GLuint color = m_tiles, normal = m_tiles;
   std::vector<Instance> run;
   for ( std::size_t start = 0; start < items.size(); )
   {
     const auto* part = items.at( start ).part;
+    const auto material = items.at( start ).instance->material;
     run.clear();
     do
     {
       run.push_back( *items.at( start++ ).instance );
-    } while ( start < items.size() && items.at( start ).part == part );
+    } while ( start < items.size() && items.at( start ).part == part &&
+              ( part || items.at( start ).instance->material == material ) );
     if ( part )
     {
-      if ( !bindMaterial( *part->material, color, normal ) ) continue;
-      glUniform1i( m_modelStyle, 1 );
-      drawBatch( part->batch, run );
-      glUniform1i( m_modelStyle, 0 );
+      if ( bindMaterial( *part->material ) ) drawBatch( part->batch, run );
     }
-    else
-    {
-      bindTiles();
-      color = m_tiles;
-      normal = m_tiles;
+    else if ( bindSurface( material ) )
       drawBatch( m_quad, run );
-    }
   }
-  bindTiles();
 }
 
 auto OpenGLRenderer::initialize() -> bool
@@ -827,25 +833,22 @@ auto OpenGLRenderer::initialize() -> bool
   m_lightColors = glGetUniformLocation( m_program, "uLightColors[0]" );
   m_lightCount = glGetUniformLocation( m_program, "uLightCount" );
   m_ambient = glGetUniformLocation( m_program, "uAmbient" );
-  glUniform1i( glGetUniformLocation( m_program, "uAlbedo" ), 0 );
-  glUniform1i( glGetUniformLocation( m_program, "uNormal" ), 1 );
+  constexpr std::array samplerNames{ "uAlbedo", "uNormal", "uShadow",
+      "uSecondary", "uSecondaryNormal", "uBlendMask", "uSideAlbedo",
+      "uSideNormal", "uSideSecondary", "uSideSecondaryNormal", "uSideBlendMask" };
+  for ( std::size_t unit = 0; unit < samplerNames.size(); ++unit )
+    glUniform1i( glGetUniformLocation( m_program, samplerNames.at( unit ) ),
+                 static_cast<GLint>( unit ) );
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
-  m_modelStyle = glGetUniformLocation( m_program, "uModelStyle" );
-  m_modelUV = glGetUniformLocation( m_program, "uModelUV" );
-  m_modelBase = glGetUniformLocation( m_program, "uModelBase" );
-  m_modelWrap = glGetUniformLocation( m_program, "uModelWrap" );
-  m_modelLighting = glGetUniformLocation( m_program, "uModelLighting" );
-  m_modelLayers = glGetUniformLocation( m_program, "uModelLayers" );
   glGenBuffers( 1, &m_styles );
   glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
+  const std::array<Binding, 2> initialStyles{};
   glBufferData( GL_UNIFORM_BUFFER,
-                static_cast<GLsizeiptr>( maxStyles * sizeof( Binding ) ),
-                nullptr, GL_DYNAMIC_DRAW );
+                static_cast<GLsizeiptr>( sizeof( initialStyles ) ),
+                initialStyles.data(), GL_DYNAMIC_DRAW );
   glBindBufferBase( GL_UNIFORM_BUFFER, 0, m_styles );
   glUniformBlockBinding( m_program,
                          glGetUniformBlockIndex( m_program, "Styles" ), 0 );
-  m_modelColorRegion = glGetUniformLocation( m_program, "uModelColorRegion" );
-  m_modelNormalRegion = glGetUniformLocation( m_program, "uModelNormalRegion" );
 
   initializeBatch( m_box, boxMesh() );
   initializeBatch( m_sphere, sphereMesh() );
@@ -870,14 +873,16 @@ auto OpenGLRenderer::initialize() -> bool
   {
     return false;
   }
-  m_maskEnabled = glGetUniformLocation( m_depthProgram, "uModelStyle" );
-  m_maskUV = glGetUniformLocation( m_depthProgram, "uModelUV" );
-  m_maskRegion = glGetUniformLocation( m_depthProgram, "uMaskRegion" );
-  m_maskParams = glGetUniformLocation( m_depthProgram, "uMaskParams" );
-  m_maskWrap = glGetUniformLocation( m_depthProgram, "uMaskWrap" );
+  glUniformBlockBinding( m_depthProgram,
+                         glGetUniformBlockIndex( m_depthProgram, "Styles" ), 0 );
+  glUseProgram( m_depthProgram );
+  m_maskEnabled = glGetUniformLocation( m_depthProgram, "uMaskEnabled" );
+  glUniform1i( m_maskEnabled, 0 );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uAlbedo" ), 0 );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uSideAlbedo" ), 6 );
+  glUseProgram( m_program );
   m_depthMatrix = glGetUniformLocation( m_depthProgram, "uViewProjection" );
   m_lightMatrix = glGetUniformLocation( m_program, "uLightMatrix" );
-  glUniform1i( glGetUniformLocation( m_program, "uShadow" ), 2 );
   glGenTextures( 1, &m_shadowTexture );
   glActiveTexture( GL_TEXTURE2 );
   glBindTexture( GL_TEXTURE_2D, m_shadowTexture );
@@ -923,18 +928,20 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
   glViewport( 0, 0, shadowSize, shadowSize );
   glClear( GL_DEPTH_BUFFER_BIT );
-  prepareSurfaces( renderQueue );
+  const auto previousTextureUploads = m_textureUploads;
+  const auto previousMeshUploads = m_meshUploads;
+  prepareTextures( renderQueue );
   glUseProgram( m_depthProgram );
   glUniformMatrix4fv( m_depthMatrix, 1, GL_FALSE,
                       glm::value_ptr( lightMatrix ) );
   glEnable( GL_POLYGON_OFFSET_FILL );
   glPolygonOffset( 1.5F, 2.0F );
-  drawBatch( m_box, renderQueue.boxes() );
-  drawBatch( m_sphere, renderQueue.spheres() );
+  drawPrimitiveBatches( m_box, renderQueue.boxes(), true );
+  drawPrimitiveBatches( m_sphere, renderQueue.spheres(), true );
   drawModels( renderQueue.visible(), true );
   const auto& casters = renderQueue.shadowCasters();
-  drawBatch( m_box, casters.boxes );
-  drawBatch( m_sphere, casters.spheres );
+  drawPrimitiveBatches( m_box, casters.boxes, true );
+  drawPrimitiveBatches( m_sphere, casters.spheres, true );
   drawModels( casters, true );
   glDisable( GL_POLYGON_OFFSET_FILL );
   glBindFramebuffer( GL_FRAMEBUFFER, 0 );
@@ -966,18 +973,22 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glUniform4fv( m_lightColors, static_cast<GLsizei>( colors.size() ),
                 glm::value_ptr( colors.front() ) );
 
-  drawBatch( m_box, renderQueue.boxes() );
-  drawBatch( m_sphere, renderQueue.spheres() );
+  drawPrimitiveBatches( m_box, renderQueue.boxes(), false );
+  drawPrimitiveBatches( m_sphere, renderQueue.spheres(), false );
   drawModels( renderQueue.visible(), false );
-  drawBatch( m_particle, renderQueue.particles() );
+  drawPrimitiveBatches( m_particle, renderQueue.particles(), false );
   glEnable( GL_BLEND );
   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
   glDepthMask( GL_FALSE );
-  drawBatch( m_quad, renderQueue.quads() );
+  drawOrderedPrimitives( m_quad, renderQueue.quads() );
   drawTransparent( renderQueue, glm::normalize( eye - center ) );
   glDepthMask( GL_TRUE );
   glDisable( GL_BLEND );
   glBindVertexArray( 0 );
+  if ( previousTextureUploads != m_textureUploads || previousMeshUploads != m_meshUploads )
+    std::cout << "GPU uploads: " << m_meshUploads << " meshes, "
+              << m_textureUploads << " textures, " << m_texturePages.size()
+              << " packed pages\n";
 }
 
 auto OpenGLRenderer::terminate() -> void
@@ -1003,7 +1014,6 @@ auto OpenGLRenderer::terminate() -> void
     if ( page.handle != m_tiles ) glDeleteTextures( 1, &page.handle );
   m_texturePages.clear();
   m_gpuTextures.clear();
-  m_uploaded = {};
   glDeleteTextures( 1, &m_tiles );
   glDeleteBuffers( 1, &m_styles );
   glDeleteProgram( m_program );
