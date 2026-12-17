@@ -8,6 +8,7 @@
 #include <glm/vec4.hpp>
 
 #include "engine/CollisionHandler.h"
+#include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 
 namespace game

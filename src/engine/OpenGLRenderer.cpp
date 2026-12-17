@@ -51,7 +51,7 @@ struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
   vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
   vec4 maskMapping;vec4 fade;};
 layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
-flat out int vSide;
+flat out highp int vSide;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -99,7 +99,7 @@ in vec3 vNormal;
 in vec2 vUV;
 in vec4 vVertexColor;
 flat in vec4 vColor;
-flat in int vSide;
+flat in highp int vSide;
 uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
 uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
 uniform bool uNormalEnabled;
@@ -291,7 +291,7 @@ struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
 layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
 in vec2 vUV;
 in vec4 vVertexColor;
-flat in int vSide;
+flat in highp int vSide;
 float opacityAt(highp sampler2DArray image,Style style){
   vec4 region=style.colorRegion;
   if(region.z==1.&&region.w==1.){
@@ -308,7 +308,7 @@ void main(){
   if(vSide!=0)style=sideStyle;
   float opacity=vVertexColor.a*style.baseColor.a;
   if(style.layers.x>=0.)
-    opacity*=vSide==0?opacityAt(uAlbedo,style):opacityAt(uSideAlbedo,style);
+    opacity*=(vSide==0?opacityAt(uAlbedo,style):opacityAt(uSideAlbedo,style));
   if(opacity<style.layers.w)discard;
 }
 )GLSL";
@@ -645,18 +645,18 @@ auto OpenGLRenderer::bindMaterial( const Material& material ) -> bool
       GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5 };
   constexpr std::array<GLenum, 5> sideUnits{ GL_TEXTURE6, GL_TEXTURE7,
       GL_TEXTURE8, GL_TEXTURE9, GL_TEXTURE10 };
-  const auto bind = []( const std::array<GPUTexture, 5>& textures,
+  const auto bind = [ this ]( const std::array<GPUTexture, 5>& textures,
                         const std::array<GLenum, 5>& units ) -> void
   {
     for ( std::size_t i = 0; i < textures.size(); ++i )
     {
-      if ( !textures.at( i ).handle ) continue;
+      const auto handle = textures.at( i ).handle;
       glActiveTexture( units.at( i ) );
-      glBindTexture( GL_TEXTURE_2D_ARRAY, textures.at( i ).handle );
+      glBindTexture( GL_TEXTURE_2D_ARRAY, handle ? handle : m_fallbackTexture );
     }
   };
   bind( primary->textures, primaryUnits );
-  if ( side ) bind( side->textures, sideUnits );
+  bind( side ? side->textures : std::array<GPUTexture, 5>{}, sideUnits );
   return true;
 }
 
@@ -839,6 +839,22 @@ auto OpenGLRenderer::initialize() -> bool
   for ( std::size_t unit = 0; unit < samplerNames.size(); ++unit )
     glUniform1i( glGetUniformLocation( m_program, samplerNames.at( unit ) ),
                  static_cast<GLint>( unit ) );
+  // A complete neutral array keeps unused sampler bindings valid in WebGL.
+  glGenTextures( 1, &m_fallbackTexture );
+  constexpr std::array<std::uint8_t, 4> white{ 255, 255, 255, 255 };
+  glActiveTexture( GL_TEXTURE0 );
+  glBindTexture( GL_TEXTURE_2D_ARRAY, m_fallbackTexture );
+  glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, 1, 1, 1 );
+  glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1,
+                   GL_RGBA, GL_UNSIGNED_BYTE, white.data() );
+  setArrayParameters( false );
+  for ( const auto unit : { GL_TEXTURE1, GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5,
+                           GL_TEXTURE6, GL_TEXTURE7, GL_TEXTURE8, GL_TEXTURE9,
+                           GL_TEXTURE10 } )
+  {
+    glActiveTexture( static_cast<GLenum>( unit ) );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_fallbackTexture );
+  }
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
   glGenBuffers( 1, &m_styles );
   glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
@@ -1015,6 +1031,8 @@ auto OpenGLRenderer::terminate() -> void
   m_texturePages.clear();
   m_gpuTextures.clear();
   glDeleteTextures( 1, &m_tiles );
+  glDeleteTextures( 1, &m_fallbackTexture );
+  m_fallbackTexture = 0;
   glDeleteBuffers( 1, &m_styles );
   glDeleteProgram( m_program );
   glDeleteProgram( m_depthProgram );

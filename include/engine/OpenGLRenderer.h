@@ -86,6 +86,7 @@ private:
   std::vector<TexturePage> m_texturePages;
   GLuint m_styles{};
   GLuint m_tiles{};
+  GLuint m_fallbackTexture{};
   GLint m_nextLayer{};
   bool m_dirty{};
   std::size_t m_meshUploads{}, m_textureUploads{};

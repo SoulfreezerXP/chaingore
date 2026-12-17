@@ -3,6 +3,8 @@
 #include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <numbers>
 
 #include "engine/Mesh3D.h"
