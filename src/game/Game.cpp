@@ -1201,7 +1201,7 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
       const auto& object = m_registry.objects().at( id );
       for (const auto& collider : object.shapes)
       {
-        const auto center=object.position()+collider.offset;
+        const auto center=object.position+collider.offset;
         const auto half=collider.halfExtent;
         const glm::vec4 color=id==m_contact?glm::vec4{1,.25F,.1F,.9F}:glm::vec4{.15F,1,.25F,.65F};
         // Actual collider edges, not a second opaque model. Current debug shapes use yaw only.
