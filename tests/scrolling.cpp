@@ -107,9 +107,10 @@ auto testScrolling() -> void
                  std::abs( box.position.z - z ) < box.scale.z * .5F;
         } );
   };
-  check( !wallAt( 0, .6F ) && !wallAt( .49F, .6F ) &&
-             !wallAt( -.49F, .6F ) && wallAt( 0, 2.6F ) &&
-             wallAt( 1.5F, .6F ),
+  // Probe cell interiors, not the shared boundaries between adjacent cells.
+  check( !wallAt( .06F, .65F ) && !wallAt( .49F, .65F ) &&
+             !wallAt( -.49F, .65F ) && wallAt( .06F, 2.61F ) &&
+             wallAt( 1.56F, .65F ),
          "Wall breach must be broad below a surviving lintel" );
   const auto stains = [ & ]()
   {
