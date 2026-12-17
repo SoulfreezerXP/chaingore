@@ -254,16 +254,16 @@ auto modelPart( engine::RenderQueue& queue, Model model, glm::vec3 position,
 auto submitHierarchy( engine::RenderQueue& queue,
                       const engine::GameObject& root ) -> void
 {
-  root.visit(
-      glm::mat4{ 1.F }, queue.alpha(),
-      [ &queue ]( const engine::GameObject& part, const glm::mat4& world ) -> void
-      {
-        if ( part.model() )
-          queue.addModel( part.model()->id,
-                          { .position = glm::vec3{ world[ 3 ] },
-                            .color = part.tint(),
-                            .world = world } );
-      } );
+  root.visit( glm::mat4{ 1.F }, queue.alpha(),
+              [ &queue ]( const engine::GameObject& part,
+                          const glm::mat4& world ) -> void
+              {
+                if ( part.model() )
+                  queue.addModel( part.model()->id,
+                                  { .position = glm::vec3{ world[ 3 ] },
+                                    .color = part.tint(),
+                                    .world = world } );
+              } );
 }
 auto attachLight( engine::GameObject& body, engine::ObjectId id,
                   glm::vec3 offset, float radius, glm::vec4 color ) -> void
@@ -305,7 +305,7 @@ auto Game::addWall( glm::vec2 start, glm::vec2 end, float bottom, float height )
   const auto firstCourse =
       static_cast<int>( std::floor( bottom / wallCourse ) );
   const auto lastCourse = static_cast<int>( std::ceil( top / wallCourse ) );
-  wall.fragments.reserve(
+  wall.body.reserveFragments(
       static_cast<std::size_t>( count ) *
       static_cast<std::size_t>( lastCourse - firstCourse ) );
   for ( int i = 0; i < count; ++i )
@@ -321,12 +321,13 @@ auto Game::addWall( glm::vec2 start, glm::vec2 end, float bottom, float height )
       const glm::vec3 center{ xy, ( low + high ) * .5F };
       const glm::vec3 half{ scale.x * .5F, scale.y * .5F,
                             ( high - low ) * .5F };
-      wall.fragments.push_back(
+      wall.body.addFragment(
           { .collider = { .offset = center - wall.body.position(),
-                          .halfExtent = half } } );
+                          .halfExtent = half },
+            .material = 29.F } );
     }
   }
-  m_breakables.push_back( std::move( wall ) );
+  m_breakables.emplace( wall.body.id(), std::move( wall ) );
 }
 
 auto Game::addWindow() -> void
@@ -342,10 +343,9 @@ auto Game::addWindow() -> void
   pane.body.setPosition( { 1, 3.25F, 1.55F } );
   pane.boundsSize = { .045F, 1.5F, 1.1F };
   pane.glass = true;
-  pane.fragments.push_back(
-      { .collider = { .halfExtent = pane.boundsSize * .5F },
-        .material = 3.0F } );
-  m_breakables.push_back( std::move( pane ) );
+  pane.body.addFragment( { .collider = { .halfExtent = pane.boundsSize * .5F },
+                           .material = 3.0F } );
+  m_breakables.emplace( pane.body.id(), std::move( pane ) );
 }
 
 auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
@@ -356,7 +356,7 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
   lamp.body.setPosition( { position, lampHeight * .5F } );
   lamp.boundsSize = size;
   lamp.lamp = true;
-  lamp.fragments.push_back(
+  lamp.body.addFragment(
       { .collider = { .halfExtent = size * .5F }, .material = 4.0F } );
   engine::GameObject source;
   source.setId( 1000000U + id );
@@ -368,138 +368,8 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
   m_lights.set( source.id(), glm::vec3{ world[ 3 ] }, light.radius,
                 light.colorStrength );
   lamp.body.attach( std::move( source ) );
-  m_breakables.push_back( std::move( lamp ) );
+  m_breakables.emplace( lamp.body.id(), std::move( lamp ) );
   ++m_lamps;
-}
-
-auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
-                         float yaw ) -> void
-{
-  Breakable object;
-  object.body.setId( id );
-  object.body.setPosition( { pos, 0 } );
-  object.fineWhenIntact = model == Model::Table;
-  if ( model == Model::Cabinet ) object.dependentStart = 0;
-  if ( model == Model::Bed ) object.dependentStart = 7;
-  object.body.setRotation( { yaw, 0, 0 } );
-  object.body.setModel( m_models[ static_cast<std::size_t>( model ) ] );
-  object.fragments.reserve( 12 );
-  const auto add = [ & ]( Model fragment, glm::vec3 center, glm::vec3 half,
-                          float material ) -> void
-  {
-    const auto c = std::cos( yaw );
-    const auto s = std::sin( yaw );
-    object.fragments.push_back(
-        { .collider = { .offset = { center.x * c - center.y * s,
-                                    center.x * s + center.y * c, center.z },
-                        .halfExtent = half,
-                        .rotation = { yaw, 0, 0 } },
-          .model = m_models[ static_cast<std::size_t>( fragment ) ],
-          .material = material } );
-  };
-  if ( model == Model::Table )
-  {
-    object.boundsSize = { 1.04F, .74F, .785F };
-    add( Model::TableFragmentTop, { 0, 0, .605F }, { .52F, .37F, .18F }, 14 );
-    add( Model::TableFragmentLeg0, { -.39F, .26F, .30F }, { .05F, .05F, .30F },
-         14 );
-    add( Model::TableFragmentLeg1, { -.39F, -.26F, .30F }, { .05F, .05F, .30F },
-         14 );
-    add( Model::TableFragmentLeg2, { .39F, .26F, .30F }, { .05F, .05F, .30F },
-         14 );
-    add( Model::TableFragmentLeg3, { .39F, -.26F, .30F }, { .05F, .05F, .30F },
-         14 );
-  }
-  else if ( model == Model::Bed )
-  {
-    object.boundsSize = { 2.4F, 1.33F, 1.385F };
-    object.color = { .87F, .83F, .75F, 0 };
-    add( Model::BedFragment0_0, { 0.0F, 0.0F, 0.24F }, { 1.2F, 0.625F, 0.16F },
-         14 );
-    add( Model::BedFragment0_1, { -1.03F, 0.5F, 0.1F },
-         { 0.065F, 0.065F, 0.1F }, 14 );
-    add( Model::BedFragment0_2, { -1.03F, -0.5F, 0.1F },
-         { 0.065F, 0.065F, 0.1F }, 14 );
-    add( Model::BedFragment0_3, { 1.03F, 0.5F, 0.1F }, { 0.065F, 0.065F, 0.1F },
-         14 );
-    add( Model::BedFragment0_4, { 1.03F, -0.5F, 0.1F },
-         { 0.065F, 0.065F, 0.1F }, 14 );
-    add( Model::BedFragment0_5, { -1.1F, 0.0F, 0.76F },
-         { 0.085F, 0.665F, 0.625F }, 14 );
-    add( Model::BedFragment0_6, { 1.12F, 0.0F, 0.4F }, { 0.065F, 0.63F, 0.34F },
-         14 );
-    add( Model::BedFragment1_0, { 0.0F, 0.0F, 0.53F }, { 1.09F, 0.58F, 0.16F },
-         21 );
-    add( Model::BedFragment2_0, { -0.67F, 0.28F, 0.76F },
-         { 0.24F, 0.25F, 0.07F }, 4 );
-    add( Model::BedFragment2_1, { -0.67F, -0.28F, 0.76F },
-         { 0.24F, 0.25F, 0.07F }, 4 );
-  }
-  else if ( model == Model::Cabinet )
-  {
-    object.boundsSize = { 0.99F, 0.884F, 2.015F };
-    object.color = { .85F, .78F, .66F, 0 };
-    add( Model::CabinetFragment0_0, { 0.0F, 0.0F, 1.0F },
-         { 0.475F, 0.36F, 0.965F }, 14 );
-    add( Model::CabinetFragment0_1, { 0.0F, 0.0F, 1.97F },
-         { 0.495F, 0.375F, 0.045F }, 14 );
-    add( Model::CabinetFragment0_2, { 0.0F, 0.0F, 0.08F },
-         { 0.49F, 0.375F, 0.065F }, 14 );
-    add( Model::CabinetFragment0_3, { 0.0F, -0.38F, 0.24F },
-         { 0.43F, 0.025F, 0.12F }, 14 );
-    add( Model::CabinetFragment1_0, { -0.23F, -0.37F, 1.12F },
-         { 0.215F, 0.028F, 0.785F }, 22 );
-    add( Model::CabinetFragment1_1, { 0.23F, -0.37F, 1.12F },
-         { 0.215F, 0.028F, 0.785F }, 22 );
-    add( Model::CabinetFragment2_0, { -0.041F, -0.42F, 1.03F },
-         { 0.017F, 0.022F, 0.09F }, 3 );
-    add( Model::CabinetFragment2_1, { 0.041F, -0.42F, 1.03F },
-         { 0.017F, 0.022F, 0.09F }, 3 );
-  }
-  else if ( model == Model::Stool )
-  {
-    object.boundsSize = { 0.8F, 0.7F, 0.7F };
-    object.color = { .73F, .59F, .43F, 0 };
-    add( Model::StoolFragment0_0, { 0.0F, 0.0F, 0.64F }, { 0.4F, 0.35F, 0.06F },
-         14 );
-    add( Model::StoolFragment0_1, { -0.29F, 0.24F, 0.28F },
-         { 0.05F, 0.05F, 0.28F }, 14 );
-    add( Model::StoolFragment0_2, { -0.29F, -0.24F, 0.28F },
-         { 0.05F, 0.05F, 0.28F }, 14 );
-    add( Model::StoolFragment0_3, { 0.29F, 0.24F, 0.28F },
-         { 0.05F, 0.05F, 0.28F }, 14 );
-    add( Model::StoolFragment0_4, { 0.29F, -0.24F, 0.28F },
-         { 0.05F, 0.05F, 0.28F }, 14 );
-    add( Model::StoolFragment0_5, { 0.0F, 0.24F, 0.21F },
-         { 0.29F, 0.033F, 0.033F }, 14 );
-    add( Model::StoolFragment0_6, { 0.0F, -0.24F, 0.21F },
-         { 0.29F, 0.033F, 0.033F }, 14 );
-  }
-  else
-  {
-    object.boundsSize = { 2.22F, 1.0F, 1.24F };
-    add( Model::CouchFragment0_0, { -.90F, .32F, .09F }, { .07F, .07F, .09F },
-         14 );
-    add( Model::CouchFragment0_1, { -.90F, -.32F, .09F }, { .07F, .07F, .09F },
-         14 );
-    add( Model::CouchFragment0_2, { .90F, .32F, .09F }, { .07F, .07F, .09F },
-         14 );
-    add( Model::CouchFragment0_3, { .90F, -.32F, .09F }, { .07F, .07F, .09F },
-         14 );
-    add( Model::CouchFragment1_0, { 0, 0, .28F }, { 1.1F, .48F, .20F }, 23 );
-    add( Model::CouchFragment2_0, { -.53F, -.04F, .54F }, { .49F, .38F, .125F },
-         19 );
-    add( Model::CouchFragment2_1, { .53F, -.04F, .54F }, { .49F, .38F, .125F },
-         19 );
-    add( Model::CouchFragment3_0, { -.53F, .36F, .88F }, { .51F, .14F, .36F },
-         18 );
-    add( Model::CouchFragment3_1, { .53F, .36F, .88F }, { .51F, .14F, .36F },
-         18 );
-    add( Model::CouchFragment4_0, { -.99F, 0, .67F }, { .12F, .48F, .27F },
-         20 );
-    add( Model::CouchFragment4_1, { .99F, 0, .67F }, { .12F, .48F, .27F }, 20 );
-  }
-  m_breakables.push_back( std::move( object ) );
 }
 
 auto Game::rebuildCollider( Breakable& object ) -> void
@@ -517,10 +387,7 @@ auto Game::rebuildCollider( Breakable& object ) -> void
   }
   else
   {
-    compound.shapes.reserve( object.fragments.size() );
-    for ( std::size_t i = 0; i < object.fragments.size(); ++i )
-      if ( object.body.fragmentAlive( i ) )
-        compound.shapes.push_back( object.fragments.at( i ).collider );
+    compound = object.body.survivingCollider( engine::CollisionType::Blocking );
   }
   object.body.setCollision( compound );
   m_registry.insert( std::move( compound ) );
@@ -536,14 +403,8 @@ auto Game::rebuildCollider( Breakable& object ) -> void
   }
   else
   {
-    damage.shapes.reserve( object.fragments.size() );
-    for ( std::size_t i = 0; i < object.fragments.size(); ++i )
-    {
-      if ( !object.body.fragmentAlive( i ) ) continue;
-      auto collider = object.fragments.at( i ).collider;
-      collider.type = engine::CollisionType::NonBlocking;
-      damage.shapes.push_back( collider );
-    }
+    damage =
+        object.body.survivingCollider( engine::CollisionType::NonBlocking );
   }
   m_damageRegistry.insert( std::move( damage ) );
   if ( object.body.damaged() )
@@ -614,10 +475,10 @@ auto Game::drawBreakable( engine::RenderQueue& queue,
             .color = object.color } );
     return;
   }
-  for ( std::size_t i = 0; i < object.fragments.size(); ++i )
+  for ( std::size_t i = 0; i < object.body.fragments().size(); ++i )
   {
     if ( !object.body.fragmentAlive( i ) ) continue;
-    const auto& fragment = object.fragments.at( i );
+    const auto& fragment = object.body.fragments().at( i );
     if ( !fragment.model )
       box( queue, object.body.position() + fragment.collider.offset,
            fragment.collider.halfExtent * 2.0F, { 0, 0, 0, fragment.material },
@@ -636,10 +497,8 @@ auto Game::reset() -> void
 {
   m_scene.clear();
   m_active.clear();
-  m_trees.clear();
-  m_shrubs.clear();
-  m_houses.clear();
-  m_damageOwners.clear();
+  m_staticObjects.clear();
+
   m_lamps = 0;
   m_enemyLights = 0;
   m_reportTicks = 0;
@@ -697,10 +556,10 @@ auto Game::reset() -> void
   frontPane.body.setPosition( { 9.75F, -6, 1.55F } );
   frontPane.boundsSize = { 1.5F, .045F, 1.1F };
   frontPane.glass = true;
-  frontPane.fragments.push_back(
+  frontPane.body.addFragment(
       { .collider = { .halfExtent = frontPane.boundsSize * .5F },
         .material = 3.0F } );
-  m_breakables.push_back( std::move( frontPane ) );
+  m_breakables.emplace( frontPane.body.id(), std::move( frontPane ) );
   addWall( { 1, 6 }, { 13, 6 } );
   addWall( { 1, 0 }, { 5, 0 } );
   addWall( { 7, 0 }, { 13, 0 } );
@@ -754,7 +613,7 @@ auto Game::initialize( engine::Engine& engine ) -> void
 
 auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
 {
-  auto& body = m_trees[ id ];
+  auto& body = m_staticObjects[ id ];
   body.setId( id );
   body.setPosition( { position, 0 } );
   body.setModel( m_models[ Model::Tree ] );
@@ -772,7 +631,7 @@ auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
 
 auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
 {
-  auto& body = m_shrubs[ id ];
+  auto& body = m_staticObjects[ id ];
   body.setId( id );
   body.setPosition( { position, 0 } );
   for ( int i = -1; i < 8; ++i )
@@ -799,7 +658,7 @@ auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
 
 auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
 {
-  auto& body = m_houses[ id ];
+  auto& body = m_staticObjects[ id ];
   body.setId( id );
   body.setPosition( { center, 0 } );
   m_scene.insert( id, { center, 3.2F }, { 6.7F, 6.7F, 3.3F },
@@ -894,10 +753,9 @@ auto Game::registerColliders() -> void
     addShrub( id++, pos );
   addHouse( farmhouseId, farmhouseCenter );
   populateOutskirts( id );
-  for ( std::size_t index = 0; index < m_breakables.size(); ++index )
+  for ( auto& entry : m_breakables )
   {
-    auto& object = m_breakables.at( index );
-    m_damageOwners.emplace( object.body.id(), index );
+    auto& object = entry.second;
     rebuildCollider( object );
     auto center = object.body.position();
     auto extent = object.boundsSize * .5F;
@@ -1025,14 +883,12 @@ auto Game::cut( float angle ) -> void
   for ( const auto& hit : hits ) owners.insert( hit.objectId );
   for ( const auto id : owners )
   {
-    auto& object = m_breakables.at( m_damageOwners.at( id ) );
+    auto& object = m_breakables.at( id );
     bool changed = false;
     const auto destroy = [ & ]( std::size_t fragmentIndex ) -> void
     {
-      if ( !object.body.destroyFragment( object.fragments.size(),
-                                         fragmentIndex ) )
-        return;
-      const auto& fragment = object.fragments.at( fragmentIndex );
+      if ( !object.body.destroyFragment( fragmentIndex ) ) return;
+      const auto& fragment = object.body.fragments().at( fragmentIndex );
       changed = true;
       ++m_destroyed;
       if ( object.lamp )
@@ -1054,10 +910,10 @@ auto Game::cut( float angle ) -> void
     // consumed.
     std::size_t activeIndex = 0;
     for ( std::size_t fragmentIndex = 0;
-          fragmentIndex < object.fragments.size(); ++fragmentIndex )
+          fragmentIndex < object.body.fragments().size(); ++fragmentIndex )
     {
       if ( !object.body.fragmentAlive( fragmentIndex ) ) continue;
-      const auto& fragment = object.fragments.at( fragmentIndex );
+      const auto& fragment = object.body.fragments().at( fragmentIndex );
       const auto index = activeIndex++;
       if ( object.wall )
       {
@@ -1090,10 +946,10 @@ auto Game::cut( float angle ) -> void
     {
       // Simple support failure, not rigid-body physics. An inaccessible upper
       // part must not float forever once the cabinet carcass is gone.
-      if ( object.dependentStart < object.fragments.size() &&
+      if ( object.dependentStart < object.body.fragments().size() &&
            !object.body.fragmentAlive( 0 ) )
         for ( std::size_t i = object.dependentStart;
-              i < object.fragments.size(); ++i )
+              i < object.body.fragments().size(); ++i )
           destroy( i );
       rebuildCollider( object );
     }
@@ -1295,19 +1151,17 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
     drawEnemy( queue, m_enemies.at( id - enemyBase ) );
     return;
   }
-  if ( const auto found = m_damageOwners.find( id );
-       found != m_damageOwners.end() )
+  if ( const auto found = m_breakables.find( id ); found != m_breakables.end() )
   {
-    drawBreakable( queue, m_breakables.at( found->second ) );
+    drawBreakable( queue, found->second );
     return;
   }
-  if ( const auto tree = m_trees.find( id ); tree != m_trees.end() )
-    submitHierarchy( queue, tree->second );
-  else if ( const auto shrub = m_shrubs.find( id ); shrub != m_shrubs.end() )
-    submitHierarchy( queue, shrub->second );
+  const auto& body = m_staticObjects.at( id );
+  if ( body.model() || !body.attachments().empty() )
+    submitHierarchy( queue, body );
   else
   {
-    const auto center = m_houses.at( id ).xy();
+    const auto center = body.xy();
     box( queue, { center, -.015F }, { 12, 12, .03F }, { 0, 0, 0, 2 },
          { 1, 1, 1, 0 } );
     if ( roofVisible( center, camera ) )
@@ -1386,8 +1240,8 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
 
 auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p ) -> void
 {
-  const auto collect =
-      [ this ]( const engine::GameObject& child, const glm::mat4& world ) -> void
+  const auto collect = [ this ]( const engine::GameObject& child,
+                                 const glm::mat4& world ) -> void
   {
     if ( !child.light() ) return;
     auto color = child.light()->colorStrength;

@@ -20,6 +20,12 @@
 
 namespace engine
 {
+struct Fragment
+{
+  CollisionShape collider{};
+  ModelRef model{};
+  float material{};
+};
 class DestructionLayer3D
 {
 public:
@@ -237,16 +243,44 @@ public:
       pending.pop_back();
     }
   }
+  auto reserveFragments( std::size_t count ) -> void
+  {
+    m_fragments.reserve( count );
+  }
+  auto addFragment( Fragment part ) -> void
+  {
+    if ( !m_destruction ) m_fragments.push_back( std::move( part ) );
+  }
+  [[nodiscard]] auto fragments() const -> const std::vector<Fragment>&
+  {
+    return m_fragments;
+  }
+  [[nodiscard]] auto survivingCollider( CollisionType type ) const
+      -> CompoundCollider
+  {
+    CompoundCollider result{ .id = m_id, .position = m_position, .shapes = {} };
+    result.shapes.reserve( m_fragments.size() );
+    for ( std::size_t i = 0; i < m_fragments.size(); ++i )
+    {
+      if ( !fragmentAlive( i ) ) continue;
+      auto shape = m_fragments.at( i ).collider;
+      shape.type = type;
+      result.shapes.push_back( shape );
+    }
+    return result;
+  }
   [[nodiscard]] auto damaged() const -> bool
   {
     return m_destruction.has_value();
   }
   [[nodiscard]] auto fragmentAlive( std::size_t index ) const -> bool
   {
-    return !m_destruction || m_destruction->contains( index );
+    return index < m_fragments.size() &&
+           ( !m_destruction || m_destruction->contains( index ) );
   }
-  auto destroyFragment( std::size_t count, std::size_t index ) -> bool
+  auto destroyFragment( std::size_t index ) -> bool
   {
+    const auto count = m_fragments.size();
     if ( index >= count ) return false;
     if ( !m_destruction ) m_destruction.emplace( count );
     return m_destruction->remove( index );
@@ -265,6 +299,7 @@ private:
   glm::vec4 m_tint{ 1, 1, 1, 0 };
   ModelRef m_model;
   std::optional<CompoundCollider> m_collision;
+  std::vector<Fragment> m_fragments;
   std::optional<DestructionLayer3D> m_destruction;
   std::optional<LightProperties3D> m_light;
   std::vector<GameObject> m_attachments;

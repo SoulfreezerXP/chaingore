@@ -88,6 +88,7 @@ set(SOURCES
   src/engine/EventQueue.cpp
   src/engine/platform/PerformanceOverlay.cpp
   src/engine/platform/PlatformWeb.cpp
+  src/game/Furniture.cpp
   src/game/Game.cpp
 )
 set(HEADERS
@@ -175,6 +176,7 @@ target_link_libraries(collision-tests PRIVATE glm::glm)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
 add_executable(effects-tests
   tests/effects.cpp tests/scrolling.cpp
+  src/game/Furniture.cpp
   src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
   src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
 target_include_directories(effects-tests PRIVATE include)

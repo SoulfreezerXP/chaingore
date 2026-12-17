@@ -126,14 +126,19 @@ auto main() -> int
          "Normalized path and invalid IDs" );
   engine::GameObject first;
   engine::GameObject second;
+  for ( auto* item : { &first, &second } )
+  {
+    item->addFragment( { .model = chair } );
+    item->addFragment( { .model = table } );
+  }
   first.setModel( chair );
   second.setModel( chair );
   check( first.model() == second.model() && !first.damaged() &&
              first.fragmentAlive( 1 ),
          "Objects share intact model without a damage layer" );
-  check( first.destroyFragment( 2, 1 ) && first.damaged() &&
+  check( first.destroyFragment( 1 ) && first.damaged() &&
              !first.fragmentAlive( 1 ) && second.fragmentAlive( 1 ) &&
-             !first.destroyFragment( 2, 1 ),
+             !first.destroyFragment( 1 ),
          "Damage must be per instance and idempotent" );
   first.setPosition( { 2, 3, 4 } );
   engine::GameObject child;
@@ -143,6 +148,47 @@ auto main() -> int
       first.attachments().front().worldTransform( first.localTransform() );
   check( glm::vec3{ pose[ 3 ] } == glm::vec3{ 2, 3, 5 },
          "Attachment transforms must be parent-relative" );
+  engine::GameObject group;
+  engine::GameObject seat;
+  seat.setId( 8 );
+  seat.setPosition( { 1, 0, 0 } );
+  engine::GameObject light;
+  light.setPosition( { 0, 1, 0 } );
+  light.setLight( { .radius = 2 } );
+  seat.attach( std::move( light ) );
+  group.attach( std::move( seat ) );
+  group.setRotation( { 3.F, 0, 0 } );
+  group.snapshot();
+  group.setRotation( { -3.F, 0, 0 } );
+  group.setPosition( { 4, 0, 0 } );
+  int visits = 0;
+  group.visit(
+      glm::mat4{ 1.F }, .5F,
+      [ & ]( const engine::GameObject& node, const glm::mat4& world ) -> void
+      {
+        ++visits;
+        if ( node.light() )
+          check( near( world[ 3 ].x, 1.F ) && near( world[ 3 ].y, -1.F ),
+                 "Interpolated child light must take shortest arc" );
+      } );
+  check( visits == 3 && !group.model(),
+         "Model-free root visits each child once" );
+  group.setScale( { 2, 3, 1 } );
+  const auto before =
+      group.attachments().front().worldTransform( group.localTransform() );
+  auto detached = group.detach( 8 );
+  check( detached && detached->localTransform() == before &&
+             group.attachments().empty(),
+         "Detach preserves affine pose" );
+  check( first.destroyFragment( 0 ) && !first.fragmentAlive( 0 ) &&
+             !first.fragmentAlive( 1 ) && second.fragmentAlive( 0 ),
+         "Empty layer and intact sibling" );
+  check( first.survivingCollider( engine::CollisionType::Blocking )
+                 .shapes.empty() &&
+             second.survivingCollider( engine::CollisionType::Blocking )
+                     .shapes.size() == 2 &&
+             first.model() == second.model(),
+         "Surviving collision follows per-object damage" );
   std::cout
       << "CPU models, indexed geometry, textures and instance state passed\n";
   return EXIT_SUCCESS;

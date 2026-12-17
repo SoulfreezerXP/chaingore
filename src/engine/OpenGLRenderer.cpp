@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -42,11 +43,11 @@ layout(location=5) in vec4 iRotationMaterial;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
 uniform mat4 uViewProjection;
-struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;};
+struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;vec4 colorRegion;vec4 normalRegion;};
 layout(std140) uniform Styles{Style styles[96];};
 uniform bool uModelStyle;
 uniform vec4 uModelUV,uModelLighting,uModelLayers;
-flat out vec4 vLayers,vLighting,vBlend;
+flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -70,13 +71,13 @@ void main(){
   vUV=aUV;
   vVertexColor=aVertexColor;
   if(uModelStyle){
-    vLayer=0.;
+    vLayer=0.;vColorRegion=vec4(0.);vNormalRegion=vec4(0.);
     vUV=uModelUV.xy+aUV*uModelUV.zw;
     vLayers=uModelLayers;vLighting=uModelLighting;vBlend=vec4(0.);
   }else{
     Style style=styles[int(iRotationMaterial.w)];
     if(style.mapping.w>=0.&&aNormal.z<.5)style=styles[int(style.mapping.w)];
-    vLayers=style.layers;vLighting=style.lighting;vBlend=style.blend;
+    vColorRegion=style.colorRegion;vNormalRegion=style.normalRegion;vLayers=style.layers;vLighting=style.lighting;vBlend=style.blend;
     vLayer=style.mapping.x;
     float rate=style.mapping.z;
     if(style.mapping.y==1.){
@@ -106,15 +107,18 @@ flat in float vLayer;
 uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
 uniform bool uNormalEnabled;
-flat in vec4 vLayers,vLighting,vBlend;
+flat in vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion;
 uniform bool uModelStyle;
 uniform vec4 uModelBase,uModelWrap,uModelColorRegion,uModelNormalRegion;
 const float TERRAIN=1.,VERTICAL_BLEND=2.,FLAME=3.,SMOKE=4.,GLASS=5.,STAIN=6.;
-vec2 resourceUV(vec2 uv,vec4 region){
-  if(!uModelStyle)return uv;
-  vec2 logical=mix(fract(uv),clamp(uv,0.,1.),uModelWrap.xy);
-  if(region.z==1.&&region.w==1.)return mix(uv,clamp(uv,uModelWrap.zw,1.-uModelWrap.zw),uModelWrap.xy);
-  return region.xy+logical*region.zw;
+vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer){
+  vec2 mode=uModelStyle?uModelWrap.xy:vec2(0.);
+  if(region.z==1.&&region.w==1.){
+    vec2 uv=mix(vUV,clamp(vUV,uModelWrap.zw,1.-uModelWrap.zw),mode);
+    return texture(images,vec3(uv,layer));
+  }
+  vec2 logical=mix(fract(vUV),clamp(vUV,0.,1.),mode);
+  return textureLod(images,vec3(region.xy+logical*region.zw,layer),0.);
 }
 uniform sampler2D uShadow;
 in vec4 vShadow;
@@ -188,8 +192,8 @@ void main(){
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
-  vec4 texel=vLayers.x<0.?vec4(1.):texture(uAlbedo,vec3(resourceUV(vUV,uModelColorRegion),vLayers.x));
-  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):texture(uNormal,vec3(resourceUV(vUV,uModelNormalRegion),vLayers.y)).rgb*2.-1.;
+  vec4 texel=vLayers.x<0.?vec4(1.):sampleImage(uAlbedo,uModelStyle?uModelColorRegion:vColorRegion,vLayers.x);
+  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):sampleImage(uNormal,uModelStyle?uModelNormalRegion:vNormalRegion,vLayers.y).rgb*2.-1.;
   bump.xy*=vLighting.x;
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
   if(uModelStyle){
@@ -392,25 +396,16 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
   glEnableVertexAttribArray( 0 );
   glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, stride, nullptr );
   glEnableVertexAttribArray( 1 );
-  glVertexAttribPointer(
-      1, 3, GL_FLOAT, GL_FALSE, stride,
-      reinterpret_cast<const void*>(
-          3U * sizeof( float ) ) );  // NOLINT(performance-no-int-to-ptr) -
-                                     // OpenGL buffer byte offset
+  glVertexAttribPointer( 1, 3, GL_FLOAT, GL_FALSE, stride,
+                         std::bit_cast<const void*>( 3U * sizeof( float ) ) );
   glEnableVertexAttribArray( 2 );
-  glVertexAttribPointer(
-      2, 2, GL_FLOAT, GL_FALSE, stride,
-      reinterpret_cast<const void*>(
-          6U * sizeof( float ) ) );  // NOLINT(performance-no-int-to-ptr) -
-                                     // OpenGL buffer byte offset
+  glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, stride,
+                         std::bit_cast<const void*>( 6U * sizeof( float ) ) );
   if ( vertexColors )
   {
     glEnableVertexAttribArray( 7 );
-    glVertexAttribPointer(
-        7, 4, GL_FLOAT, GL_FALSE, stride,
-        reinterpret_cast<const void*>(
-            8U * sizeof( float ) ) );  // NOLINT(performance-no-int-to-ptr) -
-                                       // OpenGL buffer byte offset
+    glVertexAttribPointer( 7, 4, GL_FLOAT, GL_FALSE, stride,
+                           std::bit_cast<const void*>( 8U * sizeof( float ) ) );
   }
   glBindBuffer( GL_ARRAY_BUFFER, batch.instances );
   // Allocate instance storage on demand, rather than reserving 60000 for every
@@ -430,9 +425,7 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
     glEnableVertexAttribArray( location );
     glVertexAttribPointer( location, i < 2U ? 3 : 4, GL_FLOAT, GL_FALSE,
                            static_cast<GLsizei>( sizeof( Instance ) ),
-                           reinterpret_cast<const void*>(
-                               offsets[ i ] ) );  // NOLINT(performance-no-int-to-ptr)
-                                                  // - OpenGL buffer byte offset
+                           std::bit_cast<const void*>( offsets[ i ] ) );
     glVertexAttribDivisor( location, 1 );
   }
   glBindVertexArray( 0 );
@@ -553,25 +546,25 @@ auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
   const auto pixels = flippedPixels( *texture );
   GPUTexture result;
   glActiveTexture( GL_TEXTURE0 );
+  if ( !m_tiles )
+  {
+    GLint available{};
+    glGetIntegerv( GL_MAX_ARRAY_TEXTURE_LAYERS, &available );
+    if ( available < layers ) return {};
+    glGenTextures( 1, &m_tiles );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
+    glTexStorage3D( GL_TEXTURE_2D_ARRAY, 10, GL_RGBA8, textureSize, textureSize,
+                    layers );
+    setArrayParameters( true );
+    if ( glGetError() != GL_NO_ERROR )
+    {
+      glDeleteTextures( 1, &m_tiles );
+      m_tiles = 0;
+      return {};
+    }
+  }
   if ( w == textureSize && h == textureSize && m_nextLayer < layers )
   {
-    if ( !m_tiles )
-    {
-      GLint available{};
-      glGetIntegerv( GL_MAX_ARRAY_TEXTURE_LAYERS, &available );
-      if ( available < layers ) return {};
-      glGenTextures( 1, &m_tiles );
-      glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
-      glTexStorage3D( GL_TEXTURE_2D_ARRAY, 10, GL_RGBA8, textureSize,
-                      textureSize, layers );
-      setArrayParameters( true );
-      if ( glGetError() != GL_NO_ERROR )
-      {
-        glDeleteTextures( 1, &m_tiles );
-        m_tiles = 0;
-        return {};
-      }
-    }
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
     glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, m_nextLayer, w, h, 1,
                      GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
@@ -606,25 +599,34 @@ auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
     if ( !page )
     {
       TexturePage item{ .handle = 0, .width = width, .height = height };
-      glGenTextures( 1, &item.handle );
-      glBindTexture( GL_TEXTURE_2D_ARRAY, item.handle );
-      glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, width, height, 1 );
-      setArrayParameters( false );
-      if ( glGetError() != GL_NO_ERROR )
+      if ( width == textureSize && height == textureSize &&
+           m_nextLayer < layers )
       {
-        glDeleteTextures( 1, &item.handle );
-        return {};
+        item.handle = m_tiles;
+        item.layer = m_nextLayer++;
+      }
+      else
+      {
+        glGenTextures( 1, &item.handle );
+        glBindTexture( GL_TEXTURE_2D_ARRAY, item.handle );
+        glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, width, height, 1 );
+        setArrayParameters( false );
+        if ( glGetError() != GL_NO_ERROR )
+        {
+          glDeleteTextures( 1, &item.handle );
+          return {};
+        }
       }
       page = &m_texturePages.emplace_back( item );
     }
     glBindTexture( GL_TEXTURE_2D_ARRAY, page->handle );
-    glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, page->x, page->y, 0, w, h, 1,
-                     GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
+    glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, page->x, page->y, page->layer, w,
+                     h, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
     if ( glGetError() != GL_NO_ERROR ) return {};
     const auto x = static_cast<float>( width ),
                y = static_cast<float>( height );
     result = { .handle = page->handle,
-               .layer = 0,
+               .layer = page->layer,
                .region = { ( static_cast<float>( page->x ) + .5F ) / x,
                            ( static_cast<float>( page->y ) + .5F ) / y,
                            static_cast<float>( w - 1 ) / x,
@@ -661,7 +663,11 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
         .uv = mat.uv,
         .lighting = { mat.normalScale, mat.gloss, mat.specular, 0 },
         .blend = { layer( mat.secondary ), layer( mat.secondaryNormal ),
-                   layer( mat.mask ), mat.secondaryStrength } };
+                   layer( mat.mask ), mat.secondaryStrength },
+        .colorRegion =
+            mat.albedo ? gpuTexture( mat.albedo->id ).region : glm::vec4{},
+        .normalRegion = mat.normalMap ? gpuTexture( mat.normalMap->id ).region
+                                      : glm::vec4{} };
     if ( std::min( { binding.layers.x, binding.layers.y, binding.blend.x,
                      binding.blend.y, binding.blend.z } ) < -1.F )
     {
@@ -981,7 +987,8 @@ auto OpenGLRenderer::terminate() -> void
     }
   }
   m_models.clear();
-  for ( const auto& page : m_texturePages ) glDeleteTextures( 1, &page.handle );
+  for ( const auto& page : m_texturePages )
+    if ( page.handle != m_tiles ) glDeleteTextures( 1, &page.handle );
   m_texturePages.clear();
   m_gpuTextures.clear();
   m_uploaded = {};

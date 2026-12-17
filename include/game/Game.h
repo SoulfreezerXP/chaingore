@@ -35,19 +35,13 @@ public:
   auto terminate() -> void override;
 
 private:
-  struct DamageFragment
-  {
-    engine::CollisionShape collider{};
-    engine::ModelRef model{};
-    float material{ 29.0F };
-  };
   struct Breakable
   {
     engine::GameObject body;
     bool fineWhenIntact{};
     std::size_t dependentStart{ static_cast<std::size_t>( -1 ) };
     glm::vec3 boundsSize{};
-    std::vector<DamageFragment> fragments;
+
     bool glass{};
     bool lamp{};
     bool wall{};
@@ -79,10 +73,8 @@ private:
   auto addHouse( engine::ObjectId id, glm::vec2 center ) -> void;
   auto selectLights( engine::RenderQueue& queue, glm::vec2 player ) -> void;
   SceneIndex m_scene;
-  std::map<engine::ObjectId, std::size_t> m_damageOwners;
-  std::map<engine::ObjectId, engine::GameObject> m_trees;
-  std::map<engine::ObjectId, engine::GameObject> m_shrubs;
-  std::map<engine::ObjectId, engine::GameObject> m_houses;
+
+  std::map<engine::ObjectId, engine::GameObject> m_staticObjects;
   std::vector<engine::ObjectId> m_active;
   int m_lamps{};
   int m_enemyLights{};
@@ -106,7 +98,7 @@ private:
   float m_targetFacing{};
   bool m_normalMapping{ true };
   bool m_surfaceDetails{ true };
-  std::vector<Breakable> m_breakables;
+  std::map<engine::ObjectId, Breakable> m_breakables;
   ParticleSystem m_effects;
   LightRegistry m_lights;
   ParticleEmitter m_sawEmitter;

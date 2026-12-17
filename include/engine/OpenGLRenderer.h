@@ -57,6 +57,7 @@ private:
   struct TexturePage
   {
     GLuint handle{};
+    GLint layer{};
     int width{}, height{};
     int x{}, y{}, row{};
   };
@@ -67,6 +68,7 @@ private:
     glm::vec4 uv{};
     glm::vec4 lighting{};
     glm::vec4 blend{};
+    glm::vec4 colorRegion{}, normalRegion{};
   };
   using ModelParts = std::vector<ModelPart>;
   const TextureStore& m_textureStore;
