@@ -52,6 +52,8 @@ public:
   auto clear() -> void;
   auto insert(CompoundCollider collider) -> void;
   auto erase(ObjectId id) -> void;
+  auto replaceGroup( ObjectId owner, std::vector<CompoundCollider> colliders ) -> void;
+  auto eraseGroup( ObjectId owner ) -> void;
   auto move(ObjectId id,glm::vec3 position) -> void;
   [[nodiscard]] auto objects() const -> const std::map<ObjectId,CompoundCollider>& { return m_objects; }
   [[nodiscard]] auto candidates(glm::vec3 minimum,glm::vec3 maximum) const -> std::vector<ObjectId>;
@@ -61,6 +63,7 @@ private:
   std::map<ObjectId,CompoundCollider> m_objects;
   std::map<Cell,std::vector<ObjectId>> m_cells;
   std::map<ObjectId,std::vector<Cell>> m_memberships;
+  std::map<ObjectId,std::vector<ObjectId>> m_groups;
 };
 
 class CollisionHandler

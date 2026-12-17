@@ -70,13 +70,14 @@ set(SOURCES
 )
 set(HEADERS
   include/engine/IsoView.h
-  include/game/SceneIndex.h
+  include/engine/SceneIndex.h
   include/game/SceneEffects.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
   include/engine/GLBLoader.h
   include/engine/Mesh3D.h
+  include/engine/PrimitiveMesh.h
   include/engine/TextureStore.h
   include/engine/Model3D.h
   include/engine/Model3DLoader.h

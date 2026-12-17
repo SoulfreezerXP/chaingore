@@ -43,11 +43,6 @@ auto supportYaw(const engine::CompoundCollider& support) -> float
 }
 } // namespace
 
-auto Attachment::worldPosition(glm::vec3 origin,float yaw) const -> glm::vec3
-{
-  return origin+rotateYaw(m_offset,yaw);
-}
-
 auto ParticleSystem::clear() -> void
 {
   m_particles.clear();
@@ -314,7 +309,7 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
 
 auto ParticleEmitter::setPose(glm::vec3 origin,float yaw) -> void
 {
-  m_position=m_attachment.worldPosition(origin,yaw);
+  m_position = origin + rotateYaw( m_offset, yaw );
 }
 
 auto ParticleEmitter::advance(ParticleSystem& system,float dt) -> void

@@ -14,7 +14,7 @@
 #include "engine/GameObject.h"
 #include "engine/IsoView.h"
 
-namespace game
+namespace engine
 {
 enum class UpdateMode : std::uint8_t
 {
@@ -35,7 +35,7 @@ public:
     m_always.clear();
   }
 
-  auto insert( engine::ObjectId id, glm::vec3 center, glm::vec3 extent,
+  auto insert( ObjectId id, glm::vec3 center, glm::vec3 extent,
                UpdateMode mode ) -> void
   {
     m_visuals.insert( { .id = id,
@@ -50,7 +50,7 @@ public:
 
   // Reindex a single owner after a pose or attachment change. Children
   // contribute bounds but never receive independent update/draw entries.
-  auto sync( const engine::GameObject& root, glm::vec3 localCenter,
+  auto sync( const GameObject& root, glm::vec3 localCenter,
              glm::vec3 extent, UpdateMode mode ) -> void
   {
     const auto pose = root.localTransform();
@@ -65,7 +65,7 @@ public:
     auto low = origin - reach, high = origin + reach;
     root.visit(
         glm::mat4{ 1.F }, 1.F,
-        [ & ]( const engine::GameObject& node, const glm::mat4& world ) -> void
+        [ & ]( const GameObject& node, const glm::mat4& world ) -> void
         {
           const auto include = [ & ]( glm::vec3 center, glm::vec3 half ) -> void
           {
@@ -74,8 +74,8 @@ public:
             low = glm::min( low, point - radius );
             high = glm::max( high, point + radius );
           };
-          const auto visual = [ & ]( const engine::ModelRef& model,
-                                      const std::optional<engine::PrimitiveVisual>& primitive ) -> void
+          const auto visual = [ & ]( const ModelRef& model,
+                                      const std::optional<PrimitiveVisual>& primitive ) -> void
           {
             if ( model && model->bounds )
               include( ( model->bounds->minimum + model->bounds->maximum ) * .5F,
@@ -89,21 +89,21 @@ public:
         } );
     insert( root.id(), ( low + high ) * .5F, ( high - low ) * .5F, mode );
   }
-  auto move( engine::ObjectId id, glm::vec3 center ) -> void
+  auto move( ObjectId id, glm::vec3 center ) -> void
   {
     m_visuals.move( id, center );
     m_nearby.move( id, center );
   }
 
-  [[nodiscard]] auto updates( const engine::IsoView& view ) const
-      -> std::vector<engine::ObjectId>
+  [[nodiscard]] auto updates( const IsoView& view ) const
+      -> std::vector<ObjectId>
   {
     constexpr float margin = 10.0F;
     const auto bounds = view.queryHalf( margin );
     auto ids =
         m_nearby.candidates( view.center() - bounds, view.center() + bounds );
     std::erase_if( ids,
-                   [ & ]( engine::ObjectId id ) -> bool
+                   [ & ]( ObjectId id ) -> bool
                    {
                      const auto& item = m_nearby.objects().at( id );
                      return !view.overlaps( item.position,
@@ -116,11 +116,11 @@ public:
 
   struct DrawList
   {
-    std::vector<engine::ObjectId> visible;
-    std::vector<engine::ObjectId> shadowOnly;
+    std::vector<ObjectId> visible;
+    std::vector<ObjectId> shadowOnly;
   };
 
-  [[nodiscard]] auto drawList( const engine::IsoView& view ) const -> DrawList
+  [[nodiscard]] auto drawList( const IsoView& view ) const -> DrawList
   {
     DrawList result;
     const auto bounds = view.queryHalf() + glm::vec3{ 8, 6, 0 };
@@ -143,8 +143,8 @@ public:
   }
 
 private:
-  engine::WorldRegistry m_visuals;
-  engine::WorldRegistry m_nearby;
-  std::set<engine::ObjectId> m_always;
+  WorldRegistry m_visuals;
+  WorldRegistry m_nearby;
+  std::set<ObjectId> m_always;
 };
-}  // namespace game
+}  // namespace engine

@@ -7,6 +7,8 @@
 #include "engine/GLBLoader.h"
 #include "engine/GameObject.h"
 #include "engine/Model3DLoader.h"
+#include "engine/PrimitiveMesh.h"
+#include "engine/RenderQueue.h"
 #include "engine/TextureStore.h"
 
 namespace
@@ -207,6 +209,16 @@ auto main() -> int
                      .shapes.size() == 2 &&
              first.model() == second.model(),
          "Surviving collision follows per-object damage" );
+  engine::RenderQueue queue;
+  first.submitVisual( queue, first.localTransform() );
+  check( queue.models( chair->id ).empty() && queue.models( table->id ).empty(),
+         "A fully destroyed object submits no geometry" );
+  second.submitVisual( queue, second.localTransform() );
+  check( queue.models( chair->id ).size() == 1,
+         "Shared model remains intact in the other instance" );
+  check( chair->bounds.has_value() && engine::boxMesh().vertices.size() == 36 &&
+             engine::quadMesh().vertices.size() == 6,
+         "CPU model bounds and common procedural mesh generation" );
   std::cout
       << "CPU models, indexed geometry, textures and instance state passed\n";
   return EXIT_SUCCESS;

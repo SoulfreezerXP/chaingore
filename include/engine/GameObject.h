@@ -325,10 +325,13 @@ public:
     const auto& parts = fragments();
     if ( m_destruction )
     {
-      for ( const auto i : m_destruction->surviving() ) visitor( parts.at( i ) );
+      std::size_t active = 0;
+      for ( const auto i : m_destruction->surviving() )
+        visitor( i, active++, parts.at( i ) );
     }
     else
-      for ( const auto& part : parts ) visitor( part );
+      for ( std::size_t i = 0; i < parts.size(); ++i )
+        visitor( i, i, parts.at( i ) );
   }
   [[nodiscard]] auto survivingCollider( CollisionType type ) const
       -> CompoundCollider
@@ -336,7 +339,7 @@ public:
     CompoundCollider result{ .id = m_id, .position = m_position, .shapes = {} };
     result.shapes.reserve( fragments().size() );
     visitSurvivingFragments(
-        [ & ]( const Fragment& part ) -> void
+        [ & ]( std::size_t, std::size_t, const Fragment& part ) -> void
         {
           auto shape = part.collider;
           shape.type = type;
@@ -386,7 +389,7 @@ public:
     };
     if ( damaged() )
       visitSurvivingFragments(
-          [ & ]( const Fragment& fragment ) -> void
+          [ & ]( std::size_t, std::size_t, const Fragment& fragment ) -> void
           {
             submit( fragment.model, fragment.primitive );
           } );

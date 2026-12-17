@@ -12,7 +12,7 @@
 #include "engine/platform/Platform.h"
 #include "game/Game.h"
 #include "game/Models.h"
-#include "game/SceneIndex.h"
+#include "engine/SceneIndex.h"
 
 namespace
 {
@@ -78,24 +78,36 @@ extern "C" auto recordCollisionState( unsigned int, unsigned int, int ) -> void
 auto testScrolling() -> void
 {
   using engine::Key;
-  game::SceneIndex index;
+  engine::SceneIndex index;
   engine::GameObject room, chair;
   room.setId( 100 );
   chair.setId( 101 );
   chair.setPosition( { 40, 0, 0 } );
   chair.setPrimitive( { .material = 1U } );
+  chair.setCollision( { { .halfExtent = { .5F, .5F, .5F } } } );
   room.attach( std::move( chair ) );
   room.setPosition( { -40, 0, 0 } );
   const engine::IsoView origin{ { 0, 0, 0 }, 1.F };
-  index.sync( room, {}, { 1, 1, 1 }, game::UpdateMode::Nearby );
+  index.sync( room, {}, { 1, 1, 1 }, engine::UpdateMode::Nearby );
+  engine::WorldRegistry roomCollisions;
+  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
+  check( roomCollisions.objects().at( 101 ).position == glm::vec3{ 0.F },
+         "Child collider is registered at its composed world pose" );
   check( index.drawList( origin ).visible.size() == 1 &&
              index.updates( origin ).size() == 1,
          "Child bounds select their owner once" );
   room.setRotation( { 3.14159265F, 0, 0 } );
-  index.sync( room, {}, { 1, 1, 1 }, game::UpdateMode::Nearby );
+  index.sync( room, {}, { 1, 1, 1 }, engine::UpdateMode::Nearby );
   check( index.drawList( origin ).visible.empty() &&
              index.updates( origin ).empty(),
          "Moved group removes old registration" );
+  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
+  check( std::abs( roomCollisions.objects().at( 101 ).position.x + 80.F ) < .001F &&
+             roomCollisions.candidates( { -1, -1, -1 }, { 1, 1, 1 } ).empty(),
+         "Rotated owner updates child collision and removes old membership" );
+  room.clearAttachments();
+  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
+  check( roomCollisions.objects().empty(), "Detached children leave the owner registration" );
   engine::Engine engine{ nullptr };
   std::vector<engine::ModelRef> resources;
   for ( std::size_t id = 0; id < static_cast<std::size_t>( game::Model::Count );

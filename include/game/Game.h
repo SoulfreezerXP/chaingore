@@ -18,7 +18,7 @@
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
 #include "game/SceneEffects.h"
-#include "game/SceneIndex.h"
+#include "engine/SceneIndex.h"
 
 namespace game
 {
@@ -41,7 +41,7 @@ private:
     DamageKind kind{ DamageKind::Furniture };
     std::size_t dependentStart{ static_cast<std::size_t>( -1 ) };
   };
-  struct Enemy
+  struct EnemyState
   {
     glm::vec2 patrol{};
     float phase{};
@@ -66,8 +66,11 @@ private:
   auto addTree( engine::ObjectId id, glm::vec2 position ) -> void;
   auto addShrub( engine::ObjectId id, glm::vec2 position ) -> void;
   auto addHouse( engine::ObjectId id, glm::vec2 center ) -> void;
+  auto addLight( engine::ObjectId id, glm::vec3 position, float radius,
+                 glm::vec4 color ) -> void;
+  auto syncLights( const engine::GameObject& root, float alpha ) -> void;
   auto selectLights( engine::RenderQueue& queue, glm::vec2 player ) -> void;
-  SceneIndex m_scene;
+  engine::SceneIndex m_scene;
 
   std::map<engine::ObjectId, engine::GameObject> m_objects;
   std::vector<engine::ObjectId> m_active;
@@ -77,7 +80,7 @@ private:
                      float yaw ) -> void;
   auto random() -> float;
   auto registerColliders() -> void;
-  auto moveActor( engine::ObjectId id, glm::vec2 step ) -> glm::vec2;
+  auto moveActor( engine::ObjectId id, glm::vec2 step ) -> void;
   engine::WorldRegistry m_registry;
   engine::WorldRegistry m_damageRegistry;
   engine::ObjectId m_contact{};
@@ -102,7 +105,7 @@ private:
   std::vector<ParticleEmitter> m_bleeding;
   std::size_t m_selectedLights{};
   int m_furnitureDestroyed{};
-  std::vector<Enemy> m_enemies;
+  std::vector<EnemyState> m_enemies;
   int m_remaining{};
   float m_sawAngle{};
   float m_previousSawAngle{};

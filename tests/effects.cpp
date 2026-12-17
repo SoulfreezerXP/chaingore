@@ -6,7 +6,7 @@
 #include "engine/CollisionHandler.h"
 #include "engine/RenderQueue.h"
 #include "game/SceneEffects.h"
-#include "game/SceneIndex.h"
+#include "engine/SceneIndex.h"
 
 namespace
 {
@@ -30,11 +30,11 @@ auto main() -> int
   require( !camera.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ) &&
                wide.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ),
            "Wider viewport reveals additional geometry without scaling it" );
-  game::SceneIndex index;
-  index.insert( 1, { 0, 0, 0 }, { 5, 5, 1 }, game::UpdateMode::Nearby );
-  index.insert( 2, { 100, 100, 0 }, { 1, 1, 1 }, game::UpdateMode::Always );
-  index.insert( 3, { 10, 10, 0 }, { 1, 1, 1 }, game::UpdateMode::Nearby );
-  index.insert( 4, { -10, -10, 5 }, { 1, 1, 1 }, game::UpdateMode::Static );
+  engine::SceneIndex index;
+  index.insert( 1, { 0, 0, 0 }, { 5, 5, 1 }, engine::UpdateMode::Nearby );
+  index.insert( 2, { 100, 100, 0 }, { 1, 1, 1 }, engine::UpdateMode::Always );
+  index.insert( 3, { 10, 10, 0 }, { 1, 1, 1 }, engine::UpdateMode::Nearby );
+  index.insert( 4, { -10, -10, 5 }, { 1, 1, 1 }, engine::UpdateMode::Static );
   const auto updates = index.updates( camera );
   require( updates == std::vector<engine::ObjectId>{ 1, 3, 2 },
            "Deduplicate cells and update nearby and always objects" );
@@ -47,7 +47,7 @@ auto main() -> int
            "Offscreen shadow caster must reach the image" );
   for ( engine::ObjectId i = 5; i < 1005; ++i )
     index.insert( i, { static_cast<float>( i ) + 100, 50, 1 }, { 1, 1, 1 },
-                  game::UpdateMode::Nearby );
+                  engine::UpdateMode::Nearby );
   require( index.drawList( camera ).visible == draws.visible &&
                index.updates( camera ).size() == 2,
            "Distant additions must leave local work unchanged" );
@@ -62,8 +62,10 @@ auto main() -> int
   require(lights.submit(queue,{0,0,0})==1,"Moved light must reenter the view");
   lights.erase(1);
   require(lights.submit(queue,{0,0,0})==0,"Deleted light must be absent");
-  const game::Attachment attachment{{2,0,1}};
-  const auto pos=attachment.worldPosition({3,4,0},std::numbers::pi_v<float>*.5F);
+  game::ParticleEmitter attachment;
+  attachment.setOffset( { 2, 0, 1 } );
+  attachment.setPose( { 3, 4, 0 }, std::numbers::pi_v<float> * .5F );
+  const auto pos = attachment.position();
   require(std::abs(pos.x-3)<.001F&&std::abs(pos.y-6)<.001F&&pos.z==1,"Attachment follows owner rotation and translation");
   game::ParticleSystem effects;
   effects.clear();

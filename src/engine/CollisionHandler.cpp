@@ -149,6 +149,7 @@ auto WorldRegistry::clear() -> void
   m_objects.clear();
   m_cells.clear();
   m_memberships.clear();
+  m_groups.clear();
 }
 auto WorldRegistry::insert(CompoundCollider collider) -> void
 {
@@ -175,6 +176,29 @@ auto WorldRegistry::erase(ObjectId id) -> void
   m_memberships.erase(found);
   m_objects.erase(id);
 }
+auto WorldRegistry::eraseGroup( ObjectId owner ) -> void
+{
+  const auto group = m_groups.find( owner );
+  if ( group == m_groups.end() ) return;
+  for ( const auto id : group->second ) erase( id );
+  m_groups.erase( group );
+}
+
+auto WorldRegistry::replaceGroup( ObjectId owner,
+                                  std::vector<CompoundCollider> colliders ) -> void
+{
+  eraseGroup( owner );
+  std::vector<ObjectId> members;
+  members.reserve( colliders.size() );
+  for ( auto& collider : colliders )
+  {
+    if ( collider.shapes.empty() ) continue;
+    members.push_back( collider.id );
+    insert( std::move( collider ) );
+  }
+  if ( !members.empty() ) m_groups.emplace( owner, std::move( members ) );
+}
+
 auto WorldRegistry::move(ObjectId id,glm::vec3 position) -> void
 {
   const auto found=m_objects.find(id);

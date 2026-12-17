@@ -12,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -24,7 +25,7 @@
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
 #include "game/SceneEffects.h"
-#include "game/SceneIndex.h"
+#include "engine/SceneIndex.h"
 
 extern "C" auto recordWorldState( int total, int active, int visible,
                                   int shadows, float x, float y ) -> void;
@@ -245,9 +246,9 @@ auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
   }
 }
 
-auto animateLimbs( engine::GameObject& body, float time ) -> void
+auto animateLimbs( engine::GameObject& body, float time, float worldX ) -> void
 {
-  const auto sway = std::sin( time * 8.F + body.position().x ) * .18F;
+  const auto sway = std::sin( time * 8.F + worldX ) * .18F;
   for ( std::size_t i = 0; i < 2; ++i )
   {
     const auto sign = i == 0 ? -1.F : 1.F;
@@ -420,14 +421,7 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
                    engine::Mesh::Sphere );
   attachLight( body, 1000000U + id, { 0, 0, 1.30F - lampHeight * .5F },
                7.0F, { 1.0F, .66F, .30F, 4.0F } );
-  body.visit(
-      glm::mat4{ 1.F }, 1.F,
-      [ this ]( const engine::GameObject& child, const glm::mat4& world ) -> void
-      {
-        if ( const auto& light = child.light(); light )
-          m_lights.set( child.id(), glm::vec3{ world[ 3 ] }, light->radius,
-                        light->colorStrength );
-      } );
+  syncLights( body, 1.F );
   addDamageObject( std::move( body ), { .kind = DamageKind::Lamp }, {},
                    size * .5F + glm::vec3{ .05F } );
   ++m_lamps;
@@ -450,7 +444,7 @@ auto Game::addDamageObject( engine::GameObject body, DamageRules rules,
   m_damageRules.emplace( id, rules );
   const auto& object = m_objects.emplace( id, std::move( body ) ).first->second;
   rebuildCollider( object, rules );
-  m_scene.sync( object, visualCenter, visualExtent, UpdateMode::Static );
+  m_scene.sync( object, visualCenter, visualExtent, engine::UpdateMode::Static );
 }
 
 auto Game::registerObjectCollision( const engine::GameObject& body ) -> void
@@ -459,9 +453,10 @@ auto Game::registerObjectCollision( const engine::GameObject& body ) -> void
   if ( !colliders )
   {
     std::cerr << "Unsupported skewed or singular collider " << body.id() << '\n';
+    m_registry.eraseGroup( body.id() );
     return;
   }
-  for ( auto& collider : *colliders ) m_registry.insert( std::move( collider ) );
+  m_registry.replaceGroup( body.id(), std::move( *colliders ) );
 }
 
 auto Game::rebuildCollider( const engine::GameObject& body,
@@ -481,7 +476,7 @@ auto Game::rebuildCollider( const engine::GameObject& body,
   };
   install( m_damageRegistry,
            body.damageColliderInWorld( world, rules.kind == DamageKind::Wall ) );
-  install( m_registry, body.collisionInWorld( world ) );
+  registerObjectCollision( body );
   if ( body.damaged() )
     m_effects.removeUnsupported( m_damageRegistry, body.id() );
 }
@@ -508,8 +503,9 @@ auto Game::reset() -> void
   m_campfireSmoke = ParticleEmitter{ ParticleType::Smoke, 5.0F };
   m_selectedLights = 0;
   m_furnitureDestroyed = 0;
-  m_lights.set( 5, { -8.5F, 3.0F, 2.1F }, 6.0F, { .48F, .63F, .85F, 1.3F } );
-  m_lights.set( 6, { 9.75F, -6.25F, 1.6F }, 5.0F, { 1.0F, .54F, .18F, 3.2F } );
+  addLight( 5, { -8.5F, 3.0F, 2.1F }, 6.0F, { .48F, .63F, .85F, 1.3F } );
+  addLight( 6, { 9.75F, -6.25F, 1.6F }, 5.0F, { 1.0F, .54F, .18F, 3.2F } );
+  addLight( campfireLightId, { campfirePosition, .8F }, 5.F, { 1, .46F, .13F, 4.15F } );
   auto& playerBody = m_objects[ playerId ];
   playerBody.setId( playerId );
   playerBody.setPosition( { -2, 0, 0 } );
@@ -556,7 +552,7 @@ auto Game::reset() -> void
   addWall( { 7, 0 }, { 13, 0 } );
   addWall( { 7, 0 }, { 7, 2 } );
   addWall( { 7, 4 }, { 7, 6 } );
-  const auto spawn = [ this ]( glm::vec2 position, Enemy enemy ) -> void
+  const auto spawn = [ this ]( glm::vec2 position, EnemyState enemy ) -> void
   {
     const auto id = enemyBase + static_cast<engine::ObjectId>( m_enemies.size() );
     auto& body = m_objects[ id ];
@@ -566,7 +562,7 @@ auto Game::reset() -> void
                            .halfExtent = { .22F, .22F, .72F } } } );
     m_enemies.push_back( enemy );
   };
-  spawn( { -.8F, .12F }, Enemy{} );
+  spawn( { -.8F, .12F }, EnemyState{} );
   for ( const auto& pos :
         { glm::vec2{ 3, -3 }, glm::vec2{ 10, -3 }, glm::vec2{ 4, 3 },
           glm::vec2{ 10, 3 }, glm::vec2{ 11, 4 } } )
@@ -621,7 +617,7 @@ auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
   visual.setTint( { .79F + .16F * v, .85F + .12F * v, .75F + .14F * v, 0 } );
   body.attach( std::move( visual ) );
   registerObjectCollision( body );
-  m_scene.sync( body, { 0, 0, 3 }, { 3, 3, 3.5F }, UpdateMode::Static );
+  m_scene.sync( body, { 0, 0, 3 }, { 3, 3, 3.5F }, engine::UpdateMode::Static );
 }
 
 auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
@@ -648,7 +644,7 @@ auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
     body.attach( std::move( part ) );
   }
   m_scene.sync( body, { 0, 0, .85F }, { 2.8F, 2.8F, 1.1F },
-                UpdateMode::Static );
+                engine::UpdateMode::Static );
 }
 
 auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
@@ -690,7 +686,7 @@ auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
     }
   }
   m_scene.sync( body, { 0, 0, 3.2F }, { 6.7F, 6.7F, 3.3F },
-                UpdateMode::Static );
+                engine::UpdateMode::Static );
 }
 
 auto Game::populateOutskirts( engine::ObjectId& nextId ) -> void
@@ -710,7 +706,7 @@ auto Game::populateOutskirts( engine::ObjectId& nextId ) -> void
     addLamp( nextId++, center + glm::vec2{ -3, 1.5F } );
     addTree( nextId++, center + glm::vec2{ 6.8F, -6.8F } );
     // Independent exterior light, selected even when the tree is offscreen.
-    m_lights.set( nextId++, { center + glm::vec2{ 6.8F, -6.8F }, 2.4F }, 8,
+    addLight( nextId++, { center + glm::vec2{ 6.8F, -6.8F }, 2.4F }, 8,
                   { .4F, .65F, .83F, 2.1F } );
   }
   // Seeded groves leave both tracks and all doorways clear.
@@ -830,7 +826,7 @@ auto Game::registerColliders() -> void
     for ( const float sign : { -1.F, 1.F } )
       limb( Model::ActorForearm, { .17F, sign * .34F, 1.04F },
             { .60F, .18F, .20F }, -.15F, { .68F, .63F, .46F, 0 } );
-    animateLimbs( visual, 0 );
+    animateLimbs( visual, 0, body.position().x );
 
     if ( i < enemyLightColors.size() )
       attachLight( visual, nextPart, { .22F, 0, 1.12F }, 5.F,
@@ -841,13 +837,13 @@ auto Game::registerColliders() -> void
     // Keep an extra tick of travel in visual bounds for interpolation.
     m_scene.insert(
         body.id(), { body.xy(), .85F }, { .95F, .95F, .95F },
-        i < enemyLightColors.size() ? UpdateMode::Always : UpdateMode::Nearby );
+        i < enemyLightColors.size() ? engine::UpdateMode::Always : engine::UpdateMode::Nearby );
   }
 }
 
-auto Game::moveActor( engine::ObjectId id, glm::vec2 step ) -> glm::vec2
+auto Game::moveActor( engine::ObjectId id, glm::vec2 step ) -> void
 {
-  auto position = m_registry.objects().at( id ).position;
+  auto position = m_objects.at( id ).position();
   glm::vec3 remaining{ step, 0 };
   for ( int iteration = 0; iteration < 3; ++iteration )
   {
@@ -872,7 +868,7 @@ auto Game::moveActor( engine::ObjectId id, glm::vec2 step ) -> glm::vec2
     if ( !blocked ) break;
   }
   m_objects.at( id ).setPosition( position );
-  return { position.x, position.y };
+
 }
 
 auto Game::cut( float angle ) -> void
@@ -895,9 +891,9 @@ auto Game::cut( float angle ) -> void
     if ( enemy.alive && distance( body.xy() ) < .60F )
     {
       enemy.alive = false;
-      m_registry.erase( body.id() );
+      m_registry.eraseGroup( body.id() );
       m_scene.insert( id, { body.xy(), .05F }, { .95F, .95F, .1F },
-                      UpdateMode::Static );
+                      engine::UpdateMode::Static );
       body.snapshot();
       if ( m_lights.contains( id ) ) --m_enemyLights;
       for ( const auto& part : body.child( 0 ).attachments() )
@@ -953,42 +949,41 @@ auto Game::cut( float angle ) -> void
                       fragment.debrisMaterial );
       m_effects.emit( ParticleType::Spark, center, rules.kind == DamageKind::Wall ? 5 : 24 );
     };
-    // Keep the index mapping stable until all contacts for this object are
-    // consumed.
-    std::size_t activeIndex = 0;
-    for ( std::size_t fragmentIndex = 0;
-          fragmentIndex < body.fragments().size(); ++fragmentIndex )
-    {
-      if ( !body.fragmentAlive( fragmentIndex ) ) continue;
-      const auto& fragment = body.fragments().at( fragmentIndex );
-      const auto index = activeIndex++;
-      if ( rules.kind == DamageKind::Wall )
-      {
-        const auto center = body.position() + fragment.collider.offset;
-        const auto top = center.z + fragment.collider.halfExtent.z;
-        if ( top > breachClearance + .001F ) continue;
-        // A broad lower opening, narrower shoulders and a rough top edge.
-        // Selection is tied to the actual blade sweep, not the last removed
-        // neighbor, so holding still cannot recursively eat the whole wall.
-        const auto shoulder = top > 2.0F + .001F   ? .42F
-                              : top > 1.6F + .001F ? .63F
-                                                   : .73F;
-        const auto irregularity =
-            .075F *
-            std::sin( center.x * 17.0F + center.y * 13.0F + center.z * 11.0F );
-        if ( distance( { center.x, center.y } ) > shoulder + irregularity )
-          continue;
-      }
-      else if ( !std::ranges::any_of(
-                    hits,
-                    [ & ]( const engine::CollisionHit& hit ) -> bool
-                    {
-                      return hit.objectId == body.id() &&
-                             hit.targetShape == index;
-                    } ) )
-        continue;
-      destroy( fragmentIndex );
-    }
+    // Select against the stable collider/fragment projection before removing
+    // any part. The existing game-specific selection formulas are unchanged.
+    std::vector<std::size_t> selected;
+    body.visitSurvivingFragments(
+        [ & ]( std::size_t fragmentIndex, std::size_t index,
+                const engine::Fragment& fragment ) -> void
+        {
+          if ( rules.kind == DamageKind::Wall )
+          {
+            const auto center = body.position() + fragment.collider.offset;
+            const auto top = center.z + fragment.collider.halfExtent.z;
+            if ( top > breachClearance + .001F ) return;
+            // A broad lower opening, narrower shoulders and a rough top edge.
+            // Selection is tied to the actual blade sweep, not the last removed
+            // neighbor, so holding still cannot recursively eat the whole wall.
+            const auto shoulder = top > 2.0F + .001F   ? .42F
+                                  : top > 1.6F + .001F ? .63F
+                                                       : .73F;
+            const auto irregularity =
+                .075F *
+                std::sin( center.x * 17.0F + center.y * 13.0F + center.z * 11.0F );
+            if ( distance( { center.x, center.y } ) > shoulder + irregularity )
+              return;
+          }
+          else if ( !std::ranges::any_of(
+                        hits,
+                        [ & ]( const engine::CollisionHit& hit ) -> bool
+                        {
+                          return hit.objectId == body.id() &&
+                                 hit.targetShape == index;
+                        } ) )
+            return;
+          selected.push_back( fragmentIndex );
+        } );
+    for ( const auto fragmentIndex : selected ) destroy( fragmentIndex );
     if ( changed )
     {
       // Simple support failure, not rigid-body physics. An inaccessible upper
@@ -1063,6 +1058,10 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   auto& playerVisual = player().child( 0 );
   m_previousSawAngle = m_sawAngle;
   m_time += dt;
+  const auto fireStrength = 3.9F + .45F * std::sin( m_time * 7.0F ) +
+                            .25F * std::sin( m_time * 13.0F );
+  m_objects.at( campfireLightId ).setLight(
+      { .radius = 5.F, .colorStrength = { 1.F, .46F, .13F, fireStrength } } );
   m_contact = 0;
   m_shapeTests = 0;
   // Resolve held keys independently per screen axis in physical press order.
@@ -1097,7 +1096,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
     playerVisual.setRotation(
         { turn( playerVisual.yaw(), m_targetFacing, dt * 23.0F ), 0, 0 } );
     const auto step = movement * dt * 8.0F;
-    static_cast<void>( moveActor( playerId, step ) );
+    moveActor( playerId, step );
     m_walk += dt * 19.0F;
   }
   else
@@ -1152,10 +1151,10 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
     if ( glm::dot( step, step ) > .000001F )
     {
       visual.setRotation( { std::atan2( step.y, step.x ), 0, 0 } );
-      static_cast<void>( moveActor( body.id(), step ) );
+      moveActor( body.id(), step );
       m_scene.move( id, { body.xy(), .85F } );
     }
-    animateLimbs( visual, m_time );
+    animateLimbs( visual, m_time, body.position().x );
   }
   m_sawEmitter.setOffset( { 1.0F + m_sawLength, 0, m_sawHeight } );
   m_sawEmitter.setPose( { player().xy(), 0 }, m_sawAngle );
@@ -1211,31 +1210,43 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
   submitHierarchy( queue, body, showCover );
 }
 
+auto Game::addLight( engine::ObjectId id, glm::vec3 position, float radius,
+                     glm::vec4 color ) -> void
+{
+  auto& light = m_objects[ id ];
+  light.setId( id );
+  light.setPosition( position );
+  light.setLight( { .radius = radius, .colorStrength = color } );
+  syncLights( light, 1.F );
+}
+
+auto Game::syncLights( const engine::GameObject& root, float alpha ) -> void
+{
+  root.visit(
+      glm::mat4{ 1.F }, alpha,
+      [ this ]( const engine::GameObject& child, const glm::mat4& world ) -> void
+      {
+        const auto& light = child.light();
+        if ( !light ) return;
+        auto color = light->colorStrength;
+        if ( child.id() == sawLightId && !m_cutting ) color.w = 0;
+        m_lights.set( child.id(), glm::vec3{ world[ 3 ] }, light->radius, color );
+      } );
+}
+
 auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p ) -> void
 {
-  const auto collect = [ this ]( const engine::GameObject& child,
-                                 const glm::mat4& world ) -> void
-  {
-    if ( !child.light() ) return;
-    auto color = child.light()->colorStrength;
-    if ( child.id() == sawLightId && !m_cutting ) color.w = 0;
-    m_lights.set( child.id(), glm::vec3{ world[ 3 ] }, child.light()->radius,
-                  color );
-  };
   m_enemyLights = 0;
   for ( std::size_t i = 0; i < enemyLightColors.size(); ++i )
   {
     const auto& enemy = m_enemies.at( i );
     if ( !enemy.alive ) continue;
     ++m_enemyLights;
-    m_objects.at( enemyBase + static_cast<engine::ObjectId>( i ) ).visit(
-        glm::mat4{ 1.F }, queue.alpha(), collect );
+    syncLights( m_objects.at( enemyBase + static_cast<engine::ObjectId>( i ) ),
+                queue.alpha() );
   }
-  player().visit( glm::mat4{ 1.F }, queue.alpha(), collect );
-  const auto fireStrength = 3.9F + .45F * std::sin( m_time * 7.0F ) +
-                            .25F * std::sin( m_time * 13.0F );
-  m_lights.set( campfireLightId, { campfirePosition, .8F }, 5.0F,
-                { 1.0F, .46F, .13F, fireStrength } );
+  syncLights( player(), queue.alpha() );
+  syncLights( m_objects.at( campfireLightId ), queue.alpha() );
   queue.setAmbient( { .20F, .23F, .29F } );
   m_selectedLights = m_lights.submit( queue, { p, .6F } );
 }
