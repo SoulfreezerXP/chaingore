@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <map>
 #include <glm/vec4.hpp>
-#include <span>
 #include <vector>
 
 #include "engine/Renderer.h"
@@ -23,7 +22,6 @@ public:
       : m_textureStore( textures ), m_resources( models ), m_surfaces( surfaces ) {}
   ~OpenGLRenderer() override;
   auto initialize() -> bool override;
-  auto prepareResources( std::span<const FrameID> frameIds ) -> bool override;
   auto render( const RenderQueue& renderQueue ) -> void override;
   auto terminate() -> void override;
 

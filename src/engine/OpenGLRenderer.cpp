@@ -794,10 +794,6 @@ auto OpenGLRenderer::initialize() -> bool
   return true;
 }
 
-auto OpenGLRenderer::prepareResources(std::span<const FrameID>) -> bool
-{
-  return true;
-}
 
 auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
 {

@@ -1,5 +1,0 @@
-{
-  "player.idle": { "file": "sprites.png", "region": [0, 0, 32, 32] },
-  "player.walk.0": { "file": "sprites.png", "region": [32, 0, 32, 32] },
-  "player.walk.1": { "file": "sprites.png", "region": [64, 0, 32, 32] }
-}

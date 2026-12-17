@@ -13,7 +13,7 @@
 #include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
-#include "engine/GameObject3D.h"
+#include "engine/GameObject.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
@@ -38,7 +38,7 @@ private:
     engine::ModelRef model{};
     float material{29.0F};
   };
-  struct Destructible : engine::GameObject3D
+  struct Destructible : engine::GameObject
   {
     Model intact{Model::Count};
     glm::vec3 boundsSize{};

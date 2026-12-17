@@ -5,7 +5,7 @@ import struct
 import sys
 
 
-def make(path, indexed=True, normals=False, uvs=False, colors=False, material=False):
+def make(path, indexed=True, normals=False, uvs=False, colors=False, material=False, embedded=None):
     points = [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.), (0., 0., 1.)]
     indices = [0, 1, 2, 0, 3, 1]
     if not indexed:
@@ -42,6 +42,16 @@ def make(path, indexed=True, normals=False, uvs=False, colors=False, material=Fa
         primitive["material"] = 0
         doc["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [.2, .4, .6, 1.]}}]
     data.extend(b"\0" * (-len(data) % 4))
+    if embedded:
+        views.append({"buffer": 0, "byteOffset": len(data), "byteLength": len(embedded)})
+        data.extend(embedded)
+        data.extend(b"\0" * (-len(data) % 4))
+        doc["images"] = [{"bufferView": len(views)-1, "mimeType": "image/png"}, {"uri": "texture.png"}]
+        doc["textures"] = [{"source": 0}, {"source": 1}]
+        mat = doc["materials"][0]
+        mat.update(alphaMode="MASK", alphaCutoff=.35, normalTexture={"index": 1})
+        mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
+        doc["nodes"] = [{"children": [1], "translation": [1,2,3]}, {"mesh":0, "scale":[-2,1,1]}]
     doc["buffers"] = [{"byteLength": len(data)}]
     meta = json.dumps(doc, separators=(",", ":")).encode()
     meta += b" " * (-len(meta) % 4)
@@ -79,3 +89,10 @@ for name in ("chair", "table", "cabinet"):
         manifest["texture"] = "texture.png"
         manifest["axisCorrection"] = [-1, 0, 0, 0, 1, 0, 0, 0, 1]
     (directory / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+directory = root / "models" / "embedded"
+png(directory / "texture.png", (128,128,255,255))
+make(directory / "sample.glb", normals=True, uvs=True, colors=True, material=True,
+     embedded=(root / "shared_textures" / "wood.png").read_bytes())
+(directory / "model.json").write_text('{"geometry":"sample.glb"}')
+(root / "model.json").write_text('{"geometry":"position.glb"}')

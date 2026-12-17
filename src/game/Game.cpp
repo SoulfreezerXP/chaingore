@@ -15,7 +15,7 @@
 #include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
-#include "engine/GameObject3D.h"
+#include "engine/GameObject.h"
 #include "engine/Model3D.h"
 #include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
@@ -270,7 +270,7 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
   lamp.lamp = true;
   lamp.fragments.push_back(
       { .collider = { .halfExtent = size * .5F }, .material = 4.0F } );
-  engine::GameObject3D source;
+  engine::GameObject source;
   source.setId( 1000000U + id );
   source.setPosition( { 0, 0, 1.30F - lampHeight * .5F } );
   const engine::LightProperties3D light{ .radius = 7.0F,

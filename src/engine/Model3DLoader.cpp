@@ -4,12 +4,12 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <glm/geometric.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
-#include <glm/matrix.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
+#include <glm/matrix.hpp>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -19,22 +19,25 @@
 #include <utility>
 #include <vector>
 
-#include "engine/Model3D.h"
 #include "engine/GLBLoader.h"
 #include "engine/Mesh3D.h"
+#include "engine/Model3D.h"
 #include "engine/TextureStore.h"
 
 namespace engine
 {
 namespace
 {
-auto quad() -> std::vector<Mesh3D>
+auto quad() -> std::vector<ImportedPrimitive>
 {
-  Mesh3D part;
+  ImportedPrimitive imported;
+  auto& part = imported.geometry;
   part.hasTexCoords = true;
   const auto vertex = []( glm::vec3 position, glm::vec2 uv ) -> Vertex3D
   {
-    return { .position = position, .normal = { 0, 0, 1 }, .uv = uv,
+    return { .position = position,
+             .normal = { 0, 0, 1 },
+             .uv = uv,
              .color = glm::vec4{ 1.0F } };
   };
   const auto a = vertex( { -.5F, -.5F, 0 }, { 0, 0 } );
@@ -42,8 +45,8 @@ auto quad() -> std::vector<Mesh3D>
   const auto c = vertex( { .5F, .5F, 0 }, { 1, 1 } );
   const auto d = vertex( { -.5F, .5F, 0 }, { 0, 1 } );
   part.vertices = { a, b, c, a, c, d };
-  std::vector<Mesh3D> parts;
-  parts.push_back( std::move( part ) );
+  std::vector<ImportedPrimitive> parts;
+  parts.push_back( std::move( imported ) );
   return parts;
 }
 auto resolve( const std::filesystem::path& directory,
@@ -52,27 +55,40 @@ auto resolve( const std::filesystem::path& directory,
   return ( directory / filename ).lexically_normal().generic_string();
 }
 auto loadMaterial( const nlohmann::json& definition,
-                   const std::filesystem::path& directory,
-                   TextureStore& store, Material& material ) -> bool
+                   const std::filesystem::path& directory, TextureStore& store,
+                   Material& material ) -> bool
 {
   if ( !definition.is_object() ) return false;
   for ( const auto* key : { "texture", "normalMap" } )
   {
     if ( !definition.contains( key ) ) continue;
     if ( !definition.at( key ).is_string() ) return false;
-    auto texture = store.loadPNG( resolve( directory,
-        definition.at( key ).get<std::string>() ) );
+    auto texture = store.loadPNG(
+        resolve( directory, definition.at( key ).get<std::string>() ) );
     if ( !texture ) return false;
-    if ( std::string_view{ key } == "texture" ) material.albedo = std::move( texture );
-    else material.normalMap = std::move( texture );
+    if ( std::string_view{ key } == "texture" )
+      material.albedo = std::move( texture );
+    else
+      material.normalMap = std::move( texture );
   }
+  if ( definition.contains( "alphaCutoff" ) )
+  {
+    if ( !definition.at( "alphaCutoff" ).is_number() ) return false;
+    material.alphaCutoff = definition.at( "alphaCutoff" ).get<float>();
+  }
+  if ( !definition.contains( "alphaMode" ) ) return true;
+  if ( !definition.at( "alphaMode" ).is_string() ) return false;
   const auto alpha = definition.value( "alphaMode", std::string{ "opaque" } );
-  if ( alpha == "blend" ) material.alphaMode = AlphaMode::Blend;
-  else if ( alpha == "mask" ) material.alphaMode = AlphaMode::Mask;
-  else if ( alpha != "opaque" ) return false;
+  if ( alpha == "blend" )
+    material.alphaMode = AlphaMode::Blend;
+  else if ( alpha == "mask" )
+    material.alphaMode = AlphaMode::Mask;
+  else if ( alpha != "opaque" )
+    return false;
   return true;
 }
-auto correctAxes( const nlohmann::json& metadata, std::vector<Mesh3D>& parts ) -> bool
+auto correctAxes( const nlohmann::json& metadata,
+                  std::vector<ImportedPrimitive>& parts ) -> bool
 {
   if ( !metadata.contains( "axisCorrection" ) ) return true;
   const auto& values = metadata.at( "axisCorrection" );
@@ -81,16 +97,19 @@ auto correctAxes( const nlohmann::json& metadata, std::vector<Mesh3D>& parts ) -
   for ( int column = 0; column < 3; ++column )
     for ( int row = 0; row < 3; ++row )
     {
-      const auto& value = values.at( static_cast<std::size_t>( column ) * 3U + static_cast<std::size_t>( row ) );
+      const auto& value = values.at( static_cast<std::size_t>( column ) * 3U +
+                                     static_cast<std::size_t>( row ) );
       if ( !value.is_number() ) return false;
       correction[ column ][ row ] = value.get<float>();
       if ( !std::isfinite( correction[ column ][ row ] ) ) return false;
     }
   const auto determinant = glm::determinant( correction );
-  if ( !std::isfinite( determinant ) || std::abs( determinant ) < 1.e-8F ) return false;
+  if ( !std::isfinite( determinant ) || std::abs( determinant ) < 1.e-8F )
+    return false;
   const auto normalMatrix = glm::transpose( glm::inverse( correction ) );
-  for ( auto& part : parts )
+  for ( auto& imported : parts )
   {
+    auto& part = imported.geometry;
     for ( auto& vertex : part.vertices )
     {
       vertex.position = correction * vertex.position;
@@ -113,7 +132,8 @@ auto correctAxes( const nlohmann::json& metadata, std::vector<Mesh3D>& parts ) -
   return true;
 }
 }  // namespace
-auto Model3DLoader::load( const std::string& directory, std::size_t id ) -> ModelRef
+auto Model3DLoader::load( const std::string& directory, std::size_t id )
+    -> ModelRef
 {
   const std::filesystem::path folder{ directory };
   std::ifstream input{ folder / "model.json" };
@@ -126,25 +146,38 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id ) -> Mode
   }
   const auto geometry = metadata.at( "geometry" ).get<std::string>();
   const auto path = resolve( folder, geometry );
-  auto parts = geometry == "quad" ? quad() : loadGLB( path.c_str() );
-  if ( parts.empty() || !correctAxes( metadata, parts ) ) return {};
+  auto parts =
+      geometry == "quad" ? quad() : loadGLB( path.c_str(), m_textures );
+  if ( parts.empty() || !correctAxes( metadata, parts ) )
+  {
+    std::cerr << "Invalid geometry: " << path << '\n';
+    return {};
+  }
   Model3D model{ .id = id, .name = folder.filename().string(), .meshes = {} };
-  const auto definitions = metadata.value( "materials", nlohmann::json::object() );
+  const auto definitions =
+      metadata.value( "materials", nlohmann::json::object() );
   const auto fallback = metadata.value( "defaultMaterial", metadata );
   if ( !definitions.is_object() || !fallback.is_object() ) return {};
   model.meshes.reserve( parts.size() );
   for ( auto& part : parts )
   {
-    Material material;
-    material.baseColor = part.baseColor;
-    const auto found = definitions.find( part.material );
-    if ( !loadMaterial( found == definitions.end() ? fallback : *found,
-                        folder, m_textures, material ) )
+    auto& material = part.material;
+    for ( const auto& v : part.geometry.vertices )
+    {
+      for ( const float value :
+            { v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y,
+              v.normal.z, v.uv.x, v.uv.y, v.color.x, v.color.y, v.color.z,
+              v.color.w } )
+        if ( !std::isfinite( value ) ) return {};
+    }
+    const auto found = definitions.find( part.binding );
+    if ( !loadMaterial( found == definitions.end() ? fallback : *found, folder,
+                        m_textures, material ) )
     {
       std::cerr << "Cannot load material in " << directory << '\n';
       return {};
     }
-    model.meshes.push_back( { .geometry = std::move( part ),
+    model.meshes.push_back( { .geometry = std::move( part.geometry ),
                               .material = std::move( material ) } );
   }
   std::cout << "GLB loaded: " << path << " (" << model.meshes.size()

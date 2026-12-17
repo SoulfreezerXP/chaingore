@@ -4,7 +4,6 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
-#include <string>
 #include <vector>
 
 namespace engine
@@ -21,11 +20,9 @@ struct Vertex3D
 
 struct Mesh3D
 {
-  std::string material;
-  glm::vec4 baseColor{ 1.0F };
   bool hasTexCoords{};
   bool hasVertexColors{};
-  bool hasBaseColorTexture{};
+
   std::vector<Vertex3D> vertices;
   std::vector<std::uint32_t> indices;
 };

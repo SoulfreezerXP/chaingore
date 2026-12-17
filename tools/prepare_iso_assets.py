@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 
-source = Path(__file__).resolve().parents[1] / "assets" / "iso" / "materials"
+source = Path(__file__).resolve().parents[1] / "artwork" / "materials"
 output = Path(sys.argv[1])
 output.mkdir(parents=True, exist_ok=True)
 size = (512, 512)
@@ -140,3 +140,18 @@ for name, dimensions in (("roof-large-front", (512, 268)),
             if image.size != dimensions:
                 raise ValueError(f"Unexpected A11 dimensions: {filename}")
             padded(image.convert("RGB")).save(output / filename)
+
+# Sample the original sheet regions at the same texel positions as the demo.
+for sheet, crops in {
+    "environment": {"neutral": (384,130,62,60), "path": (194,2,124,124)},
+    "effects": {"spark": (263,116,62,57), "smoke": (328,116,60,57),
+                "flame": (390,116,58,57), "spray": (454,126,53,36)},
+}.items():
+    with Image.open(source.parent / (sheet + ".png")) as image:
+        pixels = image.convert("RGBA")
+        for name, (left, top, width, height) in crops.items():
+            dest = Image.new("RGBA", (512,512))
+            dest.putdata([pixels.getpixel((left + x * width // 512, top + y * height // 512))
+                          for y in range(512) for x in range(512)])
+            dest.save(output / (name + "-color.png"))
+Image.new("RGBA", (512,512), (128,128,255,255)).save(output / "flat-normal.png")

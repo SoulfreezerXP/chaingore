@@ -1,12 +1,8 @@
 #pragma once
 
 #include <memory>
-#include <span>
-#include <vector>
 
-#include "engine/ActionQueue.h"
 #include "engine/EventQueue.h"
-#include "engine/GameObject.h"
 #include "engine/InputProcessor.h"
 #include "engine/RenderQueue.h"
 #include "engine/Renderer.h"
@@ -37,9 +33,6 @@ public:
     double discardedMs{};
   };
   auto loop( double time ) -> FrameResult;
-  auto addGameObject( std::unique_ptr<GameObject> object ) -> void;
-  auto addCommand( Command command ) -> void;
-  auto prepareResources( std::span<const FrameID> frameIds ) -> bool;
 
 private:
   auto shutdown() -> void;
@@ -49,9 +42,7 @@ private:
   InputQueue m_inputQueue;
   InputProcessor m_inputProcessor;
   EventQueue m_eventQueue;
-  ActionQueue m_actionQueue;
   RenderQueue m_renderQueue;
-  std::vector<std::unique_ptr<GameObject>> m_gameObjects;
   bool m_terminationRequested{};
   bool m_paused{};
   double m_previousTime{ -1.0 };

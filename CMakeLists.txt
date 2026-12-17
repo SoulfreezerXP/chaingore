@@ -45,77 +45,12 @@ execute_process(
 )
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_triposr_models.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_model_geometry.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/imported-player/source.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/imported-saw/source.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-back-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-back-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/masonry-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/masonry-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/wall-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/wall-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/plaster-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/plaster-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/foliage-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/foliage-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/cloth-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/cloth-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/housing-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/housing-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/metal-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/metal-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/skin-color.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/skin-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_destruction_fragments.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wall-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wall-normal.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/floor-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/floor-normal.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-normal.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/bed/bed.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/cabinet/cabinet.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/stool/stool.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wall-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/grass-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/floor-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wood-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/foliage-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/roof-large-front-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/roof-large-back-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-back-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-seat-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-arm-side-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-front-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/couch-arm-top-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/bed-top-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/cabinet-front-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/soil-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/plaster-normal.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/floor-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/grass-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-back-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/roof-large-front-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/wall-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/ground-mask.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/plaster-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/soil-color.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a4/wall-mask.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a5/leaf-litter.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a5/gravel.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a5/dirt-wear.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a5/floor-scuffs.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a3/cabinet-front-color.jpg"
-)
+file(GLOB_RECURSE ART_INPUTS CONFIGURE_DEPENDS
+  "artwork/*" "assets/models/*" "assets/shared_textures/*.png" "tools/*.py"
+  "tests/engine/create_static_mesh_fixtures.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ART_INPUTS})
 execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py" "${CMAKE_CURRENT_BINARY_DIR}/iso-materials"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py" "${CMAKE_CURRENT_BINARY_DIR}/shared_textures"
   COMMAND_ERROR_IS_FATAL ANY
 )
 
@@ -136,7 +71,7 @@ execute_process(
     "${CMAKE_CURRENT_BINARY_DIR}/model-assets"
   COMMAND_ERROR_IS_FATAL ANY
 )
-file(GLOB_RECURSE MODEL_MANIFESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/*/model.json")
+file(COPY assets/shared_textures/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/shared_textures" FILES_MATCHING PATTERN "*.png")
 file(GLOB_RECURSE MODEL_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/model-assets/*.glb")
 
 set(SOURCES
@@ -159,13 +94,11 @@ set(HEADERS
   include/engine/IsoView.h
   include/game/SceneIndex.h
   include/game/SceneEffects.h
-  include/engine/ActionQueue.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
   include/engine/GLBLoader.h
   include/engine/Mesh3D.h
-  include/engine/GameObject3D.h
   include/engine/TextureStore.h
   include/engine/Model3D.h
   include/engine/Model3DLoader.h
@@ -291,8 +224,8 @@ target_link_options(game PRIVATE
   -sMIN_WEBGL_VERSION=2
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/assets/shared_textures\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models@/assets/models\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/shared_textures@/assets/shared_textures\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/model-assets@/assets/models\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
@@ -300,100 +233,8 @@ target_link_options(game PRIVATE
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   ${DESTRUCTION_MODELS}
   ${TRIPOSR_MODELS}
-  ${MODEL_MANIFESTS}
   ${MODEL_GENERATED}
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/tree/tree.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/stool/stool.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch/couch.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/bed/bed.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/cabinet/cabinet.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table/table.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/shrub/shrub.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/grass/grass.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-torso/actor-torso.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-head/actor-head.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-leg/actor-leg.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-boot/actor-boot.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-arm/actor-arm.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-forearm/actor-forearm.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-hand/actor-hand.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/enemy-head/enemy-head.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-housing/saw-housing.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-blade/saw-blade.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-tip/saw-tip.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-tooth/saw-tooth.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-top/table-fragment-top.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg0/table-fragment-leg0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg1/table-fragment-leg1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg2/table-fragment-leg2.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg3/table-fragment-leg3.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-0/couch-fragment-0-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-1/couch-fragment-0-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-2/couch-fragment-0-2.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-3/couch-fragment-0-3.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-1-0/couch-fragment-1-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-2-0/couch-fragment-2-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-2-1/couch-fragment-2-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-3-0/couch-fragment-3-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-3-1/couch-fragment-3-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-4-0/couch-fragment-4-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-4-1/couch-fragment-4-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-wood-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-wood-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/masonry-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/masonry-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-front-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-front-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/floor-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/floor-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/bark-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/bark-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/metal-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/metal-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/housing-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/housing-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/cloth-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/cloth-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/grass-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/grass-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wood-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wood-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/foliage-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/foliage-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-back-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/roof-large-back-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/skin-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/skin-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-back-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-back-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-seat-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-seat-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-side-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-side-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/bed-top-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/bed-top-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/cabinet-front-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/cabinet-front-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-front-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-front-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-top-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/couch-arm-top-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/soil-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/soil-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/plaster-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/plaster-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/ground-mask-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/ground-mask-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-mask-normal.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-color.png"
-  "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/surface-decals-normal.png"
+  ${ART_INPUTS}
 )

@@ -5,13 +5,10 @@
 #include <cstddef>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
-#include <string_view>
 #include <vector>
 
 namespace engine
 {
-using FrameID = std::string_view;
-enum class RenderLayerID : std::uint8_t { World, Overlay };
 enum class Mesh : std::uint8_t { Box, Sphere, Quad, Particle };
 using ModelID = std::size_t;
 
