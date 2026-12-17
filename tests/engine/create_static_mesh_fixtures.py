@@ -57,3 +57,25 @@ make(root / "nonindexed.glb", indexed=False)
 make(root / "color.glb", colors=True)
 make(root / "complete.glb", normals=True, uvs=True, colors=True, material=True)
 make(root / "material.glb", material=True)
+
+# Exercise both paths through the same CPU texture store, including alpha.
+import zlib
+
+def png(path, rgba):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" +
+                     chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)) +
+                     chunk(b"IDAT", zlib.compress(b"\x00" + bytes(rgba))) + chunk(b"IEND", b""))
+
+png(root / "shared_textures" / "wood.png", (50, 90, 120, 128))
+for name in ("chair", "table", "cabinet"):
+    directory = root / "models" / name
+    directory.mkdir(parents=True, exist_ok=True)
+    manifest = {"geometry": "quad", "texture": "../../shared_textures/wood.png"}
+    if name == "cabinet":
+        png(directory / "texture.png", (50, 90, 120, 255))
+        manifest["texture"] = "texture.png"
+        manifest["axisCorrection"] = [-1, 0, 0, 0, 1, 0, 0, 0, 1]
+    (directory / "model.json").write_text(json.dumps(manifest), encoding="utf-8")

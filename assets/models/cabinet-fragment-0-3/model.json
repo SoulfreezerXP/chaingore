@@ -1,0 +1,57 @@
+{
+  "geometry": "cabinet-fragment-0-3.glb",
+  "defaultMaterial": {
+    "texture": "../../shared_textures/cloth-color.png",
+    "normalMap": "../../shared_textures/cloth-normal.png"
+  },
+  "materials": {
+    "bark": {
+      "texture": "../../shared_textures/bark-color.png",
+      "normalMap": "../../shared_textures/bark-normal.png"
+    },
+    "foliage": {
+      "texture": "../../shared_textures/foliage-color.png",
+      "normalMap": "../../shared_textures/foliage-normal.png"
+    },
+    "wood": {
+      "texture": "../../shared_textures/wood-color.png",
+      "normalMap": "../../shared_textures/wood-normal.png"
+    },
+    "metal": {
+      "texture": "../../shared_textures/metal-color.png",
+      "normalMap": "../../shared_textures/metal-normal.png"
+    },
+    "skin": {
+      "texture": "../../shared_textures/skin-color.png",
+      "normalMap": "../../shared_textures/skin-normal.png"
+    },
+    "housing": {
+      "texture": "../../shared_textures/housing-color.png",
+      "normalMap": "../../shared_textures/housing-normal.png"
+    },
+    "sofa-front": {
+      "texture": "../../shared_textures/couch-front-color.png",
+      "normalMap": "../../shared_textures/couch-front-normal.png"
+    },
+    "sofa-seat": {
+      "texture": "../../shared_textures/couch-seat-color.png",
+      "normalMap": "../../shared_textures/couch-seat-normal.png"
+    },
+    "sofa-back": {
+      "texture": "../../shared_textures/couch-back-color.png",
+      "normalMap": "../../shared_textures/couch-back-normal.png"
+    },
+    "sofa-arm": {
+      "texture": "../../shared_textures/couch-arm-side-color.png",
+      "normalMap": "../../shared_textures/couch-arm-side-normal.png"
+    },
+    "bed-top": {
+      "texture": "../../shared_textures/bed-top-color.png",
+      "normalMap": "../../shared_textures/bed-top-normal.png"
+    },
+    "cabinet-front": {
+      "texture": "../../shared_textures/cabinet-front-color.png",
+      "normalMap": "../../shared_textures/cabinet-front-normal.png"
+    }
+  }
+}

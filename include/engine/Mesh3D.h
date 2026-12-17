@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -9,8 +10,8 @@
 namespace engine
 {
 // CPU-side mesh representation, independent of graphics and physics APIs.
-// Vertices form a triangle list in engine coordinates.
-struct StaticMeshVertex
+// Vertices use engine coordinates; empty indices denote a triangle list.
+struct Vertex3D
 {
   glm::vec3 position{};
   glm::vec3 normal{ 0.0F, 0.0F, 1.0F };
@@ -18,15 +19,15 @@ struct StaticMeshVertex
   glm::vec4 color{ 1.0F };
 };
 
-struct StaticMeshPart
+struct Mesh3D
 {
   std::string material;
   glm::vec4 baseColor{ 1.0F };
   bool hasTexCoords{};
   bool hasVertexColors{};
   bool hasBaseColorTexture{};
-  std::vector<StaticMeshVertex> vertices;
+  std::vector<Vertex3D> vertices;
+  std::vector<std::uint32_t> indices;
 };
 
-[[nodiscard]] auto loadStaticMesh( const char* path ) -> std::vector<StaticMeshPart>;
 }  // namespace engine

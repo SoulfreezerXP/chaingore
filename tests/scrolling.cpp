@@ -2,10 +2,15 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <cstddef>
+#include <memory>
+#include <vector>
 
 #include "engine/Engine.h"
+#include "engine/Model3D.h"
 #include "engine/platform/Platform.h"
 #include "game/Game.h"
+#include "game/Models.h"
 
 namespace
 {
@@ -72,7 +77,11 @@ auto testScrolling() -> void
 {
   using engine::Key;
   engine::Engine engine{ nullptr };
-  game::Game game;
+  std::vector<engine::ModelRef> resources;
+  for ( std::size_t id = 0; id < static_cast<std::size_t>( game::Model::Count ); ++id )
+    resources.push_back( std::make_shared<const engine::Model3D>(
+        engine::Model3D{ .id = id, .name = {}, .meshes = {} } ) );
+  game::Game game{ resources };
   game.initialize( engine );
   engine::EventQueue input;
   engine::RenderQueue queue;
@@ -88,13 +97,13 @@ auto testScrolling() -> void
     game.draw( queue );
   };
   advance( 5 );
-  check( queue.models( engine::Model::ImportedPlayer ).size() == 1 &&
-             queue.models( engine::Model::ImportedSaw ).size() == 1,
+  check( queue.models( game::Model::ImportedPlayer ).size() == 1 &&
+             queue.models( game::Model::ImportedSaw ).size() == 1,
          "Static player and separate stowed saw must enter the render queue" );
   input.push( { Key::Space, true } );
   advance( 20 );
-  check( queue.models( engine::Model::ImportedPlayer ).size() == 1 &&
-             queue.models( engine::Model::ImportedSaw ).size() == 1,
+  check( queue.models( game::Model::ImportedPlayer ).size() == 1 &&
+             queue.models( game::Model::ImportedSaw ).size() == 1,
          "Static player and separate deployed saw must enter the render queue" );
   input.push( { Key::Space, false } );
   // Let the emitter and every airborne droplet expire before counting marks.
@@ -144,7 +153,7 @@ auto testScrolling() -> void
          "Update and draw sets must follow camera" );
   check( stains() == 0 && west.decals == home.decals,
          "Distant stains stay stored and leave the draw queue" );
-  check( !queue.models( engine::Model::Bed ).empty(),
+  check( !queue.models( game::Model::Bed ).empty(),
          "Outpost furniture enters view" );
   check( queue.lightCount() >= 2, "Outpost lighting was lost" );
   input.push( { Key::Left, false } );

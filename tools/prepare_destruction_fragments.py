@@ -4,9 +4,9 @@ import struct
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "assets/iso/models"
+ROOT = Path(__file__).resolve().parents[1] / "assets/models"
 def read(name):
-    data = (ROOT / (name + ".glb")).read_bytes()
+    data = (ROOT / name / (name + ".glb")).read_bytes()
     size = struct.unpack_from("<I", data, 12)[0]
     return json.loads(data[20:20+size]), data[28+size:]
 def write(name, source, binary, selections, output=ROOT):

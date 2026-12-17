@@ -48,8 +48,9 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py"
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_triposr_models.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/player.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/chainsaw.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_model_geometry.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/imported-player/source.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/imported-saw/source.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-color.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-wood-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a11/roof-large-front-color.png"
@@ -79,9 +80,9 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/floor-normal.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-color.jpg"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/wood-normal.jpg"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/bed.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/cabinet.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/stool.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/bed/bed.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/cabinet/cabinet.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/stool/stool.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/wall-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/grass-normal.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/materials/a6/floor-normal.png"
@@ -128,12 +129,24 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 set(TRIPOSR_MODELS "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/player.glb" "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/chainsaw.glb")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_model_geometry.py"
+    "${CMAKE_CURRENT_BINARY_DIR}/destruction-models"
+    "${CMAKE_CURRENT_BINARY_DIR}/triposr-models"
+    "${CMAKE_CURRENT_BINARY_DIR}/model-assets"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+file(GLOB_RECURSE MODEL_MANIFESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/*/model.json")
+file(GLOB_RECURSE MODEL_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/model-assets/*.glb")
 
 set(SOURCES
   src/game/SceneEffects.cpp
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
-  src/engine/StaticMesh.cpp
+  src/engine/GLBLoader.cpp
+  src/engine/TextureStore.cpp
+  src/engine/Model3DLoader.cpp
+  src/game/SceneAssets.cpp
   src/engine/CollisionHandler.cpp
   src/main.cpp
   src/engine/Engine.cpp
@@ -150,7 +163,14 @@ set(HEADERS
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
-  include/engine/StaticMesh.h
+  include/engine/GLBLoader.h
+  include/engine/Mesh3D.h
+  include/engine/GameObject3D.h
+  include/engine/TextureStore.h
+  include/engine/Model3D.h
+  include/engine/Model3DLoader.h
+  include/game/Models.h
+  include/game/SceneAssets.h
   include/engine/CollisionHandler.h
   include/engine/Engine.h
   include/engine/EventQueue.h
@@ -206,13 +226,14 @@ execute_process(
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py")
-add_executable(static-mesh-tests tests/engine/static_mesh.cpp src/engine/StaticMesh.cpp)
+add_executable(static-mesh-tests tests/engine/static_mesh.cpp src/engine/GLBLoader.cpp
+  src/engine/TextureStore.cpp src/engine/Model3DLoader.cpp)
 target_include_directories(static-mesh-tests PRIVATE include)
-target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl)
+target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
 target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1
+target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\"")
-file(GLOB STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*.glb")
+file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
 set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES})
 
 add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp)
@@ -271,55 +292,56 @@ target_link_options(game PRIVATE
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/materials\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/destruction-models@/fragments\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/triposr-models@/triposr-models\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/iso-materials@/assets/shared_textures\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/model-assets@/assets/models\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   ${DESTRUCTION_MODELS}
   ${TRIPOSR_MODELS}
+  ${MODEL_MANIFESTS}
+  ${MODEL_GENERATED}
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/textures.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/objects/player/opengl/sprites.png"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/tree.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/stool.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/bed.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/cabinet.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/shrub.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/grass.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-torso.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-head.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-leg.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-boot.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-arm.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-forearm.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/actor-hand.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/enemy-head.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/saw-housing.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/saw-blade.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/saw-tip.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/saw-tooth.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table-fragment-top.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table-fragment-leg0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table-fragment-leg1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table-fragment-leg2.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/table-fragment-leg3.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-0-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-0-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-0-2.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-0-3.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-1-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-2-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-2-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-3-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-3-1.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-4-0.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/models/couch-fragment-4-1.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/tree/tree.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/stool/stool.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch/couch.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/bed/bed.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/cabinet/cabinet.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table/table.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/shrub/shrub.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/grass/grass.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-torso/actor-torso.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-head/actor-head.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-leg/actor-leg.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-boot/actor-boot.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-arm/actor-arm.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-forearm/actor-forearm.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/actor-hand/actor-hand.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/enemy-head/enemy-head.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-housing/saw-housing.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-blade/saw-blade.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-tip/saw-tip.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/saw-tooth/saw-tooth.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-top/table-fragment-top.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg0/table-fragment-leg0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg1/table-fragment-leg1.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg2/table-fragment-leg2.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/table-fragment-leg3/table-fragment-leg3.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-0/couch-fragment-0-0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-1/couch-fragment-0-1.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-2/couch-fragment-0-2.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-0-3/couch-fragment-0-3.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-1-0/couch-fragment-1-0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-2-0/couch-fragment-2-0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-2-1/couch-fragment-2-1.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-3-0/couch-fragment-3-0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-3-1/couch-fragment-3-1.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-4-0/couch-fragment-4-0.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/couch-fragment-4-1/couch-fragment-4-1.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/environment.png"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/iso/effects.png"
   "${CMAKE_CURRENT_BINARY_DIR}/iso-materials/wall-color.png"

@@ -1,0 +1,153 @@
+#include "engine/Model3DLoader.h"
+
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <glm/geometric.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/matrix.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+#include <iostream>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "engine/Model3D.h"
+#include "engine/GLBLoader.h"
+#include "engine/Mesh3D.h"
+#include "engine/TextureStore.h"
+
+namespace engine
+{
+namespace
+{
+auto quad() -> std::vector<Mesh3D>
+{
+  Mesh3D part;
+  part.hasTexCoords = true;
+  const auto vertex = []( glm::vec3 position, glm::vec2 uv ) -> Vertex3D
+  {
+    return { .position = position, .normal = { 0, 0, 1 }, .uv = uv,
+             .color = glm::vec4{ 1.0F } };
+  };
+  const auto a = vertex( { -.5F, -.5F, 0 }, { 0, 0 } );
+  const auto b = vertex( { .5F, -.5F, 0 }, { 1, 0 } );
+  const auto c = vertex( { .5F, .5F, 0 }, { 1, 1 } );
+  const auto d = vertex( { -.5F, .5F, 0 }, { 0, 1 } );
+  part.vertices = { a, b, c, a, c, d };
+  std::vector<Mesh3D> parts;
+  parts.push_back( std::move( part ) );
+  return parts;
+}
+auto resolve( const std::filesystem::path& directory,
+              const std::string& filename ) -> std::string
+{
+  return ( directory / filename ).lexically_normal().generic_string();
+}
+auto loadMaterial( const nlohmann::json& definition,
+                   const std::filesystem::path& directory,
+                   TextureStore& store, Material& material ) -> bool
+{
+  if ( !definition.is_object() ) return false;
+  for ( const auto* key : { "texture", "normalMap" } )
+  {
+    if ( !definition.contains( key ) ) continue;
+    if ( !definition.at( key ).is_string() ) return false;
+    auto texture = store.loadPNG( resolve( directory,
+        definition.at( key ).get<std::string>() ) );
+    if ( !texture ) return false;
+    if ( std::string_view{ key } == "texture" ) material.albedo = std::move( texture );
+    else material.normalMap = std::move( texture );
+  }
+  const auto alpha = definition.value( "alphaMode", std::string{ "opaque" } );
+  if ( alpha == "blend" ) material.alphaMode = AlphaMode::Blend;
+  else if ( alpha == "mask" ) material.alphaMode = AlphaMode::Mask;
+  else if ( alpha != "opaque" ) return false;
+  return true;
+}
+auto correctAxes( const nlohmann::json& metadata, std::vector<Mesh3D>& parts ) -> bool
+{
+  if ( !metadata.contains( "axisCorrection" ) ) return true;
+  const auto& values = metadata.at( "axisCorrection" );
+  if ( !values.is_array() || values.size() != 9U ) return false;
+  glm::mat3 correction{ 1.0F };
+  for ( int column = 0; column < 3; ++column )
+    for ( int row = 0; row < 3; ++row )
+    {
+      const auto& value = values.at( static_cast<std::size_t>( column * 3 + row ) );
+      if ( !value.is_number() ) return false;
+      correction[ column ][ row ] = value.get<float>();
+      if ( !std::isfinite( correction[ column ][ row ] ) ) return false;
+    }
+  const auto determinant = glm::determinant( correction );
+  if ( !std::isfinite( determinant ) || std::abs( determinant ) < 1.e-8F ) return false;
+  const auto normalMatrix = glm::transpose( glm::inverse( correction ) );
+  for ( auto& part : parts )
+  {
+    for ( auto& vertex : part.vertices )
+    {
+      vertex.position = correction * vertex.position;
+      vertex.normal = glm::normalize( normalMatrix * vertex.normal );
+    }
+    if ( determinant < 0.0F )
+    {
+      if ( part.indices.empty() )
+      {
+        for ( std::size_t i = 0; i < part.vertices.size(); i += 3U )
+          std::swap( part.vertices.at( i + 1U ), part.vertices.at( i + 2U ) );
+      }
+      else
+      {
+        for ( std::size_t i = 0; i < part.indices.size(); i += 3U )
+          std::swap( part.indices.at( i + 1U ), part.indices.at( i + 2U ) );
+      }
+    }
+  }
+  return true;
+}
+}  // namespace
+auto Model3DLoader::load( const std::string& directory, std::size_t id ) -> ModelRef
+{
+  const std::filesystem::path folder{ directory };
+  std::ifstream input{ folder / "model.json" };
+  const auto metadata = nlohmann::json::parse( input, nullptr, false );
+  if ( !metadata.is_object() || !metadata.contains( "geometry" ) ||
+       !metadata.at( "geometry" ).is_string() )
+  {
+    std::cerr << "Invalid model manifest: " << directory << '\n';
+    return {};
+  }
+  const auto geometry = metadata.at( "geometry" ).get<std::string>();
+  const auto path = resolve( folder, geometry );
+  auto parts = geometry == "quad" ? quad() : loadGLB( path.c_str() );
+  if ( parts.empty() || !correctAxes( metadata, parts ) ) return {};
+  Model3D model{ .id = id, .name = folder.filename().string(), .meshes = {} };
+  const auto definitions = metadata.value( "materials", nlohmann::json::object() );
+  const auto fallback = metadata.value( "defaultMaterial", metadata );
+  if ( !definitions.is_object() || !fallback.is_object() ) return {};
+  model.meshes.reserve( parts.size() );
+  for ( auto& part : parts )
+  {
+    Material material;
+    material.baseColor = part.baseColor;
+    const auto found = definitions.find( part.material );
+    if ( !loadMaterial( found == definitions.end() ? fallback : *found,
+                        folder, m_textures, material ) )
+    {
+      std::cerr << "Cannot load material in " << directory << '\n';
+      return {};
+    }
+    model.meshes.push_back( { .geometry = std::move( part ),
+                              .material = std::move( material ) } );
+  }
+  std::cout << "GLB loaded: " << path << " (" << model.meshes.size()
+            << " primitives)\n";
+  return std::make_shared<const Model3D>( std::move( model ) );
+}
+}  // namespace engine

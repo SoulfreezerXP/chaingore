@@ -26,7 +26,7 @@ try {
   assert(loadedModels.some(s=>s.includes('tree.glb (2 primitives)')),'Tree GLB must load both material parts');
   assert(loadedModels.some(s=>s.includes('stool.glb (1 primitives)')),'Stool GLB must load');
   for (const name of ['player','chainsaw']) {
-    assert(loadedModels.some(s=>s.includes('/triposr-models/'+name+'.glb (1 primitives)')),name+' prepared GLB must load');
+    assert(loadedModels.some(s=>s.includes('/assets/models/'+(name==='player'?'imported-player':'imported-saw')+'/'+name+'.glb (1 primitives)')),name+' prepared GLB must load');
   }
   for (const [name,count] of [['couch',5],['bed',3],['cabinet',3],['table',2],['shrub',2],['grass',1]]) {
     assert(loadedModels.some(s=>s.includes(name+'.glb ('+count+' primitives)')),name+' GLB must load all material parts');

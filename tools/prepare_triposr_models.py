@@ -157,9 +157,9 @@ def convert(name, source, destination):
 def main():
     directory = Path(sys.argv[1])
     directory.mkdir(parents=True, exist_ok=True)
-    source = Path(__file__).resolve().parents[1]/"assets"/"iso"/"models"
+    source = Path(__file__).resolve().parents[1]/"assets"/"models"
     for name in ("player", "chainsaw"):
-        convert(name, source/(name+".glb"), directory/(name+".glb"))
+        convert(name, source/("imported-player" if name == "player" else "imported-saw")/"source.glb", directory/(name+".glb"))
 
 
 if __name__ == "__main__":

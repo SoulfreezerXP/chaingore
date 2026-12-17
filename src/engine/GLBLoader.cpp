@@ -1,15 +1,20 @@
-#include "engine/StaticMesh.h"
+#include "engine/GLBLoader.h"
+#include "engine/Mesh3D.h"
 
 #include <cgltf.h>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 #include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
@@ -35,7 +40,7 @@ auto normalizedOrUp( const glm::vec3& value ) -> glm::vec3
 }
 
 auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
-                      std::vector<StaticMeshPart>& output ) -> bool
+                      std::vector<Mesh3D>& output ) -> bool
 {
   if ( primitive.type != cgltf_primitive_type_triangles ) return false;
   const auto* positions = cgltf_find_accessor( &primitive, cgltf_attribute_type_position, 0 );
@@ -55,14 +60,14 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
   if ( std::abs( determinant ) < 1.e-8F ) return false;
   const auto normalMatrix = glm::transpose( glm::inverse( linear ) );
 
-  StaticMeshPart part{
+  Mesh3D part{
       .material = primitive.material != nullptr && primitive.material->name != nullptr
           ? std::string{ primitive.material->name } : std::string{},
       .baseColor = glm::vec4{ 1.0F },
       .hasTexCoords = uvs != nullptr,
       .hasVertexColors = colors != nullptr,
       .hasBaseColorTexture = false,
-      .vertices = {} };
+      .vertices = {}, .indices = {} };
   if ( primitive.material != nullptr )
   {
     const auto& pbr = primitive.material->pbr_metallic_roughness;
@@ -73,15 +78,30 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
     }
   }
 
-  part.vertices.reserve( count );
+  // Preserve shared source vertices when supplied normals allow indexed geometry.
+  const bool indexed = primitive.indices != nullptr && normals != nullptr;
+  constexpr auto unmapped = std::numeric_limits<std::uint32_t>::max();
+  std::vector<std::uint32_t> mapping;
+  if ( indexed )
+  {
+    if ( positions->count > 3000000U ) return false;
+    mapping.resize( positions->count, unmapped );
+    part.indices.reserve( count );
+  }
+  part.vertices.reserve( indexed ? positions->count : count );
   for ( cgltf_size i = 0; i < count; ++i )
   {
     const auto index = primitive.indices != nullptr ? cgltf_accessor_read_index( primitive.indices, i ) : i;
     if ( index >= positions->count ) return false;
+    if ( indexed && mapping.at( index ) != unmapped )
+    {
+      part.indices.push_back( mapping.at( index ) );
+      continue;
+    }
     std::array<float, 3> p{};
     if ( cgltf_accessor_read_float( positions, index, p.data(), p.size() ) == 0 ) return false;
     const auto position = world * glm::vec4{ p.at( 0 ), p.at( 1 ), p.at( 2 ), 1.0F };
-    StaticMeshVertex vertex;
+    Vertex3D vertex;
     vertex.position = engineAxes( glm::vec3{ position } );
     if ( normals != nullptr )
     {
@@ -102,6 +122,11 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
       if ( cgltf_accessor_read_float( colors, index, color.data(), color.size() ) == 0 ) return false;
       vertex.color = { color.at( 0 ), color.at( 1 ), color.at( 2 ),
                        colors->type == cgltf_type_vec4 ? color.at( 3 ) : 1.0F };
+    }
+    if ( indexed )
+    {
+      mapping.at( index ) = static_cast<std::uint32_t>( part.vertices.size() );
+      part.indices.push_back( mapping.at( index ) );
     }
     part.vertices.push_back( vertex );
   }
@@ -126,7 +151,7 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
   return true;
 }
 
-auto appendNode(const cgltf_node& node, std::vector<StaticMeshPart>& output) -> bool
+auto appendNode(const cgltf_node& node, std::vector<Mesh3D>& output) -> bool
 {
   if (node.skin!=nullptr) return false;
   if (node.mesh!=nullptr)
@@ -143,7 +168,7 @@ auto appendNode(const cgltf_node& node, std::vector<StaticMeshPart>& output) -> 
 }
 } // namespace
 
-auto loadStaticMesh(const char* path) -> std::vector<StaticMeshPart>
+auto loadGLB(const char* path) -> std::vector<Mesh3D>
 {
   const cgltf_options options{};
   cgltf_data* raw=nullptr;
@@ -155,7 +180,7 @@ auto loadStaticMesh(const char* path) -> std::vector<StaticMeshPart>
   const auto* scene=data->scene;
   if (scene==nullptr && data->scenes_count>0) scene=&data->scenes[0];
   if (scene==nullptr) return {};
-  std::vector<StaticMeshPart> parts;
+  std::vector<Mesh3D> parts;
   std::vector<const cgltf_node*> pending;
   pending.reserve(data->nodes_count);
   for (cgltf_size i=0;i<scene->nodes_count;++i)

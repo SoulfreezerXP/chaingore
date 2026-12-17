@@ -7,12 +7,16 @@
 #include <glm/vec4.hpp>
 #include <map>
 #include <set>
+#include <span>
 #include <vector>
 
 #include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
+#include "engine/GameObject3D.h"
+#include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
+#include "game/Models.h"
 #include "game/SceneEffects.h"
 #include "game/SceneIndex.h"
 
@@ -21,6 +25,7 @@ namespace game
 class Game final : public engine::GameInterface
 {
 public:
+  explicit Game( std::span<const engine::ModelRef> models ) : m_models( models ) {}
   auto initialize(engine::Engine& engine) -> void override;
   auto update(double deltaTime,engine::EventQueue& eventQueue) -> void override;
   auto draw(engine::RenderQueue& renderQueue) -> void override;
@@ -30,19 +35,14 @@ private:
   struct DamageFragment
   {
     engine::CollisionShape collider{};
-    engine::Model model{engine::Model::Count};
+    engine::ModelRef model{};
     float material{29.0F};
-    bool alive{true};
   };
-  struct Destructible
+  struct Destructible : engine::GameObject3D
   {
-    engine::ObjectId id{};
-    glm::vec3 position{};
-    engine::Model intact{engine::Model::Count};
-    float yaw{};
-    glm::vec3 scale{};
+    Model intact{Model::Count};
+    glm::vec3 boundsSize{};
     std::vector<DamageFragment> fragments;
-    bool damaged{};
     bool glass{};
     bool lamp{};
     bool wall{};
@@ -83,8 +83,8 @@ private:
   std::vector<engine::ObjectId> m_active;
   int m_lamps{};
   int m_enemyLights{};
-  auto rebuildCollider(const Destructible& object) -> void;
-  auto addFurniture(engine::ObjectId id,glm::vec2 pos,engine::Model model,float yaw) -> void;
+  auto rebuildCollider(Destructible& object) -> void;
+  auto addFurniture(engine::ObjectId id,glm::vec2 pos,Model model,float yaw) -> void;
   auto random() -> float;
   auto registerColliders() -> void;
   auto moveActor(engine::ObjectId id,glm::vec2 step) -> glm::vec2;
@@ -95,6 +95,7 @@ private:
   bool m_showColliders{};
   auto cut(float angle) -> void;
 
+  std::span<const engine::ModelRef> m_models;
   engine::Engine* m_engine{};
   std::set<engine::Key> m_pressed;
   std::vector<engine::Key> m_pressOrder;

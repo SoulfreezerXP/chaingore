@@ -1,9 +1,9 @@
 #include "engine/OpenGLRenderer.h"
 
 #include <GLES3/gl3.h>
-#include <png.h>
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -23,7 +23,9 @@
 
 #include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
-#include "engine/StaticMesh.h"
+#include "engine/Model3D.h"
+#include "engine/Mesh3D.h"
+#include "engine/TextureStore.h"
 
 namespace engine
 {
@@ -138,6 +140,11 @@ flat in float vLayer;
 uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
 uniform bool uNormalEnabled;
+uniform float uModelColorLayer;
+uniform float uModelNormalLayer;
+uniform vec4 uModelColorRegion;
+uniform vec4 uModelNormalRegion;
+uniform bool uModelHasNormal;
 uniform sampler2D uShadow;
 in vec4 vShadow;
 uniform vec3 uCamera;
@@ -228,9 +235,12 @@ void main(){
   // Layer 41 uses opaque, interpolated linear glTF vertex colors.
   bool vertexColored=vLayer==41.;
   if(vertexColored) baseLayer=0.;
-  vec4 texel=vertexColored?vec4(1.):texture(uAlbedo,vec3(vUV,baseLayer));
-  vec3 bump=vertexColored?vec3(0.,0.,1.):texture(uNormal,vec3(vUV,baseLayer)).rgb*2.-1.;
-  bump.xy*=normalStrength(baseLayer);
+  bool genericMaterial=vLayer==42.;
+  vec2 colorUV=genericMaterial?uModelColorRegion.xy+fract(vUV)*uModelColorRegion.zw:vUV;
+  vec2 normalUV=genericMaterial?uModelNormalRegion.xy+fract(vUV)*uModelNormalRegion.zw:vUV;
+  vec4 texel=vertexColored?vec4(1.):texture(uAlbedo,vec3(colorUV,genericMaterial?uModelColorLayer:baseLayer));
+  vec3 bump=(vertexColored||(genericMaterial&&!uModelHasNormal))?vec3(0.,0.,1.):texture(uNormal,vec3(normalUV,genericMaterial?uModelNormalLayer:baseLayer)).rgb*2.-1.;
+  bump.xy*=genericMaterial?1.:normalStrength(baseLayer);
   vec3 surfaceColor=vertexColored?max(vVertexColor,vec3(0.)):pow(max(texel.rgb,vec3(0.)),vec3(2.2));
   float weight=0.;
   float secondaryLayer=25.;
@@ -358,131 +368,26 @@ precision highp float;
 void main(){}
 )GLSL";
 
-struct Atlas
+auto flippedPixels( const Texture& texture ) -> std::vector<std::uint8_t>
 {
   std::vector<std::uint8_t> pixels;
-  std::size_t width{};
-  std::size_t height{};
-};
-
-auto loadAtlas(const char* path) -> Atlas
-{
-  png_image image{};
-  image.version=PNG_IMAGE_VERSION;
-  if (png_image_begin_read_from_file(&image,path)==0)
-  {
-    std::cerr<<"Cannot read material atlas: "<<path<<'\n';
-    return {};
-  }
-  image.format=PNG_FORMAT_RGBA;
-  Atlas atlas{.pixels=std::vector<std::uint8_t>(PNG_IMAGE_SIZE(image)),
-    .width=image.width,.height=image.height};
-  if (png_image_finish_read(&image,nullptr,atlas.pixels.data(),0,nullptr)==0)
-  {
-    png_image_free(&image);
-    return {};
-  }
-  png_image_free(&image);
-  return atlas;
+  pixels.reserve( texture.pixels.size() );
+  const auto row = texture.width * 4U;
+  for ( std::size_t y = texture.height; y > 0; --y )
+    for ( std::size_t x = 0; x < row; ++x )
+      pixels.push_back( texture.pixels.at( ( y - 1U ) * row + x ) );
+  return pixels;
 }
 
-struct Region
+auto setArrayParameters( bool mipmapped ) -> void
 {
-  int x;
-  int y;
-  int width;
-  int height;
-  bool effect;
-};
-
-auto makeTextures(const std::array<GLuint,2>& textures) -> bool
-{
-  const auto env=loadAtlas("/assets/iso/environment.png");
-  const auto fx=loadAtlas("/assets/iso/effects.png");
-  if (env.width<1024U||env.height<512U||fx.width<512U||fx.height<180U)
-  {
-    return false;
-  }
-  constexpr auto materialSize=static_cast<std::size_t>( textureSize );
-  constexpr std::array<const char*, 32> materialNames{nullptr,"wall","floor","metal","cloth","grass",nullptr,"roof-large-front","bark",nullptr,nullptr,nullptr,nullptr,"housing","wood","foliage","roof-large-back","skin","couch-back","couch-seat","couch-arm-side","bed-top","cabinet-front","couch-front","couch-arm-top","soil","plaster","ground-mask","wall-mask","surface-decals","masonry","roof-wood"};
-  // Existing art plus separately authored material pairs.
-  constexpr std::array<Region,32> regions{
-    Region{.x=384,.y=130,.width=62,.height=60,.effect=false},
-    Region{.x=0,.y=0,.width=0,.height=0,.effect=false},
-    Region{.x=194,.y=131,.width=125,.height=124,.effect=false},
-    Region{.x=79,.y=17,.width=100,.height=47,.effect=true},
-    Region{.x=255,.y=365,.width=44,.height=43,.effect=false},
-    Region{.x=2,.y=2,.width=188,.height=188,.effect=false},
-    Region{.x=194,.y=2,.width=124,.height=124,.effect=false},
-    Region{.x=594,.y=32,.width=220,.height=122,.effect=false},
-    Region{.x=194,.y=133,.width=125,.height=120,.effect=false},
-    Region{.x=263,.y=116,.width=62,.height=57,.effect=true},
-    Region{.x=328,.y=116,.width=60,.height=57,.effect=true},
-    Region{.x=390,.y=116,.width=58,.height=57,.effect=true},
-    Region{.x=454,.y=126,.width=53,.height=36,.effect=true},
-    Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
-  std::vector<std::uint8_t> albedo;
-  std::vector<std::uint8_t> normals;
-  constexpr auto pixelCount=static_cast<std::size_t>(textureSize)*static_cast<std::size_t>(textureSize);
-  albedo.reserve(pixelCount*4U*static_cast<std::size_t>(layers));
-  normals.reserve(albedo.capacity());
-  for ( std::size_t layer = 0; layer < regions.size(); ++layer )
-  {
-    if ( materialNames[ layer ] != nullptr )
-    {
-      const std::string prefix=std::string{"/materials/"}+materialNames[ layer ];
-      const auto color=loadAtlas((prefix+"-color.png").c_str());
-      const auto normal=loadAtlas((prefix+"-normal.png").c_str());
-      if ( color.width != materialSize || color.height != materialSize ||
-           normal.width != materialSize || normal.height != materialSize )
-      {
-        return false;
-      }
-      for ( std::size_t y=0; y<materialSize; ++y )
-      {
-        for ( std::size_t x=0; x<materialSize; ++x )
-        {
-          const auto source=((materialSize-1U-y)*materialSize+x)*4U;
-          for ( std::size_t channel=0; channel<4U; ++channel )
-          {
-            albedo.push_back(color.pixels[source+channel]);
-            normals.push_back(normal.pixels[source+channel]);
-          }
-        }
-      }
-      continue;
-    }
-    const auto& region = regions[ layer ];
-    const auto& atlas=region.effect?fx:env;
-    for (int y=0;y<textureSize;++y)
-    {
-      for (int x=0;x<textureSize;++x)
-      {
-        const auto sx=region.x+x*region.width/textureSize;
-        const auto sy=region.y+(textureSize-1-y)*region.height/textureSize;
-        const auto index=(static_cast<std::size_t>(sy)*atlas.width+static_cast<std::size_t>(sx))*4U;
-        for (std::size_t k=0;k<4U;++k)
-        {
-          albedo.push_back(atlas.pixels[index+k]);
-        }
-        normals.insert(normals.end(),{128,128,255,255});
-      }
-    }
-  }
-  const std::array data{albedo.data(),normals.data()};
-  for (std::size_t i=0;i<textures.size();++i)
-  {
-    glActiveTexture(GL_TEXTURE0+static_cast<GLenum>(i));
-    glBindTexture(GL_TEXTURE_2D_ARRAY,textures[i]);
-    glTexStorage3D(GL_TEXTURE_2D_ARRAY,10,GL_RGBA8,textureSize,textureSize,layers);
-    glTexSubImage3D(GL_TEXTURE_2D_ARRAY,0,0,0,0,textureSize,textureSize,layers,GL_RGBA,GL_UNSIGNED_BYTE,data[i]);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_S,GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_T,GL_REPEAT);
-    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-  }
-  return glGetError()==GL_NO_ERROR;
+  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER,
+                   mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR );
+  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S,
+                   mipmapped ? GL_REPEAT : GL_CLAMP_TO_EDGE );
+  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T,
+                   mipmapped ? GL_REPEAT : GL_CLAMP_TO_EDGE );
 }
 
 auto quadVertices() -> std::vector<float>
@@ -559,126 +464,240 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
   glDrawArraysInstanced(GL_TRIANGLES,0,batch.vertexCount,static_cast<GLsizei>(count));
 }
 
-auto OpenGLRenderer::initializeModels() -> bool
+auto OpenGLRenderer::legacyLayer( const Material& material ) const -> int
 {
-  constexpr std::array paths{"/assets/iso/models/tree.glb","/assets/iso/models/stool.glb",
-    "/assets/iso/models/couch.glb","/assets/iso/models/bed.glb","/assets/iso/models/cabinet.glb",
-    "/assets/iso/models/table.glb","/assets/iso/models/shrub.glb","/assets/iso/models/grass.glb",
-    "/assets/iso/models/actor-torso.glb",
-    "/assets/iso/models/actor-head.glb",
-    "/assets/iso/models/actor-leg.glb",
-    "/assets/iso/models/actor-boot.glb",
-    "/assets/iso/models/actor-arm.glb",
-    "/assets/iso/models/actor-forearm.glb",
-    "/assets/iso/models/actor-hand.glb",
-    "/assets/iso/models/enemy-head.glb",
-    "/assets/iso/models/saw-housing.glb",
-    "/assets/iso/models/saw-blade.glb",
-    "/assets/iso/models/saw-tip.glb",
-    "/assets/iso/models/saw-tooth.glb",
-    "/assets/iso/models/table-fragment-top.glb",
-    "/assets/iso/models/table-fragment-leg0.glb",
-    "/assets/iso/models/table-fragment-leg1.glb",
-    "/assets/iso/models/table-fragment-leg2.glb",
-    "/assets/iso/models/table-fragment-leg3.glb",
-    "/assets/iso/models/couch-fragment-0-0.glb",
-    "/assets/iso/models/couch-fragment-0-1.glb",
-    "/assets/iso/models/couch-fragment-0-2.glb",
-    "/assets/iso/models/couch-fragment-0-3.glb",
-    "/assets/iso/models/couch-fragment-1-0.glb",
-    "/assets/iso/models/couch-fragment-2-0.glb",
-    "/assets/iso/models/couch-fragment-2-1.glb",
-    "/assets/iso/models/couch-fragment-3-0.glb",
-    "/assets/iso/models/couch-fragment-3-1.glb",
-    "/assets/iso/models/couch-fragment-4-0.glb",
-    "/assets/iso/models/couch-fragment-4-1.glb",
-    "/fragments/bed-fragment-0-0.glb",
-    "/fragments/bed-fragment-0-1.glb",
-    "/fragments/bed-fragment-0-2.glb",
-    "/fragments/bed-fragment-0-3.glb",
-    "/fragments/bed-fragment-0-4.glb",
-    "/fragments/bed-fragment-0-5.glb",
-    "/fragments/bed-fragment-0-6.glb",
-    "/fragments/bed-fragment-1-0.glb",
-    "/fragments/bed-fragment-2-0.glb",
-    "/fragments/bed-fragment-2-1.glb",
-    "/fragments/cabinet-fragment-0-0.glb",
-    "/fragments/cabinet-fragment-0-1.glb",
-    "/fragments/cabinet-fragment-0-2.glb",
-    "/fragments/cabinet-fragment-0-3.glb",
-    "/fragments/cabinet-fragment-1-0.glb",
-    "/fragments/cabinet-fragment-1-1.glb",
-    "/fragments/cabinet-fragment-2-0.glb",
-    "/fragments/cabinet-fragment-2-1.glb",
-    "/fragments/stool-fragment-0-0.glb",
-    "/fragments/stool-fragment-0-1.glb",
-    "/fragments/stool-fragment-0-2.glb",
-    "/fragments/stool-fragment-0-3.glb",
-    "/fragments/stool-fragment-0-4.glb",
-    "/fragments/stool-fragment-0-5.glb",
-    "/fragments/stool-fragment-0-6.glb",
-    "/triposr-models/player.glb",
-    "/triposr-models/chainsaw.glb"};
-  static_assert(paths.size()==static_cast<std::size_t>(Model::Count));
-  for (std::size_t index=0; index<paths.size(); ++index)
+  if ( !material.albedo || !material.normalMap ) return -1;
+  for ( std::size_t i = 0; i < m_surfaces.size(); ++i )
   {
-    const auto model=loadStaticMesh(paths.at(index));
-    if (model.empty()) return false;
-    auto& parts=m_models.at(index);
-    for (const auto& source : model)
-    {
-      float layer=-1.0F;
-      if (source.material=="cloth") layer=4.0F;
-      else if (source.material=="bark") layer=8.0F;
-      else if (source.material=="foliage") layer=15.0F;
-      else if (source.material=="wood") layer=14.0F;
-      else if (source.material=="metal") layer=3.0F;
-      else if (source.material=="skin") layer=17.0F;
-      else if (source.material=="housing") layer=13.0F;
-      else if (source.material=="sofa-front") layer=23.0F;
-      else if (source.material=="sofa-seat") layer=19.0F;
-      else if (source.material=="sofa-back") layer=18.0F;
-      else if (source.material=="sofa-arm") layer=20.0F;
-      else if (source.material=="bed-top") layer=21.0F;
-      else if (source.material=="cabinet-front") layer=22.0F;
-      auto& part=parts.emplace_back();
-      // Keep existing named atlas materials. An arbitrary GLB without a
-      // supported texture uses its base color and optional vertex colors.
-      const bool colorOnly = source.hasVertexColors || !source.hasTexCoords ||
-                             source.hasBaseColorTexture || layer < 0.0F;
-      if (source.hasBaseColorTexture)
-        std::cerr<<"GLB base-color texture not supported; using color fallback: "<<paths.at(index)<<'\n';
-      part.material=colorOnly?81.0F:layer+40.0F;
-      std::vector<float> packed;
-      packed.reserve(source.vertices.size()*(colorOnly?11U:8U));
-      for (const auto& vertex : source.vertices)
-      {
-        appendVertex(packed,vertex.position,vertex.normal,vertex.uv);
-        if (colorOnly)
-        {
-          const auto color=vertex.color*source.baseColor;
-          packed.insert(packed.end(),{color.r,color.g,color.b});
-        }
-      }
-      initializeBatch(part.batch,packed,colorOnly);
-    }
-    std::cout<<"GLB loaded: "<<paths.at(index)<<" ("<<parts.size()<<" primitives)\n";
+    const auto& surface = m_surfaces.at( i );
+    if ( surface.albedo->id == material.albedo->id &&
+         surface.normalMap->id == material.normalMap->id )
+      return static_cast<int>( i );
   }
-  return glGetError()==GL_NO_ERROR;
+  return -1;
 }
 
-auto OpenGLRenderer::drawModels( const OpaqueInstances& batches ) const -> void
+auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
 {
-  for (std::size_t index=0; index<m_models.size(); ++index)
+  if ( id >= m_resources.size() || !m_resources.at( id ) ) return false;
+  auto& parts = m_models[ id ];
+  for ( const auto& mesh : m_resources.at( id )->meshes )
   {
-    auto instances = batches.models.at( index );
-    if (instances.empty()) continue;
-    for (const auto& part : m_models.at(index))
+    const Mesh3D& source = mesh.geometry;
+    const auto layer = legacyLayer( mesh.material );
+    const bool colored = source.hasVertexColors || !mesh.material.albedo;
+    auto& part = parts.emplace_back();
+    part.material = colored ? 81.0F : ( layer >= 0 ? static_cast<float>( layer ) + 40.0F : 82.0F );
+    part.albedo = mesh.material.albedo ? mesh.material.albedo->id : 0U;
+    part.normal = mesh.material.normalMap ? mesh.material.normalMap->id : 0U;
+    std::vector<float> vertices;
+    const auto count = source.indices.empty() ? source.vertices.size() : source.indices.size();
+    vertices.reserve( count * ( colored ? 11U : 8U ) );
+    for ( std::size_t i = 0; i < count; ++i )
     {
-      for (auto& instance : instances) instance.rotationMaterial.w=part.material;
-      drawBatch(part.batch,instances);
+      const auto index = source.indices.empty() ? i : static_cast<std::size_t>( source.indices.at( i ) );
+      const auto& vertex = source.vertices.at( index );
+      vertices.insert( vertices.end(), { vertex.position.x, vertex.position.y,
+          vertex.position.z, vertex.normal.x, vertex.normal.y, vertex.normal.z,
+          vertex.uv.x, vertex.uv.y } );
+      if ( colored )
+      {
+        const auto color = source.hasVertexColors ? vertex.color : mesh.material.baseColor;
+        vertices.insert( vertices.end(), { color.r, color.g, color.b } );
+      }
+    }
+    initializeBatch( part.batch, vertices, colored );
+  }
+  return glGetError() == GL_NO_ERROR;
+}
+
+auto OpenGLRenderer::ensureLegacyTexture( std::size_t layer ) -> bool
+{
+  if ( layer >= m_surfaces.size() || layer >= m_uploaded.size() ||
+       m_uploaded.at( layer ) ) return false;
+  const auto& material = m_surfaces.at( layer );
+  const std::array refs{ material.albedo, material.normalMap };
+  for ( std::size_t i = 0; i < refs.size(); ++i )
+  {
+    glActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( i ) );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_textures.at( i ) );
+    const auto& texture = refs.at( i );
+    const auto pixels = flippedPixels( *texture );
+    glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast<GLint>( layer ),
+                     textureSize, textureSize, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                     pixels.data() );
+    if ( texture->id >= m_gpuTextures.size() ) m_gpuTextures.resize( texture->id + 1U );
+    auto& cached = m_gpuTextures.at( texture->id );
+    if ( cached.handle == 0 )
+      cached = { .handle = m_textures.at( i ), .layer = static_cast<GLint>( layer ),
+                 .region = { .5F / 512.0F, .5F / 512.0F, 511.0F / 512.0F, 511.0F / 512.0F } };
+  }
+  m_uploaded.at( layer ) = true;
+  return true;
+}
+
+auto OpenGLRenderer::bindLegacyTextures() const -> void
+{
+  for ( std::size_t i = 0; i < m_textures.size(); ++i )
+  {
+    glActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( i ) );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_textures.at( i ) );
+  }
+}
+
+auto OpenGLRenderer::prepareLegacyTextures( const RenderQueue& queue ) -> void
+{
+  if ( m_textures.front() == 0 )
+  {
+    glGenTextures( static_cast<GLsizei>( m_textures.size() ), m_textures.data() );
+    bindLegacyTextures();
+    for ( std::size_t i = 0; i < m_textures.size(); ++i )
+    {
+      glActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( i ) );
+      glTexStorage3D( GL_TEXTURE_2D_ARRAY, 10, GL_RGBA8, textureSize, textureSize, layers );
+      setArrayParameters( true );
     }
   }
+
+  bool changed = false;
+  const auto load = [&]( int layer ) -> void
+  {
+    if ( layer >= 0 && layer < layers )
+      changed = ensureLegacyTexture( static_cast<std::size_t>( layer ) ) || changed;
+  };
+  // The original surface shader can sample multiple layers for one primitive.
+  const auto select = [&]( const std::vector<Instance>& instances ) -> void
+  {
+    for ( const auto& instance : instances )
+    {
+      const int layer = static_cast<int>( instance.rotationMaterial.w );
+      if ( layer >= 40 )
+      {
+        load( layer - 40 );
+        continue;
+      }
+      if ( layer == 29 ) { load( 1 ); load( 26 ); load( 28 ); }
+      else if ( layer >= 30 && layer <= 33 ) load( 29 );
+      else if ( layer == 37 ) load( 17 );
+      else if ( layer == 38 ) load( 30 );
+      else if ( layer == 39 ) { load( 31 ); load( 14 ); }
+      else load( layer );
+      if ( layer == 5 ) { load( 25 ); load( 27 ); }
+      if ( layer == 7 || layer == 16 || layer == 22 || layer == 23 ) load( 14 );
+      if ( layer >= 18 && layer <= 21 ) load( 4 );
+      if ( layer == 19 ) load( 23 );
+      if ( layer == 20 ) load( 24 );
+    }
+  };
+  select( queue.boxes() );
+  select( queue.spheres() );
+  select( queue.quads() );
+  select( queue.particles() );
+  select( queue.transparent() );
+  for ( std::size_t id = 0; id < queue.visible().models.size(); ++id )
+  {
+    if ( queue.visible().models.at( id ).empty() ) continue;
+    const auto found = m_models.find( id );
+    if ( found == m_models.end() ) continue;
+    for ( const auto& part : found->second )
+      if ( part.material < 81.0F ) load( static_cast<int>( part.material ) - 40 );
+  }
+  bindLegacyTextures();
+  if ( changed )
+  {
+    for ( std::size_t i = 0; i < m_textures.size(); ++i )
+    {
+      glActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( i ) );
+      glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
+    }
+  }
+}
+
+auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
+{
+  if ( id == 0 ) return {};
+  if ( id < m_gpuTextures.size() && m_gpuTextures.at( id ).handle != 0 )
+    return m_gpuTextures.at( id );
+  const auto texture = m_textureStore.get( id );
+  if ( !texture ) return {};
+  if ( id >= m_gpuTextures.size() ) m_gpuTextures.resize( id + 1U );
+  auto& cached = m_gpuTextures.at( id );
+
+  // Small textures share a backend-owned array page, with a UV subregion
+  // if the resource does not fill the size class.
+  GLint maximum{};
+  glGetIntegerv( GL_MAX_TEXTURE_SIZE, &maximum );
+  if ( maximum <= 0 || texture->width > static_cast<std::size_t>( maximum ) ||
+       texture->height > static_cast<std::size_t>( maximum ) ) return {};
+  const auto width = static_cast<GLsizei>( std::min( std::bit_ceil( texture->width ),
+                                                static_cast<std::size_t>( maximum ) ) );
+  const auto height = static_cast<GLsizei>( std::min( std::bit_ceil( texture->height ),
+                                                 static_cast<std::size_t>( maximum ) ) );
+  auto page = std::ranges::find_if( m_texturePages, [&]( const TexturePage& item ) -> bool
+  {
+    return item.width == width && item.height == height && item.used < item.capacity;
+  } );
+  if ( page == m_texturePages.end() )
+  {
+    const auto pixels = static_cast<std::size_t>( width ) * static_cast<std::size_t>( height );
+    const auto capacity = static_cast<GLsizei>( std::clamp(
+        std::size_t{ 4194304 } / pixels, std::size_t{ 1 }, std::size_t{ 16 } ) );
+    TexturePage resource{ .handle = 0, .width = width, .height = height,
+                          .used = 0, .capacity = capacity };
+    glGenTextures( 1, &resource.handle );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, resource.handle );
+    glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, width, height, capacity );
+    setArrayParameters( false );
+    m_texturePages.push_back( resource );
+    page = m_texturePages.end() - 1;
+  }
+  const auto pixels = flippedPixels( *texture );
+  glBindTexture( GL_TEXTURE_2D_ARRAY, page->handle );
+  glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, page->used,
+                   static_cast<GLsizei>( texture->width ),
+                   static_cast<GLsizei>( texture->height ), 1,
+                   GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
+  if ( glGetError() != GL_NO_ERROR ) return {};
+  const auto w = static_cast<float>( width );
+  const auto h = static_cast<float>( height );
+  cached = { .handle = page->handle, .layer = page->used,
+      .region = { .5F / w, .5F / h,
+                  static_cast<float>( texture->width - 1U ) / w,
+                  static_cast<float>( texture->height - 1U ) / h } };
+  ++page->used;
+  return cached;
+}
+
+auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth ) -> void
+{
+  for ( std::size_t id = 0; id < batches.models.size(); ++id )
+  {
+    auto instances = batches.models.at( id );
+    if ( instances.empty() ) continue;
+    if ( !m_models.contains( id ) && !initializeModel( id ) ) continue;
+    for ( const auto& part : m_models.at( id ) )
+    {
+      for ( auto& instance : instances ) instance.rotationMaterial.w = part.material;
+      if ( !depth && part.material == 82.0F )
+      {
+        glActiveTexture( GL_TEXTURE0 );
+        const auto color = gpuTexture( part.albedo );
+        if ( color.handle == 0 ) continue;
+        glBindTexture( GL_TEXTURE_2D_ARRAY, color.handle );
+        glUniform1f( m_modelColorLayer, static_cast<float>( color.layer ) );
+        glUniform4fv( m_modelColorRegion, 1, glm::value_ptr( color.region ) );
+        glActiveTexture( GL_TEXTURE1 );
+        const auto normal = gpuTexture( part.normal );
+        glBindTexture( GL_TEXTURE_2D_ARRAY, normal.handle != 0 ? normal.handle : color.handle );
+        glUniform1f( m_modelNormalLayer, static_cast<float>( normal.layer ) );
+        glUniform4fv( m_modelNormalRegion, 1, glm::value_ptr( normal.region ) );
+        glUniform1i( m_modelHasNormal, normal.handle != 0 ? 1 : 0 );
+      }
+      else if ( !depth ) bindLegacyTextures();
+      drawBatch( part.batch, instances );
+    }
+  }
+  if ( !depth ) bindLegacyTextures();
 }
 
 auto OpenGLRenderer::initialize() -> bool
@@ -716,16 +735,15 @@ auto OpenGLRenderer::initialize() -> bool
   glUniform1i(glGetUniformLocation(m_program,"uAlbedo"),0);
   glUniform1i(glGetUniformLocation(m_program,"uNormal"),1);
   m_normalEnabled=glGetUniformLocation(m_program,"uNormalEnabled");
-  glGenTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
-  if (!makeTextures(m_textures))
-  {
-    return false;
-  }
+  m_modelColorLayer = glGetUniformLocation( m_program, "uModelColorLayer" );
+  m_modelNormalLayer = glGetUniformLocation( m_program, "uModelNormalLayer" );
+  m_modelColorRegion = glGetUniformLocation( m_program, "uModelColorRegion" );
+  m_modelNormalRegion = glGetUniformLocation( m_program, "uModelNormalRegion" );
+  m_modelHasNormal = glGetUniformLocation( m_program, "uModelHasNormal" );
   initializeBatch(m_box,boxVertices());
   initializeBatch(m_sphere,sphereVertices());
   initializeBatch(m_quad,quadVertices());
   initializeBatch( m_particle, sphereVertices( 4, 6 ) );
-  if (!initializeModels()) return false;
   const auto dvs=compileShader(GL_VERTEX_SHADER,vertexSource);
   const auto dfs=compileShader(GL_FRAGMENT_SHADER,depthSource);
   if (dvs==0 || dfs==0)
@@ -799,11 +817,11 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glPolygonOffset(1.5F,2.0F);
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
-  drawModels( renderQueue.visible() );
+  drawModels( renderQueue.visible(), true );
   const auto& casters = renderQueue.shadowCasters();
   drawBatch( m_box, casters.boxes );
   drawBatch( m_sphere, casters.spheres );
-  drawModels( casters );
+  drawModels( casters, true );
   glDisable(GL_POLYGON_OFFSET_FILL);
   glBindFramebuffer(GL_FRAMEBUFFER,0);
   glViewport( 0, 0, renderQueue.width(), renderQueue.height() );
@@ -831,9 +849,10 @@ auto OpenGLRenderer::render(const RenderQueue& renderQueue) -> void
   glUniform1i(m_lightCount,static_cast<GLint>(renderQueue.lightCount()));
   glUniform4fv(m_lightPositions,static_cast<GLsizei>(positions.size()),glm::value_ptr(positions.front()));
   glUniform4fv(m_lightColors,static_cast<GLsizei>(colors.size()),glm::value_ptr(colors.front()));
+  prepareLegacyTextures( renderQueue );
   drawBatch(m_box,renderQueue.boxes());
   drawBatch(m_sphere,renderQueue.spheres());
-  drawModels( renderQueue.visible() );
+  drawModels( renderQueue.visible(), false );
   drawBatch( m_particle, renderQueue.particles() );
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
@@ -859,16 +878,20 @@ auto OpenGLRenderer::terminate() -> void
     glDeleteBuffers(1,&batch->vertices);
     glDeleteBuffers(1,&batch->instances);
   }
-  for (auto& model : m_models)
+  for (auto& entry : m_models)
   {
-    for (auto& part : model)
+    for (auto& part : entry.second)
     {
       glDeleteVertexArrays(1,&part.batch.vao);
       glDeleteBuffers(1,&part.batch.vertices);
       glDeleteBuffers(1,&part.batch.instances);
     }
-    model.clear();
   }
+  m_models.clear();
+  for ( const auto& page : m_texturePages ) glDeleteTextures( 1, &page.handle );
+  m_texturePages.clear();
+  m_gpuTextures.clear();
+  m_uploaded = {};
   glDeleteTextures(static_cast<GLsizei>(m_textures.size()),m_textures.data());
   glDeleteProgram(m_program);
   glDeleteProgram(m_depthProgram);
