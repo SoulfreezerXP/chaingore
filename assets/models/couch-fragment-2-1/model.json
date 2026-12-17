@@ -3,7 +3,12 @@
   "materials": {
     "sofa-seat": {
       "texture": "../../shared_textures/couch-seat-color.png",
-      "normalMap": "../../shared_textures/couch-seat-normal.png"
+      "normalMap": "../../shared_textures/couch-seat-normal.png",
+      "contentSize": [
+        144,
+        61
+      ],
+      "normalScale": 0.75
     }
   }
 }

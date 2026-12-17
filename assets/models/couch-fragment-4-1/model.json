@@ -3,7 +3,12 @@
   "materials": {
     "sofa-arm": {
       "texture": "../../shared_textures/couch-arm-side-color.png",
-      "normalMap": "../../shared_textures/couch-arm-side-normal.png"
+      "normalMap": "../../shared_textures/couch-arm-side-normal.png",
+      "contentSize": [
+        64,
+        32
+      ],
+      "normalScale": 0.75
     }
   }
 }

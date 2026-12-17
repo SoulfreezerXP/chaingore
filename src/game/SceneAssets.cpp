@@ -60,6 +60,70 @@ auto SceneAssets::loadSurfaces() -> bool
     if ( !material.albedo || !material.normalMap ) return false;
     m_surfaces.push_back( std::move( material ) );
   }
+  using engine::Projection;
+  using engine::Technique;
+  const auto sources = m_surfaces;
+  m_surfaces.resize( 81 );
+  for ( std::size_t i = 0; i < sources.size(); ++i )
+    m_surfaces.at( 40 + i ) = sources.at( i );
+  auto& ground = m_surfaces.at( 5 );
+  ground.projection = Projection::Ground;
+  ground.frequency = .25F;
+  ground.technique = Technique::Terrain;
+  ground.secondary = sources.at( 25 ).albedo;
+  ground.secondaryNormal = sources.at( 25 ).normalMap;
+  ground.mask = sources.at( 27 ).albedo;
+  ground.secondaryStrength = .55F;
+  ground.normalScale = .55F;
+  ground.gloss = .008F;
+  ground.specular = .012F;
+  m_surfaces.at( 6 ).projection = Projection::Ground;
+  m_surfaces.at( 6 ).frequency = .65F;
+  m_surfaces.at( 29 ) = sources.at( 1 );
+  auto& wall = m_surfaces.at( 29 );
+  wall.technique = Technique::VerticalBlend;
+  wall.secondary = sources.at( 26 ).albedo;
+  wall.secondaryNormal = sources.at( 26 ).normalMap;
+  wall.mask = sources.at( 28 ).albedo;
+  wall.secondaryStrength = .7F;
+  m_surfaces.at( 38 ) = sources.at( 30 );
+  m_surfaces.at( 39 ) = sources.at( 31 );
+  for ( auto id : { 1U, 29U, 38U } )
+  {
+    auto& mat = m_surfaces.at( id );
+    mat.projection = Projection::World;
+    mat.frequency = .75F;
+    mat.normalScale = 1.15F;
+  }
+  for ( auto id : { 2U, 8U, 14U } )
+  {
+    auto& mat = m_surfaces.at( id );
+    mat.projection = Projection::Scaled;
+    mat.frequency = .70F;
+  }
+  for ( auto id : { 7U, 16U, 39U } )
+  {
+    auto& mat = m_surfaces.at( id );
+    mat.side = 14;
+    mat.normalScale = 1.35F;
+    mat.uv = { .5F / 512, .5F / 512, 511.F / 512, 267.F / 512 };
+  }
+  for ( auto id : { 9U, 10U, 11U, 12U } )
+    m_surfaces.at( id ).technique = Technique::Stain;
+  for ( auto id : { 3U, 13U } ) m_surfaces.at( id ).gloss = .32F;
+  for ( std::size_t i = 0; i < 4; i++ )
+  {
+    auto& mat = m_surfaces.at( 30 + i );
+    mat = sources.at( 29 );
+    mat.uv = { ( 8.5F + 256 * static_cast<float>( i % 2 ) ) / 512,
+               ( 8.5F + 256 * static_cast<float>( i / 2 ) ) / 512, 239.F / 512,
+               239.F / 512 };
+  }
+  m_surfaces.at( 35 ).technique = Technique::Smoke;
+  m_surfaces.at( 36 ).technique = Technique::Glass;
+  m_surfaces.at( 37 ) = sources.at( 17 );
+  m_surfaces.at( 37 ).gloss = .17F;
+  m_surfaces.at( 80 ).technique = Technique::Flame;
   return true;
 }
 auto SceneAssets::load() -> bool

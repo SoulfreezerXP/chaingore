@@ -17,12 +17,40 @@ enum class AlphaMode : std::uint8_t
   Mask,
   Blend
 };
+enum class Projection : std::uint8_t
+{
+  Mesh,
+  World,
+  Ground,
+  Scaled
+};
+enum class Technique : std::uint8_t
+{
+  Lit,
+  Terrain,
+  VerticalBlend,
+  Flame,
+  Smoke,
+  Glass,
+  Stain
+};
 struct Material
 {
   TextureRef albedo;
   TextureRef normalMap;
   glm::vec4 baseColor{ 1.0F };
   float alphaCutoff{ .5F };
+  glm::vec4 uv{ 0, 0, 1, 1 };
+  Projection projection{};
+  Technique technique{};
+  float frequency{ 1.F };
+  float gloss{ .075F };
+  float specular{ .12F };
+  int side{ -1 };
+  TextureRef secondary;
+  TextureRef secondaryNormal;
+  TextureRef mask;
+  float secondaryStrength{ 1.F };
   float normalScale{ 1.F };
   bool clampU{};
   bool clampV{};

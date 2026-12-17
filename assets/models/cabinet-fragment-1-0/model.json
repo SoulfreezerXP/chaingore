@@ -3,7 +3,12 @@
   "materials": {
     "cabinet-front": {
       "texture": "../../shared_textures/cabinet-front-color.png",
-      "normalMap": "../../shared_textures/cabinet-front-normal.png"
+      "normalMap": "../../shared_textures/cabinet-front-normal.png",
+      "contentSize": [
+        256,
+        512
+      ],
+      "normalScale": 0.75
     }
   }
 }

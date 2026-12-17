@@ -3,7 +3,12 @@
   "materials": {
     "sofa-front": {
       "texture": "../../shared_textures/couch-front-color.png",
-      "normalMap": "../../shared_textures/couch-front-normal.png"
+      "normalMap": "../../shared_textures/couch-front-normal.png",
+      "contentSize": [
+        144,
+        26
+      ],
+      "normalScale": 0.75
     }
   }
 }

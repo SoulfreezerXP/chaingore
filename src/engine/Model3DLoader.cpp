@@ -71,6 +71,26 @@ auto loadMaterial( const nlohmann::json& definition,
     else
       material.normalMap = std::move( texture );
   }
+  for ( const auto* key : { "normalScale", "gloss", "specular" } )
+    if ( definition.contains( key ) && !definition.at( key ).is_number() )
+      return false;
+  material.normalScale =
+      definition.value( "normalScale", material.normalScale );
+  material.gloss = definition.value( "gloss", material.gloss );
+  material.specular = definition.value( "specular", material.specular );
+  if ( definition.contains( "contentSize" ) )
+  {
+    const auto& size = definition.at( "contentSize" );
+    if ( !material.albedo || !size.is_array() || size.size() != 2 ||
+         !size.at( 0 ).is_number_unsigned() ||
+         !size.at( 1 ).is_number_unsigned() )
+      return false;
+    const auto w = static_cast<float>( material.albedo->width );
+    const auto h = static_cast<float>( material.albedo->height );
+    const auto x = size.at( 0 ).get<float>(), y = size.at( 1 ).get<float>();
+    if ( x < 1 || y < 1 || x > w || y > h ) return false;
+    material.uv = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
+  }
   if ( definition.contains( "alphaCutoff" ) )
   {
     if ( !definition.at( "alphaCutoff" ).is_number() ) return false;

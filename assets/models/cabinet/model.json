@@ -3,11 +3,17 @@
   "materials": {
     "cabinet-front": {
       "texture": "../../shared_textures/cabinet-front-color.png",
-      "normalMap": "../../shared_textures/cabinet-front-normal.png"
+      "normalMap": "../../shared_textures/cabinet-front-normal.png",
+      "contentSize": [
+        256,
+        512
+      ],
+      "normalScale": 0.75
     },
     "metal": {
       "texture": "../../shared_textures/metal-color.png",
-      "normalMap": "../../shared_textures/metal-normal.png"
+      "normalMap": "../../shared_textures/metal-normal.png",
+      "gloss": 0.32
     },
     "wood": {
       "texture": "../../shared_textures/wood-color.png",

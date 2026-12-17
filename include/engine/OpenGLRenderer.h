@@ -1,15 +1,16 @@
 #pragma once
 
 #include <GLES3/gl3.h>
+
 #include <array>
 #include <cstddef>
-#include <map>
 #include <glm/vec4.hpp>
+#include <map>
 #include <vector>
 
-#include "engine/Renderer.h"
-#include "engine/RenderQueue.h"
 #include "engine/Model3D.h"
+#include "engine/RenderQueue.h"
+#include "engine/Renderer.h"
 #include "engine/TextureStore.h"
 
 namespace engine
@@ -17,9 +18,14 @@ namespace engine
 class OpenGLRenderer final : public Renderer
 {
 public:
-  OpenGLRenderer( const TextureStore& textures, const std::vector<ModelRef>& models,
+  OpenGLRenderer( const TextureStore& textures,
+                  const std::vector<ModelRef>& models,
                   const std::vector<Material>& surfaces )
-      : m_textureStore( textures ), m_resources( models ), m_surfaces( surfaces ) {}
+      : m_textureStore( textures ),
+        m_resources( models ),
+        m_surfaces( surfaces )
+  {
+  }
   ~OpenGLRenderer() override;
   auto initialize() -> bool override;
   auto render( const RenderQueue& renderQueue ) -> void override;
@@ -40,9 +46,7 @@ private:
   struct ModelPart
   {
     Batch batch;
-    float material{};
-    TextureID albedo{};
-    TextureID normal{};
+    const Material* material{};
   };
   struct GPUTexture
   {
@@ -53,10 +57,16 @@ private:
   struct TexturePage
   {
     GLuint handle{};
-    GLsizei width{};
-    GLsizei height{};
-    GLsizei used{};
-    GLsizei capacity{};
+    int width{}, height{};
+    int x{}, y{}, row{};
+  };
+  struct Binding
+  {
+    glm::vec4 layers{};
+    glm::vec4 mapping{};
+    glm::vec4 uv{};
+    glm::vec4 lighting{};
+    glm::vec4 blend{};
   };
   using ModelParts = std::vector<ModelPart>;
   const TextureStore& m_textureStore;
@@ -65,25 +75,30 @@ private:
   std::map<ModelID, ModelParts> m_models;
   std::vector<GPUTexture> m_gpuTextures;
   std::vector<TexturePage> m_texturePages;
-  std::array<bool, 32> m_uploaded{};
+  static constexpr std::size_t maxStyles = 96;
+  std::array<bool, maxStyles> m_uploaded{};
+  GLuint m_styles{};
+  GLuint m_tiles{};
+  GLint m_nextLayer{};
+  bool m_dirty{};
+  std::size_t m_meshUploads{}, m_textureUploads{};
   auto initializeModel( ModelID id ) -> bool;
-  auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
-  auto prepareLegacyTextures( const RenderQueue& queue ) -> void;
-  auto ensureLegacyTexture( std::size_t layer ) -> bool;
-  auto legacyLayer( const Material& material ) const -> int;
+  auto drawModels( const OpaqueInstances& instances, bool depth,
+                   bool blended = false ) -> void;
+  auto prepareSurfaces( const RenderQueue& queue ) -> void;
   auto gpuTexture( TextureID id ) -> GPUTexture;
-  auto bindLegacyTextures() const -> void;
-  GLint m_modelStyle{};
-  GLint m_modelColorLayer{};
-  GLint m_modelNormalLayer{};
+  auto bindTiles() const -> void;
+  GLint m_modelStyle{}, m_modelUV{}, m_modelLighting{}, m_modelLayers{},
+      m_modelBase{}, m_modelWrap{};
   GLint m_modelColorRegion{};
   GLint m_modelNormalRegion{};
-  GLint m_modelHasNormal{};
 
-  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices, bool vertexColors = false ) -> void;
-  static auto drawBatch( const Batch& batch, const std::vector<Instance>& instances ) -> void;
+  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices,
+                               bool vertexColors = false ) -> void;
+  static auto drawBatch( const Batch& batch,
+                         const std::vector<Instance>& instances ) -> void;
   GLuint m_program{};
-  std::array<GLuint, 2> m_textures{};
+
   Batch m_box;
   Batch m_sphere;
   Batch m_quad;
@@ -101,4 +116,4 @@ private:
   GLint m_lightCount{};
   GLint m_ambient{};
 };
-} // namespace engine
+}  // namespace engine

@@ -3,7 +3,8 @@
   "materials": {
     "metal": {
       "texture": "../../shared_textures/metal-color.png",
-      "normalMap": "../../shared_textures/metal-normal.png"
+      "normalMap": "../../shared_textures/metal-normal.png",
+      "gloss": 0.32
     }
   }
 }
