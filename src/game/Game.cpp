@@ -256,7 +256,7 @@ auto submitHierarchy( engine::RenderQueue& queue,
 {
   root.visit(
       glm::mat4{ 1.F }, queue.alpha(),
-      [ &queue ]( const engine::GameObject& part, const glm::mat4& world )
+      [ &queue ]( const engine::GameObject& part, const glm::mat4& world ) -> void
       {
         if ( part.model() )
           queue.addModel( part.model()->id,
@@ -1387,7 +1387,7 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
 auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p ) -> void
 {
   const auto collect =
-      [ this ]( const engine::GameObject& child, const glm::mat4& world )
+      [ this ]( const engine::GameObject& child, const glm::mat4& world ) -> void
   {
     if ( !child.light() ) return;
     auto color = child.light()->colorStrength;
