@@ -48,7 +48,8 @@ jobs:
       - name: Collision unit tests
         run: node build/collision-tests.js
       - name: Static GLB importer tests
-        run: node build/static-mesh-tests.js
+        working-directory: build
+        run: node static-mesh-tests.js
       - name: A9 effects and destruction unit tests
         run: node build/effects-tests.js
       - name: Browser smoke and gameplay test
