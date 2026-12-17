@@ -273,11 +273,12 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
   engine::GameObject3D source;
   source.setId( 1000000U + id );
   source.setPosition( { 0, 0, 1.30F - lampHeight * .5F } );
-  source.setLight( engine::LightProperties3D{ .radius = 7.0F,
-      .colorStrength = { 1.0F, .66F, .30F, 4.0F } } );
+  const engine::LightProperties3D light{ .radius = 7.0F,
+      .colorStrength = { 1.0F, .66F, .30F, 4.0F } };
+  source.setLight( light );
   const auto world = source.worldTransform( lamp.localTransform() );
-  m_lights.set( source.id(), glm::vec3{ world[ 3 ] }, source.light()->radius,
-                source.light()->colorStrength );
+  m_lights.set( source.id(), glm::vec3{ world[ 3 ] }, light.radius,
+                light.colorStrength );
   lamp.attach( std::move( source ) );
   m_destructibles.push_back( std::move( lamp ) );
   ++m_lamps;
