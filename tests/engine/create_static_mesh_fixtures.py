@@ -1,0 +1,59 @@
+"""Small glTF 2.0 fixtures; no external model or Python dependency."""
+import json
+from pathlib import Path
+import struct
+import sys
+
+
+def make(path, indexed=True, normals=False, uvs=False, colors=False, material=False):
+    points = [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.), (0., 0., 1.)]
+    indices = [0, 1, 2, 0, 3, 1]
+    if not indexed:
+        points = [points[i] for i in indices]
+    data = bytearray()
+    views, accessors = [], []
+
+    def add(payload, component, count, shape, target, **extra):
+        data.extend(b"\0" * (-len(data) % 4))
+        views.append({"buffer": 0, "byteOffset": len(data),
+                      "byteLength": len(payload), "target": target})
+        data.extend(payload)
+        accessors.append({"bufferView": len(views)-1, "componentType": component,
+                          "count": count, "type": shape, **extra})
+        return len(accessors)-1
+
+    n = len(points)
+    attrs = {"POSITION": add(b"".join(struct.pack("<3f", *p) for p in points),
+                             5126, n, "VEC3", 34962, min=[0, 0, 0], max=[1, 1, 1])}
+    if normals:
+        attrs["NORMAL"] = add(struct.pack("<3f", 0., 1., 0.) * n, 5126, n, "VEC3", 34962)
+    if uvs:
+        attrs["TEXCOORD_0"] = add(struct.pack("<2f", .25, .75) * n, 5126, n, "VEC2", 34962)
+    if colors:
+        attrs["COLOR_0"] = add(bytes((255, 128, 0, 255)) * n, 5121, n, "VEC4", 34962,
+                               normalized=True)
+    primitive = {"attributes": attrs, "mode": 4}
+    if indexed:
+        primitive["indices"] = add(struct.pack("<6H", *indices), 5123, 6, "SCALAR", 34963)
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+           "nodes": [{"mesh": 0}], "meshes": [{"primitives": [primitive]}],
+           "bufferViews": views, "accessors": accessors}
+    if material:
+        primitive["material"] = 0
+        doc["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [.2, .4, .6, 1.]}}]
+    data.extend(b"\0" * (-len(data) % 4))
+    doc["buffers"] = [{"byteLength": len(data)}]
+    meta = json.dumps(doc, separators=(",", ":")).encode()
+    meta += b" " * (-len(meta) % 4)
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(meta) + len(data))
+                     + struct.pack("<I4s", len(meta), b"JSON") + meta
+                     + struct.pack("<I4s", len(data), b"BIN\0") + data)
+
+
+root = Path(sys.argv[1])
+root.mkdir(parents=True, exist_ok=True)
+make(root / "position.glb")
+make(root / "nonindexed.glb", indexed=False)
+make(root / "color.glb", colors=True)
+make(root / "complete.glb", normals=True, uvs=True, colors=True, material=True)
+make(root / "material.glb", material=True)

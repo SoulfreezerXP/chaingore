@@ -200,6 +200,21 @@ add_custom_command(
 )
 add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
 
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py" "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures"
+  COMMAND_ERROR_IS_FATAL ANY
+)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py")
+add_executable(static-mesh-tests tests/engine/static_mesh.cpp src/engine/StaticMesh.cpp)
+target_include_directories(static-mesh-tests PRIVATE include)
+target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl)
+target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\"")
+file(GLOB STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*.glb")
+set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES})
+
 add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp)
 target_include_directories(collision-tests PRIVATE include)
 target_link_libraries(collision-tests PRIVATE glm::glm)

@@ -19,52 +19,110 @@ namespace engine
 {
 namespace
 {
-auto appendPrimitive(const cgltf_primitive& primitive, const glm::mat4& world,
-                     std::vector<StaticMeshPart>& output) -> bool
+auto engineAxes( const glm::vec3& value ) -> glm::vec3
 {
-  if (primitive.type!=cgltf_primitive_type_triangles) return false;
-  const auto* positions=cgltf_find_accessor(&primitive,cgltf_attribute_type_position,0);
-  const auto* normals=cgltf_find_accessor(&primitive,cgltf_attribute_type_normal,0);
-  const auto* uvs=cgltf_find_accessor(&primitive,cgltf_attribute_type_texcoord,0);
-  const auto* colors=cgltf_find_accessor(&primitive,cgltf_attribute_type_color,0);
-  if (positions==nullptr || normals==nullptr || (uvs==nullptr && colors==nullptr)) return false;
-  if (positions->count!=normals->count ||
-      (uvs!=nullptr && positions->count!=uvs->count) ||
-      (colors!=nullptr && (positions->count!=colors->count ||
-        (colors->type!=cgltf_type_vec3 && colors->type!=cgltf_type_vec4)))) return false;
-  const auto count=primitive.indices!=nullptr ? primitive.indices->count : positions->count;
-  if (count==0 || count%3U!=0U || count>3000000U) return false;
-  const glm::mat3 linear{world};
-  if (std::abs(glm::determinant(linear))<1.e-8F) return false;
-  const auto normalMatrix=glm::transpose(glm::inverse(linear));
-  StaticMeshPart part{.material=primitive.material!=nullptr && primitive.material->name!=nullptr
-    ? std::string{primitive.material->name} : std::string{},.vertexColors=colors!=nullptr,.vertices={}};
-  part.vertices.reserve(count*(part.vertexColors?11U:8U));
-  for (cgltf_size i=0;i<count;++i)
+  return { value.x, -value.z, value.y };
+}
+
+auto normalizedOrUp( const glm::vec3& value ) -> glm::vec3
+{
+  const auto squaredLength = glm::dot( value, value );
+  if ( !std::isfinite( squaredLength ) || squaredLength <= 0.0F )
   {
-    const auto index=primitive.indices!=nullptr ? cgltf_accessor_read_index(primitive.indices,i) : i;
-    if (index>=positions->count) return false;
-    std::array<float,3> p{};
-    std::array<float,3> n{};
-    std::array<float,2> uv{};
-    if (cgltf_accessor_read_float(positions,index,p.data(),p.size())==0 ||
-        cgltf_accessor_read_float(normals,index,n.data(),n.size())==0 ||
-        (uvs!=nullptr && cgltf_accessor_read_float(uvs,index,uv.data(),uv.size())==0)) return false;
-    const auto position=world*glm::vec4{p.at(0),p.at(1),p.at(2),1.0F};
-    const auto transformed=normalMatrix*glm::vec3{n.at(0),n.at(1),n.at(2)};
-    if (glm::dot(transformed,transformed)<1.e-10F) return false;
-    const auto normal=glm::normalize(transformed);
-    // glTF Y-up, OpenGL world Z-up; image upload flips the V coordinate.
-    part.vertices.insert(part.vertices.end(),{position.x,-position.z,position.y,
-      normal.x,-normal.z,normal.y,uv.at(0),1.0F-uv.at(1)});
-    if (colors!=nullptr)
+    return { 0.0F, 0.0F, 1.0F };
+  }
+  return value / std::sqrt( squaredLength );
+}
+
+auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
+                      std::vector<StaticMeshPart>& output ) -> bool
+{
+  if ( primitive.type != cgltf_primitive_type_triangles ) return false;
+  const auto* positions = cgltf_find_accessor( &primitive, cgltf_attribute_type_position, 0 );
+  const auto* normals = cgltf_find_accessor( &primitive, cgltf_attribute_type_normal, 0 );
+  const auto* uvs = cgltf_find_accessor( &primitive, cgltf_attribute_type_texcoord, 0 );
+  const auto* colors = cgltf_find_accessor( &primitive, cgltf_attribute_type_color, 0 );
+  if ( positions == nullptr ) return false;
+  if ( ( normals != nullptr && positions->count != normals->count ) ||
+       ( uvs != nullptr && positions->count != uvs->count ) ||
+       ( colors != nullptr && ( positions->count != colors->count ||
+         ( colors->type != cgltf_type_vec3 && colors->type != cgltf_type_vec4 ) ) ) ) return false;
+
+  const auto count = primitive.indices != nullptr ? primitive.indices->count : positions->count;
+  if ( count == 0 || count % 3U != 0U || count > 3000000U ) return false;
+  const glm::mat3 linear{ world };
+  const auto determinant = glm::determinant( linear );
+  if ( std::abs( determinant ) < 1.e-8F ) return false;
+  const auto normalMatrix = glm::transpose( glm::inverse( linear ) );
+
+  StaticMeshPart part{
+      .material = primitive.material != nullptr && primitive.material->name != nullptr
+          ? std::string{ primitive.material->name } : std::string{},
+      .baseColor = glm::vec4{ 1.0F },
+      .hasTexCoords = uvs != nullptr,
+      .hasVertexColors = colors != nullptr,
+      .hasBaseColorTexture = false,
+      .vertices = {} };
+  if ( primitive.material != nullptr )
+  {
+    const auto& pbr = primitive.material->pbr_metallic_roughness;
+    if ( primitive.material->has_pbr_metallic_roughness )
     {
-      std::array<float,4> color{};
-      if (cgltf_accessor_read_float(colors,index,color.data(),color.size())==0) return false;
-      part.vertices.insert(part.vertices.end(),{color.at(0),color.at(1),color.at(2)});
+      part.baseColor = glm::make_vec4( pbr.base_color_factor );
+      part.hasBaseColorTexture = pbr.base_color_texture.texture != nullptr;
     }
   }
-  output.push_back(std::move(part));
+
+  part.vertices.reserve( count );
+  for ( cgltf_size i = 0; i < count; ++i )
+  {
+    const auto index = primitive.indices != nullptr ? cgltf_accessor_read_index( primitive.indices, i ) : i;
+    if ( index >= positions->count ) return false;
+    std::array<float, 3> p{};
+    if ( cgltf_accessor_read_float( positions, index, p.data(), p.size() ) == 0 ) return false;
+    const auto position = world * glm::vec4{ p.at( 0 ), p.at( 1 ), p.at( 2 ), 1.0F };
+    StaticMeshVertex vertex;
+    vertex.position = engineAxes( glm::vec3{ position } );
+    if ( normals != nullptr )
+    {
+      std::array<float, 3> n{};
+      if ( cgltf_accessor_read_float( normals, index, n.data(), n.size() ) == 0 ) return false;
+      vertex.normal = normalizedOrUp( engineAxes( normalMatrix * glm::vec3{ n.at( 0 ), n.at( 1 ), n.at( 2 ) } ) );
+    }
+    if ( uvs != nullptr )
+    {
+      std::array<float, 2> uv{};
+      if ( cgltf_accessor_read_float( uvs, index, uv.data(), uv.size() ) == 0 ) return false;
+      // Preserve the engine's existing image-upload V convention.
+      vertex.uv = { uv.at( 0 ), 1.0F - uv.at( 1 ) };
+    }
+    if ( colors != nullptr )
+    {
+      std::array<float, 4> color{ 1.0F, 1.0F, 1.0F, 1.0F };
+      if ( cgltf_accessor_read_float( colors, index, color.data(), color.size() ) == 0 ) return false;
+      vertex.color = { color.at( 0 ), color.at( 1 ), color.at( 2 ),
+                       colors->type == cgltf_type_vec4 ? color.at( 3 ) : 1.0F };
+    }
+    part.vertices.push_back( vertex );
+  }
+
+  // Missing normals are resolved once on the CPU, not during rendering.
+  // glTF specifies flat face normals for this case. Keep supplied normals.
+  if ( normals == nullptr )
+  {
+    for ( std::size_t i = 0; i < part.vertices.size(); i += 3U )
+    {
+      auto& a = part.vertices.at( i );
+      auto& b = part.vertices.at( i + 1U );
+      auto& c = part.vertices.at( i + 2U );
+      const auto cross = glm::cross( b.position - a.position, c.position - a.position );
+      const auto normal = normalizedOrUp( determinant < 0.0F ? -cross : cross );
+      a.normal = normal;
+      b.normal = normal;
+      c.normal = normal;
+    }
+  }
+  output.push_back( std::move( part ) );
   return true;
 }
 

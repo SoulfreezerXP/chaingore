@@ -627,8 +627,9 @@ auto OpenGLRenderer::initializeModels() -> bool
     auto& parts=m_models.at(index);
     for (const auto& source : model)
     {
-      float layer=4.0F;
-      if (source.material=="bark") layer=8.0F;
+      float layer=-1.0F;
+      if (source.material=="cloth") layer=4.0F;
+      else if (source.material=="bark") layer=8.0F;
       else if (source.material=="foliage") layer=15.0F;
       else if (source.material=="wood") layer=14.0F;
       else if (source.material=="metal") layer=3.0F;
@@ -641,8 +642,25 @@ auto OpenGLRenderer::initializeModels() -> bool
       else if (source.material=="bed-top") layer=21.0F;
       else if (source.material=="cabinet-front") layer=22.0F;
       auto& part=parts.emplace_back();
-      part.material=source.vertexColors?81.0F:layer+40.0F;
-      initializeBatch(part.batch,source.vertices,source.vertexColors);
+      // Keep existing named atlas materials. An arbitrary GLB without a
+      // supported texture uses its base color and optional vertex colors.
+      const bool colorOnly = source.hasVertexColors || !source.hasTexCoords ||
+                             source.hasBaseColorTexture || layer < 0.0F;
+      if (source.hasBaseColorTexture)
+        std::cerr<<"GLB base-color texture not supported; using color fallback: "<<paths.at(index)<<'\n';
+      part.material=colorOnly?81.0F:layer+40.0F;
+      std::vector<float> packed;
+      packed.reserve(source.vertices.size()*(colorOnly?11U:8U));
+      for (const auto& vertex : source.vertices)
+      {
+        appendVertex(packed,vertex.position,vertex.normal,vertex.uv);
+        if (colorOnly)
+        {
+          const auto color=vertex.color*source.baseColor;
+          packed.insert(packed.end(),{color.r,color.g,color.b});
+        }
+      }
+      initializeBatch(part.batch,packed,colorOnly);
     }
     std::cout<<"GLB loaded: "<<paths.at(index)<<" ("<<parts.size()<<" primitives)\n";
   }
