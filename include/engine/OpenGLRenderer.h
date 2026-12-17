@@ -30,6 +30,8 @@ private:
   {
     GLuint vao{};
     GLuint vertices{};
+    GLuint indices{};
+    GLsizei indexCount{};
     GLuint instances{};
     GLsizei vertexCount{};
     mutable std::size_t instanceCapacity{};
@@ -71,6 +73,7 @@ private:
   auto legacyLayer( const Material& material ) const -> int;
   auto gpuTexture( TextureID id ) -> GPUTexture;
   auto bindLegacyTextures() const -> void;
+  GLint m_modelStyle{};
   GLint m_modelColorLayer{};
   GLint m_modelNormalLayer{};
   GLint m_modelColorRegion{};

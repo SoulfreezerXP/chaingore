@@ -17,6 +17,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <numbers>
+#include <limits>
 #include <vector>
 #include <utility>
 
@@ -42,6 +43,7 @@ layout(location=5) in vec4 iRotationMaterial;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec3 aVertexColor;
 uniform mat4 uViewProjection;
+uniform float uModelStyle;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -64,7 +66,7 @@ void main(){
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
-  vLayer=iRotationMaterial.w;
+  vLayer=uModelStyle>0.?uModelStyle:iRotationMaterial.w;
   if(vLayer>=40.){
     vLayer-=40.;
     vec2 size=vec2(512.);
@@ -455,7 +457,10 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
   {
     return;
   }
-  const auto count=std::min(instances.size(),std::size_t{60000});
+  const auto count=instances.size();
+  if(count>static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max())/sizeof(Instance)){
+    std::cerr<<"Instance buffer exceeds GL address space\n";return;
+  }
   glBindVertexArray(batch.vao);
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
   if (count>batch.instanceCapacity)
@@ -467,7 +472,8 @@ auto OpenGLRenderer::drawBatch(const Batch& batch,const std::vector<Instance>& i
   {
     glBufferSubData(GL_ARRAY_BUFFER,0,static_cast<GLsizeiptr>(count*sizeof(Instance)),instances.data());
   }
-  glDrawArraysInstanced(GL_TRIANGLES,0,batch.vertexCount,static_cast<GLsizei>(count));
+  if(batch.indexCount>0) glDrawElementsInstanced(GL_TRIANGLES,batch.indexCount,GL_UNSIGNED_INT,nullptr,static_cast<GLsizei>(count));
+  else glDrawArraysInstanced(GL_TRIANGLES,0,batch.vertexCount,static_cast<GLsizei>(count));
 }
 
 auto OpenGLRenderer::legacyLayer( const Material& material ) const -> int
@@ -486,7 +492,7 @@ auto OpenGLRenderer::legacyLayer( const Material& material ) const -> int
 auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
 {
   if ( id >= m_resources.size() || !m_resources.at( id ) ) return false;
-  auto& parts = m_models[ id ];
+  ModelParts parts;
   for ( const auto& mesh : m_resources.at( id )->meshes )
   {
     const Mesh3D& source = mesh.geometry;
@@ -497,12 +503,8 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
     part.albedo = mesh.material.albedo ? mesh.material.albedo->id : 0U;
     part.normal = mesh.material.normalMap ? mesh.material.normalMap->id : 0U;
     std::vector<float> vertices;
-    const auto count = source.indices.empty() ? source.vertices.size() : source.indices.size();
-    vertices.reserve( count * ( colored ? 11U : 8U ) );
-    for ( std::size_t i = 0; i < count; ++i )
-    {
-      const auto index = source.indices.empty() ? i : static_cast<std::size_t>( source.indices.at( i ) );
-      const auto& vertex = source.vertices.at( index );
+    vertices.reserve(source.vertices.size()*(colored?11U:8U));
+    for(const auto& vertex:source.vertices){
       vertices.insert( vertices.end(), { vertex.position.x, vertex.position.y,
           vertex.position.z, vertex.normal.x, vertex.normal.y, vertex.normal.z,
           vertex.uv.x, vertex.uv.y } );
@@ -513,8 +515,27 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
       }
     }
     initializeBatch( part.batch, vertices, colored );
+    if(!source.indices.empty()){
+      auto& batch=part.batch;
+      glBindVertexArray(batch.vao);
+      glGenBuffers(1,&batch.indices);
+      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,batch.indices);
+      glBufferData(GL_ELEMENT_ARRAY_BUFFER,static_cast<GLsizeiptr>(source.indices.size()*sizeof(std::uint32_t)),source.indices.data(),GL_STATIC_DRAW);
+      batch.indexCount=static_cast<GLsizei>(source.indices.size());
+      glBindVertexArray(0);
+    }
   }
-  return glGetError() == GL_NO_ERROR;
+  if(glGetError()!=GL_NO_ERROR){
+    for(auto& part:parts){
+      glDeleteVertexArrays(1,&part.batch.vao);
+      glDeleteBuffers(1,&part.batch.vertices);
+      glDeleteBuffers(1,&part.batch.indices);
+      glDeleteBuffers(1,&part.batch.instances);
+    }
+    std::cerr<<"Mesh upload failed for resource "<<id<<'\n';return false;
+  }
+  m_models.emplace(id,std::move(parts));
+  return true;
 }
 
 auto OpenGLRenderer::ensureLegacyTexture( std::size_t layer ) -> bool
@@ -678,12 +699,12 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth ) ->
 {
   for ( std::size_t id = 0; id < batches.models.size(); ++id )
   {
-    auto instances = batches.models.at( id );
+    const auto& instances = batches.models.at( id );
     if ( instances.empty() ) continue;
     if ( !m_models.contains( id ) && !initializeModel( id ) ) continue;
     for ( const auto& part : m_models.at( id ) )
     {
-      for ( auto& instance : instances ) instance.rotationMaterial.w = part.material;
+      if(!depth)glUniform1f(m_modelStyle,part.material);
       if ( !depth && part.material == 82.0F )
       {
         glActiveTexture( GL_TEXTURE0 );
@@ -703,7 +724,7 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth ) ->
       drawBatch( part.batch, instances );
     }
   }
-  if ( !depth ) bindLegacyTextures();
+  if(!depth){glUniform1f(m_modelStyle,0.F);bindLegacyTextures();}
 }
 
 auto OpenGLRenderer::initialize() -> bool
@@ -741,6 +762,7 @@ auto OpenGLRenderer::initialize() -> bool
   glUniform1i(glGetUniformLocation(m_program,"uAlbedo"),0);
   glUniform1i(glGetUniformLocation(m_program,"uNormal"),1);
   m_normalEnabled=glGetUniformLocation(m_program,"uNormalEnabled");
+  m_modelStyle=glGetUniformLocation(m_program,"uModelStyle");
   m_modelColorLayer = glGetUniformLocation( m_program, "uModelColorLayer" );
   m_modelNormalLayer = glGetUniformLocation( m_program, "uModelNormalLayer" );
   m_modelColorRegion = glGetUniformLocation( m_program, "uModelColorRegion" );
@@ -886,6 +908,7 @@ auto OpenGLRenderer::terminate() -> void
     {
       glDeleteVertexArrays(1,&part.batch.vao);
       glDeleteBuffers(1,&part.batch.vertices);
+      glDeleteBuffers(1,&part.batch.indices);
       glDeleteBuffers(1,&part.batch.instances);
     }
   }
