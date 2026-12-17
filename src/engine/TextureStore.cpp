@@ -56,7 +56,7 @@ auto TextureStore::loadPNG( const std::string& path ) -> TextureRef
   if ( found != m_ids.end() ) return get( found->second );
   std::ifstream input( key, std::ios::binary | std::ios::ate );
   const auto length = static_cast<std::streamoff>( input.tellg() );
-  if ( length <= 0 || length > 128 * 1024 * 1024 )
+  if ( length <= 0 || length > 128LL * 1024 * 1024 )
   {
     std::cerr << "Invalid PNG file: " << key << '\n';
     return {};

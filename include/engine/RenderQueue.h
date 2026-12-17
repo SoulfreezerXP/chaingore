@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <glm/vec3.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 #include <vector>
 
@@ -18,6 +19,7 @@ struct Instance
   glm::vec3 scale{1.0F};
   glm::vec4 rotationMaterial{}; // yaw, pitch, roll, texture layer
   glm::vec4 color{1.0F};        // RGB and emission
+  glm::mat4 world{0.F}; // Affine instance when world[3].w is one
 };
 
 inline constexpr std::size_t maxPointLights=12;

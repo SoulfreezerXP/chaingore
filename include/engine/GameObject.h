@@ -1,9 +1,16 @@
 #pragma once
+#include <cmath>
 #include <cstddef>
+#include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/quaternion_common.hpp>
+#include <glm/ext/quaternion_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include <numbers>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -82,6 +89,14 @@ public:
   {
     return m_model;
   }
+  [[nodiscard]] auto tint() const -> glm::vec4
+  {
+    return m_tint;
+  }
+  auto setTint( glm::vec4 tint ) -> void
+  {
+    m_tint = tint;
+  }
   auto setModel( ModelRef value ) -> void
   {
     m_model = std::move( value );
@@ -108,6 +123,7 @@ public:
   }
   auto attach( GameObject child ) -> void
   {
+    child.snapshot();
     m_attachments.push_back( std::move( child ) );
   }
   auto clearAttachments() -> void
@@ -115,18 +131,111 @@ public:
     m_attachments.clear();
   }
 
-  [[nodiscard]] auto localTransform() const -> glm::mat4
+  auto snapshot() -> void
   {
-    auto transform = glm::translate( glm::mat4{ 1.0F }, m_position );
-    transform = glm::rotate( transform, m_rotation.x, glm::vec3{ 0, 0, 1 } );
-    transform = glm::rotate( transform, m_rotation.y, glm::vec3{ 0, 1, 0 } );
-    transform = glm::rotate( transform, m_rotation.z, glm::vec3{ 1, 0, 0 } );
-    return glm::scale( transform, m_scale );
+    std::vector<GameObject*> pending;
+    auto* node = this;
+    while ( true )
+    {
+      node->m_previousPosition = node->m_position;
+      node->m_previousRotation = node->m_rotation;
+      node->m_previousScale = node->m_scale;
+      node->m_snapshot = true;
+      for ( auto& child : node->m_attachments ) pending.push_back( &child );
+      if ( pending.empty() ) break;
+      node = pending.back();
+      pending.pop_back();
+    }
   }
-  [[nodiscard]] auto worldTransform( const glm::mat4& parent ) const
-      -> glm::mat4
+  [[nodiscard]] auto xy() const -> glm::vec2
   {
-    return parent * localTransform();
+    return glm::vec2{ m_position };
+  }
+  [[nodiscard]] auto interpolatedPosition( float alpha ) const -> glm::vec3
+  {
+    return m_snapshot ? glm::mix( m_previousPosition, m_position, alpha )
+                      : m_position;
+  }
+  [[nodiscard]] auto yaw( float alpha = 1.F ) const -> float
+  {
+    if ( !m_snapshot || alpha == 1.F ) return m_rotation.x;
+    return m_previousRotation.x +
+           alpha * std::remainder( m_rotation.x - m_previousRotation.x,
+                                   2.F * std::numbers::pi_v<float> );
+  }
+  [[nodiscard]] auto localTransform( float alpha = 1.F ) const -> glm::mat4
+  {
+    const auto orientation = []( glm::vec3 angles ) -> glm::quat
+    {
+      return glm::quat{ glm::vec3{ angles.z, angles.y, angles.x } };
+    };
+    auto rotation = orientation( m_rotation );
+    if ( m_snapshot && alpha != 1.F )
+      rotation =
+          glm::slerp( orientation( m_previousRotation ), rotation, alpha );
+    const auto scale =
+        m_snapshot ? glm::mix( m_previousScale, m_scale, alpha ) : m_scale;
+    return glm::scale(
+        glm::translate( glm::mat4{ 1.F }, interpolatedPosition( alpha ) ) *
+            m_basis * glm::mat4_cast( rotation ),
+        scale );
+  }
+  [[nodiscard]] auto worldTransform( const glm::mat4& parent,
+                                     float alpha = 1.F ) const -> glm::mat4
+  {
+    return parent * localTransform( alpha );
+  }
+  auto detach( ObjectId childId, const glm::mat4& parent = glm::mat4{ 1.F } )
+      -> std::optional<GameObject>
+  {
+    for ( auto it = m_attachments.begin(); it != m_attachments.end(); ++it )
+    {
+      if ( it->id() != childId ) continue;
+      auto child = std::move( *it );
+      m_attachments.erase( it );
+      const auto pose = child.worldTransform( worldTransform( parent ) );
+      child.m_position = glm::vec3{ pose[ 3 ] };
+      // Retain the complete linear basis, including shear after nonuniform
+      // scaling.
+      child.m_basis = pose;
+      child.m_basis[ 3 ] = glm::vec4{ 0, 0, 0, 1 };
+      child.m_rotation = {};
+      child.m_scale = glm::vec3{ 1.F };
+      child.snapshot();
+      return child;
+    }
+    return {};
+  }
+  auto setChildPose( std::size_t index, glm::vec3 position, glm::vec3 rotation,
+                     glm::vec3 scale ) -> void
+  {
+    auto& child = m_attachments.at( index );
+    child.setPosition( position );
+    child.setRotation( rotation );
+    child.setScale( scale );
+  }
+  template <class Visitor>
+  auto visit( const glm::mat4& parent, float alpha,
+              const Visitor& visitor ) const -> void
+  {
+    struct Entry
+    {
+      const GameObject* node;
+      glm::mat4 pose;
+    };
+    std::vector<Entry> pending;
+    Entry current{ .node = this, .pose = worldTransform( parent, alpha ) };
+    while ( true )
+    {
+      visitor( *current.node, current.pose );
+      for ( const auto& child : current.node->m_attachments )
+        pending.push_back(
+            { .node = &child,
+              .pose = child.worldTransform( current.pose, alpha ) } );
+      if ( pending.empty() ) break;
+      current = pending.back();
+      pending.pop_back();
+    }
   }
   [[nodiscard]] auto damaged() const -> bool
   {
@@ -138,15 +247,22 @@ public:
   }
   auto destroyFragment( std::size_t count, std::size_t index ) -> bool
   {
+    if ( index >= count ) return false;
     if ( !m_destruction ) m_destruction.emplace( count );
     return m_destruction->remove( index );
   }
 
 private:
+  bool m_snapshot{};
+  glm::vec3 m_previousPosition{};
+  glm::vec3 m_previousRotation{};
+  glm::vec3 m_previousScale{ 1.F };
+  glm::mat4 m_basis{ 1.F };
   ObjectId m_id{};
   glm::vec3 m_position{};
   glm::vec3 m_rotation{};
   glm::vec3 m_scale{ 1.0F };
+  glm::vec4 m_tint{ 1, 1, 1, 0 };
   ModelRef m_model;
   std::optional<CompoundCollider> m_collision;
   std::optional<DestructionLayer3D> m_destruction;

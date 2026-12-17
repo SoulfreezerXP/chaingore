@@ -17,7 +17,6 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <numbers>
-#include <span>
 #include <vector>
 #include <utility>
 
@@ -37,6 +36,7 @@ layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec3 iPosition;
+layout(location=8) in mat4 iWorld;
 layout(location=4) in vec3 iScale;
 layout(location=5) in vec4 iRotationMaterial;
 layout(location=6) in vec4 iColor;
@@ -58,6 +58,10 @@ void main(){
   mat3 r=rz*ry*rx;
   vWorld=iPosition+r*(aPosition*iScale);
   vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
+  if(iWorld[3].w==1.){
+    vWorld=(iWorld*vec4(aPosition,1.)).xyz;
+    vNormal=normalize(transpose(inverse(mat3(iWorld)))*aNormal);
+  }
   vUV=aUV;
   vVertexColor=aVertexColor;
   vLayer=iRotationMaterial.w;
@@ -431,10 +435,12 @@ auto OpenGLRenderer::initializeBatch(Batch& batch,const std::vector<float>& vert
   glBindBuffer(GL_ARRAY_BUFFER,batch.instances);
   // Allocate instance storage on demand, rather than reserving 60000 for every model part.
   constexpr std::array offsets{offsetof(Instance,position),offsetof(Instance,scale),
-    offsetof(Instance,rotationMaterial),offsetof(Instance,color)};
-  for (GLuint i=0;i<4;++i)
+    offsetof(Instance,rotationMaterial),offsetof(Instance,color),
+    offsetof(Instance,world),offsetof(Instance,world)+sizeof(glm::vec4),
+    offsetof(Instance,world)+2U*sizeof(glm::vec4),offsetof(Instance,world)+3U*sizeof(glm::vec4)};
+  for (GLuint i=0;i<offsets.size();++i)
   {
-    const auto location=i+3U;
+    const auto location=i+(i<4U?3U:4U);
     glEnableVertexAttribArray(location);
     glVertexAttribPointer(location,i<2U?3:4,GL_FLOAT,GL_FALSE,static_cast<GLsizei>(sizeof(Instance)),
       reinterpret_cast<const void*>(offsets[i])); // NOLINT(performance-no-int-to-ptr) - OpenGL buffer byte offset
