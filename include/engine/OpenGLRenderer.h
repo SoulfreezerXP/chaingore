@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <map>
 #include <vector>
@@ -85,8 +86,12 @@ private:
   bool m_dirty{};
   std::size_t m_meshUploads{}, m_textureUploads{};
   auto initializeModel( ModelID id ) -> bool;
-  auto drawModels( const OpaqueInstances& instances, bool depth,
-                   bool blended = false ) -> void;
+  auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
+  auto bindMaterial( const Material& mat, GLuint& currentColor,
+                     GLuint& currentNormal ) -> bool;
+  auto drawTransparent( const RenderQueue& queue, glm::vec3 direction ) -> void;
+  GLint m_maskEnabled{}, m_maskUV{}, m_maskRegion{}, m_maskParams{},
+      m_maskWrap{};
   auto prepareSurfaces( const RenderQueue& queue ) -> void;
   auto gpuTexture( TextureID id ) -> GPUTexture;
   auto bindTiles() const -> void;

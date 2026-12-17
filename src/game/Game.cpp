@@ -9,6 +9,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
+#include <iostream>
 #include <numbers>
 #include <set>
 #include <utility>
@@ -388,39 +389,35 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
 
 auto Game::rebuildCollider( Breakable& object ) -> void
 {
-  engine::CompoundCollider compound{ .id = object.body.id(),
-                                     .position = object.body.position(),
-                                     .shapes = {} };
-  if ( !object.body.damaged() && !object.fineWhenIntact )
+  const auto world = object.body.localTransform();
+  const auto install = [ & ]( engine::WorldRegistry& registry,
+                              engine::CollisionType type, bool coarse ) -> void
   {
-    const float z = !object.body.model() ? 0.0F : object.boundsSize.z * .5F;
-    compound.shapes.push_back(
-        { .offset = { 0, 0, z },
-          .halfExtent = object.boundsSize * .5F,
-          .rotation = { object.body.rotation().x, 0, 0 } } );
-  }
-  else
-  {
-    compound = object.body.survivingCollider( engine::CollisionType::Blocking );
-  }
-  object.body.setCollision( compound );
-  m_registry.insert( std::move( compound ) );
-  engine::CompoundCollider damage{ .id = object.body.id(),
-                                   .position = object.body.position(),
-                                   .shapes = {} };
-  // Intact wall damage queries need only one solid span. After a breach
-  // the exact surviving cells are used for both damage and movement.
-  if ( object.wall && !object.body.damaged() )
-  {
-    damage.shapes.push_back( { .halfExtent = object.boundsSize * .5F,
-                               .type = engine::CollisionType::NonBlocking } );
-  }
-  else
-  {
-    damage =
-        object.body.survivingCollider( engine::CollisionType::NonBlocking );
-  }
-  m_damageRegistry.insert( std::move( damage ) );
+    if ( coarse )
+    {
+      const auto z = object.body.model() ? object.boundsSize.z * .5F : 0.F;
+      object.body.setCollision( { { .offset = { 0, 0, z },
+                                    .halfExtent = object.boundsSize * .5F,
+                                    .type = type } } );
+    }
+    else
+    {
+      object.body.setCollision( object.body.survivingCollider( type ).shapes );
+    }
+    auto collider = object.body.collisionInWorld( world );
+    if ( !collider )
+    {
+      std::cerr << "Unsupported skewed or singular collider "
+                << object.body.id() << '\n';
+      registry.erase( object.body.id() );
+      return;
+    }
+    registry.insert( std::move( *collider ) );
+  };
+  install( m_damageRegistry, engine::CollisionType::NonBlocking,
+           object.wall && !object.body.damaged() );
+  install( m_registry, engine::CollisionType::Blocking,
+           !object.body.damaged() && !object.fineWhenIntact );
   if ( object.body.damaged() )
     m_effects.removeUnsupported( m_damageRegistry, object.body.id() );
 }
@@ -494,7 +491,9 @@ auto Game::drawBreakable( engine::RenderQueue& queue,
     if ( !object.body.fragmentAlive( i ) ) continue;
     const auto& fragment = object.body.fragments().at( i );
     if ( !fragment.model )
-      box( queue, object.body.position() + fragment.collider.offset,
+      box( queue,
+           glm::vec3{ object.body.localTransform() *
+                      glm::vec4{ fragment.collider.offset, 1.F } },
            fragment.collider.halfExtent * 2.0F, { 0, 0, 0, fragment.material },
            { 1, 1, 1, 0 } );
     else
@@ -983,7 +982,9 @@ auto Game::cut( float angle ) -> void
           m_lights.erase( child.id() );
         object.body.clearAttachments();
       }
-      const auto center = object.body.position() + fragment.collider.offset;
+      const auto center =
+          glm::vec3{ object.body.localTransform() *
+                     glm::vec4{ fragment.collider.offset, 1.F } };
       if ( object.body.model() ) ++m_furnitureDestroyed;
       // A wall breach removes many small cells; scale the effect budget
       // accordingly, without changing furniture and lamp effects.

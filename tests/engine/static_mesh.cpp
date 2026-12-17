@@ -151,6 +151,8 @@ auto main() -> int
   engine::GameObject group;
   engine::GameObject seat;
   seat.setId( 8 );
+  seat.setCollision(
+      { { .offset = { 1, 0, 0 }, .halfExtent = { .5F, .5F, .5F } } } );
   seat.setPosition( { 1, 0, 0 } );
   engine::GameObject light;
   light.setPosition( { 0, 1, 0 } );
@@ -176,6 +178,13 @@ auto main() -> int
   group.setScale( { 2, 3, 1 } );
   const auto before =
       group.attachments().front().worldTransform( group.localTransform() );
+  const auto moved = group.attachments().front().collisionInWorld( before );
+  const glm::vec3 expected{ before * glm::vec4{ 1, 0, 0, 1 } };
+  check( moved &&
+             near( ( moved->position + moved->shapes.front().offset ).x,
+                   expected.x ) &&
+             near( moved->shapes.front().halfExtent.y, 1.5F ),
+         "Collider follows rotated scaled parent" );
   auto detached = group.detach( 8 );
   check( detached && detached->localTransform() == before &&
              group.attachments().empty(),

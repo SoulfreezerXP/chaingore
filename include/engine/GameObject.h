@@ -1,10 +1,12 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/ext/quaternion_transform.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
@@ -117,13 +119,45 @@ public:
     m_box.reset();
     m_model = std::move( value );
   }
-  [[nodiscard]] auto collision() const -> const std::optional<CompoundCollider>&
+  // Shapes are local. Only the spatial registry holds a world-space copy.
+  auto setCollision( std::vector<CollisionShape> shapes ) -> void
   {
-    return m_collision;
+    m_shapes = std::move( shapes );
   }
-  auto setCollision( CompoundCollider value ) -> void
+  [[nodiscard]] auto collisionInWorld( const glm::mat4& world ) const
+      -> std::optional<CompoundCollider>
   {
-    m_collision = std::move( value );
+    CompoundCollider result{
+        .id = m_id, .position = glm::vec3{ world[ 3 ] }, .shapes = {} };
+    for ( const auto& shape : m_shapes )
+    {
+      const auto angles = shape.rotation;
+      const auto basis = world * glm::mat4_cast( glm::quat{ glm::vec3{
+                                     angles.z, angles.y, angles.x } } );
+      const glm::vec3 x{ basis[ 0 ] }, y{ basis[ 1 ] }, z{ basis[ 2 ] };
+      const glm::vec3 lengths{ glm::length( x ), glm::length( y ),
+                               glm::length( z ) };
+      if ( !( lengths.x > 0 && lengths.y > 0 && lengths.z > 0 ) ) return {};
+      auto u = x / lengths.x;
+      const auto v = y / lengths.y, w = z / lengths.z;
+      // A sheared parallelepiped cannot be represented by an oriented box.
+      if ( std::max( { std::abs( glm::dot( u, v ) ),
+                       std::abs( glm::dot( u, w ) ),
+                       std::abs( glm::dot( v, w ) ) } ) > .0001F )
+        return {};
+      if ( glm::dot( glm::cross( u, v ), w ) < 0 ) u = -u;
+      const auto pitch = std::asin( std::clamp( -u.z, -1.F, 1.F ) );
+      const bool vertical = std::abs( u.z ) > .999999F;
+      const auto yaw =
+          vertical ? std::atan2( -v.x, v.y ) : std::atan2( u.y, u.x );
+      const auto roll = vertical ? 0.F : std::atan2( v.z, w.z );
+      result.shapes.push_back(
+          { .offset = glm::vec3{ world * glm::vec4{ shape.offset, 0.F } },
+            .halfExtent = shape.halfExtent * lengths,
+            .rotation = { yaw, pitch, roll },
+            .type = shape.type } );
+    }
+    return result;
   }
   [[nodiscard]] auto light() const -> const std::optional<LightProperties3D>&
   {
@@ -309,7 +343,7 @@ private:
   glm::vec4 m_tint{ 1, 1, 1, 0 };
   std::optional<std::size_t> m_box;
   ModelRef m_model;
-  std::optional<CompoundCollider> m_collision;
+  std::vector<CollisionShape> m_shapes;
   std::vector<Fragment> m_fragments;
   std::optional<DestructionLayer3D> m_destruction;
   std::optional<LightProperties3D> m_light;

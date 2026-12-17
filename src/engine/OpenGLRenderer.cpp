@@ -337,7 +337,28 @@ constexpr int layers = 64;
 constexpr GLsizei shadowSize = 2048;
 constexpr auto depthSource = R"GLSL(#version 300 es
 precision highp float;
-void main(){}
+precision highp sampler2DArray;
+uniform sampler2DArray uMask;
+uniform bool uModelStyle;
+uniform vec4 uMaskRegion,uMaskParams;
+uniform vec2 uMaskWrap;
+in vec2 vUV;
+in vec4 vVertexColor;
+void main(){
+  if(!uModelStyle)return;
+  float opacity=vVertexColor.a*uMaskParams.y;
+  if(uMaskParams.x>=0.){
+    vec2 uv=mix(fract(vUV),clamp(vUV,0.,1.),uMaskWrap);
+    if(uMaskRegion.zw==vec2(1.)){
+      vec2 inset=.5/vec2(textureSize(uMask,0).xy);
+      uv=mix(vUV,clamp(vUV,inset,1.-inset),uMaskWrap);
+      opacity*=texture(uMask,vec3(uv,uMaskParams.x)).a;
+    }else{
+      opacity*=textureLod(uMask,vec3(uMaskRegion.xy+uv*uMaskRegion.zw,uMaskParams.x),0.).a;
+    }
+  }
+  if(opacity<uMaskParams.z)discard;
+}
 )GLSL";
 
 auto flippedPixels( const Texture& texture ) -> std::vector<std::uint8_t>
@@ -715,8 +736,44 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
               << " packed pages\n";
   }
 }
-auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth,
-                                 bool blended ) -> void
+auto OpenGLRenderer::bindMaterial( const Material& mat, GLuint& currentColor,
+                                   GLuint& currentNormal ) -> bool
+{
+  const auto color = mat.albedo ? gpuTexture( mat.albedo->id ) : GPUTexture{};
+  const auto normal =
+      mat.normalMap ? gpuTexture( mat.normalMap->id ) : GPUTexture{};
+  if ( ( mat.albedo && !color.handle ) || ( mat.normalMap && !normal.handle ) )
+  {
+    std::cerr << "Texture upload failed\n";
+    return false;
+  }
+  if ( color.handle && color.handle != currentColor )
+  {
+    glActiveTexture( GL_TEXTURE0 );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, color.handle );
+    currentColor = color.handle;
+  }
+  if ( normal.handle && normal.handle != currentNormal )
+  {
+    glActiveTexture( GL_TEXTURE1 );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, normal.handle );
+    currentNormal = normal.handle;
+  }
+  glUniform4fv( m_modelColorRegion, 1, glm::value_ptr( color.region ) );
+  glUniform4fv( m_modelNormalRegion, 1, glm::value_ptr( normal.region ) );
+  glUniform4fv( m_modelUV, 1, glm::value_ptr( mat.uv ) );
+  glUniform4fv( m_modelBase, 1, glm::value_ptr( mat.baseColor ) );
+  glUniform4f( m_modelWrap, mat.clampU ? 1.F : 0.F, mat.clampV ? 1.F : 0.F,
+               .5F / textureSize, .5F / textureSize );
+  glUniform4f( m_modelLighting, mat.normalScale, mat.gloss, mat.specular, 0 );
+  glUniform4f( m_modelLayers,
+               color.handle ? static_cast<float>( color.layer ) : -1.F,
+               normal.handle ? static_cast<float>( normal.layer ) : -1.F,
+               static_cast<float>( mat.alphaMode ), mat.alphaCutoff );
+  return true;
+}
+auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
+    -> void
 {
   if ( !depth ) glUniform1i( m_modelStyle, 1 );
   GLuint currentColor = m_tiles, currentNormal = m_tiles;
@@ -729,46 +786,30 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth,
     for ( const auto& part : m_models.at( id ) )
     {
       const auto& mat = *part.material;
-      if ( ( mat.alphaMode == AlphaMode::Blend ) != blended ) continue;
-      if ( !depth )
+
+      if ( mat.alphaMode == AlphaMode::Blend ) continue;
+      if ( depth && mat.alphaMode == AlphaMode::Mask )
       {
-        const auto color =
+        const auto mask =
             mat.albedo ? gpuTexture( mat.albedo->id ) : GPUTexture{};
-        const auto normal =
-            mat.normalMap ? gpuTexture( mat.normalMap->id ) : GPUTexture{};
-        if ( ( mat.albedo && !color.handle ) ||
-             ( mat.normalMap && !normal.handle ) )
-        {
-          std::cerr << "Texture upload failed\n";
-          continue;
-        }
-        if ( color.handle && color.handle != currentColor )
-        {
-          glActiveTexture( GL_TEXTURE0 );
-          glBindTexture( GL_TEXTURE_2D_ARRAY, color.handle );
-          currentColor = color.handle;
-        }
-        if ( normal.handle && normal.handle != currentNormal )
-        {
-          glActiveTexture( GL_TEXTURE1 );
-          glBindTexture( GL_TEXTURE_2D_ARRAY, normal.handle );
-          currentNormal = normal.handle;
-        }
-        glUniform4fv( m_modelColorRegion, 1, glm::value_ptr( color.region ) );
-        glUniform4fv( m_modelNormalRegion, 1, glm::value_ptr( normal.region ) );
-        glUniform4fv( m_modelUV, 1, glm::value_ptr( mat.uv ) );
-        glUniform4fv( m_modelBase, 1, glm::value_ptr( mat.baseColor ) );
-        glUniform4f( m_modelWrap, mat.clampU ? 1.F : 0.F,
-                     mat.clampV ? 1.F : 0.F, .5F / textureSize,
-                     .5F / textureSize );
-        glUniform4f( m_modelLighting, mat.normalScale, mat.gloss, mat.specular,
-                     0 );
-        glUniform4f( m_modelLayers,
-                     color.handle ? static_cast<float>( color.layer ) : -1.F,
-                     normal.handle ? static_cast<float>( normal.layer ) : -1.F,
-                     static_cast<float>( mat.alphaMode ), mat.alphaCutoff );
+        if ( mat.albedo && !mask.handle ) continue;
+        glActiveTexture( GL_TEXTURE0 );
+        glBindTexture( GL_TEXTURE_2D_ARRAY,
+                       mask.handle ? mask.handle : m_tiles );
+        glUniform1i( m_maskEnabled, 1 );
+        glUniform4fv( m_maskUV, 1, glm::value_ptr( mat.uv ) );
+        glUniform4fv( m_maskRegion, 1, glm::value_ptr( mask.region ) );
+        glUniform4f( m_maskParams,
+                     mask.handle ? static_cast<float>( mask.layer ) : -1.F,
+                     mat.baseColor.a, mat.alphaCutoff, 0 );
+        glUniform2f( m_maskWrap, mat.clampU ? 1.F : 0.F,
+                     mat.clampV ? 1.F : 0.F );
       }
+      if ( !depth && !bindMaterial( mat, currentColor, currentNormal ) )
+        continue;
       drawBatch( part.batch, instances );
+      if ( depth && mat.alphaMode == AlphaMode::Mask )
+        glUniform1i( m_maskEnabled, 0 );
     }
   }
   if ( !depth )
@@ -776,6 +817,65 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth,
     glUniform1i( m_modelStyle, 0 );
     bindTiles();
   }
+}
+auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
+                                      glm::vec3 direction ) -> void
+{
+  struct Item
+  {
+    const Instance* instance;
+    const ModelPart* part;
+    float depth;
+  };
+  std::vector<Item> items;
+  const auto append = [ & ]( const Instance& instance,
+                             const ModelPart* part ) -> void
+  {
+    items.push_back( { .instance = &instance,
+                       .part = part,
+                       .depth = glm::dot( instance.position, direction ) } );
+  };
+  for ( const auto& instance : queue.transparent() )
+    append( instance, nullptr );
+  const auto& models = queue.visible().models;
+  for ( std::size_t id = 0; id < models.size(); ++id )
+  {
+    if ( models.at( id ).empty() ) continue;
+    const auto found = m_models.find( id );
+    if ( found == m_models.end() ) continue;
+    for ( const auto& part : found->second )
+    {
+      if ( part.material->alphaMode != AlphaMode::Blend ) continue;
+      for ( const auto& instance : models.at( id ) ) append( instance, &part );
+    }
+  }
+  std::ranges::stable_sort( items, {}, &Item::depth );
+  GLuint color = m_tiles, normal = m_tiles;
+  std::vector<Instance> run;
+  for ( std::size_t start = 0; start < items.size(); )
+  {
+    const auto* part = items.at( start ).part;
+    run.clear();
+    do
+    {
+      run.push_back( *items.at( start++ ).instance );
+    } while ( start < items.size() && items.at( start ).part == part );
+    if ( part )
+    {
+      if ( !bindMaterial( *part->material, color, normal ) ) continue;
+      glUniform1i( m_modelStyle, 1 );
+      drawBatch( part->batch, run );
+      glUniform1i( m_modelStyle, 0 );
+    }
+    else
+    {
+      bindTiles();
+      color = m_tiles;
+      normal = m_tiles;
+      drawBatch( m_quad, run );
+    }
+  }
+  bindTiles();
 }
 
 auto OpenGLRenderer::initialize() -> bool
@@ -854,6 +954,11 @@ auto OpenGLRenderer::initialize() -> bool
   {
     return false;
   }
+  m_maskEnabled = glGetUniformLocation( m_depthProgram, "uModelStyle" );
+  m_maskUV = glGetUniformLocation( m_depthProgram, "uModelUV" );
+  m_maskRegion = glGetUniformLocation( m_depthProgram, "uMaskRegion" );
+  m_maskParams = glGetUniformLocation( m_depthProgram, "uMaskParams" );
+  m_maskWrap = glGetUniformLocation( m_depthProgram, "uMaskWrap" );
   m_depthMatrix = glGetUniformLocation( m_depthProgram, "uViewProjection" );
   m_lightMatrix = glGetUniformLocation( m_program, "uLightMatrix" );
   glUniform1i( glGetUniformLocation( m_program, "uShadow" ), 2 );
@@ -902,6 +1007,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
   glViewport( 0, 0, shadowSize, shadowSize );
   glClear( GL_DEPTH_BUFFER_BIT );
+  prepareSurfaces( renderQueue );
   glUseProgram( m_depthProgram );
   glUniformMatrix4fv( m_depthMatrix, 1, GL_FALSE,
                       glm::value_ptr( lightMatrix ) );
@@ -943,7 +1049,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
                 glm::value_ptr( positions.front() ) );
   glUniform4fv( m_lightColors, static_cast<GLsizei>( colors.size() ),
                 glm::value_ptr( colors.front() ) );
-  prepareSurfaces( renderQueue );
+
   drawBatch( m_box, renderQueue.boxes() );
   drawBatch( m_sphere, renderQueue.spheres() );
   drawModels( renderQueue.visible(), false );
@@ -951,18 +1057,8 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glEnable( GL_BLEND );
   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
   glDepthMask( GL_FALSE );
-  drawModels( renderQueue.visible(), false, true );
   drawBatch( m_quad, renderQueue.quads() );
-  auto transparent = renderQueue.transparent();
-  const auto viewDirection = glm::normalize( eye - center );
-  std::ranges::sort(
-      transparent,
-      [ viewDirection ]( const Instance& a, const Instance& b ) -> bool
-      {
-        return glm::dot( a.position, viewDirection ) <
-               glm::dot( b.position, viewDirection );
-      } );
-  drawBatch( m_quad, transparent );
+  drawTransparent( renderQueue, glm::normalize( eye - center ) );
   glDepthMask( GL_TRUE );
   glDisable( GL_BLEND );
   glBindVertexArray( 0 );

@@ -1,4 +1,4 @@
-#include <cmath>
+
 #include <cstddef>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -24,13 +24,8 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
   const auto add = [ & ]( Model fragment, glm::vec3 center, glm::vec3 half,
                           float material ) -> void
   {
-    const auto c = std::cos( yaw );
-    const auto s = std::sin( yaw );
     object.body.addFragment(
-        { .collider = { .offset = { center.x * c - center.y * s,
-                                    center.x * s + center.y * c, center.z },
-                        .halfExtent = half,
-                        .rotation = { yaw, 0, 0 } },
+        { .collider = { .offset = center, .halfExtent = half },
           .model = m_models[ static_cast<std::size_t>( fragment ) ],
           .material = material } );
   };
