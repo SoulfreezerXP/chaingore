@@ -39,12 +39,8 @@ auto TextureStore::add( std::string name, std::size_t width, std::size_t height,
     return {};
   const auto id = m_textures.size() + 1U;
   auto texture = std::make_shared<const Texture>(
-      Texture{ .id = id,
-               .name = std::move( name ),
-               .width = width,
-               .height = height,
-               .pixels = std::move( pixels ) } );
-  m_ids.emplace( texture->name, id );
+      id, std::move( name ), width, height, std::move( pixels ) );
+  m_ids.emplace( texture->name(), id );
   m_textures.push_back( texture );
   return texture;
 }

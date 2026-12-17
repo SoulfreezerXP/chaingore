@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <glm/vec4.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,11 +62,17 @@ struct ModelMesh
   Mesh3D geometry;
   Material material;
 };
+struct ModelBounds
+{
+  glm::vec3 minimum{};
+  glm::vec3 maximum{};
+};
 struct Model3D
 {
   std::size_t id{};
   std::string name;
   std::vector<ModelMesh> meshes;
+  std::optional<ModelBounds> bounds{};
 };
 using ModelRef = std::shared_ptr<const Model3D>;
 }  // namespace engine

@@ -24,6 +24,7 @@
 #include "engine/IsoView.h"
 #include "engine/Mesh3D.h"
 #include "engine/Model3D.h"
+#include "engine/PrimitiveMesh.h"
 #include "engine/RenderQueue.h"
 #include "engine/TextureStore.h"
 
@@ -273,65 +274,6 @@ auto compileShader( GLenum type, const char* source ) -> GLuint
   return shader;
 }
 
-auto appendVertex( std::vector<float>& data, glm::vec3 p, glm::vec3 n,
-                   glm::vec2 uv ) -> void
-{
-  data.insert( data.end(), { p.x, p.y, p.z, n.x, n.y, n.z, uv.x, uv.y } );
-}
-
-auto boxVertices() -> std::vector<float>
-{
-  std::vector<float> data;
-  constexpr std::array normals{ glm::vec3{ 1, 0, 0 }, glm::vec3{ -1, 0, 0 },
-                                glm::vec3{ 0, 1, 0 }, glm::vec3{ 0, -1, 0 },
-                                glm::vec3{ 0, 0, 1 }, glm::vec3{ 0, 0, -1 } };
-  constexpr std::array corners{ glm::vec2{ 0, 0 }, glm::vec2{ 1, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 1 } };
-  for ( const auto& n : normals )
-  {
-    const auto u = glm::normalize( glm::cross(
-        std::abs( n.z ) > .5F ? glm::vec3{ 0, 1, 0 } : glm::vec3{ 0, 0, 1 },
-        n ) );
-    const auto v = glm::cross( n, u );
-    for ( const auto& uv : corners )
-    {
-      appendVertex( data, n * .5F + u * ( uv.x - .5F ) + v * ( uv.y - .5F ), n,
-                    uv );
-    }
-  }
-  return data;
-}
-
-auto sphereVertices( int rings = 12, int slices = 16 ) -> std::vector<float>
-{
-  std::vector<float> data;
-  constexpr float pi = std::numbers::pi_v<float>;
-  constexpr std::array corners{ glm::vec2{ 0, 0 }, glm::vec2{ 1, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 1 } };
-  for ( int j = 0; j < rings; ++j )
-  {
-    for ( int i = 0; i < slices; ++i )
-    {
-      for ( const auto& corner : corners )
-      {
-        const glm::vec2 uv{ ( static_cast<float>( i ) + corner.x ) /
-                                static_cast<float>( slices ),
-                            ( static_cast<float>( j ) + corner.y ) /
-                                static_cast<float>( rings ) };
-        const auto theta = uv.x * 2.0F * pi;
-        const auto phi = uv.y * pi;
-        const glm::vec3 n{ std::sin( phi ) * std::cos( theta ),
-                           std::sin( phi ) * std::sin( theta ),
-                           std::cos( phi ) };
-        appendVertex( data, n * .5F, n, uv );
-      }
-    }
-  }
-  return data;
-}
-
 constexpr int textureSize = 512;
 constexpr int layers = 64;
 constexpr GLsizei shadowSize = 2048;
@@ -364,11 +306,11 @@ void main(){
 auto flippedPixels( const Texture& texture ) -> std::vector<std::uint8_t>
 {
   std::vector<std::uint8_t> pixels;
-  pixels.reserve( texture.pixels.size() );
-  const auto row = texture.width * 4U;
-  for ( std::size_t y = texture.height; y > 0; --y )
+  pixels.reserve( texture.pixels().size() );
+  const auto row = texture.width() * 4U;
+  for ( std::size_t y = texture.height(); y > 0; --y )
     for ( std::size_t x = 0; x < row; ++x )
-      pixels.push_back( texture.pixels.at( ( y - 1U ) * row + x ) );
+      pixels.push_back( texture.pixels().at( ( y - 1U ) * row + x ) );
   return pixels;
 }
 
@@ -383,50 +325,44 @@ auto setArrayParameters( bool mipmapped ) -> void
                    mipmapped ? GL_REPEAT : GL_CLAMP_TO_EDGE );
 }
 
-auto quadVertices() -> std::vector<float>
-{
-  std::vector<float> data;
-  constexpr std::array corners{ glm::vec2{ 0, 0 }, glm::vec2{ 1, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 0 },
-                                glm::vec2{ 1, 1 }, glm::vec2{ 0, 1 } };
-  for ( const auto& uv : corners )
-  {
-    appendVertex( data, { uv.x - .5F, uv.y - .5F, 0 }, { 0, 0, 1 }, uv );
-  }
-  return data;
-}
 }  // namespace
 
 OpenGLRenderer::~OpenGLRenderer() = default;
 
 auto OpenGLRenderer::initializeBatch( Batch& batch,
-                                      const std::vector<float>& vertices,
-                                      bool vertexColors ) -> void
+                                      const Mesh3D& geometry ) -> void
 {
-  const auto elements = vertexColors ? 12U : 8U;
-  batch.vertexCount = static_cast<GLsizei>( vertices.size() / elements );
+  batch.vertexCount = static_cast<GLsizei>( geometry.vertices.size() );
   glGenVertexArrays( 1, &batch.vao );
   glGenBuffers( 1, &batch.vertices );
   glGenBuffers( 1, &batch.instances );
   glBindVertexArray( batch.vao );
   glBindBuffer( GL_ARRAY_BUFFER, batch.vertices );
   glBufferData( GL_ARRAY_BUFFER,
-                static_cast<GLsizeiptr>( vertices.size() * sizeof( float ) ),
-                vertices.data(), GL_STATIC_DRAW );
-  const auto stride = static_cast<GLsizei>( elements * sizeof( float ) );
+                static_cast<GLsizeiptr>( geometry.vertices.size() * sizeof( Vertex3D ) ),
+                geometry.vertices.data(), GL_STATIC_DRAW );
+  const auto stride = static_cast<GLsizei>( sizeof( Vertex3D ) );
   glEnableVertexAttribArray( 0 );
-  glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, stride, nullptr );
+  glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, stride,
+                         std::bit_cast<const void*>( offsetof( Vertex3D, position ) ) );
   glEnableVertexAttribArray( 1 );
   glVertexAttribPointer( 1, 3, GL_FLOAT, GL_FALSE, stride,
-                         std::bit_cast<const void*>( 3U * sizeof( float ) ) );
+                         std::bit_cast<const void*>( offsetof( Vertex3D, normal ) ) );
   glEnableVertexAttribArray( 2 );
   glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, stride,
-                         std::bit_cast<const void*>( 6U * sizeof( float ) ) );
-  if ( vertexColors )
+                         std::bit_cast<const void*>( offsetof( Vertex3D, uv ) ) );
+  glEnableVertexAttribArray( 7 );
+  glVertexAttribPointer( 7, 4, GL_FLOAT, GL_FALSE, stride,
+                         std::bit_cast<const void*>( offsetof( Vertex3D, color ) ) );
+  if ( !geometry.indices.empty() )
   {
-    glEnableVertexAttribArray( 7 );
-    glVertexAttribPointer( 7, 4, GL_FLOAT, GL_FALSE, stride,
-                           std::bit_cast<const void*>( 8U * sizeof( float ) ) );
+    glGenBuffers( 1, &batch.indices );
+    glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, batch.indices );
+    glBufferData( GL_ELEMENT_ARRAY_BUFFER,
+                  static_cast<GLsizeiptr>( geometry.indices.size() *
+                                          sizeof( std::uint32_t ) ),
+                  geometry.indices.data(), GL_STATIC_DRAW );
+    batch.indexCount = static_cast<GLsizei>( geometry.indices.size() );
   }
   glBindBuffer( GL_ARRAY_BUFFER, batch.instances );
   // Allocate instance storage on demand, rather than reserving 60000 for every
@@ -496,34 +432,9 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
   ModelParts parts;
   for ( const auto& mesh : m_resources.at( id )->meshes )
   {
-    const Mesh3D& source = mesh.geometry;
     auto& part = parts.emplace_back();
     part.material = &mesh.material;
-    std::vector<float> vertices;
-    vertices.reserve( source.vertices.size() * 12U );
-    for ( const auto& vertex : source.vertices )
-    {
-      vertices.insert( vertices.end(),
-                       { vertex.position.x, vertex.position.y,
-                         vertex.position.z, vertex.normal.x, vertex.normal.y,
-                         vertex.normal.z, vertex.uv.x, vertex.uv.y } );
-      const auto color = vertex.color;
-      vertices.insert( vertices.end(), { color.r, color.g, color.b, color.a } );
-    }
-    initializeBatch( part.batch, vertices, true );
-    if ( !source.indices.empty() )
-    {
-      auto& batch = part.batch;
-      glBindVertexArray( batch.vao );
-      glGenBuffers( 1, &batch.indices );
-      glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, batch.indices );
-      glBufferData( GL_ELEMENT_ARRAY_BUFFER,
-                    static_cast<GLsizeiptr>( source.indices.size() *
-                                             sizeof( std::uint32_t ) ),
-                    source.indices.data(), GL_STATIC_DRAW );
-      batch.indexCount = static_cast<GLsizei>( source.indices.size() );
-      glBindVertexArray( 0 );
-    }
+    initializeBatch( part.batch, mesh.geometry );
   }
   if ( glGetError() != GL_NO_ERROR )
   {
@@ -559,11 +470,11 @@ auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
   if ( !texture ) return {};
   GLint limit{};
   glGetIntegerv( GL_MAX_TEXTURE_SIZE, &limit );
-  if ( std::cmp_greater( texture->width, limit ) ||
-       std::cmp_greater( texture->height, limit ) )
+  if ( std::cmp_greater( texture->width(), limit ) ||
+       std::cmp_greater( texture->height(), limit ) )
     return {};
-  const auto w = static_cast<int>( texture->width );
-  const auto h = static_cast<int>( texture->height );
+  const auto w = static_cast<int>( texture->width() );
+  const auto h = static_cast<int>( texture->height() );
   const auto pixels = flippedPixels( *texture );
   GPUTexture result;
   glActiveTexture( GL_TEXTURE0 );
@@ -666,7 +577,7 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
   const auto layer = [ this ]( const TextureRef& ref ) -> float
   {
     if ( !ref ) return -1.F;
-    const auto tile = gpuTexture( ref->id );
+    const auto tile = gpuTexture( ref->id() );
     return tile.handle != 0 && tile.handle == m_tiles
                ? static_cast<float>( tile.layer )
                : -2.F;
@@ -686,8 +597,8 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
         .blend = { layer( mat.secondary ), layer( mat.secondaryNormal ),
                    layer( mat.mask ), mat.secondaryStrength },
         .colorRegion =
-            mat.albedo ? gpuTexture( mat.albedo->id ).region : glm::vec4{},
-        .normalRegion = mat.normalMap ? gpuTexture( mat.normalMap->id ).region
+            mat.albedo ? gpuTexture( mat.albedo->id() ).region : glm::vec4{},
+        .normalRegion = mat.normalMap ? gpuTexture( mat.normalMap->id() ).region
                                       : glm::vec4{} };
     if ( std::min( { binding.layers.x, binding.layers.y, binding.blend.x,
                      binding.blend.y, binding.blend.z } ) < -1.F )
@@ -722,8 +633,8 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
       continue;
     for ( const auto& part : m_resources.at( id )->meshes )
     {
-      if ( part.material.albedo ) gpuTexture( part.material.albedo->id );
-      if ( part.material.normalMap ) gpuTexture( part.material.normalMap->id );
+      if ( part.material.albedo ) gpuTexture( part.material.albedo->id() );
+      if ( part.material.normalMap ) gpuTexture( part.material.normalMap->id() );
     }
   }
   bindTiles();
@@ -739,9 +650,9 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
 auto OpenGLRenderer::bindMaterial( const Material& mat, GLuint& currentColor,
                                    GLuint& currentNormal ) -> bool
 {
-  const auto color = mat.albedo ? gpuTexture( mat.albedo->id ) : GPUTexture{};
+  const auto color = mat.albedo ? gpuTexture( mat.albedo->id() ) : GPUTexture{};
   const auto normal =
-      mat.normalMap ? gpuTexture( mat.normalMap->id ) : GPUTexture{};
+      mat.normalMap ? gpuTexture( mat.normalMap->id() ) : GPUTexture{};
   if ( ( mat.albedo && !color.handle ) || ( mat.normalMap && !normal.handle ) )
   {
     std::cerr << "Texture upload failed\n";
@@ -791,7 +702,7 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
       if ( depth && mat.alphaMode == AlphaMode::Mask )
       {
         const auto mask =
-            mat.albedo ? gpuTexture( mat.albedo->id ) : GPUTexture{};
+            mat.albedo ? gpuTexture( mat.albedo->id() ) : GPUTexture{};
         if ( mat.albedo && !mask.handle ) continue;
         glActiveTexture( GL_TEXTURE0 );
         glBindTexture( GL_TEXTURE_2D_ARRAY,
@@ -931,10 +842,10 @@ auto OpenGLRenderer::initialize() -> bool
   m_modelColorRegion = glGetUniformLocation( m_program, "uModelColorRegion" );
   m_modelNormalRegion = glGetUniformLocation( m_program, "uModelNormalRegion" );
 
-  initializeBatch( m_box, boxVertices() );
-  initializeBatch( m_sphere, sphereVertices() );
-  initializeBatch( m_quad, quadVertices() );
-  initializeBatch( m_particle, sphereVertices( 4, 6 ) );
+  initializeBatch( m_box, boxMesh() );
+  initializeBatch( m_sphere, sphereMesh() );
+  initializeBatch( m_quad, quadMesh() );
+  initializeBatch( m_particle, sphereMesh( 4, 6 ) );
   const auto dvs = compileShader( GL_VERTEX_SHADER, vertexSource );
   const auto dfs = compileShader( GL_FRAGMENT_SHADER, depthSource );
   if ( dvs == 0 || dfs == 0 )

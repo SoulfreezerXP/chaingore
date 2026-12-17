@@ -92,11 +92,11 @@ auto main() -> int
   const auto shared = chair->meshes.front().material.albedo;
   const auto local = cabinet->meshes.front().material.albedo;
   check( shared && local && shared == table->meshes.front().material.albedo &&
-             shared->id != local->id && store.get( shared->id ) == shared &&
-             store.get( local->id ) == local,
+             shared->id() != local->id() && store.get( shared->id() ) == shared &&
+             store.get( local->id() ) == local,
          "Local and shared images must use one ID store" );
-  check( shared->width == 1 && shared->height == 1 &&
-             shared->pixels.at( 3 ) == 128 && local->pixels.at( 3 ) == 255,
+  check( shared->width() == 1 && shared->height() == 1 &&
+             shared->pixels().at( 3 ) == 128 && local->pixels().at( 3 ) == 255,
          "RGBA and dimensions must survive decoding" );
   check(
       near( cabinet->meshes.front().geometry.vertices.front().position.x, .5F ),
@@ -109,9 +109,9 @@ auto main() -> int
          "Both GLBs load via model manifests" );
   const auto& mesh = embedded->meshes.front();
   const auto& mat = mesh.material;
-  check( mat.albedo && mat.normalMap && mat.albedo->pixels == shared->pixels &&
+  check( mat.albedo && mat.normalMap && mat.albedo->pixels() == shared->pixels() &&
              mat.albedo != shared && mat.normalMap != local &&
-             mat.normalMap->pixels[ 2 ] == 255 &&
+             mat.normalMap->pixels()[ 2 ] == 255 &&
              mat.alphaMode == engine::AlphaMode::Mask &&
              near( mat.alphaCutoff, .35F ) && mesh.geometry.hasVertexColors,
          "Embedded PNG, external normal map, mask and color" );

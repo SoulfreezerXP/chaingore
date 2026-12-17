@@ -1,6 +1,7 @@
 #include "engine/Model3DLoader.h"
 
 #include <cmath>
+#include <glm/common.hpp>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +23,7 @@
 #include "engine/GLBLoader.h"
 #include "engine/Mesh3D.h"
 #include "engine/Model3D.h"
+#include "engine/PrimitiveMesh.h"
 #include "engine/TextureStore.h"
 
 namespace engine
@@ -31,20 +33,7 @@ namespace
 auto quad() -> std::vector<ImportedPrimitive>
 {
   ImportedPrimitive imported;
-  auto& part = imported.geometry;
-  part.hasTexCoords = true;
-  const auto vertex = []( glm::vec3 position, glm::vec2 uv ) -> Vertex3D
-  {
-    return { .position = position,
-             .normal = { 0, 0, 1 },
-             .uv = uv,
-             .color = glm::vec4{ 1.0F } };
-  };
-  const auto a = vertex( { -.5F, -.5F, 0 }, { 0, 0 } );
-  const auto b = vertex( { .5F, -.5F, 0 }, { 1, 0 } );
-  const auto c = vertex( { .5F, .5F, 0 }, { 1, 1 } );
-  const auto d = vertex( { -.5F, .5F, 0 }, { 0, 1 } );
-  part.vertices = { a, b, c, a, c, d };
+  imported.geometry = quadMesh();
   std::vector<ImportedPrimitive> parts;
   parts.push_back( std::move( imported ) );
   return parts;
@@ -85,8 +74,8 @@ auto loadMaterial( const nlohmann::json& definition,
          !size.at( 0 ).is_number_unsigned() ||
          !size.at( 1 ).is_number_unsigned() )
       return false;
-    const auto w = static_cast<float>( material.albedo->width );
-    const auto h = static_cast<float>( material.albedo->height );
+    const auto w = static_cast<float>( material.albedo->width() );
+    const auto h = static_cast<float>( material.albedo->height() );
     const auto x = size.at( 0 ).get<float>(), y = size.at( 1 ).get<float>();
     if ( x < 1 || y < 1 || x > w || y > h ) return false;
     material.uv = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
@@ -189,6 +178,13 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id )
               v.normal.z, v.uv.x, v.uv.y, v.color.x, v.color.y, v.color.z,
               v.color.w } )
         if ( !std::isfinite( value ) ) return {};
+      if ( !model.bounds )
+        model.bounds = ModelBounds{ .minimum = v.position, .maximum = v.position };
+      else
+      {
+        model.bounds->minimum = glm::min( model.bounds->minimum, v.position );
+        model.bounds->maximum = glm::max( model.bounds->maximum, v.position );
+      }
     }
     const auto found = definitions.find( part.binding );
     if ( !loadMaterial( found == definitions.end() ? fallback : *found, folder,

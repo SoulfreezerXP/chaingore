@@ -100,8 +100,7 @@ private:
   GLint m_modelColorRegion{};
   GLint m_modelNormalRegion{};
 
-  static auto initializeBatch( Batch& batch, const std::vector<float>& vertices,
-                               bool vertexColors = false ) -> void;
+  static auto initializeBatch( Batch& batch, const Mesh3D& geometry ) -> void;
   static auto drawBatch( const Batch& batch,
                          const std::vector<Instance>& instances ) -> void;
   GLuint m_program{};

@@ -5,19 +5,39 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace engine
 {
 using TextureID = std::size_t;
-struct Texture
+// Immutable CPU resource. The virtual ID identifies pixels, never a GPU handle.
+class Texture
 {
-  TextureID id{};
-  std::string name;
-  std::size_t width{};
-  std::size_t height{};
+public:
+  Texture( TextureID id, std::string name, std::size_t width,
+           std::size_t height, std::vector<std::uint8_t> pixels )
+      : m_id( id ), m_name( std::move( name ) ), m_width( width ),
+        m_height( height ), m_pixels( std::move( pixels ) )
+  {
+  }
+
+  [[nodiscard]] auto id() const -> TextureID { return m_id; }
+  [[nodiscard]] auto name() const -> const std::string& { return m_name; }
+  [[nodiscard]] auto width() const -> std::size_t { return m_width; }
+  [[nodiscard]] auto height() const -> std::size_t { return m_height; }
   // RGBA8, top-to-bottom rows; no backend handles.
-  std::vector<std::uint8_t> pixels;
+  [[nodiscard]] auto pixels() const -> const std::vector<std::uint8_t>&
+  {
+    return m_pixels;
+  }
+
+private:
+  TextureID m_id;
+  std::string m_name;
+  std::size_t m_width;
+  std::size_t m_height;
+  std::vector<std::uint8_t> m_pixels;
 };
 using TextureRef = std::shared_ptr<const Texture>;
 
