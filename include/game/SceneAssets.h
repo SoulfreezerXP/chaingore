@@ -5,11 +5,18 @@
 
 namespace game
 {
-struct SceneAssets
+class SceneAssets
 {
-  engine::TextureStore textures;
-  std::vector<engine::ModelRef> models;
-  std::vector<engine::Material> surfaces;
+public:
   [[nodiscard]] auto load() -> bool;
+  [[nodiscard]] auto textures() const -> const engine::TextureStore& { return m_textures; }
+  [[nodiscard]] auto models() const -> const std::vector<engine::ModelRef>& { return m_models; }
+  [[nodiscard]] auto surfaces() const -> const std::vector<engine::Material>& { return m_surfaces; }
+
+private:
+  auto loadSurfaces() -> bool;
+  engine::TextureStore m_textures;
+  std::vector<engine::ModelRef> m_models;
+  std::vector<engine::Material> m_surfaces;
 };
 }  // namespace game

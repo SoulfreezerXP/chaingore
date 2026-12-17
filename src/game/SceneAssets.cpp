@@ -44,10 +44,12 @@ constexpr std::array<Region,32> regions{
     Region{.x=454,.y=126,.width=53,.height=36,.effect=true},
     Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{},Region{}};
 
-auto loadSurfaces( SceneAssets& assets ) -> bool
+}  // namespace
+
+auto SceneAssets::loadSurfaces() -> bool
 {
-  const auto env = assets.textures.loadPNG( "/assets/iso/environment.png" );
-  const auto fx = assets.textures.loadPNG( "/assets/iso/effects.png" );
+  const auto env = m_textures.loadPNG( "/assets/iso/environment.png" );
+  const auto fx = m_textures.loadPNG( "/assets/iso/effects.png" );
   if ( !env || !fx || env->width < 1024U || env->height < 512U ||
        fx->width < 512U || fx->height < 180U ) return false;
   constexpr auto size = static_cast<std::size_t>( textureSize );
@@ -55,17 +57,17 @@ auto loadSurfaces( SceneAssets& assets ) -> bool
   flat.reserve( size * size * 4U );
   for ( std::size_t i = 0; i < size * size; ++i )
     flat.insert( flat.end(), { 128, 128, 255, 255 } );
-  const auto flatNormal = assets.textures.add( "generated:flat-normal", size,
+  const auto flatNormal = m_textures.add( "generated:flat-normal", size,
                                              size, std::move( flat ) );
-  assets.surfaces.reserve( regions.size() );
+  m_surfaces.reserve( regions.size() );
   for ( std::size_t layer = 0; layer < regions.size(); ++layer )
   {
     engine::Material material;
     if ( materialNames.at( layer ) != nullptr )
     {
       const auto prefix = std::string{ "/assets/shared_textures/" } + materialNames.at( layer );
-      material.albedo = assets.textures.loadPNG( prefix + "-color.png" );
-      material.normalMap = assets.textures.loadPNG( prefix + "-normal.png" );
+      material.albedo = m_textures.loadPNG( prefix + "-color.png" );
+      material.normalMap = m_textures.loadPNG( prefix + "-normal.png" );
     }
     else
     {
@@ -85,32 +87,30 @@ auto loadSurfaces( SceneAssets& assets ) -> bool
             pixels.push_back( atlas.pixels.at( index + channel ) );
         }
       }
-      material.albedo = assets.textures.add( "generated:surface:" + std::to_string( layer ),
+      material.albedo = m_textures.add( "generated:surface:" + std::to_string( layer ),
                                             size, size, std::move( pixels ) );
       material.normalMap = flatNormal;
     }
     if ( !material.albedo || !material.normalMap ||
          material.albedo->width != size || material.albedo->height != size ||
          material.normalMap->width != size || material.normalMap->height != size ) return false;
-    assets.surfaces.push_back( std::move( material ) );
+    m_surfaces.push_back( std::move( material ) );
   }
   return true;
 }
-}  // namespace
-
 auto SceneAssets::load() -> bool
 {
-  if ( !textures.loadShared( "/assets/shared_textures" ) || !loadSurfaces( *this ) )
+  if ( !m_textures.loadShared( "/assets/shared_textures" ) || !loadSurfaces() )
     return false;
   constexpr std::array names{ "tree", "stool", "couch", "bed", "cabinet", "table", "shrub", "grass", "actor-torso", "actor-head", "actor-leg", "actor-boot", "actor-arm", "actor-forearm", "actor-hand", "enemy-head", "saw-housing", "saw-blade", "saw-tip", "saw-tooth", "table-fragment-top", "table-fragment-leg0", "table-fragment-leg1", "table-fragment-leg2", "table-fragment-leg3", "couch-fragment-0-0", "couch-fragment-0-1", "couch-fragment-0-2", "couch-fragment-0-3", "couch-fragment-1-0", "couch-fragment-2-0", "couch-fragment-2-1", "couch-fragment-3-0", "couch-fragment-3-1", "couch-fragment-4-0", "couch-fragment-4-1", "bed-fragment-0-0", "bed-fragment-0-1", "bed-fragment-0-2", "bed-fragment-0-3", "bed-fragment-0-4", "bed-fragment-0-5", "bed-fragment-0-6", "bed-fragment-1-0", "bed-fragment-2-0", "bed-fragment-2-1", "cabinet-fragment-0-0", "cabinet-fragment-0-1", "cabinet-fragment-0-2", "cabinet-fragment-0-3", "cabinet-fragment-1-0", "cabinet-fragment-1-1", "cabinet-fragment-2-0", "cabinet-fragment-2-1", "stool-fragment-0-0", "stool-fragment-0-1", "stool-fragment-0-2", "stool-fragment-0-3", "stool-fragment-0-4", "stool-fragment-0-5", "stool-fragment-0-6", "imported-player", "imported-saw" };
   static_assert( names.size() == static_cast<std::size_t>( Model::Count ) );
-  engine::Model3DLoader loader{ textures };
-  models.reserve( names.size() );
+  engine::Model3DLoader loader{ m_textures };
+  m_models.reserve( names.size() );
   for ( const auto* name : names )
   {
-    auto model = loader.load( std::string{ "/assets/models/" } + name, models.size() );
+    auto model = loader.load( std::string{ "/assets/models/" } + name, m_models.size() );
     if ( !model ) return false;
-    models.push_back( std::move( model ) );
+    m_models.push_back( std::move( model ) );
   }
   return true;
 }

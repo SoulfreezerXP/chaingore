@@ -18,8 +18,8 @@
 #include <iostream>
 #include <numbers>
 #include <span>
-#include <string>
 #include <vector>
+#include <utility>
 
 #include "engine/IsoView.h"
 #include "engine/RenderQueue.h"
@@ -627,8 +627,8 @@ auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
   // if the resource does not fill the size class.
   GLint maximum{};
   glGetIntegerv( GL_MAX_TEXTURE_SIZE, &maximum );
-  if ( maximum <= 0 || texture->width > static_cast<std::size_t>( maximum ) ||
-       texture->height > static_cast<std::size_t>( maximum ) ) return {};
+  if ( maximum <= 0 || std::cmp_greater( texture->width, maximum ) ||
+       std::cmp_greater( texture->height, maximum ) ) return {};
   const auto width = static_cast<GLsizei>( std::min( std::bit_ceil( texture->width ),
                                                 static_cast<std::size_t>( maximum ) ) );
   const auto height = static_cast<GLsizei>( std::min( std::bit_ceil( texture->height ),

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <glm/vec4.hpp>
 #include <memory>
 #include <string>
@@ -10,7 +11,7 @@
 
 namespace engine
 {
-enum class AlphaMode { Opaque, Mask, Blend };
+enum class AlphaMode : std::uint8_t { Opaque, Mask, Blend };
 struct Material
 {
   TextureRef albedo;

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 
 namespace
 {
@@ -85,17 +86,18 @@ auto main() -> int
 
   engine::GameObject3D first;
   engine::GameObject3D second;
-  first.model = chair;
-  second.model = chair;
-  check( first.model == second.model && !first.damaged() && first.fragmentAlive( 1 ),
+  first.setModel( chair );
+  second.setModel( chair );
+  check( first.model() == second.model() && !first.damaged() && first.fragmentAlive( 1 ),
          "Objects share intact model without a damage layer" );
   check( first.destroyFragment( 2, 1 ) && first.damaged() &&
              !first.fragmentAlive( 1 ) && second.fragmentAlive( 1 ) &&
              !first.destroyFragment( 2, 1 ), "Damage must be per instance and idempotent" );
-  first.position = { 2, 3, 4 };
-  first.attachments.emplace_back();
-  first.attachments.front().position = { 0, 0, 1 };
-  const auto pose = first.attachments.front().worldTransform( first.localTransform() );
+  first.setPosition( { 2, 3, 4 } );
+  engine::GameObject3D child;
+  child.setPosition( { 0, 0, 1 } );
+  first.attach( std::move( child ) );
+  const auto pose = first.attachments().front().worldTransform( first.localTransform() );
   check( glm::vec3{ pose[ 3 ] } == glm::vec3{ 2, 3, 5 },
          "Attachment transforms must be parent-relative" );
   std::cout << "CPU models, indexed geometry, textures and instance state passed\n";

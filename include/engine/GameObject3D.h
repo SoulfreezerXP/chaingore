@@ -6,6 +6,7 @@
 #include <glm/vec4.hpp>
 #include <optional>
 #include <vector>
+#include <utility>
 
 #include "engine/CollisionHandler.h"
 #include "engine/Model3D.h"
@@ -38,25 +39,34 @@ struct LightProperties3D
 
 // Local pose; the owner supplies the parent transform. No parent pointer,
 // no duplicate update registration, and no renderer dependencies.
-struct GameObject3D
+class GameObject3D
 {
-  ObjectId id{};
-  glm::vec3 position{};
-  glm::vec3 rotation{};  // yaw, pitch, roll, radians
-  glm::vec3 scale{ 1.0F };
-  ModelRef model;
-  std::optional<CompoundCollider> collision;
-  std::optional<DestructionLayer3D> destruction;
-  std::optional<LightProperties3D> light;
-  std::vector<GameObject3D> attachments;
+public:
+  [[nodiscard]] auto id() const -> ObjectId { return m_id; }
+  auto setId( ObjectId value ) -> void { m_id = value; }
+  [[nodiscard]] auto position() const -> const glm::vec3& { return m_position; }
+  auto setPosition( const glm::vec3& value ) -> void { m_position = value; }
+  [[nodiscard]] auto rotation() const -> const glm::vec3& { return m_rotation; }
+  auto setRotation( const glm::vec3& value ) -> void { m_rotation = value; }
+  [[nodiscard]] auto scale() const -> const glm::vec3& { return m_scale; }
+  auto setScale( const glm::vec3& value ) -> void { m_scale = value; }
+  [[nodiscard]] auto model() const -> const ModelRef& { return m_model; }
+  auto setModel( ModelRef value ) -> void { m_model = std::move( value ); }
+  [[nodiscard]] auto collision() const -> const std::optional<CompoundCollider>& { return m_collision; }
+  auto setCollision( CompoundCollider value ) -> void { m_collision = std::move( value ); }
+  [[nodiscard]] auto light() const -> const std::optional<LightProperties3D>& { return m_light; }
+  auto setLight( const LightProperties3D& value ) -> void { m_light = value; }
+  [[nodiscard]] auto attachments() const -> const std::vector<GameObject3D>& { return m_attachments; }
+  auto attach( GameObject3D child ) -> void { m_attachments.push_back( std::move( child ) ); }
+  auto clearAttachments() -> void { m_attachments.clear(); }
 
   [[nodiscard]] auto localTransform() const -> glm::mat4
   {
-    auto transform = glm::translate( glm::mat4{ 1.0F }, position );
-    transform = glm::rotate( transform, rotation.x, glm::vec3{ 0, 0, 1 } );
-    transform = glm::rotate( transform, rotation.y, glm::vec3{ 0, 1, 0 } );
-    transform = glm::rotate( transform, rotation.z, glm::vec3{ 1, 0, 0 } );
-    return glm::scale( transform, scale );
+    auto transform = glm::translate( glm::mat4{ 1.0F }, m_position );
+    transform = glm::rotate( transform, m_rotation.x, glm::vec3{ 0, 0, 1 } );
+    transform = glm::rotate( transform, m_rotation.y, glm::vec3{ 0, 1, 0 } );
+    transform = glm::rotate( transform, m_rotation.z, glm::vec3{ 1, 0, 0 } );
+    return glm::scale( transform, m_scale );
   }
   [[nodiscard]] auto worldTransform( const glm::mat4& parent ) const -> glm::mat4
   {
@@ -64,16 +74,26 @@ struct GameObject3D
   }
   [[nodiscard]] auto damaged() const -> bool
   {
-    return destruction.has_value();
+    return m_destruction.has_value();
   }
   [[nodiscard]] auto fragmentAlive( std::size_t index ) const -> bool
   {
-    return !destruction || destruction->contains( index );
+    return !m_destruction || m_destruction->contains( index );
   }
   auto destroyFragment( std::size_t count, std::size_t index ) -> bool
   {
-    if ( !destruction ) destruction.emplace( count );
-    return destruction->remove( index );
+    if ( !m_destruction ) m_destruction.emplace( count );
+    return m_destruction->remove( index );
   }
+private:
+  ObjectId m_id{};
+  glm::vec3 m_position{};
+  glm::vec3 m_rotation{};
+  glm::vec3 m_scale{ 1.0F };
+  ModelRef m_model;
+  std::optional<CompoundCollider> m_collision;
+  std::optional<DestructionLayer3D> m_destruction;
+  std::optional<LightProperties3D> m_light;
+  std::vector<GameObject3D> m_attachments;
 };
 }  // namespace engine

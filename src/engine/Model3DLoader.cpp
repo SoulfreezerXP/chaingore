@@ -5,14 +5,15 @@
 #include <filesystem>
 #include <fstream>
 #include <glm/geometric.hpp>
-#include <glm/mat3x3.hpp>
+#include <glm/ext/matrix_float3x3.hpp>
 #include <glm/matrix.hpp>
-#include <glm/vec2.hpp>
-#include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -80,7 +81,7 @@ auto correctAxes( const nlohmann::json& metadata, std::vector<Mesh3D>& parts ) -
   for ( int column = 0; column < 3; ++column )
     for ( int row = 0; row < 3; ++row )
     {
-      const auto& value = values.at( static_cast<std::size_t>( column * 3 + row ) );
+      const auto& value = values.at( static_cast<std::size_t>( column ) * 3U + static_cast<std::size_t>( row ) );
       if ( !value.is_number() ) return false;
       correction[ column ][ row ] = value.get<float>();
       if ( !std::isfinite( correction[ column ][ row ] ) ) return false;
