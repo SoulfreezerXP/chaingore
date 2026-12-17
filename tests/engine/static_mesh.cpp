@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <utility>
 
 #include "engine/GLBLoader.h"
@@ -126,13 +127,21 @@ auto main() -> int
          "Normalized path and invalid IDs" );
   engine::GameObject first;
   engine::GameObject second;
-  for ( auto* item : { &first, &second } )
-  {
-    item->addFragment( { .model = chair } );
-    item->addFragment( { .model = table } );
-  }
+  const auto layout = std::make_shared<const engine::FragmentLayout>(
+      engine::FragmentLayout{ { .model = chair }, { .model = table } } );
+  first.setFragmentLayout( layout );
+  second.setFragmentLayout( layout );
+  check( &first.fragments() == &second.fragments(),
+         "Identical objects share immutable fragment definitions" );
   first.setModel( chair );
   second.setModel( chair );
+  first.setCollision( { { .halfExtent = { 2, 2, 2 } } } );
+  const auto damage = first.damageColliderInWorld( first.localTransform(), false );
+  const auto movement = first.collisionInWorld( first.localTransform() );
+  check( damage && damage->shapes.size() == 2 && movement &&
+             movement->shapes.size() == 1 &&
+             movement->shapes.front().halfExtent == glm::vec3{ 2.F },
+         "Fine damage queries cannot mutate the intact movement collider" );
   check( first.model() == second.model() && !first.damaged() &&
              first.fragmentAlive( 1 ),
          "Objects share intact model without a damage layer" );

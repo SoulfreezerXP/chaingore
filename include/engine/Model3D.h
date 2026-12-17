@@ -12,6 +12,8 @@
 
 namespace engine
 {
+using MaterialID = std::uint32_t;
+
 enum class AlphaMode : std::uint8_t
 {
   Opaque,

@@ -6,6 +6,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -66,12 +67,25 @@ public:
         glm::mat4{ 1.F }, 1.F,
         [ & ]( const engine::GameObject& node, const glm::mat4& world ) -> void
         {
-          const glm::vec3 point{ world[ 3 ] };
-          const auto radius = node.boxMaterial()
-                                  ? span( world, glm::vec3{ .5F } )
-                                  : glm::vec3{};
-          low = glm::min( low, point - radius );
-          high = glm::max( high, point + radius );
+          const auto include = [ & ]( glm::vec3 center, glm::vec3 half ) -> void
+          {
+            const glm::vec3 point{ world * glm::vec4{ center, 1.F } };
+            const auto radius = span( world, half );
+            low = glm::min( low, point - radius );
+            high = glm::max( high, point + radius );
+          };
+          const auto visual = [ & ]( const engine::ModelRef& model,
+                                      const std::optional<engine::PrimitiveVisual>& primitive ) -> void
+          {
+            if ( model && model->bounds )
+              include( ( model->bounds->minimum + model->bounds->maximum ) * .5F,
+                       ( model->bounds->maximum - model->bounds->minimum ) * .5F );
+            if ( primitive ) include( primitive->offset, primitive->size * .5F );
+          };
+          // Include the intact layout conservatively even after damage.
+          visual( node.model(), node.primitive() );
+          for ( const auto& part : node.fragments() )
+            visual( part.model, part.primitive );
         } );
     insert( root.id(), ( low + high ) * .5F, ( high - low ) * .5F, mode );
   }

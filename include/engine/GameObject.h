@@ -12,42 +12,68 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+#include <memory>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
 #include "engine/CollisionHandler.h"
 #include "engine/Model3D.h"
+#include "engine/RenderQueue.h"
 
 namespace engine
 {
+// A primitive has its own visual geometry; collision is independent.
+struct PrimitiveVisual
+{
+  Mesh mesh{ Mesh::Box };
+  MaterialID material{};
+  glm::vec3 offset{};
+  glm::vec3 size{ 1.F };
+  bool transparent{};
+};
+
 struct Fragment
 {
   CollisionShape collider{};
   ModelRef model{};
-  float material{};
+  std::optional<PrimitiveVisual> primitive{};
+  MaterialID debrisMaterial{};
 };
+using FragmentLayout = std::vector<Fragment>;
+using FragmentLayoutRef = std::shared_ptr<const FragmentLayout>;
+
+// Absent on an intact object. This is the only mutable destruction state.
+// Surviving indices stay sorted in authored order and are directly reusable
+// by collision and render submission, without a renderer-side subtraction.
 class DestructionLayer3D
 {
 public:
   explicit DestructionLayer3D( std::size_t fragments )
-      : m_alive( fragments, true )
   {
+    m_surviving.reserve( fragments );
+    for ( std::size_t i = 0; i < fragments; ++i ) m_surviving.push_back( i );
   }
   [[nodiscard]] auto contains( std::size_t index ) const -> bool
   {
-    return m_alive.at( index );
+    return std::ranges::binary_search( m_surviving, index );
+  }
+  [[nodiscard]] auto surviving() const -> std::span<const std::size_t>
+  {
+    return m_surviving;
   }
   auto remove( std::size_t index ) -> bool
   {
-    if ( !contains( index ) ) return false;
-    m_alive.at( index ) = false;
+    const auto found = std::ranges::lower_bound( m_surviving, index );
+    if ( found == m_surviving.end() || *found != index ) return false;
+    m_surviving.erase( found );
     return true;
   }
 
 private:
-  std::vector<bool> m_alive;
+  std::vector<std::size_t> m_surviving;
 };
 
 struct LightProperties3D
@@ -105,21 +131,22 @@ public:
   {
     m_tint = tint;
   }
-  auto setBox( std::size_t material ) -> void
+  auto setPrimitive( PrimitiveVisual visual ) -> void
   {
-    m_box = material;
+    m_primitive = visual;
     m_model.reset();
   }
-  [[nodiscard]] auto boxMaterial() const -> const std::optional<std::size_t>&
+  [[nodiscard]] auto primitive() const -> const std::optional<PrimitiveVisual>&
   {
-    return m_box;
+    return m_primitive;
   }
   auto setModel( ModelRef value ) -> void
   {
-    m_box.reset();
+    m_primitive.reset();
     m_model = std::move( value );
   }
-  // Shapes are local. Only the spatial registry holds a world-space copy.
+  // The intact local collider never becomes a scratch buffer for a query.
+  // Empty intact shapes use the existing fine fragment geometry, if any.
   auto setCollision( std::vector<CollisionShape> shapes ) -> void
   {
     m_shapes = std::move( shapes );
@@ -127,37 +154,23 @@ public:
   [[nodiscard]] auto collisionInWorld( const glm::mat4& world ) const
       -> std::optional<CompoundCollider>
   {
-    CompoundCollider result{
-        .id = m_id, .position = glm::vec3{ world[ 3 ] }, .shapes = {} };
-    for ( const auto& shape : m_shapes )
+    if ( damaged() || ( m_shapes.empty() && m_fragments ) )
+      return transformCollider( world, survivingCollider( CollisionType::Blocking ).shapes );
+    return transformCollider( world, m_shapes );
+  }
+  // Preserve the established coarse/fine damage query choices. Both
+  // projections read the same object; neither can change its definition.
+  [[nodiscard]] auto damageColliderInWorld( const glm::mat4& world,
+                                            bool coarseWhenIntact ) const
+      -> std::optional<CompoundCollider>
+  {
+    if ( coarseWhenIntact && !damaged() && !m_shapes.empty() )
     {
-      const auto angles = shape.rotation;
-      const auto basis = world * glm::mat4_cast( glm::quat{ glm::vec3{
-                                     angles.z, angles.y, angles.x } } );
-      const glm::vec3 x{ basis[ 0 ] }, y{ basis[ 1 ] }, z{ basis[ 2 ] };
-      const glm::vec3 lengths{ glm::length( x ), glm::length( y ),
-                               glm::length( z ) };
-      if ( !( lengths.x > 0 && lengths.y > 0 && lengths.z > 0 ) ) return {};
-      auto u = x / lengths.x;
-      const auto v = y / lengths.y, w = z / lengths.z;
-      // A sheared parallelepiped cannot be represented by an oriented box.
-      if ( std::max( { std::abs( glm::dot( u, v ) ),
-                       std::abs( glm::dot( u, w ) ),
-                       std::abs( glm::dot( v, w ) ) } ) > .0001F )
-        return {};
-      if ( glm::dot( glm::cross( u, v ), w ) < 0 ) u = -u;
-      const auto pitch = std::asin( std::clamp( -u.z, -1.F, 1.F ) );
-      const bool vertical = std::abs( u.z ) > .999999F;
-      const auto yaw =
-          vertical ? std::atan2( -v.x, v.y ) : std::atan2( u.y, u.x );
-      const auto roll = vertical ? 0.F : std::atan2( v.z, w.z );
-      result.shapes.push_back(
-          { .offset = glm::vec3{ world * glm::vec4{ shape.offset, 0.F } },
-            .halfExtent = shape.halfExtent * lengths,
-            .rotation = { yaw, pitch, roll },
-            .type = shape.type } );
+      auto shapes = m_shapes;
+      for ( auto& shape : shapes ) shape.type = CollisionType::NonBlocking;
+      return transformCollider( world, shapes );
     }
-    return result;
+    return transformCollider( world, survivingCollider( CollisionType::NonBlocking ).shapes );
   }
   [[nodiscard]] auto light() const -> const std::optional<LightProperties3D>&
   {
@@ -175,6 +188,14 @@ public:
   {
     child.snapshot();
     m_attachments.push_back( std::move( child ) );
+  }
+  [[nodiscard]] auto child( std::size_t index ) -> GameObject&
+  {
+    return m_attachments.at( index );
+  }
+  [[nodiscard]] auto child( std::size_t index ) const -> const GameObject&
+  {
+    return m_attachments.at( index );
   }
   auto clearAttachments() -> void
   {
@@ -287,30 +308,40 @@ public:
       pending.pop_back();
     }
   }
-  auto reserveFragments( std::size_t count ) -> void
+  // Layout definitions are immutable and can be shared across instances.
+  auto setFragmentLayout( FragmentLayoutRef layout ) -> void
   {
-    m_fragments.reserve( count );
+    m_fragments = std::move( layout );
+    m_destruction.reset();
   }
-  auto addFragment( Fragment part ) -> void
+  [[nodiscard]] auto fragments() const -> const FragmentLayout&
   {
-    if ( !m_destruction ) m_fragments.push_back( std::move( part ) );
+    static const FragmentLayout empty;
+    return m_fragments ? *m_fragments : empty;
   }
-  [[nodiscard]] auto fragments() const -> const std::vector<Fragment>&
+  template <class Visitor>
+  auto visitSurvivingFragments( const Visitor& visitor ) const -> void
   {
-    return m_fragments;
+    const auto& parts = fragments();
+    if ( m_destruction )
+    {
+      for ( const auto i : m_destruction->surviving() ) visitor( parts.at( i ) );
+    }
+    else
+      for ( const auto& part : parts ) visitor( part );
   }
   [[nodiscard]] auto survivingCollider( CollisionType type ) const
       -> CompoundCollider
   {
     CompoundCollider result{ .id = m_id, .position = m_position, .shapes = {} };
-    result.shapes.reserve( m_fragments.size() );
-    for ( std::size_t i = 0; i < m_fragments.size(); ++i )
-    {
-      if ( !fragmentAlive( i ) ) continue;
-      auto shape = m_fragments.at( i ).collider;
-      shape.type = type;
-      result.shapes.push_back( shape );
-    }
+    result.shapes.reserve( fragments().size() );
+    visitSurvivingFragments(
+        [ & ]( const Fragment& part ) -> void
+        {
+          auto shape = part.collider;
+          shape.type = type;
+          result.shapes.push_back( shape );
+        } );
     return result;
   }
   [[nodiscard]] auto damaged() const -> bool
@@ -319,18 +350,105 @@ public:
   }
   [[nodiscard]] auto fragmentAlive( std::size_t index ) const -> bool
   {
-    return index < m_fragments.size() &&
+    return index < fragments().size() &&
            ( !m_destruction || m_destruction->contains( index ) );
   }
   auto destroyFragment( std::size_t index ) -> bool
   {
-    const auto count = m_fragments.size();
+    const auto count = fragments().size();
     if ( index >= count ) return false;
     if ( !m_destruction ) m_destruction.emplace( count );
     return m_destruction->remove( index );
   }
+  // Submit actual remaining geometry; the renderer never receives damage
+  // information. Owner traversal and gameplay visibility stay with the caller.
+  auto submitVisual( RenderQueue& queue, const glm::mat4& world ) const -> void
+  {
+    const auto submit = [ & ]( const ModelRef& model,
+                              const std::optional<PrimitiveVisual>& primitive ) -> void
+    {
+      if ( model )
+        queue.addModel( model->id, { .position = glm::vec3{ world[ 3 ] },
+                                     .color = m_tint, .world = world } );
+      if ( primitive )
+      {
+        const auto pose = glm::scale( glm::translate( world, primitive->offset ),
+                                      primitive->size );
+        const Instance instance{
+            .position = glm::vec3{ pose[ 3 ] },
+            .scale = { glm::length( glm::vec3{ pose[ 0 ] } ),
+                       glm::length( glm::vec3{ pose[ 1 ] } ),
+                       glm::length( glm::vec3{ pose[ 2 ] } ) },
+            .material = primitive->material, .color = m_tint, .world = pose };
+        if ( primitive->transparent ) queue.addTransparent( instance );
+        else queue.add( primitive->mesh, instance );
+      }
+    };
+    if ( damaged() )
+      visitSurvivingFragments(
+          [ & ]( const Fragment& fragment ) -> void
+          {
+            submit( fragment.model, fragment.primitive );
+          } );
+    else
+      submit( m_model, m_primitive );
+  }
+  // Derived world-space snapshots for every collidable node. The spatial
+  // index remains a passive consumer and does not own GameObjects.
+  [[nodiscard]] auto worldColliders() const -> std::optional<std::vector<CompoundCollider>>
+  {
+    std::vector<CompoundCollider> result;
+    bool valid = true;
+    visit( glm::mat4{ 1.F }, 1.F,
+           [ & ]( const GameObject& node, const glm::mat4& world ) -> void
+           {
+             auto collider = node.collisionInWorld( world );
+             if ( !collider ) valid = false;
+             else if ( !collider->shapes.empty() )
+               result.push_back( std::move( *collider ) );
+           } );
+    if ( !valid ) return {};
+    return result;
+  }
 
 private:
+  [[nodiscard]] auto transformCollider( const glm::mat4& world,
+                                        std::span<const CollisionShape> shapes ) const
+      -> std::optional<CompoundCollider>
+  {
+    CompoundCollider result{
+        .id = m_id, .position = glm::vec3{ world[ 3 ] }, .shapes = {} };
+    result.shapes.reserve( shapes.size() );
+    for ( const auto& shape : shapes )
+    {
+      const auto angles = shape.rotation;
+      const auto basis = world * glm::mat4_cast( glm::quat{ glm::vec3{
+                                     angles.z, angles.y, angles.x } } );
+      const glm::vec3 x{ basis[ 0 ] }, y{ basis[ 1 ] }, z{ basis[ 2 ] };
+      const glm::vec3 lengths{ glm::length( x ), glm::length( y ),
+                               glm::length( z ) };
+      if ( !( lengths.x > 0 && lengths.y > 0 && lengths.z > 0 ) ) return {};
+      auto u = x / lengths.x;
+      const auto v = y / lengths.y, w = z / lengths.z;
+      // A sheared parallelepiped cannot be represented by an oriented box.
+      if ( std::max( { std::abs( glm::dot( u, v ) ),
+                       std::abs( glm::dot( u, w ) ),
+                       std::abs( glm::dot( v, w ) ) } ) > .0001F )
+        return {};
+      if ( glm::dot( glm::cross( u, v ), w ) < 0 ) u = -u;
+      const auto pitch = std::asin( std::clamp( -u.z, -1.F, 1.F ) );
+      const bool vertical = std::abs( u.z ) > .999999F;
+      const auto yaw =
+          vertical ? std::atan2( -v.x, v.y ) : std::atan2( u.y, u.x );
+      const auto roll = vertical ? 0.F : std::atan2( v.z, w.z );
+      result.shapes.push_back(
+          { .offset = glm::vec3{ world * glm::vec4{ shape.offset, 0.F } },
+            .halfExtent = shape.halfExtent * lengths,
+            .rotation = { yaw, pitch, roll },
+            .type = shape.type } );
+    }
+    return result;
+  }
   bool m_snapshot{};
   glm::vec3 m_previousPosition{};
   glm::vec3 m_previousRotation{};
@@ -341,10 +459,10 @@ private:
   glm::vec3 m_rotation{};
   glm::vec3 m_scale{ 1.0F };
   glm::vec4 m_tint{ 1, 1, 1, 0 };
-  std::optional<std::size_t> m_box;
+  std::optional<PrimitiveVisual> m_primitive;
   ModelRef m_model;
   std::vector<CollisionShape> m_shapes;
-  std::vector<Fragment> m_fragments;
+  FragmentLayoutRef m_fragments;
   std::optional<DestructionLayer3D> m_destruction;
   std::optional<LightProperties3D> m_light;
   std::vector<GameObject> m_attachments;

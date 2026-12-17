@@ -8,6 +8,8 @@
 #include <glm/vec4.hpp>
 #include <vector>
 
+#include "engine/Model3D.h"
+
 namespace engine
 {
 enum class Mesh : std::uint8_t { Box, Sphere, Quad, Particle };
@@ -17,7 +19,8 @@ struct Instance
 {
   glm::vec3 position{};
   glm::vec3 scale{1.0F};
-  glm::vec4 rotationMaterial{}; // yaw, pitch, roll, texture layer
+  glm::vec3 rotation{}; // yaw, pitch, roll
+  MaterialID material{};
   glm::vec4 color{1.0F};        // RGB and emission
   glm::mat4 world{0.F}; // Affine instance when world[3].w is one
 };

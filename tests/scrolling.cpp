@@ -83,7 +83,7 @@ auto testScrolling() -> void
   room.setId( 100 );
   chair.setId( 101 );
   chair.setPosition( { 40, 0, 0 } );
-  chair.setBox( 1 );
+  chair.setPrimitive( { .material = 1U } );
   room.attach( std::move( chair ) );
   room.setPosition( { -40, 0, 0 } );
   const engine::IsoView origin{ { 0, 0, 0 }, 1.F };
@@ -139,7 +139,7 @@ auto testScrolling() -> void
         queue.visible().boxes,
         [ y, z ]( const engine::Instance& box ) -> bool
         {
-          return box.rotationMaterial.w == 29 &&
+          return box.material == 29 &&
                  std::abs( box.position.x - 1.0F ) < .001F &&
                  std::abs( box.position.y - y ) < box.scale.y * .5F &&
                  std::abs( box.position.z - z ) < box.scale.z * .5F;
@@ -155,8 +155,8 @@ auto testScrolling() -> void
     return std::ranges::count_if( queue.quads(),
                                   []( const engine::Instance& item ) -> bool
                                   {
-                                    return item.rotationMaterial.w >= 9 &&
-                                           item.rotationMaterial.w <= 11;
+                                    return item.material >= 9 &&
+                                           item.material <= 11;
                                   } );
   };
   const auto marks = stains();

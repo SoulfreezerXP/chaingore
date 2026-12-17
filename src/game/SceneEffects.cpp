@@ -68,7 +68,7 @@ auto ParticleSystem::random() -> float
 }
 
 auto ParticleSystem::emit( ParticleType type, glm::vec3 position, int count,
-                           float material, engine::ObjectId owner ) -> void
+                           engine::MaterialID material, engine::ObjectId owner ) -> void
 {
   for (int i=0;i<count && m_particles.size()<particleLimit;++i)
   {
@@ -123,7 +123,7 @@ auto ParticleSystem::addDecal(const engine::WorldRegistry& surfaces,glm::vec3 po
                      .normal = normal,
                      .size = size,
                      .angle = spin,
-                     .layer = 9.0F + std::floor( std::fmod( spin, 3.0F ) ) } );
+                     .material = 9U + static_cast<engine::MaterialID>( std::floor( std::fmod( spin, 3.0F ) ) ) } );
 }
 
 auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> void
@@ -227,7 +227,7 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
     const auto yaw=std::abs(normal.z)>.999F?decal.angle:std::atan2(normal.y,normal.x);
     const auto pitch=std::acos(std::clamp(normal.z,-1.0F,1.0F));
     queue.add(engine::Mesh::Quad,{.position=position,.scale={decal.size,decal.size*.76F,1},
-      .rotationMaterial={yaw,pitch,0,decal.layer},.color={1,1,1,0}});
+      .rotation = { yaw, pitch, 0 }, .material = decal.material,.color={1,1,1,0}});
   };
   const auto bounds = view.queryHalf() + glm::vec3{ 1 };
   const auto low = floorCell( view.center() - bounds );
@@ -273,22 +273,19 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
                    { .position = position,
                      .scale = { size * ( .65F + std::min( speed * .12F, 1.4F ) ),
                                 size * .57F, size * .57F },
-                     .rotationMaterial = {
-                         std::atan2( particle.velocity.y, particle.velocity.x ),
-                         -std::atan2( particle.velocity.z, horizontal ), 0, 37 },
+                     .rotation = { std::atan2( particle.velocity.y, particle.velocity.x ), -std::atan2( particle.velocity.z, horizontal ), 0 }, .material = 37U,
                      .color = { .51F, .045F, .027F, 0 } } );
         break;
       }
       case ParticleType::Spark:
         queue.add(engine::Mesh::Box,{.position=position,.scale={size*2.7F,size,size},
-          .rotationMaterial={particle.spin,particle.spin*.6F,0,4},.color={1,.47F,.08F,1.3F}});
+          .rotation = { particle.spin, particle.spin*.6F, 0 }, .material = 4U,.color={1,.47F,.08F,1.3F}});
         break;
       case ParticleType::Bone:
         queue.add( engine::Mesh::Particle,
                    { .position = position,
                      .scale = { size * 1.65F, size * .35F, size * .44F },
-                     .rotationMaterial = { particle.spin, particle.spin * .8F,
-                                           particle.spin * .5F, 17 },
+                     .rotation = { particle.spin, particle.spin * .8F, particle.spin * .5F }, .material = 17U,
                      .color = { .88F, .84F, .73F, 0 } } );
         break;
       case ParticleType::Debris:
@@ -297,11 +294,9 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
             { .position = position,
               .scale = { size * ( .7F + std::fmod( particle.spin, 1.0F ) ),
                          size * .58F, size * .9F },
-              .rotationMaterial = { particle.spin, particle.spin * .8F,
-                                    particle.spin * .5F,
-                                    particle.material == 29.0F
-                                        ? 29.0F
-                                        : particle.material + 40.0F },
+              .rotation = { particle.spin, particle.spin * .8F, particle.spin * .5F }, .material = particle.material == 29U
+                                        ? 29U
+                                        : particle.material + 40U,
               .color = { .90F, .81F, .67F, 0 } } );
         break;
       case ParticleType::Smoke:
@@ -309,7 +304,7 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
         const auto life=particle.lifetime/particle.duration;
         const auto span=size*(1.0F+(1.0F-life)*3.0F);
         const auto opacity=.27F*std::min(life*3.0F,(1.0F-life)*9.0F);
-        queue.addTransparent({.position=position,.scale={span,span,1},.rotationMaterial={-pi*.25F,.815F,0,35},
+        queue.addTransparent({.position=position,.scale={span,span,1},.rotation = { -pi*.25F, .815F, 0 }, .material = 35U,
           .color={.42F,.44F,.45F,opacity}});
         break;
       }
@@ -332,7 +327,7 @@ auto ParticleEmitter::advance(ParticleSystem& system,float dt) -> void
   m_carry+=m_rate*dt;
   const auto count=static_cast<int>(m_carry);
   m_carry-=static_cast<float>(count);
-  if (count>0) system.emit(m_type,m_position,count,1.0F,m_owner);
+  if (count>0) system.emit(m_type,m_position,count,1U,m_owner);
 }
 
 auto LightRegistry::clear() -> void

@@ -35,7 +35,7 @@ class ParticleSystem
 {
 public:
   auto clear() -> void;
-  auto emit( ParticleType type, glm::vec3 position, int count, float material = 1.0F,
+  auto emit( ParticleType type, glm::vec3 position, int count, engine::MaterialID material = 1U,
              engine::ObjectId owner = 0 ) -> void;
   auto update(const engine::WorldRegistry& surfaces,float dt) -> void;
   auto draw( engine::RenderQueue& queue, const engine::WorldRegistry& surfaces,
@@ -61,7 +61,7 @@ private:
     float duration{};
     float size{};
     float spin{};
-    float material{};
+    engine::MaterialID material{};
     ParticleType type{};
     engine::ObjectId owner{};
   };
@@ -72,7 +72,7 @@ private:
     glm::vec3 normal{0,0,1};
     float size{};
     float angle{};
-    float layer{};
+    engine::MaterialID material{};
   };
   auto random() -> float;
   auto addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,

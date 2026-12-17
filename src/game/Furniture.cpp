@@ -1,10 +1,12 @@
 
 #include <cstddef>
+#include <memory>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <utility>
 
 #include "engine/CollisionHandler.h"
+#include "engine/GameObject.h"
 #include "game/Game.h"
 #include "game/Models.h"
 namespace game
@@ -12,26 +14,31 @@ namespace game
 auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
                          float yaw ) -> void
 {
-  Breakable object;
-  object.body.setId( id );
-  object.body.setPosition( { pos, 0 } );
-  object.fineWhenIntact = model == Model::Table;
-  if ( model == Model::Cabinet ) object.dependentStart = 0;
-  if ( model == Model::Bed ) object.dependentStart = 7;
-  object.body.setRotation( { yaw, 0, 0 } );
-  object.body.setModel( m_models[ static_cast<std::size_t>( model ) ] );
-  object.body.reserveFragments( 12 );
+  engine::GameObject body;
+  DamageRules rules;
+  body.setId( id );
+  body.setPosition( { pos, 0 } );
+  if ( model == Model::Cabinet ) rules.dependentStart = 0;
+  if ( model == Model::Bed ) rules.dependentStart = 7;
+  body.setRotation( { yaw, 0, 0 } );
+  body.setModel( m_models[ static_cast<std::size_t>( model ) ] );
+  body.setTint( { .87F, .81F, .71F, 0 } );
+  glm::vec3 bounds{};
+  engine::FragmentLayout layout;
+  const bool needsLayout = !m_furnitureLayouts.contains( model );
+  if ( needsLayout ) layout.reserve( 12 );
   const auto add = [ & ]( Model fragment, glm::vec3 center, glm::vec3 half,
-                          float material ) -> void
+                          engine::MaterialID material ) -> void
   {
-    object.body.addFragment(
-        { .collider = { .offset = center, .halfExtent = half },
-          .model = m_models[ static_cast<std::size_t>( fragment ) ],
-          .material = material } );
+    if ( needsLayout )
+      layout.push_back(
+          { .collider = { .offset = center, .halfExtent = half },
+            .model = m_models[ static_cast<std::size_t>( fragment ) ],
+            .debrisMaterial = material } );
   };
   if ( model == Model::Table )
   {
-    object.boundsSize = { 1.04F, .74F, .785F };
+    bounds = { 1.04F, .74F, .785F };
     add( Model::TableFragmentTop, { 0, 0, .605F }, { .52F, .37F, .18F }, 14 );
     add( Model::TableFragmentLeg0, { -.39F, .26F, .30F }, { .05F, .05F, .30F },
          14 );
@@ -44,8 +51,8 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
   }
   else if ( model == Model::Bed )
   {
-    object.boundsSize = { 2.4F, 1.33F, 1.385F };
-    object.color = { .87F, .83F, .75F, 0 };
+    bounds = { 2.4F, 1.33F, 1.385F };
+    body.setTint( { .87F, .83F, .75F, 0 } );
     add( Model::BedFragment0_0, { 0.0F, 0.0F, 0.24F }, { 1.2F, 0.625F, 0.16F },
          14 );
     add( Model::BedFragment0_1, { -1.03F, 0.5F, 0.1F },
@@ -69,8 +76,8 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
   }
   else if ( model == Model::Cabinet )
   {
-    object.boundsSize = { 0.99F, 0.884F, 2.015F };
-    object.color = { .85F, .78F, .66F, 0 };
+    bounds = { 0.99F, 0.884F, 2.015F };
+    body.setTint( { .85F, .78F, .66F, 0 } );
     add( Model::CabinetFragment0_0, { 0.0F, 0.0F, 1.0F },
          { 0.475F, 0.36F, 0.965F }, 14 );
     add( Model::CabinetFragment0_1, { 0.0F, 0.0F, 1.97F },
@@ -90,8 +97,8 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
   }
   else if ( model == Model::Stool )
   {
-    object.boundsSize = { 0.8F, 0.7F, 0.7F };
-    object.color = { .73F, .59F, .43F, 0 };
+    bounds = { 0.8F, 0.7F, 0.7F };
+    body.setTint( { .73F, .59F, .43F, 0 } );
     add( Model::StoolFragment0_0, { 0.0F, 0.0F, 0.64F }, { 0.4F, 0.35F, 0.06F },
          14 );
     add( Model::StoolFragment0_1, { -0.29F, 0.24F, 0.28F },
@@ -109,7 +116,7 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
   }
   else
   {
-    object.boundsSize = { 2.22F, 1.0F, 1.24F };
+    bounds = { 2.22F, 1.0F, 1.24F };
     add( Model::CouchFragment0_0, { -.90F, .32F, .09F }, { .07F, .07F, .09F },
          14 );
     add( Model::CouchFragment0_1, { -.90F, -.32F, .09F }, { .07F, .07F, .09F },
@@ -131,7 +138,15 @@ auto Game::addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
          20 );
     add( Model::CouchFragment4_1, { .99F, 0, .67F }, { .12F, .48F, .27F }, 20 );
   }
-  m_breakables.emplace( object.body.id(), std::move( object ) );
+  if ( needsLayout )
+    m_furnitureLayouts.emplace(
+        model, std::make_shared<const engine::FragmentLayout>( std::move( layout ) ) );
+  body.setFragmentLayout( m_furnitureLayouts.at( model ) );
+  if ( model != Model::Table )
+    body.setCollision( { { .offset = { 0, 0, bounds.z * .5F },
+                           .halfExtent = bounds * .5F } } );
+  addDamageObject( std::move( body ), rules, { 0, 0, 1.F },
+                   { 1.80F, 1.80F, 1.55F } );
 }
 
 }  // namespace game

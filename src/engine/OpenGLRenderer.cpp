@@ -40,7 +40,8 @@ layout(location=2) in vec2 aUV;
 layout(location=3) in vec3 iPosition;
 layout(location=8) in mat4 iWorld;
 layout(location=4) in vec3 iScale;
-layout(location=5) in vec4 iRotationMaterial;
+layout(location=5) in vec3 iRotation;
+layout(location=12) in uint iMaterial;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
 uniform mat4 uViewProjection;
@@ -58,7 +59,7 @@ out vec4 vVertexColor;
 flat out vec4 vColor;
 flat out float vLayer;
 void main(){
-  vec3 c=cos(iRotationMaterial.xyz),s=sin(iRotationMaterial.xyz);
+  vec3 c=cos(iRotation),s=sin(iRotation);
   mat3 rz=mat3(c.x,s.x,0.,-s.x,c.x,0.,0.,0.,1.);
   mat3 ry=mat3(c.y,0.,-s.y,0.,1.,0.,s.y,0.,c.y);
   mat3 rx=mat3(1.,0.,0.,0.,c.z,s.z,0.,-s.z,c.z);
@@ -76,7 +77,7 @@ void main(){
     vUV=uModelUV.xy+aUV*uModelUV.zw;
     vLayers=uModelLayers;vLighting=uModelLighting;vBlend=vec4(0.);
   }else{
-    Style style=styles[int(iRotationMaterial.w)];
+    Style style=styles[int(iMaterial)];
     if(style.mapping.w>=0.&&aNormal.z<.5)style=styles[int(style.mapping.w)];
     vColorRegion=style.colorRegion;vNormalRegion=style.normalRegion;vLayers=style.layers;vLighting=style.lighting;vBlend=style.blend;
     vLayer=style.mapping.x;
@@ -370,7 +371,7 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
   constexpr std::array offsets{
       offsetof( Instance, position ),
       offsetof( Instance, scale ),
-      offsetof( Instance, rotationMaterial ),
+      offsetof( Instance, rotation ),
       offsetof( Instance, color ),
       offsetof( Instance, world ),
       offsetof( Instance, world ) + sizeof( glm::vec4 ),
@@ -380,11 +381,15 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
   {
     const auto location = i + ( i < 4U ? 3U : 4U );
     glEnableVertexAttribArray( location );
-    glVertexAttribPointer( location, i < 2U ? 3 : 4, GL_FLOAT, GL_FALSE,
+    glVertexAttribPointer( location, i < 3U ? 3 : 4, GL_FLOAT, GL_FALSE,
                            static_cast<GLsizei>( sizeof( Instance ) ),
                            std::bit_cast<const void*>( offsets[ i ] ) );
     glVertexAttribDivisor( location, 1 );
   }
+  glEnableVertexAttribArray( 12 );
+  glVertexAttribIPointer( 12, 1, GL_UNSIGNED_INT, static_cast<GLsizei>( sizeof( Instance ) ),
+                          std::bit_cast<const void*>( offsetof( Instance, material ) ) );
+  glVertexAttribDivisor( 12, 1 );
   glBindVertexArray( 0 );
 }
 
@@ -616,7 +621,7 @@ auto OpenGLRenderer::prepareSurfaces( const RenderQueue& queue ) -> void
   {
     for ( const auto& instance : *items )
     {
-      const auto id = static_cast<std::size_t>( instance.rotationMaterial.w );
+      const auto id = static_cast<std::size_t>( instance.material );
       if ( id >= m_surfaces.size() || id >= maxStyles )
       {
         std::cerr << "Invalid material " << id << '\n';

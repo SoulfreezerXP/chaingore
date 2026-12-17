@@ -35,38 +35,33 @@ public:
   auto terminate() -> void override;
 
 private:
-  struct Breakable
+  enum class DamageKind : std::uint8_t { Furniture, Wall, Glass, Lamp };
+  struct DamageRules
   {
-    engine::GameObject body;
-    bool fineWhenIntact{};
+    DamageKind kind{ DamageKind::Furniture };
     std::size_t dependentStart{ static_cast<std::size_t>( -1 ) };
-    glm::vec3 boundsSize{};
-
-    bool glass{};
-    bool lamp{};
-    bool wall{};
-    glm::vec4 color{ .87F, .81F, .71F, 0 };
   };
   struct Enemy
   {
-    engine::GameObject body;
     glm::vec2 patrol{};
-
     float phase{};
     bool alive{ true };
   };
 
+  [[nodiscard]] auto player() -> engine::GameObject&;
+  [[nodiscard]] auto player() const -> const engine::GameObject&;
+  auto addDamageObject( engine::GameObject body, DamageRules rules,
+                        glm::vec3 visualCenter, glm::vec3 visualExtent ) -> void;
+  auto addPane( glm::vec3 position, glm::vec3 size ) -> void;
+  auto registerObjectCollision( const engine::GameObject& body ) -> void;
+  auto rebuildCollider( const engine::GameObject& body, const DamageRules& rules ) -> void;
   auto reset() -> void;
   auto addWall( glm::vec2 start, glm::vec2 end, float bottom = 0.0F,
                 float height = 2.8F ) -> void;
   auto addWindow() -> void;
   auto addLamp( engine::ObjectId id, glm::vec2 position ) -> void;
-  auto drawBreakable( engine::RenderQueue& queue,
-                      const Breakable& object ) const -> void;
   auto drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
                   glm::vec2 camera ) const -> void;
-  auto drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
-      -> void;
   auto populateOutskirts( engine::ObjectId& nextId ) -> void;
   auto addTree( engine::ObjectId id, glm::vec2 position ) -> void;
   auto addShrub( engine::ObjectId id, glm::vec2 position ) -> void;
@@ -74,11 +69,10 @@ private:
   auto selectLights( engine::RenderQueue& queue, glm::vec2 player ) -> void;
   SceneIndex m_scene;
 
-  std::map<engine::ObjectId, engine::GameObject> m_staticObjects;
+  std::map<engine::ObjectId, engine::GameObject> m_objects;
   std::vector<engine::ObjectId> m_active;
   int m_lamps{};
   int m_enemyLights{};
-  auto rebuildCollider( Breakable& object ) -> void;
   auto addFurniture( engine::ObjectId id, glm::vec2 pos, Model model,
                      float yaw ) -> void;
   auto random() -> float;
@@ -98,7 +92,8 @@ private:
   float m_targetFacing{};
   bool m_normalMapping{ true };
   bool m_surfaceDetails{ true };
-  std::map<engine::ObjectId, Breakable> m_breakables;
+  std::map<engine::ObjectId, DamageRules> m_damageRules;
+  std::map<Model, engine::FragmentLayoutRef> m_furnitureLayouts;
   ParticleSystem m_effects;
   LightRegistry m_lights;
   ParticleEmitter m_sawEmitter;
@@ -109,7 +104,6 @@ private:
   int m_furnitureDestroyed{};
   std::vector<Enemy> m_enemies;
   int m_remaining{};
-  engine::GameObject m_player;
   float m_sawAngle{};
   float m_previousSawAngle{};
   float m_sawHeight{ .63F };
