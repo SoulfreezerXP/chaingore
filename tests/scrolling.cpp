@@ -1,16 +1,18 @@
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
-#include <cstddef>
 #include <memory>
 #include <vector>
 
 #include "engine/Engine.h"
+#include "engine/GameObject.h"
 #include "engine/Model3D.h"
 #include "engine/platform/Platform.h"
 #include "game/Game.h"
 #include "game/Models.h"
+#include "game/SceneIndex.h"
 
 namespace
 {
@@ -76,9 +78,28 @@ extern "C" auto recordCollisionState( unsigned int, unsigned int, int ) -> void
 auto testScrolling() -> void
 {
   using engine::Key;
+  game::SceneIndex index;
+  engine::GameObject room, chair;
+  room.setId( 100 );
+  chair.setId( 101 );
+  chair.setPosition( { 40, 0, 0 } );
+  chair.setBox( 1 );
+  room.attach( std::move( chair ) );
+  room.setPosition( { -40, 0, 0 } );
+  const engine::IsoView origin{ { 0, 0, 0 }, 1.F };
+  index.sync( room, {}, { 1, 1, 1 }, game::UpdateMode::Nearby );
+  check( index.drawList( origin ).visible.size() == 1 &&
+             index.updates( origin ).size() == 1,
+         "Child bounds select their owner once" );
+  room.setRotation( { 3.14159265F, 0, 0 } );
+  index.sync( room, {}, { 1, 1, 1 }, game::UpdateMode::Nearby );
+  check( index.drawList( origin ).visible.empty() &&
+             index.updates( origin ).empty(),
+         "Moved group removes old registration" );
   engine::Engine engine{ nullptr };
   std::vector<engine::ModelRef> resources;
-  for ( std::size_t id = 0; id < static_cast<std::size_t>( game::Model::Count ); ++id )
+  for ( std::size_t id = 0; id < static_cast<std::size_t>( game::Model::Count );
+        ++id )
     resources.push_back( std::make_shared<const engine::Model3D>(
         engine::Model3D{ .id = id, .name = {}, .meshes = {} } ) );
   game::Game game{ resources };
@@ -102,9 +123,10 @@ auto testScrolling() -> void
          "Static player and separate stowed saw must enter the render queue" );
   input.push( { Key::Space, true } );
   advance( 20 );
-  check( queue.models( game::Model::ImportedPlayer ).size() == 1 &&
-             queue.models( game::Model::ImportedSaw ).size() == 1,
-         "Static player and separate deployed saw must enter the render queue" );
+  check(
+      queue.models( game::Model::ImportedPlayer ).size() == 1 &&
+          queue.models( game::Model::ImportedSaw ).size() == 1,
+      "Static player and separate deployed saw must enter the render queue" );
   input.push( { Key::Space, false } );
   // Let the emitter and every airborne droplet expire before counting marks.
   advance( 200 );
@@ -113,7 +135,8 @@ auto testScrolling() -> void
   // clear lower center, preserved upper band, neighboring intact wall.
   const auto wallAt = [ & ]( float y, float z ) -> bool
   {
-    return std::ranges::any_of( queue.visible().boxes,
+    return std::ranges::any_of(
+        queue.visible().boxes,
         [ y, z ]( const engine::Instance& box ) -> bool
         {
           return box.rotationMaterial.w == 29 &&

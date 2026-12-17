@@ -242,28 +242,42 @@ auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
   }
 }
 
-auto modelPart( engine::RenderQueue& queue, Model model, glm::vec3 position,
-                glm::vec3 scale, glm::vec4 rotation, glm::vec4 color ) -> void
+auto animateLimbs( engine::GameObject& body, float time ) -> void
 {
-  queue.addModel( model, { .position = position,
-                           .scale = scale,
-                           .rotationMaterial = rotation,
-                           .color = color } );
+  const auto sway = std::sin( time * 8.F + body.position().x ) * .18F;
+  for ( std::size_t i = 0; i < 2; ++i )
+  {
+    const auto sign = i == 0 ? -1.F : 1.F;
+    body.setChildPose( 2 + i, { sign * sway, sign * .18F, .38F },
+                       { 0, sign * sway, 0 }, { .23F, .24F, .68F } );
+  }
 }
-
 auto submitHierarchy( engine::RenderQueue& queue,
-                      const engine::GameObject& root ) -> void
+                      const engine::GameObject& root, bool showCover = true )
+    -> void
 {
-  root.visit( glm::mat4{ 1.F }, queue.alpha(),
-              [ &queue ]( const engine::GameObject& part,
-                          const glm::mat4& world ) -> void
-              {
-                if ( part.model() )
-                  queue.addModel( part.model()->id,
-                                  { .position = glm::vec3{ world[ 3 ] },
-                                    .color = part.tint(),
-                                    .world = world } );
-              } );
+  root.visit(
+      glm::mat4{ 1.F }, queue.alpha(),
+      [ &queue, showCover ]( const engine::GameObject& part,
+                             const glm::mat4& world ) -> void
+      {
+        if ( part.boxMaterial() && ( showCover || part.position().z < 0 ) )
+        {
+          queue.add( engine::Mesh::Box,
+                     { .position = glm::vec3{ world[ 3 ] },
+                       .scale = part.scale(),
+                       .rotationMaterial = { 0, 0, 0,
+                                             static_cast<float>(
+                                                 *part.boxMaterial() ) },
+                       .color = part.tint(),
+                       .world = world } );
+        }
+        if ( part.model() )
+          queue.addModel( part.model()->id,
+                          { .position = glm::vec3{ world[ 3 ] },
+                            .color = part.tint(),
+                            .world = world } );
+      } );
 }
 auto attachLight( engine::GameObject& body, engine::ObjectId id,
                   glm::vec3 offset, float radius, glm::vec4 color ) -> void
@@ -652,8 +666,8 @@ auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
                         : glm::vec4{ .89F, .94F, .72F, 0 } );
     body.attach( std::move( part ) );
   }
-  m_scene.insert( id, { position, .85F }, { 2.8F, 2.8F, 1.1F },
-                  UpdateMode::Static );
+  m_scene.sync( body, { 0, 0, .85F }, { 2.8F, 2.8F, 1.1F },
+                UpdateMode::Static );
 }
 
 auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
@@ -661,8 +675,47 @@ auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
   auto& body = m_staticObjects[ id ];
   body.setId( id );
   body.setPosition( { center, 0 } );
-  m_scene.insert( id, { center, 3.2F }, { 6.7F, 6.7F, 3.3F },
-                  UpdateMode::Static );
+  auto next = 3000000U + id * 64U;
+  const auto piece = [ & ]( glm::vec3 pos, glm::vec3 size, glm::vec4 angles,
+                            glm::vec4 tint ) -> void
+  {
+    engine::GameObject part;
+    part.setId( next++ );
+    part.setPosition( pos - body.position() );
+    part.setScale( size );
+    part.setRotation( glm::vec3{ angles } );
+    part.setTint( tint );
+    part.setBox( static_cast<std::size_t>( angles.w ) );
+    body.attach( std::move( part ) );
+  };
+  piece( { center, -.015F }, { 12, 12, .03F }, { 0, 0, 0, 2 }, { 1, 1, 1, 0 } );
+  const bool woodenRoof = center.x < -20.0F || center.y > 20.0F;
+  for ( const float side : { -1.0F, 1.0F } )
+  {
+    const auto roof = woodenRoof ? 39.0F : ( side > 0 ? 7.0F : 16.0F );
+    piece( { center.x, center.y + side * 3.1F, 3.95F }, { 12.7F, 6.65F, .20F },
+           { 0, 0, -side * .37F, roof }, { 1, 1, 1, 0 } );
+    piece( { center.x, center.y + side * 6.19F, 2.77F }, { 12.8F, .19F, .23F },
+           { 0, 0, 0, 14 }, { .61F, .46F, .35F, 0 } );
+  }
+  piece( { center, 5.16F }, { 12.9F, .34F, .23F }, { 0, 0, 0, 14 },
+         { .84F, .74F, .62F, 0 } );
+  piece( { center.x + 3, center.y + 2, 4.81F }, { .88F, .90F, 2.5F },
+         { 0, 0, 0, 38 }, { .94F, .91F, .87F, 0 } );
+  piece( { center.x + 3, center.y + 2, 6.10F }, { 1.10F, 1.12F, .15F },
+         { 0, 0, 0, 38 }, { .73F, .69F, .62F, 0 } );
+  for ( const float x : { -6.0F, 6.0F } )
+  {
+    for ( int course = 0; course < 16; ++course )
+    {
+      const float fraction = ( static_cast<float>( course ) + .5F ) / 16.0F;
+      piece( { center.x + x, center.y, wallHeight + fraction * 2.35F },
+             { wallThickness, 12.0F * ( 1.0F - fraction ), 2.35F / 16.0F },
+             { 0, 0, 0, 1 }, { 1, 1, 1, 0 } );
+    }
+  }
+  m_scene.sync( body, { 0, 0, 3.2F }, { 6.7F, 6.7F, 3.3F },
+                UpdateMode::Static );
 }
 
 auto Game::populateOutskirts( engine::ObjectId& nextId ) -> void
@@ -793,8 +846,39 @@ auto Game::registerColliders() -> void
       candidate.position.y += .32F;
     }
     enemy.body.setPosition( candidate.position );
+    auto nextPart = 4000000U + static_cast<engine::ObjectId>( i ) * 10U;
+    const auto limb = [ & ]( Model model, glm::vec3 position, glm::vec3 size,
+                             float pitch, glm::vec4 tint ) -> void
+    {
+      engine::GameObject part;
+      part.setId( nextPart++ );
+      part.setModel( m_models[ static_cast<std::size_t>( model ) ] );
+      part.setPosition( position );
+      part.setScale( size );
+      part.setRotation( { 0, pitch, 0 } );
+      part.setTint( tint );
+      enemy.body.attach( std::move( part ) );
+    };
+    constexpr std::array<glm::vec4, 4> coats{ { { .55F, .47F, .36F, 0 },
+                                                { .43F, .48F, .49F, 0 },
+                                                { .55F, .39F, .31F, 0 },
+                                                { .43F, .49F, .36F, 0 } } };
+    const auto coat =
+        coats.at( static_cast<std::size_t>( enemy.body.id() ) % coats.size() );
+
+    limb( Model::ActorTorso, { 0, 0, .88F }, { .48F, .62F, .70F }, 0, coat );
+    limb( Model::EnemyHead, { .07F, 0, 1.42F }, { .38F, .42F, .44F }, 0,
+          { .76F, .72F, .52F, 0 } );
+    for ( int leg = 0; leg < 2; ++leg )
+      limb( Model::ActorLeg, {}, { .23F, .24F, .68F }, 0,
+            { .51F, .45F, .4F, 0 } );
+    for ( const float sign : { -1.F, 1.F } )
+      limb( Model::ActorForearm, { .17F, sign * .34F, 1.04F },
+            { .60F, .18F, .20F }, -.15F, { .68F, .63F, .46F, 0 } );
+    animateLimbs( enemy.body, 0 );
+
     if ( i < enemyLightColors.size() )
-      attachLight( enemy.body, enemy.body.id(), { .22F, 0, 1.12F }, 5.F,
+      attachLight( enemy.body, nextPart, { .22F, 0, 1.12F }, 5.F,
                    enemyLightColors.at( i ) );
     enemy.body.snapshot();
     m_registry.insert( std::move( candidate ) );
@@ -858,7 +942,8 @@ auto Game::cut( float angle ) -> void
                       UpdateMode::Static );
       enemy.body.snapshot();
       if ( m_lights.contains( id ) ) --m_enemyLights;
-      m_lights.erase( enemy.body.id() );
+      for ( const auto& part : enemy.body.attachments() )
+        if ( part.light() ) m_lights.erase( part.id() );
       --m_remaining;
       m_effects.emit( ParticleType::Blood, { enemy.body.xy(), .9F }, 110 );
       m_effects.emit( ParticleType::Bone, { enemy.body.xy(), .85F }, 24 );
@@ -1105,6 +1190,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
       enemy.body.setPosition( { moveActor( enemy.body.id(), step ), 0 } );
       m_scene.move( id, { enemy.body.xy(), .85F } );
     }
+    animateLimbs( enemy.body, m_time );
   }
   m_sawEmitter.setOffset( { 1.0F + m_sawLength, 0, m_sawHeight } );
   m_sawEmitter.setPose( { m_player.xy(), 0 }, m_sawAngle );
@@ -1157,45 +1243,7 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
     return;
   }
   const auto& body = m_staticObjects.at( id );
-  if ( body.model() || !body.attachments().empty() )
-    submitHierarchy( queue, body );
-  else
-  {
-    const auto center = body.xy();
-    box( queue, { center, -.015F }, { 12, 12, .03F }, { 0, 0, 0, 2 },
-         { 1, 1, 1, 0 } );
-    if ( roofVisible( center, camera ) )
-    {
-      // Trial two roof families on the existing house instances. Asset
-      // selection remains explicit here until level authoring is designed.
-      const bool woodenRoof = center.x < -20.0F || center.y > 20.0F;
-      for ( const float side : { -1.0F, 1.0F } )
-      {
-        const auto roof = woodenRoof ? 39.0F : ( side > 0 ? 7.0F : 16.0F );
-        box( queue, { center.x, center.y + side * 3.1F, 3.95F },
-             { 12.7F, 6.65F, .20F }, { 0, 0, -side * .37F, roof },
-             { 1, 1, 1, 0 } );
-        box( queue, { center.x, center.y + side * 6.19F, 2.77F },
-             { 12.8F, .19F, .23F }, { 0, 0, 0, 14 }, { .61F, .46F, .35F, 0 } );
-      }
-      box( queue, { center, 5.16F }, { 12.9F, .34F, .23F }, { 0, 0, 0, 14 },
-           { .84F, .74F, .62F, 0 } );
-      box( queue, { center.x + 3, center.y + 2, 4.81F }, { .88F, .90F, 2.5F },
-           { 0, 0, 0, 38 }, { .94F, .91F, .87F, 0 } );
-      box( queue, { center.x + 3, center.y + 2, 6.10F }, { 1.10F, 1.12F, .15F },
-           { 0, 0, 0, 38 }, { .73F, .69F, .62F, 0 } );
-      for ( const float x : { -6.0F, 6.0F } )
-      {
-        for ( int course = 0; course < 16; ++course )
-        {
-          const float fraction = ( static_cast<float>( course ) + .5F ) / 16.0F;
-          box( queue, { center.x + x, center.y, wallHeight + fraction * 2.35F },
-               { wallThickness, 12.0F * ( 1.0F - fraction ), 2.35F / 16.0F },
-               { 0, 0, 0, 1 }, { 1, 1, 1, 0 } );
-        }
-      }
-    }
-  }
+  submitHierarchy( queue, body, roofVisible( body.xy(), camera ) );
 }
 
 auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
@@ -1209,33 +1257,7 @@ auto Game::drawEnemy( engine::RenderQueue& queue, const Enemy& enemy ) const
            { ep.x, 0, 0, 10 }, { 1, 1, 1, 0 } );
     return;
   }
-  const auto d = direction( enemy.body.yaw( queue.alpha() ) );
-  const glm::vec2 side{ -d.y, d.x };
-  const auto sway = std::sin( m_time * 8.0F + ep.x ) * .18F;
-  constexpr std::array<glm::vec4, 4> coats{ { { .55F, .47F, .36F, 0 },
-                                              { .43F, .48F, .49F, 0 },
-                                              { .55F, .39F, .31F, 0 },
-                                              { .43F, .49F, .36F, 0 } } };
-  const auto coat =
-      coats.at( static_cast<std::size_t>( enemy.body.id() ) % coats.size() );
-  modelPart( queue, Model::ActorTorso, { ep, .88F }, { .48F, .62F, .70F },
-             { enemy.body.yaw( queue.alpha() ), 0, 0, 4 }, coat );
-  modelPart(
-      queue, Model::EnemyHead, { ep + d * .07F, 1.42F }, { .38F, .42F, .44F },
-      { enemy.body.yaw( queue.alpha() ), 0, 0, 17 }, { .76F, .72F, .52F, 0 } );
-  for ( const float sign : { -1.0F, 1.0F } )
-  {
-    modelPart( queue, Model::ActorLeg,
-               { ep + side * ( sign * .18F ) + d * ( sign * sway ), .38F },
-               { .23F, .24F, .68F },
-               { enemy.body.yaw( queue.alpha() ), sign * sway, 0, 4 },
-               { .51F, .45F, .40F, 0 } );
-    modelPart( queue, Model::ActorForearm,
-               { ep + side * ( sign * .34F ) + d * .17F, 1.04F },
-               { .60F, .18F, .20F },
-               { enemy.body.yaw( queue.alpha() ), -.15F, 0, 17 },
-               { .68F, .63F, .46F, 0 } );
-  }
+  submitHierarchy( queue, enemy.body );
 }
 
 auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p ) -> void

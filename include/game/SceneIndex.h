@@ -2,10 +2,15 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <glm/common.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <set>
 #include <vector>
 
 #include "engine/CollisionHandler.h"
+#include "engine/GameObject.h"
 #include "engine/IsoView.h"
 
 namespace game
@@ -42,6 +47,34 @@ public:
     if ( mode == UpdateMode::Always ) m_always.insert( id );
   }
 
+  // Reindex a single owner after a pose or attachment change. Children
+  // contribute bounds but never receive independent update/draw entries.
+  auto sync( const engine::GameObject& root, glm::vec3 localCenter,
+             glm::vec3 extent, UpdateMode mode ) -> void
+  {
+    const auto pose = root.localTransform();
+    const glm::vec3 origin{ pose * glm::vec4{ localCenter, 1.F } };
+    const auto span = []( const glm::mat4& world, glm::vec3 half ) -> glm::vec3
+    {
+      return glm::abs( glm::vec3{ world[ 0 ] } ) * half.x +
+             glm::abs( glm::vec3{ world[ 1 ] } ) * half.y +
+             glm::abs( glm::vec3{ world[ 2 ] } ) * half.z;
+    };
+    const auto reach = span( pose, extent );
+    auto low = origin - reach, high = origin + reach;
+    root.visit(
+        glm::mat4{ 1.F }, 1.F,
+        [ & ]( const engine::GameObject& node, const glm::mat4& world ) -> void
+        {
+          const glm::vec3 point{ world[ 3 ] };
+          const auto radius = node.boxMaterial()
+                                  ? span( world, glm::vec3{ .5F } )
+                                  : glm::vec3{};
+          low = glm::min( low, point - radius );
+          high = glm::max( high, point + radius );
+        } );
+    insert( root.id(), ( low + high ) * .5F, ( high - low ) * .5F, mode );
+  }
   auto move( engine::ObjectId id, glm::vec3 center ) -> void
   {
     m_visuals.move( id, center );

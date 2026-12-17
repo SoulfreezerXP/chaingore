@@ -103,8 +103,18 @@ public:
   {
     m_tint = tint;
   }
+  auto setBox( std::size_t material ) -> void
+  {
+    m_box = material;
+    m_model.reset();
+  }
+  [[nodiscard]] auto boxMaterial() const -> const std::optional<std::size_t>&
+  {
+    return m_box;
+  }
   auto setModel( ModelRef value ) -> void
   {
+    m_box.reset();
     m_model = std::move( value );
   }
   [[nodiscard]] auto collision() const -> const std::optional<CompoundCollider>&
@@ -297,6 +307,7 @@ private:
   glm::vec3 m_rotation{};
   glm::vec3 m_scale{ 1.0F };
   glm::vec4 m_tint{ 1, 1, 1, 0 };
+  std::optional<std::size_t> m_box;
   ModelRef m_model;
   std::optional<CompoundCollider> m_collision;
   std::vector<Fragment> m_fragments;
