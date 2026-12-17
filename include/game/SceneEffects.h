@@ -35,9 +35,11 @@ class ParticleSystem
 {
 public:
   auto clear() -> void;
-  auto emit(ParticleType type,glm::vec3 position,int count,float material=1.0F) -> void;
+  auto emit( ParticleType type, glm::vec3 position, int count, float material = 1.0F,
+             engine::ObjectId owner = 0 ) -> void;
   auto update(const engine::WorldRegistry& surfaces,float dt) -> void;
-  auto draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void;
+  auto draw( engine::RenderQueue& queue, const engine::WorldRegistry& surfaces,
+             float alpha, engine::ObjectId hiddenOwner = 0 ) const -> void;
   auto removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void;
   [[nodiscard]] auto particleCount() const -> std::size_t { return m_particles.size(); }
   [[nodiscard]] auto decalCount() const -> std::size_t
@@ -61,6 +63,7 @@ private:
     float spin{};
     float material{};
     ParticleType type{};
+    engine::ObjectId owner{};
   };
   struct Decal
   {
@@ -90,6 +93,7 @@ public:
     glm::vec3 position={}) : m_type(type),m_position(position),m_rate(rate),m_remaining(duration) {}
   auto setOffset(glm::vec3 offset) -> void { m_attachment=Attachment{offset}; }
   auto setPose(glm::vec3 origin,float yaw) -> void;
+  auto setOwner( engine::ObjectId owner ) -> void { m_owner = owner; }
   auto advance(ParticleSystem& system,float dt) -> void;
   [[nodiscard]] auto expired() const -> bool { return m_remaining==0.0F; }
 private:
@@ -99,6 +103,7 @@ private:
   float m_rate{};
   float m_remaining{-1.0F};
   float m_carry{};
+  engine::ObjectId m_owner{};
 };
 
 // Separate sparse spatial index over light influence bounds, not movement colliders.

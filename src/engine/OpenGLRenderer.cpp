@@ -161,6 +161,38 @@ float normalStrength(float layer){
   return 1.;
 }
 void main(){
+  // Selector 80 reaches this effect as layer 40 through the raw-UV branch.
+  if(vLayer==40.){
+    vec2 p=vec2(vUV.x*2.-1.,vUV.y);
+    float t=vColor.a;
+    // Advect two scales of continuous variation upward through the flame.
+    vec2 q=vec2(p.x*3.5,p.y*5.-t*3.1);
+    vec2 cell=floor(q),f=fract(q);
+    f=f*f*(3.-2.*f);
+    vec4 h=fract(sin(vec4(dot(cell,vec2(127.1,311.7)),
+      dot(cell+vec2(1,0),vec2(127.1,311.7)),
+      dot(cell+vec2(0,1),vec2(127.1,311.7)),
+      dot(cell+vec2(1,1),vec2(127.1,311.7))))*43758.5453);
+    float n=mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    float fine=sin(p.x*19.+p.y*12.-t*8.+n*5.);
+    float y=p.y;
+    float drift=(n-.5)*.47*y+.09*sin(y*8.-t*4.)*y;
+    float width=.87*pow(max(1.-y,.0),.64);
+    float envelope=width-abs(p.x+drift);
+    float tips=.73+.18*n+.09*fine;
+    float edge=smoothstep(-.035,.13,envelope);
+    float top=1.-smoothstep(tips-.10,tips+.035,y);
+    float base=smoothstep(0.,.065,y);
+    float density=edge*top*base*(.74+.26*n);
+    if(density<.015) discard;
+    float core=smoothstep(.04,.40,envelope)*(1.-smoothstep(.20,.84,y));
+    core=clamp(core*(.70+.30*n),0.,1.);
+    vec3 outer=mix(vec3(.64,.065,.008),vec3(1.,.36,.018),edge);
+    vec3 flame=mix(outer,vec3(1.,.88,.37),core);
+    flame=mix(flame,vec3(1.,.98,.79),smoothstep(.60,.88,core));
+    outColor=vec4(flame,density);
+    return;
+  }
   if(vLayer==35.){
     vec2 p=vUV*2.-1.;
     float r=length(p);

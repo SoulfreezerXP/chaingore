@@ -94,6 +94,23 @@ auto testScrolling() -> void
   // Let the emitter and every airborne droplet expire before counting marks.
   advance( 200 );
   const auto home = scene;
+  // The starting west wall is hit at y=0. Check the real surviving geometry:
+  // clear lower center, preserved upper band, neighboring intact wall.
+  const auto wallAt = [ & ]( float y, float z ) -> bool
+  {
+    return std::ranges::any_of( queue.visible().boxes,
+        [ y, z ]( const engine::Instance& box ) -> bool
+        {
+          return box.rotationMaterial.w == 29 &&
+                 std::abs( box.position.x - 1.0F ) < .001F &&
+                 std::abs( box.position.y - y ) < box.scale.y * .5F &&
+                 std::abs( box.position.z - z ) < box.scale.z * .5F;
+        } );
+  };
+  check( !wallAt( 0, .6F ) && !wallAt( .49F, .6F ) &&
+             !wallAt( -.49F, .6F ) && wallAt( 0, 2.6F ) &&
+             wallAt( 1.5F, .6F ),
+         "Wall breach must be broad below a surviving lintel" );
   const auto stains = [ & ]()
   {
     return std::ranges::count_if( queue.quads(),

@@ -37,11 +37,15 @@ constexpr float pi=std::numbers::pi_v<float>;
 constexpr float wallHeight=2.8F;
 constexpr float wallThickness=.34F;
 constexpr float wallCell=.25F;
+constexpr float wallCourse = .40F;
+constexpr float breachClearance = 2.40F;
 constexpr float worldEdge = 80;
 constexpr engine::ObjectId playerId=1;
 constexpr engine::ObjectId farmhouseId = 2;
 constexpr engine::ObjectId campfireLightId = 7;
 constexpr glm::vec2 campfirePosition{ -4.4F, -3.2F };
+constexpr glm::vec2 farmhouseCenter{ 7, 0 };
+constexpr glm::vec3 chimneyOffset{ 3, 2, 6.20F };
 constexpr std::array<glm::vec2, 4> outposts{
     { { -50, 8 }, { 50, 8 }, { -8, -50 }, { 8, 50 } } };
 constexpr engine::ObjectId wallBase=100;
@@ -57,6 +61,12 @@ constexpr std::array<glm::vec4, 4> enemyLightColors{
 auto direction(float angle) -> glm::vec2
 {
   return {std::cos(angle),std::sin(angle)};
+}
+
+auto roofVisible( glm::vec2 center, glm::vec2 camera ) -> bool
+{
+  return std::abs( camera.x - center.x ) >= 6.0F ||
+         std::abs( camera.y - center.y ) >= 6.0F;
 }
 
 auto turn(float from,float to,float maxStep) -> float
@@ -75,8 +85,8 @@ auto box(engine::RenderQueue& queue,glm::vec3 position,glm::vec3 scale,glm::vec4
   shape(queue,engine::Mesh::Box,position,scale,material,color);
 }
 
-// Small reusable decorative fire trial: logs, a stone ring, animated luminous
-// volumes and the existing smoke/light systems. Not a gameplay hazard.
+// Small decorative fire: logs, stones, a camera-facing flame shader and
+// the existing smoke/light systems. Not a gameplay hazard.
 auto drawCampfire( engine::RenderQueue& queue, glm::vec2 center, float time ) -> void
 {
   for ( int index = 0; index < 9; ++index )
@@ -94,17 +104,13 @@ auto drawCampfire( engine::RenderQueue& queue, glm::vec2 center, float time ) ->
          { .72F, .14F, .13F }, { angle, 0, 0, 8 },
          { .34F, .24F, .17F, 0 } );
   }
-  for ( int index = 0; index < 6; ++index )
-  {
-    const auto phase = static_cast<float>( index ) * 2.39996F;
-    const auto flicker = .5F + .5F * std::sin( time * 10.0F + phase );
-    const auto offset = direction( phase + time * .6F ) * ( .07F + .12F * flicker );
-    const auto height = .29F + .42F * flicker;
-    shape( queue, engine::Mesh::Particle, { center + offset, .19F + height * .42F },
-           { .13F + .06F * flicker, .13F, height },
-           { phase, .16F * std::sin( time * 6.0F + phase ), 0, 17 },
-           { 1.0F, .30F + .40F * flicker, .045F, .85F } );
-  }
+  // A single continuous, animated flame silhouette; local Y points up the
+  // fixed ISO view. The raw-UV effect selector carries phase in color.a.
+  queue.addTransparent(
+      { .position = { center, .63F },
+        .scale = { .88F, 1.19F, 1 },
+        .rotationMaterial = { pi * .25F, 0, .815F, 80 },
+        .color = { 1, 1, 1, std::fmod( time, 1024.0F ) } } );
 }
 
 // The same transparent artwork can be placed independently on any flat floor.
@@ -237,24 +243,42 @@ auto Game::random() -> float
   return static_cast<float>(m_seed>>8U)/16777216.0F;
 }
 
-auto Game::addWall(glm::vec2 start,glm::vec2 end,float bottom,float height) -> void
+auto Game::addWall( glm::vec2 start, glm::vec2 end, float bottom,
+                    float height ) -> void
 {
-  const auto delta=end-start;
-  const auto count=static_cast<int>(std::ceil(glm::length(delta)/wallCell));
-  const auto step=delta/static_cast<float>(count);
-  const bool alongX=std::abs(delta.x)>std::abs(delta.y);
-  const glm::vec3 scale{alongX?std::abs(step.x):wallThickness,
-    alongX?wallThickness:std::abs(step.y),height};
-  Destructible wall{.id=wallBase+static_cast<engine::ObjectId>(m_destructibles.size()),
-    .position={(start+end)*.5F,bottom+height*.5F},.scale=scale+glm::vec3{std::abs(delta.x-step.x),std::abs(delta.y-step.y),0},
-    .fragments={}};
-  wall.fragments.reserve(static_cast<std::size_t>(count));
-  for (int i=0;i<count;++i)
+  const auto delta = end - start;
+  const auto count = static_cast<int>( std::ceil( glm::length( delta ) / wallCell ) );
+  const auto step = delta / static_cast<float>( count );
+  const bool alongX = std::abs( delta.x ) > std::abs( delta.y );
+  const glm::vec3 scale{ alongX ? std::abs( step.x ) : wallThickness,
+                         alongX ? wallThickness : std::abs( step.y ), height };
+  Destructible wall{
+      .id = wallBase + static_cast<engine::ObjectId>( m_destructibles.size() ),
+      .position = { ( start + end ) * .5F, bottom + height * .5F },
+      .scale = scale + glm::vec3{ std::abs( delta.x - step.x ),
+                                 std::abs( delta.y - step.y ), 0 },
+      .fragments = {},
+      .wall = true };
+  const auto top = bottom + height;
+  const auto firstCourse = static_cast<int>( std::floor( bottom / wallCourse ) );
+  const auto lastCourse = static_cast<int>( std::ceil( top / wallCourse ) );
+  wall.fragments.reserve( static_cast<std::size_t>( count ) *
+                          static_cast<std::size_t>( lastCourse - firstCourse ) );
+  for ( int i = 0; i < count; ++i )
   {
-    const glm::vec3 center{start+step*(static_cast<float>(i)+.5F),bottom+height*.5F};
-    wall.fragments.push_back({.collider={.offset=center-wall.position,.halfExtent=scale*.5F}});
+    const auto xy = start + step * ( static_cast<float>( i ) + .5F );
+    for ( int course = firstCourse; course < lastCourse; ++course )
+    {
+      const auto low = std::max( bottom, static_cast<float>( course ) * wallCourse );
+      const auto high = std::min( top, static_cast<float>( course + 1 ) * wallCourse );
+      if ( high - low < .001F ) continue;
+      const glm::vec3 center{ xy, ( low + high ) * .5F };
+      const glm::vec3 half{ scale.x * .5F, scale.y * .5F, ( high - low ) * .5F };
+      wall.fragments.push_back(
+          { .collider = { .offset = center - wall.position, .halfExtent = half } } );
+    }
   }
-  m_destructibles.push_back(std::move(wall));
+  m_destructibles.push_back( std::move( wall ) );
 }
 
 auto Game::addWindow() -> void
@@ -379,13 +403,23 @@ auto Game::rebuildCollider(const Destructible& object) -> void
   }
   m_registry.insert(std::move(compound));
   engine::CompoundCollider damage{.id=object.id,.position=object.position,.shapes={}};
-  damage.shapes.reserve(object.fragments.size());
-  for (const auto& fragment : object.fragments)
+  // Intact wall damage queries need only one solid span. After a breach
+  // the exact surviving cells are used for both damage and movement.
+  if ( object.wall && !object.damaged )
   {
-    if (!fragment.alive) continue;
-    auto collider=fragment.collider;
-    collider.type=engine::CollisionType::NonBlocking;
-    damage.shapes.push_back(collider);
+    damage.shapes.push_back(
+        { .halfExtent = object.scale * .5F, .type = engine::CollisionType::NonBlocking } );
+  }
+  else
+  {
+    damage.shapes.reserve( object.fragments.size() );
+    for ( const auto& fragment : object.fragments )
+    {
+      if ( !fragment.alive ) continue;
+      auto collider = fragment.collider;
+      collider.type = engine::CollisionType::NonBlocking;
+      damage.shapes.push_back( collider );
+    }
   }
   m_damageRegistry.insert(std::move(damage));
   if (object.damaged) m_effects.removeUnsupported(m_damageRegistry,object.id);
@@ -478,6 +512,7 @@ auto Game::reset() -> void
   m_bleeding.reserve(55);
   m_sawEmitter=ParticleEmitter{ParticleType::Spark,55.0F};
   m_chimneyEmitter=ParticleEmitter{ParticleType::Smoke,14.0F};
+  m_chimneyEmitter.setOwner( farmhouseId );
   m_campfireSmoke = ParticleEmitter{ ParticleType::Smoke, 5.0F };
   m_selectedLights=0;
   m_furnitureDestroyed=0;
@@ -664,7 +699,7 @@ auto Game::registerColliders() -> void
           glm::vec2{ 2, 7.2F }, glm::vec2{ 12, -7.4F }, glm::vec2{ -4, -8 },
           glm::vec2{ 15, -3 } } )
     addShrub( id++, pos );
-  addHouse( farmhouseId, { 7, 0 } );
+  addHouse( farmhouseId, farmhouseCenter );
   populateOutskirts( id );
   for ( std::size_t index = 0; index < m_destructibles.size(); ++index )
   {
@@ -793,8 +828,11 @@ auto Game::cut(float angle) -> void
       }
       const auto center=object.position+fragment.collider.offset;
       if (object.intact!=engine::Model::Count) ++m_furnitureDestroyed;
-      m_effects.emit(ParticleType::Debris,center,18,fragment.material);
-      m_effects.emit(ParticleType::Spark,center,24);
+      // A wall breach removes many small cells; scale the effect budget
+      // accordingly, without changing furniture and lamp effects.
+      m_effects.emit( ParticleType::Debris, center, object.wall ? 4 : 18,
+                      fragment.material );
+      m_effects.emit( ParticleType::Spark, center, object.wall ? 5 : 24 );
     };
     // Keep the index mapping stable until all contacts for this object are consumed.
     std::size_t activeIndex=0;
@@ -802,9 +840,24 @@ auto Game::cut(float angle) -> void
     {
       if (!fragment.alive) continue;
       const auto index=activeIndex++;
-      if (!std::ranges::any_of(hits,[&](const engine::CollisionHit& hit) -> bool
-        { return hit.objectId==object.id&&hit.targetShape==index; })) continue;
-      destroy(fragment);
+      if ( object.wall )
+      {
+        const auto center = object.position + fragment.collider.offset;
+        const auto top = center.z + fragment.collider.halfExtent.z;
+        if ( top > breachClearance + .001F ) continue;
+        // A broad lower opening, narrower shoulders and a rough top edge.
+        // Selection is tied to the actual blade sweep, not the last removed
+        // neighbor, so holding still cannot recursively eat the whole wall.
+        const auto shoulder = top > 2.0F + .001F ? .42F
+                             : top > 1.6F + .001F ? .63F : .73F;
+        const auto irregularity = .075F * std::sin( center.x * 17.0F +
+                                      center.y * 13.0F + center.z * 11.0F );
+        if ( distance( { center.x, center.y } ) > shoulder + irregularity ) continue;
+      }
+      else if ( !std::ranges::any_of( hits, [ & ]( const engine::CollisionHit& hit ) -> bool
+                  { return hit.objectId == object.id && hit.targetShape == index; } ) )
+        continue;
+      destroy( fragment );
     }
     if (changed)
     {
@@ -955,9 +1008,11 @@ auto Game::update(double deltaTime,engine::EventQueue& events) -> void
   m_sawEmitter.setOffset({1.0F+m_sawLength,0,m_sawHeight});
   m_sawEmitter.setPose({m_position,0},m_sawAngle);
   if (m_cutting) m_sawEmitter.advance(m_effects,dt);
-  m_chimneyEmitter.setPose({10,2,6.20F},0.0F);
-  if ( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps( { 10, 2, 6.20F },
-                                                        { 1, 1, 1 }, 10 ) )
+  const auto chimney = glm::vec3{ farmhouseCenter, 0 } + chimneyOffset;
+  m_chimneyEmitter.setPose( chimney, 0.0F );
+  if ( roofVisible( farmhouseCenter, m_position ) &&
+       engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps(
+           chimney, { 1, 1, 1 }, 10 ) )
     m_chimneyEmitter.advance( m_effects, dt );
   m_campfireSmoke.setPose( { campfirePosition, .62F }, 0.0F );
   if ( engine::IsoView{ { m_position, .6F }, m_engine->aspectRatio() }.overlaps(
@@ -1029,9 +1084,7 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
     const auto center = m_houses.at( id );
     box( queue, { center, -.015F }, { 12, 12, .03F }, { 0, 0, 0, 2 },
          { 1, 1, 1, 0 } );
-    const bool inside = std::abs( camera.x - center.x ) < 6 &&
-                        std::abs( camera.y - center.y ) < 6;
-    if ( !inside )
+    if ( roofVisible( center, camera ) )
     {
       // Trial two roof families on the existing house instances. Asset
       // selection remains explicit here until level authoring is designed.
@@ -1156,7 +1209,8 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
   actor( queue, p, facing, phase, saw, m_sawLength,
          std::lerp( m_previousSawHeight, m_sawHeight, alpha ),
          std::lerp( m_previousDeploy, m_deploy, alpha ), m_cutting );
-  m_effects.draw(queue,m_damageRegistry,alpha);
+  const auto hiddenOwner = roofVisible( farmhouseCenter, p ) ? engine::ObjectId{} : farmhouseId;
+  m_effects.draw( queue, m_damageRegistry, alpha, hiddenOwner );
   if (m_showColliders)
   {
     const auto bounds = view.queryHalf();

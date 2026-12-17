@@ -67,7 +67,8 @@ auto ParticleSystem::random() -> float
   return static_cast<float>(m_seed>>8U)/16777216.0F;
 }
 
-auto ParticleSystem::emit(ParticleType type,glm::vec3 position,int count,float material) -> void
+auto ParticleSystem::emit( ParticleType type, glm::vec3 position, int count,
+                           float material, engine::ObjectId owner ) -> void
 {
   for (int i=0;i<count && m_particles.size()<particleLimit;++i)
   {
@@ -75,7 +76,7 @@ auto ParticleSystem::emit(ParticleType type,glm::vec3 position,int count,float m
     const auto speed=1.0F+random()*(type==ParticleType::Spark?8.0F:4.0F);
     const glm::vec3 velocity{std::cos(angle)*speed,std::sin(angle)*speed,1.0F+random()*5.0F};
     Particle particle{.position=position,.previous=position,.velocity=velocity,.spin=random()*7.0F,
-      .material=material,.type=type};
+      .material=material,.type=type,.owner=owner};
     switch (type)
     {
       case ParticleType::Blood:
@@ -215,7 +216,8 @@ auto ParticleSystem::removeUnsupported(const engine::WorldRegistry& surfaces,eng
   if ( group->second.empty() ) m_attached.erase( group );
 }
 
-auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry& surfaces,float alpha) const -> void
+auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegistry& surfaces,
+                           float alpha, engine::ObjectId hiddenOwner ) const -> void
 {
   const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
   const auto drawMark = [ & ]( const Decal& decal, glm::vec3 position,
@@ -256,6 +258,7 @@ auto ParticleSystem::draw(engine::RenderQueue& queue,const engine::WorldRegistry
   }
   for (const auto& particle : m_particles)
   {
+    if ( hiddenOwner != 0 && particle.owner == hiddenOwner ) continue;
     const auto position=particle.previous+(particle.position-particle.previous)*alpha;
     const auto size=particle.size;
     if ( !view.overlaps( position, glm::vec3{ size * 3.0F } ) ) continue;
@@ -329,7 +332,7 @@ auto ParticleEmitter::advance(ParticleSystem& system,float dt) -> void
   m_carry+=m_rate*dt;
   const auto count=static_cast<int>(m_carry);
   m_carry-=static_cast<float>(count);
-  if (count>0) system.emit(m_type,m_position,count);
+  if (count>0) system.emit(m_type,m_position,count,1.0F,m_owner);
 }
 
 auto LightRegistry::clear() -> void

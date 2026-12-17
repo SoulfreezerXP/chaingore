@@ -45,6 +45,7 @@ private:
     bool damaged{};
     bool glass{};
     bool lamp{};
+    bool wall{};
     glm::vec4 color{.87F,.81F,.71F,0};
   };
   struct Enemy

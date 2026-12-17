@@ -76,6 +76,18 @@ auto main() -> int
   queue.clear();
   effects.draw(queue,surfaces,1.0F);
   require(queue.transparent().size()==5,"Smoke uses the transparent pass after emitter stops");
+  game::ParticleEmitter chimney{ game::ParticleType::Smoke, 10.0F, .5F };
+  chimney.setOwner( 77 );
+  chimney.setPose( { 0, 0, 1 }, 0 );
+  chimney.advance( effects, .5F );
+  effects.update( surfaces, .1F );
+  queue.clear();
+  effects.draw( queue, surfaces, 1.0F, 77 );
+  require( queue.transparent().size() == 5 && effects.particleCount() == 10,
+           "Hidden roof suppresses existing chimney particles only" );
+  queue.clear();
+  effects.draw( queue, surfaces, 1.0F );
+  require( queue.transparent().size() == 10, "Revealed roof restores owner visibility" );
   effects.clear();
   surfaces.insert({.id=2,.position={.65F,0,1.5F},
     .shapes={{.halfExtent={.15F,6,1.5F},.type=engine::CollisionType::NonBlocking}}});
