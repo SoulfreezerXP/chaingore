@@ -2,9 +2,9 @@ name: Build and preview
 
 on:
   push:
-    branches: [test/iso]
+    branches: [main, develop, 'feature/*', 'test/iso']
   pull_request:
-    branches: [test/iso]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -18,8 +18,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      visual_artifact_id: ${{ steps.visual_artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: mymindstorm/setup-emsdk@v14
@@ -30,14 +28,12 @@ jobs:
           wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 22
-          sudo apt-get install -y clang-format-22 clang-tidy-22 python3-pil
+          sudo apt-get install -y clang-format-22 clang-tidy-22
           em++ --version
           clang-format-22 --version
           clang-tidy-22 --version
       - name: Configure
-        run: |
-          /usr/bin/python3 -c 'import PIL'
-          emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Clang-Format (advisory)
         continue-on-error: true
         run: cmake --build build --target format-check
@@ -50,76 +46,40 @@ jobs:
       - name: Static GLB importer tests
         working-directory: build
         run: node static-mesh-tests.js
-      - name: A9 effects and destruction unit tests
+      - name: Effects, destruction and scrolling unit tests
         run: node build/effects-tests.js
       - name: Browser smoke and gameplay test
         run: |
           npm install --no-save playwright pngjs
           npx playwright install --with-deps chromium
-          cp 'assets/CHAINSAW OVERDRIVE.mp3' build/music.mp3
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
       - uses: actions/upload-artifact@v4
-        id: visual_artifact
-        if: ${{ !cancelled() && github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() }}
         continue-on-error: true
         with:
-          name: iso-visual-check
+          name: visual-check
           path: screenshots/
           if-no-files-found: ignore
           retention-days: 1
           compression-level: 0
-      - name: Package ISO preview
-        if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
+      - name: Package verified preview
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
         run: |
           mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de
           cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/f8c3a97b625e41d08e74ac9f136b52de/
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
         with:
           path: dist
 
-  cleanup-visual-artifacts:
-    # Preserve the old archive if a new screenshot upload did not succeed.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request' && needs.build.outputs.visual_artifact_id != '' }}
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    continue-on-error: true
-    permissions:
-      actions: write
-    steps:
-      - name: Keep the newest ISO screenshot archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP_ID: ${{ needs.build.outputs.visual_artifact_id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$KEEP_ID" =~ ^[0-9]+$ ]]
-          endpoint="repos/$GITHUB_REPOSITORY/actions/artifacts"
-          current="$(gh api "$endpoint/$KEEP_ID")"
-          created="$(jq -er '.created_at' <<< "$current")"
-          jq -e '.name == "iso-visual-check" and .workflow_run.head_branch == "test/iso"' <<< "$current" >/dev/null
-          # Complete pagination before deleting. Never touch Pages, build
-          # archives, test results, other branches or newer screenshots.
-          ids="$(gh api --paginate "$endpoint?per_page=100" |
-            jq -r --arg keep "$KEEP_ID" --arg created "$created" '
-              .artifacts[] |
-              select(((.name == "iso-visual-check" and .workflow_run.head_branch == "test/iso")
-                or (.name == "build82-screenshots" and .workflow_run.head_branch == "diagnostics/iso82-screenshots"))
-                and (.id | tostring) != $keep and .created_at < $created) |
-              .id')"
-          while IFS= read -r id; do
-            [[ -z "$id" ]] && continue
-            echo "Deleting superseded ISO screenshot artifact $id"
-            gh api --method DELETE "$endpoint/$id"
-          done <<< "$ids"
-
   preview:
-    if: github.ref == 'refs/heads/test/iso' && github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/test/iso'
     needs: build
     runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

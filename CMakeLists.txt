@@ -44,35 +44,12 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-file(GLOB_RECURSE ART_INPUTS CONFIGURE_DEPENDS
-  "artwork/*" "assets/models/*" "assets/shared_textures/*.png" "tools/*.py"
-  "tests/engine/create_static_mesh_fixtures.py")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ART_INPUTS})
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_iso_assets.py" "${CMAKE_CURRENT_BINARY_DIR}/shared_textures"
-  COMMAND_ERROR_IS_FATAL ANY
-)
+# Finished runtime assets are versioned in the game repository.
+file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/shared_textures/*.png")
+configure_file("assets/CHAINSAW OVERDRIVE.mp3" "${CMAKE_CURRENT_BINARY_DIR}/music.mp3" COPYONLY)
 
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_destruction_fragments.py" "${CMAKE_CURRENT_BINARY_DIR}/destruction-models"
-  COMMAND_ERROR_IS_FATAL ANY
-)
-file(GLOB DESTRUCTION_MODELS "${CMAKE_CURRENT_BINARY_DIR}/destruction-models/*.glb")
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_triposr_models.py" "${CMAKE_CURRENT_BINARY_DIR}/triposr-models"
-  COMMAND_ERROR_IS_FATAL ANY
-)
-set(TRIPOSR_MODELS "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/player.glb" "${CMAKE_CURRENT_BINARY_DIR}/triposr-models/chainsaw.glb")
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/package_model_geometry.py"
-    "${CMAKE_CURRENT_BINARY_DIR}/destruction-models"
-    "${CMAKE_CURRENT_BINARY_DIR}/triposr-models"
-    "${CMAKE_CURRENT_BINARY_DIR}/model-assets"
-  COMMAND_ERROR_IS_FATAL ANY
-)
-file(COPY assets/shared_textures/ DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/shared_textures" FILES_MATCHING PATTERN "*.png")
-file(GLOB_RECURSE MODEL_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/model-assets/*.glb")
 
 set(SOURCES
   src/game/SceneEffects.cpp
@@ -154,6 +131,8 @@ add_custom_command(
 )
 add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Test fixture preparation only; no production assets are generated.
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py" "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures"
   COMMAND_ERROR_IS_FATAL ANY
@@ -227,16 +206,12 @@ target_link_options(game PRIVATE
   -sMAX_WEBGL_VERSION=2
   --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models@/assets/models\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/shared_textures@/assets/shared_textures\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/model-assets@/assets/models\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/shared_textures@/assets/shared_textures\""
   --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
-  ${DESTRUCTION_MODELS}
-  ${TRIPOSR_MODELS}
-  ${MODEL_GENERATED}
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
-  ${ART_INPUTS}
+  ${RUNTIME_ASSETS}
 )

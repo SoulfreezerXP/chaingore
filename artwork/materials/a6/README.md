@@ -1,1 +1,0 @@
-A6 prototype tangent-space OpenGL normal maps. Seven independent procedural relief pattern families, not derived from color, stored in sixteen individually replaceable PNG files. 64x64 source PNGs are upsampled to match each existing color asset. Technical placeholders, not accurately registered artist-authored relief. No relief generation at build or runtime.

@@ -1,3 +1,5 @@
-# Shared textures
+# Shared runtime textures
 
-The existing material preparation script produces the shared PNG pairs into the build directory, mounted here at runtime. Model manifests use ordinary relative paths into this directory. Model-local PNGs can remain beside their manifest and use exactly the same CPU texture store.
+Finished PNG color maps, normal maps and effect textures, checked into Git. Multiple model packages reference these files with ordinary relative paths. Model-local textures remain in the corresponding model directory. TextureStore loads both through the same CPU resource path.
+
+Asset authoring and conversion are performed separately, never during the game build.
