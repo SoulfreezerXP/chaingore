@@ -540,7 +540,7 @@ public:
     visit( glm::mat4{ 1.F }, 1.F,
            [ & ]( const GameObject& node, const glm::mat4& world ) -> void
            {
-             if ( !node.m_collisionEnabled ) return;
+             if ( !node.m_collisionEnabled || ( node.m_shapes.empty() && !node.m_fragments ) ) return;
              auto collider = node.collisionInWorld( world );
              if ( !collider ) valid = false;
              else if ( !collider->shapes.empty() )

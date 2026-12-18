@@ -60,6 +60,12 @@ auto sweptBounds(const CompoundCollider& object,glm::vec3 delta={}) -> SpatialBo
   }
   return result;
 }
+auto intersects( SpatialBounds a, SpatialBounds b ) -> bool
+{
+  return a.minimum.x <= b.maximum.x && a.maximum.x >= b.minimum.x &&
+         a.minimum.y <= b.maximum.y && a.maximum.y >= b.minimum.y &&
+         a.minimum.z <= b.maximum.z && a.maximum.z >= b.minimum.z;
+}
 auto radius(const Box& box,glm::vec3 axis) -> float
 {
   return std::abs(glm::dot(box.axes[0],axis))*box.half.x+
@@ -194,7 +200,7 @@ auto CollisionHandler::checkOverlap( const CompoundCollider& source, CollisionQu
     if (owner==source.id) continue;
     for (const auto& other : colliders(owner,query))
     {
-    if (other.id==source.id) continue;
+    if (other.id==source.id || !intersects(area,sweptBounds(other))) continue;
     for (std::size_t i=0;i<source.shapes.size();++i)
     {
       const auto& moving=source.shapes.at(i);
@@ -243,7 +249,7 @@ auto CollisionHandler::checkMovement( const CompoundCollider& source, glm::vec3 
     if (owner==source.id) continue;
     for (const auto& other : colliders(owner,query))
     {
-    if (other.id==source.id) continue;
+    if (other.id==source.id || !intersects(area,sweptBounds(other))) continue;
     ++result.candidates;
     for (std::size_t i=0;i<source.shapes.size();++i)
     {

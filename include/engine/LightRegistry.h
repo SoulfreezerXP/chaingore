@@ -22,7 +22,7 @@ public:
   {
     return m_lights.contains( id );
   }
-  [[nodiscard]] auto submit(RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t;
+  [[nodiscard]] auto submit(RenderQueue& queue) const -> std::size_t;
 
 private:
   SpatialGrid m_index;

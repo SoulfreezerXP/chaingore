@@ -165,6 +165,7 @@ add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.c
   src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp src/engine/LightRegistry.cpp)
 target_include_directories(collision-tests PRIVATE include)
 target_link_libraries(collision-tests PRIVATE glm::glm)
+target_compile_options(collision-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
 add_executable(effects-tests
   tests/effects.cpp tests/scrolling.cpp

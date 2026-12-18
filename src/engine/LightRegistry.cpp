@@ -41,11 +41,10 @@ auto LightRegistry::erase(ObjectId id) -> void
   m_lights.erase(id);
 }
 
-auto LightRegistry::submit(RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t
+auto LightRegistry::submit(RenderQueue& queue) const -> std::size_t
 {
-  auto camera = queue.camera();
-  camera.target = cameraCenter;
-  const CameraView view{ camera, queue.aspectRatio() };
+  const CameraView view{ queue.camera(), queue.aspectRatio() };
+  const auto cameraCenter = view.center();
   const auto viewHalf = view.queryHalf();
   const auto minimum=cameraCenter-viewHalf;
   const auto maximum=cameraCenter+viewHalf;

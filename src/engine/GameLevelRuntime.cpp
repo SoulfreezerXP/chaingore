@@ -284,7 +284,7 @@ auto GameLevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
     if ( entry.dynamicLights ) syncLights( *entry.changes->root, queue.alpha() );
   }
   queue.setAmbient( m_level->ambientLight() );
-  return m_lights.submit( queue, queue.camera().target );
+  return m_lights.submit( queue );
 }
 
 auto GameLevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void

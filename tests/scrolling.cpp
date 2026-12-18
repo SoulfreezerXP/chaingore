@@ -6,7 +6,9 @@
 #include <memory>
 #include <vector>
 
+#include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
+#include "engine/LevelRegistry.h"
 #include "engine/Engine.h"
 #include "engine/GameObject.h"
 #include "engine/GameLevel.h"
@@ -80,8 +82,13 @@ extern "C" auto recordCollisionState( unsigned int, unsigned int, int ) -> void
 auto testScrolling() -> void
 {
   using engine::Key;
-  engine::SceneIndex index;
-  engine::GameObject room, chair;
+  engine::GameLevel roomLevel;
+  engine::LevelRegistry roomRegistry;
+  engine::SceneIndex index{ roomRegistry };
+  engine::CollisionHandler roomCollisions{ roomLevel, roomRegistry };
+  auto roomOwner = std::make_shared<engine::GameObject>();
+  auto& room = *roomOwner;
+  engine::GameObject chair;
   room.setId( 100 );
   chair.setId( 101 );
   chair.setPosition( { 40, 0, 0 } );
@@ -89,27 +96,33 @@ auto testScrolling() -> void
   chair.setCollision( { { .halfExtent = { .5F, .5F, .5F } } } );
   room.attach( std::move( chair ) );
   room.setPosition( { -40, 0, 0 } );
+  check( roomLevel.addGameObject( roomOwner ), "Register room owner" );
   const engine::CameraView origin{ {}, 1.F };
   index.sync( room, {}, { 1, 1, 1 }, engine::UpdateMode::Nearby );
-  engine::WorldRegistry roomCollisions;
-  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
-  check( roomCollisions.objects().at( 101 ).position == glm::vec3{ 0.F },
+  roomRegistry.set( room.id(), *index.find( room.id() ) );
+  const auto initialColliders = roomCollisions.colliders( room.id(), engine::CollisionQuery::Movement );
+  check( initialColliders.size() == 1 && initialColliders.front().id == 101 &&
+             initialColliders.front().position == glm::vec3{ 0.F },
          "Child collider is registered at its composed world pose" );
   check( index.drawList( origin ).visible.size() == 1 &&
              index.updates( origin ).size() == 1,
          "Child bounds select their owner once" );
   room.setRotation( { 3.14159265F, 0, 0 } );
   index.sync( room, {}, { 1, 1, 1 }, engine::UpdateMode::Nearby );
+  roomRegistry.set( room.id(), *index.find( room.id() ) );
   check( index.drawList( origin ).visible.empty() &&
              index.updates( origin ).empty(),
          "Moved group removes old registration" );
-  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
-  check( std::abs( roomCollisions.objects().at( 101 ).position.x + 80.F ) < .001F &&
-             roomCollisions.candidates( { -1, -1, -1 }, { 1, 1, 1 } ).empty(),
+  const auto rotatedColliders = roomCollisions.colliders( room.id(), engine::CollisionQuery::Movement );
+  check( rotatedColliders.size() == 1 && rotatedColliders.front().id == 101 &&
+             std::abs( rotatedColliders.front().position.x + 80.F ) < .001F &&
+             roomRegistry.candidates( { -1, -1, -1 }, { 1, 1, 1 } ).empty(),
          "Rotated owner updates child collision and removes old membership" );
   room.clearAttachments();
-  roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
-  check( roomCollisions.objects().empty(), "Detached children leave the owner registration" );
+  index.sync( room, {}, { 1, 1, 1 }, engine::UpdateMode::Nearby );
+  roomRegistry.set( room.id(), *index.find( room.id() ) );
+  check( roomCollisions.colliders( room.id(), engine::CollisionQuery::Movement ).empty(),
+         "Detached children leave the owner registration" );
   engine::Engine engine{ nullptr };
   {
     auto level = std::make_shared<engine::GameLevel>();
@@ -146,7 +159,7 @@ auto testScrolling() -> void
     check( engine.activateLevel( next ), "Reactivate shared root" );
     check( next->removeGameObject( *body ), "Remove active root" );
     body->setPosition( { 30, 0, 0 } );
-    check( engine.damageSurfaces().find( body->id() ) == nullptr, "Removed object is not indexed" );
+    check( !engine.damageSurfaces().find( body->id() ), "Removed object is not indexed" );
     engine.deactivateLevel();
   }
   std::vector<engine::ModelRef> resources;

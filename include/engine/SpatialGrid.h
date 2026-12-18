@@ -32,13 +32,15 @@ public:
 
   auto set( ObjectId id, SpatialBounds bounds ) -> void
   {
-    auto membership = cells( bounds.minimum, bounds.maximum );
     auto found = m_entries.find( id );
-    if ( found != m_entries.end() && found->second.cells == membership )
+    if ( found != m_entries.end() &&
+         glm::floor( found->second.bounds.minimum / cellSize ) == glm::floor( bounds.minimum / cellSize ) &&
+         glm::floor( found->second.bounds.maximum / cellSize ) == glm::floor( bounds.maximum / cellSize ) )
     {
       found->second.bounds = bounds;
       return;
     }
+    auto membership = cells( bounds.minimum, bounds.maximum );
     erase( id );
     for ( const auto& cell : membership ) m_cells[cell].push_back( id );
     m_entries.emplace( id, Entry{ .bounds = bounds, .cells = std::move( membership ) } );
