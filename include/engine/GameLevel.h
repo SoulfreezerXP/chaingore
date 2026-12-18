@@ -22,7 +22,7 @@ public:
   GameLevel( GameLevel&& ) = delete;
   auto operator=( GameLevel&& ) -> GameLevel& = delete;
 
-  auto addGameObject( std::shared_ptr<GameObject> object ) -> bool;
+  auto addGameObject( const std::shared_ptr<GameObject>& object ) -> bool;
   auto removeGameObject( const GameObject& object ) -> bool;
   [[nodiscard]] auto object( ObjectId id ) -> GameObject&;
   [[nodiscard]] auto object( ObjectId id ) const -> const GameObject&;

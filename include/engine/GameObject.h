@@ -122,7 +122,7 @@ public:
     if ( m_level || other.m_level ) std::terminate();
     m_change = std::move( other.m_change );
     m_updateMode = other.m_updateMode;
-    m_visualBounds = std::move( other.m_visualBounds );
+    m_visualBounds = other.m_visualBounds;
     m_damageQuery = other.m_damageQuery;
     m_sceneVisible = other.m_sceneVisible;
     m_collisionEnabled = other.m_collisionEnabled;
@@ -137,12 +137,12 @@ public:
     m_rotation = other.m_rotation;
     m_scale = other.m_scale;
     m_tint = other.m_tint;
-    m_primitive = std::move( other.m_primitive );
+    m_primitive = other.m_primitive;
     m_model = std::move( other.m_model );
     m_shapes = std::move( other.m_shapes );
     m_fragments = std::move( other.m_fragments );
     m_destruction = std::move( other.m_destruction );
-    m_light = std::move( other.m_light );
+    m_light = other.m_light;
     m_attachments = std::move( other.m_attachments );
     return *this;
   }
@@ -186,7 +186,7 @@ public:
   }
   auto setId( ObjectId value ) -> void
   {
-    if ( !m_level && !m_change ) m_id = value;
+    if ( !m_level && ( !m_change || !m_change->pending ) ) m_id = value;
   }
   [[nodiscard]] auto position() const -> const glm::vec3&
   {
@@ -546,7 +546,7 @@ private:
   friend class GameLevelRuntime;
   friend class GameLevel;
 
-  enum class Change : unsigned
+  enum class Change : std::uint8_t
   {
     Translation = 1U,
     RootPose = 2U,

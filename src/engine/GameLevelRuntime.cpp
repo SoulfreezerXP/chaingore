@@ -38,7 +38,9 @@ GameLevelRuntime::~GameLevelRuntime()
     item.second.changes->pending = nullptr;
     item.second.changes->root = nullptr;
   }
-  for ( const auto& item : m_level->m_objects ) item.second->bindChanges( {} );
+  // Descendants share the disarmed record. They can safely retain it until
+  // rebinding or destruction; no traversal allocation is needed in teardown.
+  for ( const auto& item : m_level->m_objects ) item.second->m_change.reset();
   m_level->m_runtime = nullptr;
 }
 

@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <glm/ext/vector_float3.hpp>
-#include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <numbers>
 #include <utility>

@@ -1,7 +1,6 @@
 #include "engine/GameLevel.h"
 
 #include <memory>
-#include <utility>
 
 #include "engine/CollisionHandler.h"
 #include "engine/GameObject.h"
@@ -14,16 +13,17 @@ GameLevel::~GameLevel()
   for ( auto& entry : m_objects ) entry.second->m_level = nullptr;
 }
 
-auto GameLevel::addGameObject( std::shared_ptr<GameObject> object ) -> bool
+auto GameLevel::addGameObject( const std::shared_ptr<GameObject>& object ) -> bool
 {
-  if ( !object || object->m_level || object->m_change ) return false;
+  if ( !object || object->m_level ||
+       ( object->m_change && object->m_change->pending ) ) return false;
   if ( object->id() == 0U )
   {
     while ( m_objects.contains( m_nextId ) ) ++m_nextId;
     object->setId( m_nextId++ );
   }
   const auto id = object->id();
-  auto [ it, inserted ] = m_objects.try_emplace( id, std::move( object ) );
+  auto [ it, inserted ] = m_objects.try_emplace( id, object );
   if ( !inserted ) return false;
   auto& root = *it->second;
   root.m_level = this;
