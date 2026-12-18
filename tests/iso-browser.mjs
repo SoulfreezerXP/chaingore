@@ -67,10 +67,10 @@ try {
   const submissionProfile=await page.evaluate(async()=>{
     const proto=WebGL2RenderingContext.prototype;
     const methods=['drawArraysInstanced','drawElementsInstanced','bindTexture',
-      'bindBufferBase','bufferData','bufferSubData','texSubImage3D','generateMipmap'];
+      'bindBufferBase','bufferData','bufferSubData','texSubImage2D','texSubImage3D','generateMipmap'];
     const originals=new Map();
     const counts={draws:0,instances:0,arrayTextureBinds:0,uniformBufferBinds:0,
-      uniformWrites:0,instanceWrites:0,textureUploads:0,mipmaps:0};
+      uniformWrites:0,instanceWrites:0,materialTableUploads:0,textureUploads:0,mipmaps:0};
     for(const name of methods) {
       const original=proto[name];
       originals.set(name,original);
@@ -85,6 +85,7 @@ try {
             if(args[0]===this.UNIFORM_BUFFER)counts.uniformWrites++;
             if(args[0]===this.ARRAY_BUFFER)counts.instanceWrites++;
             break;
+          case 'texSubImage2D':counts.materialTableUploads++;break;
           case 'texSubImage3D':counts.textureUploads++;break;
           case 'generateMipmap':counts.mipmaps++;break;
         }

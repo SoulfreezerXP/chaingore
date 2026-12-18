@@ -48,11 +48,11 @@ flat out highp uvec2 vMaterial;
 // Resolve the common material payload per vertex, not per fragment.
 flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
 uniform mat4 uViewProjection;
-struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
-  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
-  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
-  vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style styles[64];};
+// One RGBA32F texel per material field; integer addressing, no filtering.
+uniform highp sampler2D uMaterialTable;
+vec4 materialField(uint row,int field){
+  return texelFetch(uMaterialTable,ivec2(field,int(row)),0);
+}
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -74,28 +74,34 @@ void main(){
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
-  Style style=styles[int(iStyle)];
+  uint row=iStyle;
+  vec4 mapping=materialField(row,1);
   uint side=0u;
-  if(style.mapping.w>.5&&aNormal.z<.5){style=styles[int(iStyle)+1];side=1u;}
-  vMaterial=uvec2(iStyle+side,side);
-  vLayers=style.layers;
-  vLighting=vec4(style.lighting.xyz,style.mapping.x);
-  vBlend=style.blend;
-  vColorRegion=style.colorRegion;
-  vNormalRegion=style.normalRegion;
-  vBaseColor=style.baseColor;
-  vWrapFade=vec4(style.wrap.xy,style.fade.xy);
-  float rate=style.mapping.z;
-  if(style.mapping.y==1.){
+  if(mapping.w>.5&&aNormal.z<.5){
+    side=1u;
+    row+=1u;
+    mapping=materialField(row,1);
+  }
+  vMaterial=uvec2(row,side);
+  vLayers=materialField(row,0);
+  vLighting=vec4(materialField(row,3).xyz,mapping.x);
+  vBlend=materialField(row,4);
+  vColorRegion=materialField(row,5);
+  vNormalRegion=materialField(row,6);
+  vBaseColor=materialField(row,7);
+  vWrapFade=vec4(materialField(row,8).xy,materialField(row,13).xy);
+  float rate=mapping.z;
+  if(mapping.y==1.){
     vec3 n=abs(vNormal);
     vUV=(n.z>.5?vWorld.xy:(n.x>.5?vWorld.yz:vWorld.xz))*rate;
-  }else if(style.mapping.y==2.&&abs(vNormal.z)>.95)vUV=vWorld.xy*rate;
-  else if(style.mapping.y==3.){
+  }else if(mapping.y==2.&&abs(vNormal.z)>.95)vUV=vWorld.xy*rate;
+  else if(mapping.y==3.){
     vec3 n=abs(aNormal);
     vec2 span=n.z>.5?iScale.xy:(n.x>.5?iScale.yz:iScale.xz);
     vUV=aUV*max(span*rate,vec2(1.));
   }
-  vUV=style.uv.xy+vUV*style.uv.zw;
+  vec4 uv=materialField(row,2);
+  vUV=uv.xy+vUV*uv.zw;
   vColor=iColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
@@ -113,11 +119,11 @@ flat in vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWra
 uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
 uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
 uniform bool uNormalEnabled;
-struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
-  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
-  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
-  vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style styles[64];};
+// One RGBA32F texel per material field; integer addressing, no filtering.
+uniform highp sampler2D uMaterialTable;
+vec4 materialField(uint row,int field){
+  return texelFetch(uMaterialTable,ivec2(field,int(row)),0);
+}
 const float TERRAIN=1.,VERTICAL_BLEND=2.,FLAME=3.,SMOKE=4.,GLASS=5.,STAIN=6.;
 vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer,vec2 uv,vec2 wrapMode){
   if(region.z==1.&&region.w==1.){
@@ -217,26 +223,25 @@ void main(){
   float weight=0.;
 
   if(vLayer==TERRAIN&&geometricNormal.z>.95){
-    Style style=styles[int(vMaterial.x)];
     // Fade the original courtyard into branching dirt tracks in world space.
-    vec2 maskUV=(vWorld.xy+style.maskMapping.xy)/style.maskMapping.zw;
+    vec4 maskMapping=materialField(vMaterial.x,12);
+    vec2 maskUV=(vWorld.xy+maskMapping.xy)/maskMapping.zw;
     vec2 world=vWorld.xy;
     float outer=smoothstep(vWrapFade.z,vWrapFade.w,max(abs(world.x),abs(world.y)));
     vec2 tracks=abs(world+1.5*sin(world.yx*.14));
     float edge=.26*sin(world.x*3.1)*cos(world.y*2.7);
     float path=1.-smoothstep(1.1,2.4,min(tracks.x,tracks.y)+edge);
-    weight=mix(samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
+    weight=mix(samplePair(uBlendMask,uSideBlendMask,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
   }else if(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5){
-    Style style=styles[int(vMaterial.x)];
     // World-aligned wall masks stay fixed when the destructible spans split.
-    vec2 maskUV=(vec2(vUV.x,vWorld.z)+style.maskMapping.xy)/style.maskMapping.zw;
-    weight=samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(0.,1.)).r;
+    vec4 maskMapping=materialField(vMaterial.x,12);
+    vec2 maskUV=(vec2(vUV.x,vWorld.z)+maskMapping.xy)/maskMapping.zw;
+    weight=samplePair(uBlendMask,uSideBlendMask,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(0.,1.)).r;
 
   }
   if((vLayer==TERRAIN&&geometricNormal.z>.95)||(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5)){
-    Style style=styles[int(vMaterial.x)];
-    vec3 otherColor=samplePair(uSecondary,uSideSecondary,style.secondaryRegion,vBlend.x,vUV,vWrapFade.xy).rgb;
-    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,style.secondaryNormalRegion,vBlend.y,vUV,vWrapFade.xy).rgb*2.-1.;
+    vec3 otherColor=samplePair(uSecondary,uSideSecondary,materialField(vMaterial.x,9),vBlend.x,vUV,vWrapFade.xy).rgb;
+    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,materialField(vMaterial.x,10),vBlend.y,vUV,vWrapFade.xy).rgb*2.-1.;
     surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
     otherNormal.xy*=vBlend.w;
     bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
@@ -495,7 +500,7 @@ auto OpenGLRenderer::resolveMaterial( const Material& material )
 auto OpenGLRenderer::materialSlot( const Material& material )
     -> std::optional<MaterialSlot>
 {
-  // CPU resources are immutable after SceneAssets::load and outlive the backend.
+  // CPU resources are immutable after game asset loading and outlive the backend.
   if ( const auto found = m_materialSlots.find( &material ); found != m_materialSlots.end() )
     return found->second;
   const auto primary = resolveMaterial( material );
@@ -529,22 +534,16 @@ auto OpenGLRenderer::materialSlot( const Material& material )
   if ( groupIndex == m_materialGroups.size() )
   {
     MaterialGroup group;
-    glGenBuffers( 1, &group.buffer );
-    glBindBuffer( GL_UNIFORM_BUFFER, group.buffer );
-    glBufferData( GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>( stylesPerGroup * sizeof( Binding ) ),
-                  nullptr, GL_STATIC_DRAW );
-    if ( glGetError() != GL_NO_ERROR )
-    {
-      glDeleteBuffers( 1, &group.buffer );
-      return {};
-    }
+    group.table = createMaterialTable();
+    if ( !group.table ) return {};
     m_materialGroups.push_back( group );
   }
   auto& group = m_materialGroups.at( groupIndex );
   const std::array styles{ primary->style, side ? side->style : Binding{} };
-  glBindBuffer( GL_UNIFORM_BUFFER, group.buffer );
-  glBufferSubData( GL_UNIFORM_BUFFER, static_cast<GLintptr>( group.used * sizeof( Binding ) ),
-                   static_cast<GLsizeiptr>( sizeof( styles ) ), styles.data() );
+  bindMaterialTable( group.table );
+  glTexSubImage2D( GL_TEXTURE_2D, 0, 0, static_cast<GLint>( group.used ),
+                   styleFields, static_cast<GLsizei>( styles.size() ),
+                   GL_RGBA, GL_FLOAT, styles.data() );
   if ( glGetError() != GL_NO_ERROR ) return {};
   for ( std::size_t i = 0; i < handles.size(); ++i )
     if ( handles.at( i ) ) group.handles.at( i ) = handles.at( i );
@@ -565,16 +564,38 @@ auto OpenGLRenderer::surfaceSlot( MaterialID id ) -> std::optional<MaterialSlot>
   return materialSlot( m_surfaces.at( id ) );
 }
 
+auto OpenGLRenderer::bindMaterialTable( GLuint table ) -> void
+{
+  // Uploads need the active unit even when the binding is unchanged.
+  glActiveTexture( GL_TEXTURE11 );
+  if ( m_boundMaterialTable == table ) return;
+  glBindTexture( GL_TEXTURE_2D, table );
+  m_boundMaterialTable = table;
+}
+
+auto OpenGLRenderer::createMaterialTable() -> GLuint
+{
+  GLuint table{};
+  glGenTextures( 1, &table );
+  bindMaterialTable( table );
+  glTexStorage2D( GL_TEXTURE_2D, 1, GL_RGBA32F, styleFields,
+                  static_cast<GLsizei>( stylesPerGroup ) );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+  if ( glGetError() == GL_NO_ERROR ) return table;
+  glDeleteTextures( 1, &table );
+  m_boundMaterialTable = 0;
+  return 0;
+}
+
 auto OpenGLRenderer::bindGroup( std::size_t index ) -> void
 {
   // Resolve-on-demand may have uploaded a new complete array layer.
   m_textureAtlas.generateMipmaps();
   const auto& group = m_materialGroups.at( index );
-  if ( m_boundStyles != group.buffer )
-  {
-    glBindBufferBase( GL_UNIFORM_BUFFER, 0, group.buffer );
-    m_boundStyles = group.buffer;
-  }
+  if ( m_boundMaterialTable != group.table ) bindMaterialTable( group.table );
   constexpr std::array<GLenum, 10> units{ GL_TEXTURE0, GL_TEXTURE1, GL_TEXTURE3,
       GL_TEXTURE4, GL_TEXTURE5, GL_TEXTURE6, GL_TEXTURE7, GL_TEXTURE8,
       GL_TEXTURE9, GL_TEXTURE10 };
@@ -799,6 +820,7 @@ auto OpenGLRenderer::initialize() -> bool
   glAttachShader( m_program, fs );
   std::cout << "[startup] Main shader program link\n" << std::flush;
   glLinkProgram( m_program );
+  std::cout << "[startup] Main glLinkProgram returned; checking link status\n" << std::flush;
   glDeleteShader( vs );
   glDeleteShader( fs );
   GLint linked{};
@@ -828,16 +850,14 @@ auto OpenGLRenderer::initialize() -> bool
                  static_cast<GLint>( unit ) );
   m_textureAtlas.initialize();
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
-  glGenBuffers( 1, &m_styles );
-  glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
+  glUniform1i( glGetUniformLocation( m_program, "uMaterialTable" ), 11 );
+  m_defaultMaterialTable = createMaterialTable();
+  if ( !m_defaultMaterialTable ) return false;
   const std::array<Binding, stylesPerGroup> initialStyles{};
-  glBufferData( GL_UNIFORM_BUFFER,
-                static_cast<GLsizeiptr>( sizeof( initialStyles ) ),
-                initialStyles.data(), GL_DYNAMIC_DRAW );
-  glBindBufferBase( GL_UNIFORM_BUFFER, 0, m_styles );
-  m_boundStyles = m_styles;
-  glUniformBlockBinding( m_program,
-                         glGetUniformBlockIndex( m_program, "Styles" ), 0 );
+  glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, styleFields,
+                   static_cast<GLsizei>( stylesPerGroup ), GL_RGBA, GL_FLOAT,
+                   initialStyles.data() );
+  if ( glGetError() != GL_NO_ERROR ) return false;
 
   initializeBatch( m_box, boxMesh() );
   initializeBatch( m_sphere, sphereMesh() );
@@ -864,9 +884,8 @@ auto OpenGLRenderer::initialize() -> bool
   {
     return false;
   }
-  glUniformBlockBinding( m_depthProgram,
-                         glGetUniformBlockIndex( m_depthProgram, "Styles" ), 0 );
   glUseProgram( m_depthProgram );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uMaterialTable" ), 11 );
   m_maskEnabled = glGetUniformLocation( m_depthProgram, "uMaskEnabled" );
   glUniform1i( m_maskEnabled, 0 );
   glUniform1i( glGetUniformLocation( m_depthProgram, "uAlbedo" ), 0 );
@@ -1017,14 +1036,14 @@ auto OpenGLRenderer::terminate() -> void
     }
   }
   m_models.clear();
-  for ( const auto& group : m_materialGroups ) glDeleteBuffers( 1, &group.buffer );
+  for ( const auto& group : m_materialGroups ) glDeleteTextures( 1, &group.table );
   m_materialGroups.clear();
   m_materialSlots.clear();
   m_primitiveRuns.clear();
   m_drawInstances.clear();
-  m_boundStyles = 0;
+  m_boundMaterialTable = 0;
   m_textureAtlas.terminate();
-  glDeleteBuffers( 1, &m_styles );
+  glDeleteTextures( 1, &m_defaultMaterialTable );
   glDeleteProgram( m_program );
   glDeleteProgram( m_depthProgram );
   glDeleteFramebuffers( 1, &m_shadowFramebuffer );
@@ -1036,7 +1055,7 @@ auto OpenGLRenderer::terminate() -> void
   m_depthProgram = 0;
   m_shadowFramebuffer = 0;
   m_shadowTexture = 0;
-  m_styles = 0;
+  m_defaultMaterialTable = 0;
   m_meshUploads = 0;
   m_program = 0;
 }

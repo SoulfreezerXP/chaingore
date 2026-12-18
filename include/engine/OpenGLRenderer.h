@@ -78,10 +78,10 @@ private:
     Binding style;
     std::array<TextureAtlas::Region, 5> textures;
   };
-  // Two styles per material (primary/side). Fits the guaranteed 16 KiB
-  // WebGL2 uniform-block limit. More groups are allocated on demand.
+  // One RGBA32F texel per Binding field, two rows per material (primary/side).
+  // Groups retain their existing logical slots and compatible image arrays.
+  static constexpr GLsizei styleFields = 14;
   static constexpr std::size_t stylesPerGroup = 64;
-  static_assert( stylesPerGroup * sizeof( Binding ) <= 16384U );
   struct MaterialSlot
   {
     std::size_t group{};
@@ -89,7 +89,7 @@ private:
   };
   struct MaterialGroup
   {
-    GLuint buffer{};
+    GLuint table{};
     std::array<GLuint, 10> handles{};
     std::size_t used{};
   };
@@ -102,8 +102,8 @@ private:
   std::vector<MaterialGroup> m_materialGroups;
   std::vector<DrawInstance> m_drawInstances;
   std::vector<std::vector<DrawInstance>> m_primitiveRuns;
-  GLuint m_styles{};
-  GLuint m_boundStyles{};
+  GLuint m_defaultMaterialTable{};
+  GLuint m_boundMaterialTable{};
   std::size_t m_meshUploads{};
   bool m_firstFrame{ true };
   auto initializeModel( ModelID id ) -> bool;
@@ -113,6 +113,8 @@ private:
   [[nodiscard]] auto materialSlot( const Material& material )
       -> std::optional<MaterialSlot>;
   [[nodiscard]] auto surfaceSlot( MaterialID id ) -> std::optional<MaterialSlot>;
+  [[nodiscard]] auto createMaterialTable() -> GLuint;
+  auto bindMaterialTable( GLuint table ) -> void;
   auto bindGroup( std::size_t group ) -> void;
   static auto appendInstance( std::vector<DrawInstance>& destination,
                               const Instance& instance, std::uint32_t style ) -> void;

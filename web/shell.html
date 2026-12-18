@@ -267,13 +267,34 @@ var Module = {
   },
   onAbort(reason) { window.tcmStartupRecord('ABORT: ' + reason); },
   setStatus(text) {
-    if (text) window.tcmStartupRecord(text);
+    if (text) window.tcmDownloadStatus(text);
   }
 };
 (() => {
   const key = 'tcm-startup-report';
   const lines = [];
   let finished = false;
+  let latestDownload = '';
+  let lastDownloadLog = -Infinity;
+  // Emscripten's loaded count is decoded bytes; Content-Length can be
+  // compressed bytes. Never divide the two, and avoid a synchronous storage
+  // write for each incoming chunk.
+  window.tcmDownloadStatus = text => {
+    const match = /^Downloading data\.\.\. \((\d+)\/\d+\)$/.exec(text);
+    if (match) {
+      latestDownload = 'Downloading data... ' + (Number(match[1]) / 1048576).toFixed(2) + ' MiB received (decoded)';
+      if (performance.now() - lastDownloadLog >= 250) {
+        lastDownloadLog = performance.now();
+        window.tcmStartupRecord(latestDownload);
+      }
+      return;
+    }
+    if (latestDownload) {
+      window.tcmStartupRecord(latestDownload);
+      latestDownload = '';
+    }
+    window.tcmStartupRecord(text);
+  };
   window.tcmStartupRecord = text => {
     if (finished) return;
     lines.push(performance.now().toFixed(0) + ' ms  ' + text);
