@@ -1,4 +1,5 @@
 name: Build and preview
+run-name: '${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}'
 
 on:
   push:
@@ -6,6 +7,16 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Build mode (develop/main always Full)'
+        type: choice
+        options: [quick, full]
+        default: quick
+        required: true
+
+env:
+  BUILD_MODE: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }}
 
 permissions:
   contents: read
@@ -24,6 +35,7 @@ jobs:
         with:
           version: '4.0.21'
       - name: Install LLVM quality tools
+        if: env.BUILD_MODE == 'Full'
         run: |
           wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
@@ -33,11 +45,16 @@ jobs:
           clang-format-22 --version
           clang-tidy-22 --version
       - name: Configure
-        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: |
+          tidy=OFF
+          if [ "$BUILD_MODE" = Full ]; then tidy=ON; fi
+          emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TIDY_CHECK=$tidy
       - name: Clang-Format (advisory)
+        if: env.BUILD_MODE == 'Full'
         continue-on-error: true
         run: cmake --build build --target format-check
       - name: Clang-Tidy
+        if: env.BUILD_MODE == 'Full'
         run: cmake --build build --target tidy-check
       - name: Compile and link
         run: cmake --build build --parallel
@@ -48,14 +65,22 @@ jobs:
         run: node static-mesh-tests.js
       - name: Effects, destruction and scrolling unit tests
         run: node build/effects-tests.js
-      - name: Browser smoke and gameplay test
+      - name: Install browser test dependencies
         run: |
           npm install --no-save playwright pngjs
           npx playwright install --with-deps chromium
+      - name: Browser smoke test (Quick)
+        if: env.BUILD_MODE == 'Quick'
+        run: |
+          python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
+          node tests/iso-smoke.mjs
+      - name: Browser gameplay regression (Full)
+        if: env.BUILD_MODE == 'Full'
+        run: |
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.BUILD_MODE == 'Full' }}
         continue-on-error: true
         with:
           name: visual-check
@@ -63,7 +88,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
           compression-level: 0
-      - name: Package verified preview
+      - name: Package preview
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de

@@ -15,7 +15,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_program(CLANG_FORMAT NAMES clang-format-22 clang-format)
-find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
+option(ENABLE_TIDY_CHECK "Require strict Clang-Tidy before building the game" ON)
+if(ENABLE_TIDY_CHECK)
+  find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
+endif()
 
 include(FetchContent)
 set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -117,28 +120,30 @@ if(CLANG_FORMAT)
   add_custom_target(format-check DEPENDS "${FORMAT_STAMP}")
 endif()
 
-execute_process(
-  COMMAND "${CMAKE_CXX_COMPILER}" --cflags
-  OUTPUT_VARIABLE EMSCRIPTEN_CLANG_FLAGS
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  COMMAND_ERROR_IS_FATAL ANY
-)
-separate_arguments(EMSCRIPTEN_CLANG_FLAGS NATIVE_COMMAND "${EMSCRIPTEN_CLANG_FLAGS}")
-set(TIDY_COMMAND "${CLANG_TIDY}")
-foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
-  list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
-endforeach()
+if(ENABLE_TIDY_CHECK)
+  execute_process(
+    COMMAND "${CMAKE_CXX_COMPILER}" --cflags
+    OUTPUT_VARIABLE EMSCRIPTEN_CLANG_FLAGS
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY
+  )
+  separate_arguments(EMSCRIPTEN_CLANG_FLAGS NATIVE_COMMAND "${EMSCRIPTEN_CLANG_FLAGS}")
+  set(TIDY_COMMAND "${CLANG_TIDY}")
+  foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
+    list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
+  endforeach()
 
-add_custom_command(
-  OUTPUT "${TIDY_STAMP}"
-  COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
-  COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
-  DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
-          "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
-  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-  VERBATIM
-)
-add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
+  add_custom_command(
+    OUTPUT "${TIDY_STAMP}"
+    COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
+    COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
+    DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
+            "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM
+  )
+  add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
+endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # Test fixture preparation only; no production assets are generated.
@@ -176,7 +181,9 @@ target_link_libraries(effects-tests PRIVATE glm::glm cgltf_impl nlohmann_json::n
 target_compile_options(effects-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_options(effects-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng)
 add_executable(game ${SOURCES} ${HEADERS})
-add_dependencies(game tidy-check)
+if(ENABLE_TIDY_CHECK)
+  add_dependencies(game tidy-check)
+endif()
 target_include_directories(game PRIVATE include)
 target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json cgltf_impl)
 set_target_properties(game PROPERTIES
