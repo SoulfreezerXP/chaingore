@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: mymindstorm/setup-emsdk@v14
+      - uses: actions/checkout@v6
+      - uses: emscripten-core/setup-emsdk@v15
         with:
           version: '4.0.21'
       - name: Install LLVM quality tools
@@ -54,7 +54,7 @@ jobs:
           npx playwright install --with-deps chromium
           python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
           node tests/iso-browser.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
@@ -68,7 +68,7 @@ jobs:
         run: |
           mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de
           cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 web/startup-report.html dist/f8c3a97b625e41d08e74ac9f136b52de/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:
           path: dist
@@ -87,5 +87,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment

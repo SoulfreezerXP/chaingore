@@ -44,14 +44,15 @@ layout(location=5) in vec3 iRotation;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
 layout(location=12) in uint iStyle;
-flat out highp uint vStyle;
+flat out highp uvec2 vMaterial;
+// Resolve the common material payload per vertex, not per fragment.
+flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
 uniform mat4 uViewProjection;
 struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
   vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
   vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
   vec4 maskMapping;vec4 fade;};
 layout(std140) uniform Styles{Style styles[64];};
-flat out highp int vSide;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
 out vec3 vWorld;
@@ -73,10 +74,17 @@ void main(){
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
-  vStyle=iStyle;
   Style style=styles[int(iStyle)];
-  vSide=0;
-  if(style.mapping.w>.5&&aNormal.z<.5){style=styles[int(iStyle)+1];vSide=1;}
+  uint side=0u;
+  if(style.mapping.w>.5&&aNormal.z<.5){style=styles[int(iStyle)+1];side=1u;}
+  vMaterial=uvec2(iStyle+side,side);
+  vLayers=style.layers;
+  vLighting=vec4(style.lighting.xyz,style.mapping.x);
+  vBlend=style.blend;
+  vColorRegion=style.colorRegion;
+  vNormalRegion=style.normalRegion;
+  vBaseColor=style.baseColor;
+  vWrapFade=vec4(style.wrap.xy,style.fade.xy);
   float rate=style.mapping.z;
   if(style.mapping.y==1.){
     vec3 n=abs(vNormal);
@@ -100,8 +108,8 @@ in vec3 vNormal;
 in vec2 vUV;
 in vec4 vVertexColor;
 flat in vec4 vColor;
-flat in highp int vSide;
-flat in highp uint vStyle;
+flat in highp uvec2 vMaterial;
+flat in vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
 uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
 uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
 uniform bool uNormalEnabled;
@@ -121,7 +129,7 @@ vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer,vec2 uv,vec
 }
 vec4 samplePair(highp sampler2DArray primaryImage,highp sampler2DArray sideImage,
                 vec4 region,float layer,vec2 uv,vec2 wrapMode){
-  if(vSide==0)return sampleImage(primaryImage,region,layer,uv,wrapMode);
+  if(vMaterial.y==0u)return sampleImage(primaryImage,region,layer,uv,wrapMode);
   return sampleImage(sideImage,region,layer,uv,wrapMode);
 }
 uniform sampler2D uShadow;
@@ -144,9 +152,7 @@ float visibility(vec3 n,vec3 key){
   return sum/9.;
 }
 void main(){
-  Style style=styles[int(vStyle)+vSide];
-  float vLayer=style.mapping.x;
-  vec4 vLayers=style.layers,vLighting=style.lighting,vBlend=style.blend;
+  float vLayer=vLighting.w;
   if(vLayer==FLAME){
     vec2 p=vec2(vUV.x*2.-1.,vUV.y);
     float t=vColor.a;
@@ -200,34 +206,37 @@ void main(){
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
-  vec4 texel=vLayers.x<0.?vec4(1.):samplePair(uAlbedo,uSideAlbedo,style.colorRegion,vLayers.x,vUV,style.wrap.xy);
-  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):samplePair(uNormal,uSideNormal,style.normalRegion,vLayers.y,vUV,style.wrap.xy).rgb*2.-1.;
+  vec4 texel=vLayers.x<0.?vec4(1.):samplePair(uAlbedo,uSideAlbedo,vColorRegion,vLayers.x,vUV,vWrapFade.xy);
+  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):samplePair(uNormal,uSideNormal,vNormalRegion,vLayers.y,vUV,vWrapFade.xy).rgb*2.-1.;
   bump.xy*=vLighting.x;
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
-  surfaceColor*=vVertexColor.rgb*style.baseColor.rgb;
-  texel.a*=vVertexColor.a*style.baseColor.a;
+  surfaceColor*=vVertexColor.rgb*vBaseColor.rgb;
+  texel.a*=vVertexColor.a*vBaseColor.a;
   if(vLayers.z==0.)texel.a=1.;
   if(vLayers.z==1.&&texel.a<vLayers.w)discard;
   float weight=0.;
 
   if(vLayer==TERRAIN&&geometricNormal.z>.95){
+    Style style=styles[int(vMaterial.x)];
     // Fade the original courtyard into branching dirt tracks in world space.
     vec2 maskUV=(vWorld.xy+style.maskMapping.xy)/style.maskMapping.zw;
     vec2 world=vWorld.xy;
-    float outer=smoothstep(style.fade.x,style.fade.y,max(abs(world.x),abs(world.y)));
+    float outer=smoothstep(vWrapFade.z,vWrapFade.w,max(abs(world.x),abs(world.y)));
     vec2 tracks=abs(world+1.5*sin(world.yx*.14));
     float edge=.26*sin(world.x*3.1)*cos(world.y*2.7);
     float path=1.-smoothstep(1.1,2.4,min(tracks.x,tracks.y)+edge);
     weight=mix(samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
   }else if(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5){
+    Style style=styles[int(vMaterial.x)];
     // World-aligned wall masks stay fixed when the destructible spans split.
     vec2 maskUV=(vec2(vUV.x,vWorld.z)+style.maskMapping.xy)/style.maskMapping.zw;
     weight=samplePair(uBlendMask,uSideBlendMask,style.maskRegion,vBlend.z,maskUV,vec2(0.,1.)).r;
 
   }
   if((vLayer==TERRAIN&&geometricNormal.z>.95)||(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5)){
-    vec3 otherColor=samplePair(uSecondary,uSideSecondary,style.secondaryRegion,vBlend.x,vUV,style.wrap.xy).rgb;
-    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,style.secondaryNormalRegion,vBlend.y,vUV,style.wrap.xy).rgb*2.-1.;
+    Style style=styles[int(vMaterial.x)];
+    vec3 otherColor=samplePair(uSecondary,uSideSecondary,style.secondaryRegion,vBlend.x,vUV,vWrapFade.xy).rgb;
+    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,style.secondaryNormalRegion,vBlend.y,vUV,vWrapFade.xy).rgb*2.-1.;
     surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
     otherNormal.xy*=vBlend.w;
     bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
@@ -243,8 +252,12 @@ void main(){
   lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<uLightCount;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
-    float dist=length(d);
-    float a=max(0.,1.-dist/max(uLightPositions[i].w,.01));
+    float radius=max(uLightPositions[i].w,.01);
+    float distanceSquared=dot(d,d);
+    // Outside the radius the original attenuation is exactly zero.
+    if(distanceSquared>=radius*radius)continue;
+    float dist=sqrt(distanceSquared);
+    float a=max(0.,1.-dist/radius);
     vec3 L=d/max(dist,.001);
     float diffuse=max(dot(N,L),0.);
     float spec=pow(max(dot(N,normalize(L+viewDir)),0.),20.);
@@ -284,32 +297,26 @@ precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray uAlbedo,uSideAlbedo;
 uniform bool uMaskEnabled;
-struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
-  vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
-  vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
-  vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style styles[64];};
 in vec2 vUV;
 in vec4 vVertexColor;
-flat in highp int vSide;
-flat in highp uint vStyle;
-float opacityAt(highp sampler2DArray image,Style style){
-  vec4 region=style.colorRegion;
+flat in highp uvec2 vMaterial;
+flat in vec4 vLayers,vColorRegion,vBaseColor,vWrapFade;
+float opacityAt(highp sampler2DArray image){
+  vec4 region=vColorRegion;
   if(region.z==1.&&region.w==1.){
     vec2 inset=.5/vec2(textureSize(image,0).xy);
-    vec2 uv=mix(vUV,clamp(vUV,inset,1.-inset),style.wrap.xy);
-    return texture(image,vec3(uv,style.layers.x)).a;
+    vec2 uv=mix(vUV,clamp(vUV,inset,1.-inset),vWrapFade.xy);
+    return texture(image,vec3(uv,vLayers.x)).a;
   }
-  vec2 uv=mix(fract(vUV),clamp(vUV,0.,1.),style.wrap.xy);
-  return textureLod(image,vec3(region.xy+uv*region.zw,style.layers.x),0.).a;
+  vec2 uv=mix(fract(vUV),clamp(vUV,0.,1.),vWrapFade.xy);
+  return textureLod(image,vec3(region.xy+uv*region.zw,vLayers.x),0.).a;
 }
 void main(){
   if(!uMaskEnabled)return;
-  Style style=styles[int(vStyle)+vSide];
-  float opacity=vVertexColor.a*style.baseColor.a;
-  if(style.layers.x>=0.)
-    opacity*=(vSide==0?opacityAt(uAlbedo,style):opacityAt(uSideAlbedo,style));
-  if(opacity<style.layers.w)discard;
+  float opacity=vVertexColor.a*vBaseColor.a;
+  if(vLayers.x>=0.)
+    opacity*=(vMaterial.y==0u?opacityAt(uAlbedo):opacityAt(uSideAlbedo));
+  if(opacity<vLayers.w)discard;
 }
 )GLSL";
 
