@@ -8,7 +8,6 @@
 #include <glm/geometric.hpp>
 
 #include "engine/ObjectId.h"
-#include "engine/SpatialGrid.h"
 #include "engine/Camera3D.h"
 #include "engine/RenderQueue.h"
 

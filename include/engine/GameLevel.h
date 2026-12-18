@@ -4,7 +4,7 @@
 #include <map>
 #include <memory>
 
-#include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/GameObject.h"
 
 namespace engine

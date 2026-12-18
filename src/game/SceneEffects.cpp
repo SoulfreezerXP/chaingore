@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"

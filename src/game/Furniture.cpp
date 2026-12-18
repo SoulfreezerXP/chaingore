@@ -5,7 +5,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <utility>
 
-#include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/GameObject.h"
 #include "engine/Model3D.h"
 #include "game/Game.h"

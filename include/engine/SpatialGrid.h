@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <glm/common.hpp>
@@ -81,18 +80,22 @@ public:
     const auto high = glm::floor( maximum / cellSize );
     for ( int z = static_cast<int>( low.z ); z <= static_cast<int>( high.z ); ++z )
       for ( int y = static_cast<int>( low.y ); y <= static_cast<int>( high.y ); ++y )
-        for ( int x = static_cast<int>( low.x ); x <= static_cast<int>( high.x ); ++x )
+      {
+        auto entry = m_cells.lower_bound( { z, y, static_cast<int>( low.x ) } );
+        while ( entry != m_cells.end() && entry->first[ 0 ] == z &&
+                entry->first[ 1 ] == y && entry->first[ 2 ] <= static_cast<int>( high.x ) )
         {
-          const auto entry = m_cells.find( { x, y, z } );
-          if ( entry != m_cells.end() )
-            unique.insert( entry->second.begin(), entry->second.end() );
+          unique.insert( entry->second.begin(), entry->second.end() );
+          ++entry;
         }
+      }
     return { unique.begin(), unique.end() };
   }
 
   [[nodiscard]] auto size() const -> std::size_t { return m_entries.size(); }
 
 private:
+  // Ordered Z/Y/X keys let region queries skip unoccupied X ranges.
   using Cell = std::array<int, 3>;
   static constexpr float cellSize = 4.F;
   struct Entry
@@ -109,7 +112,7 @@ private:
     for ( int z = static_cast<int>( low.z ); z <= static_cast<int>( high.z ); ++z )
       for ( int y = static_cast<int>( low.y ); y <= static_cast<int>( high.y ); ++y )
         for ( int x = static_cast<int>( low.x ); x <= static_cast<int>( high.x ); ++x )
-          result.push_back( { x, y, z } );
+          result.push_back( { z, y, x } );
     return result;
   }
 

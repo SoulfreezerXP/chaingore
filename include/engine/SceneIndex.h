@@ -20,8 +20,8 @@
 
 namespace engine
 {
-// Index visual bounds separately from movement geometry. A crown, roof or
-// attached prop can reach beyond a collider, even on a nonblocking object.
+// Visual bounds and update policy only. Spatial candidate lookup is delegated
+// to the shared LevelRegistry; no independent visual or update grid.
 class SceneIndex
 {
 public:

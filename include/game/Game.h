@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "engine/Camera3D.h"
-#include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/GameObject.h"

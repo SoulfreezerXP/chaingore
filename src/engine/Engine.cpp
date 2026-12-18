@@ -11,6 +11,7 @@
 
 #include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/EventQueue.h"
 #include "engine/GameLevel.h"
 #include "engine/GameObject.h"

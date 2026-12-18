@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/GameObject.h"
