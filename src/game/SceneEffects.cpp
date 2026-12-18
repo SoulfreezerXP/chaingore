@@ -11,6 +11,7 @@
 
 #include "engine/CollisionHandler.h"
 #include "engine/IsoView.h"
+#include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 
 namespace game

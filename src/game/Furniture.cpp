@@ -7,6 +7,7 @@
 
 #include "engine/CollisionHandler.h"
 #include "engine/GameObject.h"
+#include "engine/Model3D.h"
 #include "game/Game.h"
 #include "game/Models.h"
 namespace game

@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
@@ -786,7 +787,13 @@ auto Game::registerColliders() -> void
   {
     const auto enemyId = enemyBase + static_cast<engine::ObjectId>( i );
     auto& body = m_objects.at( enemyId );
-    auto candidate = body.collisionInWorld( body.localTransform() ).value();
+    auto collider = body.collisionInWorld( body.localTransform() );
+    if ( !collider )
+    {
+      std::cerr << "Invalid initial enemy collider " << enemyId << '\n';
+      continue;
+    }
+    auto candidate = std::move( *collider );
     for ( int attempt = 0; attempt < 24; ++attempt )
     {
       if ( engine::CollisionHandler::checkOverlap( m_registry, candidate )
