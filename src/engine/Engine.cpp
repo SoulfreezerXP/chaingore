@@ -47,12 +47,12 @@ auto Engine::deactivateLevel() -> void
 
 auto Engine::moveObject( GameObject& object, glm::vec3 displacement ) -> MovementResult
 {
-  return m_gameLevelRuntime->moveObject( object, displacement );
+  return m_gameLevelRuntime ? m_gameLevelRuntime->moveObject( object, displacement ) : MovementResult{};
 }
 
 auto Engine::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
 {
-  return m_gameLevelRuntime->findFreePosition( object, step, attempts );
+  return m_gameLevelRuntime && m_gameLevelRuntime->findFreePosition( object, step, attempts );
 }
 
 auto Engine::damageSurfaces() -> CollisionView
@@ -72,23 +72,26 @@ auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )
 
 auto Engine::activeObjects( glm::vec3 camera ) -> std::vector<ObjectId>
 {
+  if ( !m_gameLevelRuntime ) return {};
   return m_gameLevelRuntime->activeObjects( camera, aspectRatio() );
 }
 
 auto Engine::submitLevel( RenderQueue& queue, const std::function<void( const GameObject& )>& submit )
     -> SceneCounts
 {
+  if ( !m_gameLevelRuntime ) return {};
   return m_gameLevelRuntime->submitLevel( queue, submit );
 }
 
 auto Engine::submitLevelLights( RenderQueue& queue ) -> std::size_t
 {
+  if ( !m_gameLevelRuntime ) return 0;
   return m_gameLevelRuntime->submitLights( queue );
 }
 
 auto Engine::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
 {
-  m_gameLevelRuntime->submitCollisionDebug( queue, contact, material );
+  if ( m_gameLevelRuntime ) m_gameLevelRuntime->submitCollisionDebug( queue, contact, material );
 }
 
 auto Engine::run( GameInterface& game ) -> void

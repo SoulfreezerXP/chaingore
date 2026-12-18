@@ -52,6 +52,7 @@ private:
     glm::vec3 position{};
     std::vector<ObjectId> lights;
     bool childColliders{};
+    bool dynamicLights{};
     bool initialized{};
   };
 

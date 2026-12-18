@@ -438,8 +438,8 @@ auto Game::createObject( engine::ObjectId id ) -> engine::GameObject&
   auto object = std::make_shared<engine::GameObject>();
   object->setId( id );
   if ( !m_level->addGameObject( object ) )
-    std::cerr << "Duplicate game object " << id << '\n';
-  return m_level->object( id );
+    return m_level->object( id );
+  return *object;
 }
 
 auto Game::reset() -> void

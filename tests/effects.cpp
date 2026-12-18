@@ -83,20 +83,20 @@ auto main() -> int
   chimney.setOwner( 77 );
   chimney.setPose( { 0, 0, 1 }, 0 );
   chimney.advance( effects, .5F );
-  effects.update( surfaces, .1F );
+  effects.update( engine::CollisionView{surfaces}, .1F );
   queue.clear();
-  effects.draw( queue, surfaces, 1.0F, 77 );
+  effects.draw( queue, engine::CollisionView{surfaces}, 1.0F, 77 );
   require( queue.transparent().size() == 5 && effects.particleCount() == 10,
            "Hidden roof suppresses existing chimney particles only" );
   queue.clear();
-  effects.draw( queue, surfaces, 1.0F );
+  effects.draw( queue, engine::CollisionView{surfaces}, 1.0F );
   require( queue.transparent().size() == 10, "Revealed roof restores owner visibility" );
   effects.clear();
   surfaces.insert({.id=2,.position={.65F,0,1.5F},
     .shapes={{.halfExtent={.15F,6,1.5F},.type=engine::CollisionType::NonBlocking}}});
   effects.emit(game::ParticleType::Blood,{0,0,.8F},160);
   queue.clear();
-  effects.draw( queue, surfaces, 1.0F );
+  effects.draw( queue, engine::CollisionView{surfaces}, 1.0F );
   require( queue.particleCount() == 160 && queue.quads().empty(),
            "Airborne blood uses the volumetric particle batch" );
   for (int i=0;i<130;++i) effects.update(engine::CollisionView{surfaces},.02F);

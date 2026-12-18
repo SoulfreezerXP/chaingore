@@ -153,7 +153,7 @@ auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) 
   const auto delta = object.position() - entry.position;
   if ( structure || rootPose || ( childPose && entry.childColliders ) )
     syncCollision( entry, object );
-  else if ( changed( GameObject::Change::Translation ) )
+  else if ( changed( GameObject::Change::Translation ) && delta != glm::vec3{} )
   {
     m_movement.translateGroup( object.id(), delta );
     const auto found = m_damage.objects().find( object.id() );
@@ -163,7 +163,8 @@ auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) 
 
   const bool fixedBounds = object.m_visualBounds && !object.m_visualBounds->includeHierarchy;
   if ( structure || ( !fixedBounds && ( rootPose || childPose ) ) ) syncVisual( object );
-  else if ( changed( GameObject::Change::Translation ) ) m_scene.translate( object.id(), delta );
+  else if ( changed( GameObject::Change::Translation ) && delta != glm::vec3{} )
+    m_scene.translate( object.id(), delta );
 
   if ( structure )
   {
@@ -177,7 +178,11 @@ auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) 
     if ( entry.lights.empty() ) m_lightOwners.erase( object.id() );
     else m_lightOwners.insert( object.id() );
   }
-  if ( !entry.lights.empty() ) syncLights( object, 1.F );
+  if ( !entry.lights.empty() )
+  {
+    entry.dynamicLights = object.m_snapshot;
+    syncLights( object, 1.F );
+  }
   entry.position = object.position();
   entry.initialized = true;
 }
@@ -206,17 +211,17 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
     flushChanges();
     return {};
   }
-  auto probe = source->second;
   auto remaining = displacement;
   Engine::MovementResult movement;
   for ( int iteration = 0; iteration < 3; ++iteration )
   {
     if ( glm::dot( remaining, remaining ) < 1.e-10F ) break;
     const auto target = position + remaining;
-    const auto result = CollisionHandler::checkMovement( m_movement, probe, target );
+    const auto result = CollisionHandler::checkMovement( m_movement, id, target );
     movement.shapeTests += result.shapeTests;
     position = result.allowedPosition;
-    probe.position = position;
+    m_movement.translateGroup( id, position - object.position() );
+    object.setPosition( position );
     if ( !result.contacts.empty() ) movement.contact = result.contacts.front().objectId;
     remaining = target - position;
     bool blocked = false;
@@ -229,7 +234,15 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
     }
     if ( !blocked ) break;
   }
-  object.setPosition( position );
+  // Movement membership is already current; synchronize the other indices
+  // once, using the same final object position.
+  auto& entry = m_entries.at( id );
+  const auto delta = object.position() - entry.position;
+  m_scene.translate( id, delta );
+  const auto damage = m_damage.objects().find( id );
+  if ( damage != m_damage.objects().end() )
+    m_damage.move( id, damage->second.position + delta );
+  entry.position = object.position();
   flushChanges();
   return movement;
 }
@@ -278,7 +291,10 @@ auto GameLevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
 {
   flushChanges();
   for ( const auto id : m_lightOwners )
-    syncLights( m_level->object( id ), queue.alpha() );
+  {
+    const auto& entry = m_entries.at( id );
+    if ( entry.dynamicLights ) syncLights( *entry.changes->root, queue.alpha() );
+  }
   queue.setAmbient( m_level->ambientLight() );
   return m_lights.submit( queue, queue.camera() );
 }

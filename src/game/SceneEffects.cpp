@@ -107,7 +107,7 @@ auto ParticleSystem::addDecal(engine::CollisionView surfaces,glm::vec3 position,
   {
     const auto* found=surfaces.find(support);
     if (!found) return;
-    const auto yaw=supportYaw(found->second);
+    const auto yaw=supportYaw(*found);
     position=rotateYaw(position-found->position,-yaw);
     normal=rotateYaw(normal,-yaw);
   }
@@ -194,7 +194,7 @@ auto ParticleSystem::removeUnsupported(engine::CollisionView surfaces,engine::Ob
       [ & ]( const Decal& decal ) -> bool
       {
         if ( !found ) return true;
-        const auto yaw = supportYaw( found->second );
+        const auto yaw = supportYaw( *found );
         probe.position =
             found->position +
             rotateYaw( decal.position - decal.normal * .018F, yaw );
