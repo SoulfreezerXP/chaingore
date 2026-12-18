@@ -1,5 +1,5 @@
 name: Build and preview
-run-name: '${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}'
+run-name: "${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}"
 
 on:
   push:
