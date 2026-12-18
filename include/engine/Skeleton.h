@@ -11,6 +11,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -93,11 +94,10 @@ struct Skeleton
   return glm::mix( a, b, alpha );
 }
 
-// Evaluates a local clip independently for every object. The resulting matrices
-// transform engine-space bind vertices to engine-space posed vertices.
-[[nodiscard]] inline auto sampleSkin( const Skeleton& skeleton,
-                                     std::optional<std::size_t> clipIndex,
-                                     float seconds ) -> std::vector<glm::mat4>
+// Sample local TRS before hierarchical composition or skinning.
+[[nodiscard]] inline auto sampleLocalPose( const Skeleton& skeleton,
+                                          std::optional<std::size_t> clipIndex,
+                                          float seconds ) -> std::vector<NodePose>
 {
   std::vector<NodePose> pose;
   pose.reserve( skeleton.nodes.size() );
@@ -119,6 +119,33 @@ struct Skeleton
       }
     }
   }
+  return pose;
+}
+
+inline auto blendLocalPose( std::vector<NodePose>& target,
+                            const std::vector<NodePose>& source, float weight ) -> void
+{
+  if ( weight <= 0.F )
+  {
+    target = source;
+    return;
+  }
+  if ( weight >= 1.F ) return;
+  for ( std::size_t i = 0; i < target.size(); ++i )
+  {
+    auto& node = target.at( i );
+    const auto& from = source.at( i );
+    node.translation = glm::mix( from.translation, node.translation, weight );
+    node.rotation = glm::normalize( glm::slerp( from.rotation, node.rotation, weight ) );
+    node.scale = glm::mix( from.scale, node.scale, weight );
+  }
+}
+
+// Compose the hierarchy once, after local-pose blending.
+[[nodiscard]] inline auto skinMatrices( const Skeleton& skeleton,
+                                        const std::vector<NodePose>& pose )
+    -> std::vector<glm::mat4>
+{
   std::vector<glm::mat4> world( pose.size(), glm::mat4{ 1.F } );
   for ( const auto index : skeleton.parentFirst )
   {
@@ -135,4 +162,107 @@ struct Skeleton
     result.push_back( world.at( joint.node ) * joint.inverseBind );
   return result;
 }
+[[nodiscard]] inline auto sampleSkin( const Skeleton& skeleton,
+                                     std::optional<std::size_t> clipIndex,
+                                     float seconds ) -> std::vector<glm::mat4>
+{
+  return skinMatrices( skeleton, sampleLocalPose( skeleton, clipIndex, seconds ) );
+}
+
+// Instance-owned clip playback. Both clocks and blend weight are sampled at
+// the same presentation alpha as the owning GameObject's transform.
+class AnimationPlayback
+{
+public:
+  auto snapshot() -> void
+  {
+    m_previousTime = m_time;
+    if ( m_transition && m_transition->elapsed >= m_transition->duration )
+      m_transition.reset();
+    if ( m_transition )
+    {
+      m_transition->previousElapsed = m_transition->elapsed;
+      m_transition->previousSourceTime = m_transition->sourceTime;
+    }
+  }
+
+  auto advance( const Skeleton& skeleton, std::size_t clip, float seconds,
+                float fadeSeconds ) -> void
+  {
+    if ( clip >= skeleton.clips.size() || !std::isfinite( seconds ) ) return;
+    if ( m_clip != clip )
+    {
+      if ( m_clip && std::isfinite( fadeSeconds ) && fadeSeconds > 0.F )
+      {
+        Transition transition;
+        transition.duration = fadeSeconds;
+        transition.source = *m_clip;
+        transition.sourceTime = m_time;
+        transition.previousSourceTime = m_time;
+        // Interrupted fades start from the actual current blended pose.
+        if ( m_transition && m_transition->elapsed < m_transition->duration )
+          transition.frozenSource = localPose( skeleton, 1.F );
+        m_transition = std::move( transition );
+      }
+      else
+        m_transition.reset();
+      m_clip = clip;
+      m_time = 0.F;
+      m_previousTime = 0.F;
+    }
+    const auto dt = std::max( seconds, 0.F );
+    m_time += dt;
+    if ( m_transition )
+    {
+      m_transition->sourceTime += dt;
+      m_transition->elapsed += dt;
+    }
+  }
+
+  [[nodiscard]] auto localPose( const Skeleton& skeleton, float alpha ) const
+      -> std::vector<NodePose>
+  {
+    const auto time = std::lerp( m_previousTime, m_time, alpha );
+    auto target = sampleLocalPose( skeleton, m_clip, time );
+    if ( m_transition )
+    {
+      const auto elapsed = std::lerp( m_transition->previousElapsed,
+                                      m_transition->elapsed, alpha );
+      const auto weight = std::clamp( elapsed / m_transition->duration, 0.F, 1.F );
+      if ( weight < 1.F )
+      {
+        const auto sourceTime = std::lerp( m_transition->previousSourceTime,
+                                           m_transition->sourceTime, alpha );
+        if ( m_transition->frozenSource.empty() )
+          blendLocalPose( target, sampleLocalPose( skeleton, m_transition->source,
+                                                 sourceTime ), weight );
+        else
+          blendLocalPose( target, m_transition->frozenSource, weight );
+      }
+    }
+    return target;
+  }
+
+  [[nodiscard]] auto skin( const Skeleton& skeleton, float alpha ) const
+      -> std::vector<glm::mat4>
+  {
+    return skinMatrices( skeleton, localPose( skeleton, alpha ) );
+  }
+
+private:
+  struct Transition
+  {
+    std::size_t source{};
+    float sourceTime{};
+    float previousSourceTime{};
+    float elapsed{};
+    float previousElapsed{};
+    float duration{};
+    std::vector<NodePose> frozenSource;
+  };
+  std::optional<std::size_t> m_clip;
+  float m_time{};
+  float m_previousTime{};
+  std::optional<Transition> m_transition;
+};
 }  // namespace engine

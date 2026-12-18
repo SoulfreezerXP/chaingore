@@ -252,6 +252,30 @@ auto main() -> int
          queue.models( animated->id ).front().skinPose &&
          *queue.models( animated->id ).front().skinPose == next,
          "Instance animation pose must reach the render queue" );
+  engine::AnimationPlayback playback;
+  playback.advance( rig, *jog, .21F, .2F );
+  playback.snapshot();
+  const auto beforeFade = playback.skin( rig, 1.F );
+  playback.advance( rig, *idle, .1F, .2F );
+  check( playback.skin( rig, 0.F ) == beforeFade,
+         "Crossfade must start at the previous clip pose" );
+  const auto midpoint = playback.skin( rig, 1.F );
+  check( midpoint != beforeFade &&
+             midpoint != engine::sampleSkin( rig, idle, .1F ),
+         "Crossfade must blend local poses before skinning" );
+  check( playback.skin( rig, .5F ) != midpoint,
+         "Presentation alpha must interpolate the crossfade" );
+  playback.snapshot();
+  playback.advance( rig, *jog, .1F, .2F );
+  check( playback.skin( rig, 0.F ) == midpoint,
+         "Interrupted crossfade must retain its current blended pose" );
+  playback.snapshot();
+  playback.advance( rig, *jog, .1F, .2F );
+  check( playback.skin( rig, 1.F ) == engine::sampleSkin( rig, jog, .2F ),
+         "Completed crossfade must converge to the target clip" );
+  playback.snapshot();
+  check( playback.skin( rig, 0.F ) == engine::sampleSkin( rig, jog, .2F ),
+         "Retiring a completed fade must preserve its final pose" );
   std::cout
       << "CPU models, indexed geometry, textures, animation and instance state passed\n";
   return EXIT_SUCCESS;
