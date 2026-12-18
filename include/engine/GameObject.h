@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
@@ -109,8 +110,42 @@ public:
   GameObject() = default;
   GameObject( const GameObject& ) = delete;
   auto operator=( const GameObject& ) -> GameObject& = delete;
-  GameObject( GameObject&& ) noexcept = default;
-  auto operator=( GameObject&& ) noexcept -> GameObject& = default;
+  GameObject( GameObject&& other ) noexcept
+  {
+    *this = std::move( other );
+  }
+  auto operator=( GameObject&& other ) noexcept -> GameObject&
+  {
+    if ( this == &other ) return *this;
+    // A level root has stable identity for its entire registration.
+    // Move the shared_ptr, never the object behind it.
+    if ( m_level || other.m_level ) std::terminate();
+    m_change = std::move( other.m_change );
+    m_updateMode = other.m_updateMode;
+    m_visualBounds = std::move( other.m_visualBounds );
+    m_damageQuery = other.m_damageQuery;
+    m_sceneVisible = other.m_sceneVisible;
+    m_collisionEnabled = other.m_collisionEnabled;
+    m_lightsEnabled = other.m_lightsEnabled;
+    m_snapshot = other.m_snapshot;
+    m_previousPosition = other.m_previousPosition;
+    m_previousRotation = other.m_previousRotation;
+    m_previousScale = other.m_previousScale;
+    m_basis = other.m_basis;
+    m_id = other.m_id;
+    m_position = other.m_position;
+    m_rotation = other.m_rotation;
+    m_scale = other.m_scale;
+    m_tint = other.m_tint;
+    m_primitive = std::move( other.m_primitive );
+    m_model = std::move( other.m_model );
+    m_shapes = std::move( other.m_shapes );
+    m_fragments = std::move( other.m_fragments );
+    m_destruction = std::move( other.m_destruction );
+    m_light = std::move( other.m_light );
+    m_attachments = std::move( other.m_attachments );
+    return *this;
+  }
 
   // Logical level properties, never an index or GPU resource.
   auto setUpdateMode( UpdateMode mode ) -> void

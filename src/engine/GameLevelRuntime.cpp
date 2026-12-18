@@ -181,7 +181,7 @@ auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) 
   if ( !entry.lights.empty() )
   {
     entry.dynamicLights = object.m_snapshot;
-    syncLights( object, 1.F );
+    if ( !entry.dynamicLights ) syncLights( object, 1.F );
   }
   entry.position = object.position();
   entry.initialized = true;
@@ -250,6 +250,7 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
 auto GameLevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
 {
   flushChanges();
+  if ( object.m_level != m_level.get() ) return false;
   auto collider = object.collisionInWorld( object.localTransform() );
   if ( !collider ) return false;
   for ( int attempt = 0; attempt < attempts; ++attempt )

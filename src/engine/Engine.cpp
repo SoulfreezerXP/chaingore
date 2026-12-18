@@ -57,7 +57,7 @@ auto Engine::findFreePosition( GameObject& object, glm::vec3 step, int attempts 
 
 auto Engine::damageSurfaces() -> CollisionView
 {
-  return m_gameLevelRuntime->damageSurfaces();
+  return m_gameLevelRuntime ? m_gameLevelRuntime->damageSurfaces() : CollisionView{};
 }
 
 auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )

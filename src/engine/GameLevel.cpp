@@ -2,7 +2,6 @@
 
 #include <memory>
 #include <utility>
-#include <map>
 
 #include "engine/CollisionHandler.h"
 #include "engine/GameObject.h"

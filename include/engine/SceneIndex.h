@@ -13,6 +13,7 @@
 #include "engine/CollisionHandler.h"
 #include "engine/GameObject.h"
 #include "engine/IsoView.h"
+#include "engine/Model3D.h"
 
 namespace engine
 {

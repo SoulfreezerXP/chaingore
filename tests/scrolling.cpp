@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
 #include "engine/GameObject.h"
 #include "engine/GameLevel.h"
