@@ -63,7 +63,7 @@ set(SOURCES
   src/engine/CollisionHandler.cpp
   src/engine/LightRegistry.cpp
   src/engine/GameLevel.cpp
-  src/engine/LevelRuntime.cpp
+  src/engine/GameLevelRuntime.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -77,7 +77,7 @@ set(HEADERS
   include/engine/SceneIndex.h
   include/engine/LightRegistry.h
   include/engine/GameLevel.h
-  src/engine/LevelRuntime.h
+  src/engine/GameLevelRuntime.h
   include/game/SceneEffects.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
@@ -167,7 +167,7 @@ add_executable(effects-tests
   src/game/Furniture.cpp
   src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
   src/engine/LightRegistry.cpp
-  src/engine/GameLevel.cpp src/engine/LevelRuntime.cpp
+  src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp
   src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
 target_include_directories(effects-tests PRIVATE include)
 target_link_libraries(effects-tests PRIVATE glm::glm)

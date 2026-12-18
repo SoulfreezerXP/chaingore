@@ -28,10 +28,10 @@ public:
   auto clear() -> void;
   auto emit( ParticleType type, glm::vec3 position, int count, engine::MaterialID material = 1U,
              engine::ObjectId owner = 0 ) -> void;
-  auto update(const engine::WorldRegistry& surfaces,float dt) -> void;
-  auto draw( engine::RenderQueue& queue, const engine::WorldRegistry& surfaces,
+  auto update(engine::CollisionView surfaces,float dt) -> void;
+  auto draw( engine::RenderQueue& queue, engine::CollisionView surfaces,
              float alpha, engine::ObjectId hiddenOwner = 0 ) const -> void;
-  auto removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void;
+  auto removeUnsupported(engine::CollisionView surfaces,engine::ObjectId support) -> void;
   [[nodiscard]] auto particleCount() const -> std::size_t { return m_particles.size(); }
   [[nodiscard]] auto decalCount() const -> std::size_t
   {
@@ -66,7 +66,7 @@ private:
     engine::MaterialID material{};
   };
   auto random() -> float;
-  auto addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,
+  auto addDecal(engine::CollisionView surfaces,glm::vec3 position,glm::vec3 normal,
     engine::ObjectId support,float size,float spin) -> void;
   std::vector<Particle> m_particles;
   std::map<std::pair<int, int>, std::vector<Decal>> m_floor;

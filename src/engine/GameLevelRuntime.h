@@ -19,15 +19,15 @@
 
 namespace engine
 {
-class LevelRuntime
+class GameLevelRuntime
 {
 public:
-  explicit LevelRuntime( std::shared_ptr<GameLevel> level );
-  ~LevelRuntime();
-  LevelRuntime( const LevelRuntime& ) = delete;
-  auto operator=( const LevelRuntime& ) -> LevelRuntime& = delete;
-  LevelRuntime( LevelRuntime&& ) = delete;
-  auto operator=( LevelRuntime&& ) -> LevelRuntime& = delete;
+  explicit GameLevelRuntime( std::shared_ptr<GameLevel> level );
+  ~GameLevelRuntime();
+  GameLevelRuntime( const GameLevelRuntime& ) = delete;
+  auto operator=( const GameLevelRuntime& ) -> GameLevelRuntime& = delete;
+  GameLevelRuntime( GameLevelRuntime&& ) = delete;
+  auto operator=( GameLevelRuntime&& ) -> GameLevelRuntime& = delete;
 
   [[nodiscard]] static auto available( const GameLevel& level ) -> bool
   {

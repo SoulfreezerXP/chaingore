@@ -9,7 +9,7 @@
 
 namespace engine
 {
-class LevelRuntime;
+class GameLevelRuntime;
 
 // Authored world and shared object lifetimes. No spatial or renderer internals.
 class GameLevel
@@ -30,10 +30,10 @@ public:
   [[nodiscard]] auto ambientLight() const -> glm::vec3 { return m_ambient; }
 
 private:
-  friend class LevelRuntime;
+  friend class GameLevelRuntime;
   std::map<ObjectId, std::shared_ptr<GameObject>> m_objects;
   glm::vec3 m_ambient{ .20F, .23F, .29F };
-  LevelRuntime* m_runtime{};
+  GameLevelRuntime* m_runtime{};
   ObjectId m_nextId{ 1U };
 };
 }  // namespace engine

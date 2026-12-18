@@ -75,9 +75,9 @@ auto main() -> int
   emitter.advance(effects,.5F);
   require(effects.particleCount()==5&&emitter.expired(),"Emitter creates independent particles");
   engine::WorldRegistry surfaces;
-  effects.update(surfaces,.1F);
+  effects.update(engine::CollisionView{surfaces},.1F);
   queue.clear();
-  effects.draw(queue,surfaces,1.0F);
+  effects.draw(queue,engine::CollisionView{surfaces},1.0F);
   require(queue.transparent().size()==5,"Smoke uses the transparent pass after emitter stops");
   game::ParticleEmitter chimney{ game::ParticleType::Smoke, 10.0F, .5F };
   chimney.setOwner( 77 );
@@ -99,11 +99,11 @@ auto main() -> int
   effects.draw( queue, surfaces, 1.0F );
   require( queue.particleCount() == 160 && queue.quads().empty(),
            "Airborne blood uses the volumetric particle batch" );
-  for (int i=0;i<130;++i) effects.update(surfaces,.02F);
+  for (int i=0;i<130;++i) effects.update(engine::CollisionView{surfaces},.02F);
   require(effects.surfaceDecalCount()>0,"Blood must attach to a contacted wall");
   require(effects.decalCount()>effects.surfaceDecalCount(),"Blood must also stain the ground");
   surfaces.erase(2);
-  effects.removeUnsupported(surfaces,2);
+  effects.removeUnsupported(engine::CollisionView{surfaces},2);
   require(effects.surfaceDecalCount()==0&&effects.decalCount()>0,"Removed support drops only its attached decals");
   // A low furniture fragment must be reachable by the prototype saw volume.
   engine::CompoundCollider saw{.id=1,.position={0,0,.8F},.shapes={{.halfExtent={.24F,.24F,.85F}}}};

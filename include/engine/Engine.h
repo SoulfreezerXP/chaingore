@@ -18,7 +18,7 @@ namespace engine
 class GameInterface;
 class GameLevel;
 class GameObject;
-class LevelRuntime;
+class GameLevelRuntime;
 
 class Engine
 {
@@ -71,7 +71,7 @@ private:
   auto shutdown() -> void;
 
   std::unique_ptr<Renderer> m_renderer;
-  std::unique_ptr<LevelRuntime> m_levelRuntime;
+  std::unique_ptr<GameLevelRuntime> m_gameLevelRuntime;
   GameInterface* m_game{};
   InputQueue m_inputQueue;
   InputProcessor m_inputProcessor;

@@ -18,7 +18,7 @@
 #include "engine/RenderQueue.h"
 #include "engine/Renderer.h"
 #include "engine/platform/Platform.h"
-#include "LevelRuntime.h"
+#include "GameLevelRuntime.h"
 
 namespace engine
 {
@@ -32,32 +32,32 @@ Engine::~Engine() = default;
 auto Engine::activateLevel( std::shared_ptr<GameLevel> level ) -> bool
 {
   if ( !level ) return false;
-  if ( m_levelRuntime && m_levelRuntime->level() == level.get() ) return true;
-  if ( !LevelRuntime::available( *level ) ) return false;
+  if ( m_gameLevelRuntime && m_gameLevelRuntime->level() == level.get() ) return true;
+  if ( !GameLevelRuntime::available( *level ) ) return false;
   deactivateLevel();
-  m_levelRuntime = std::make_unique<LevelRuntime>( std::move( level ) );
+  m_gameLevelRuntime = std::make_unique<GameLevelRuntime>( std::move( level ) );
   return true;
 }
 
 auto Engine::deactivateLevel() -> void
 {
   m_renderQueue.clear();
-  m_levelRuntime.reset();
+  m_gameLevelRuntime.reset();
 }
 
 auto Engine::moveObject( GameObject& object, glm::vec3 displacement ) -> MovementResult
 {
-  return m_levelRuntime->moveObject( object, displacement );
+  return m_gameLevelRuntime->moveObject( object, displacement );
 }
 
 auto Engine::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
 {
-  return m_levelRuntime->findFreePosition( object, step, attempts );
+  return m_gameLevelRuntime->findFreePosition( object, step, attempts );
 }
 
 auto Engine::damageSurfaces() -> CollisionView
 {
-  return m_levelRuntime->damageSurfaces();
+  return m_gameLevelRuntime->damageSurfaces();
 }
 
 auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )
@@ -72,23 +72,23 @@ auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )
 
 auto Engine::activeObjects( glm::vec3 camera ) -> std::vector<ObjectId>
 {
-  return m_levelRuntime->activeObjects( camera, aspectRatio() );
+  return m_gameLevelRuntime->activeObjects( camera, aspectRatio() );
 }
 
 auto Engine::submitLevel( RenderQueue& queue, const std::function<void( const GameObject& )>& submit )
     -> SceneCounts
 {
-  return m_levelRuntime->submitLevel( queue, submit );
+  return m_gameLevelRuntime->submitLevel( queue, submit );
 }
 
 auto Engine::submitLevelLights( RenderQueue& queue ) -> std::size_t
 {
-  return m_levelRuntime->submitLights( queue );
+  return m_gameLevelRuntime->submitLights( queue );
 }
 
 auto Engine::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
 {
-  m_levelRuntime->submitCollisionDebug( queue, contact, material );
+  m_gameLevelRuntime->submitCollisionDebug( queue, contact, material );
 }
 
 auto Engine::run( GameInterface& game ) -> void

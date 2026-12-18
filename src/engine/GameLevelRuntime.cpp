@@ -1,4 +1,4 @@
-#include "LevelRuntime.h"
+#include "GameLevelRuntime.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,14 +23,14 @@
 
 namespace engine
 {
-LevelRuntime::LevelRuntime( std::shared_ptr<GameLevel> level )
+GameLevelRuntime::GameLevelRuntime( std::shared_ptr<GameLevel> level )
     : m_level( std::move( level ) )
 {
   m_level->m_runtime = this;
   for ( const auto& item : m_level->m_objects ) add( *item.second );
 }
 
-LevelRuntime::~LevelRuntime()
+GameLevelRuntime::~GameLevelRuntime()
 {
   // Disarm all non-owning notification links before releasing the level.
   for ( auto& item : m_entries )
@@ -42,7 +42,7 @@ LevelRuntime::~LevelRuntime()
   m_level->m_runtime = nullptr;
 }
 
-auto LevelRuntime::add( GameObject& object ) -> void
+auto GameLevelRuntime::add( GameObject& object ) -> void
 {
   auto changes = std::make_shared<GameObject::ChangeState>();
   changes->root = &object;
@@ -54,13 +54,13 @@ auto LevelRuntime::add( GameObject& object ) -> void
   m_pending.push_back( object.id() );
 }
 
-auto LevelRuntime::clearLights( Entry& entry ) -> void
+auto GameLevelRuntime::clearLights( Entry& entry ) -> void
 {
   for ( const auto id : entry.lights ) m_lights.erase( id );
   entry.lights.clear();
 }
 
-auto LevelRuntime::remove( GameObject& object ) -> void
+auto GameLevelRuntime::remove( GameObject& object ) -> void
 {
   const auto id = object.id();
   auto found = m_entries.find( id );
@@ -79,7 +79,7 @@ auto LevelRuntime::remove( GameObject& object ) -> void
   m_scene.erase( id );
 }
 
-auto LevelRuntime::syncCollision( Entry& entry, const GameObject& object ) -> void
+auto GameLevelRuntime::syncCollision( Entry& entry, const GameObject& object ) -> void
 {
   entry.childColliders = false;
   if ( object.m_collisionEnabled )
@@ -110,7 +110,7 @@ auto LevelRuntime::syncCollision( Entry& entry, const GameObject& object ) -> vo
     m_damage.erase( object.id() );
 }
 
-auto LevelRuntime::syncVisual( const GameObject& object ) -> void
+auto GameLevelRuntime::syncVisual( const GameObject& object ) -> void
 {
   if ( !object.m_sceneVisible )
   {
@@ -128,7 +128,7 @@ auto LevelRuntime::syncVisual( const GameObject& object ) -> void
   m_scene.sync( object, bounds.center, bounds.extent, object.m_updateMode );
 }
 
-auto LevelRuntime::syncLights( const GameObject& object, float alpha ) -> void
+auto GameLevelRuntime::syncLights( const GameObject& object, float alpha ) -> void
 {
   // Membership changes are handled in sync(); the interpolated light pose is
   // resolved only for light-bearing roots, never by scanning all level objects.
@@ -141,7 +141,7 @@ auto LevelRuntime::syncLights( const GameObject& object, float alpha ) -> void
       } );
 }
 
-auto LevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) -> void
+auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) -> void
 {
   const auto changed = [ flags ]( GameObject::Change kind ) -> bool
   {
@@ -182,7 +182,7 @@ auto LevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) -> v
   entry.initialized = true;
 }
 
-auto LevelRuntime::flushChanges() -> void
+auto GameLevelRuntime::flushChanges() -> void
 {
   for ( const auto id : m_pending )
   {
@@ -193,7 +193,7 @@ auto LevelRuntime::flushChanges() -> void
   m_pending.clear();
 }
 
-auto LevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) -> Engine::MovementResult
+auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) -> Engine::MovementResult
 {
   flushChanges();
   if ( object.m_level != m_level.get() ) return {};
@@ -234,7 +234,7 @@ auto LevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) -> E
   return movement;
 }
 
-auto LevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
+auto GameLevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
 {
   flushChanges();
   auto collider = object.collisionInWorld( object.localTransform() );
@@ -248,19 +248,19 @@ auto LevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int att
   return true;
 }
 
-auto LevelRuntime::damageSurfaces() -> CollisionView
+auto GameLevelRuntime::damageSurfaces() -> CollisionView
 {
   flushChanges();
   return CollisionView{ m_damage };
 }
 
-auto LevelRuntime::activeObjects( glm::vec3 camera, float aspect ) -> std::vector<ObjectId>
+auto GameLevelRuntime::activeObjects( glm::vec3 camera, float aspect ) -> std::vector<ObjectId>
 {
   flushChanges();
   return m_scene.updates( IsoView{ camera, aspect } );
 }
 
-auto LevelRuntime::submitLevel( RenderQueue& queue,
+auto GameLevelRuntime::submitLevel( RenderQueue& queue,
                                 const std::function<void( const GameObject& )>& submit )
     -> Engine::SceneCounts
 {
@@ -274,7 +274,7 @@ auto LevelRuntime::submitLevel( RenderQueue& queue,
            .shadowOnly = draws.shadowOnly.size() };
 }
 
-auto LevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
+auto GameLevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
 {
   flushChanges();
   for ( const auto id : m_lightOwners )
@@ -283,7 +283,7 @@ auto LevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
   return m_lights.submit( queue, queue.camera() );
 }
 
-auto LevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
+auto GameLevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
 {
   flushChanges();
   const IsoView view{ queue.camera(), queue.aspectRatio() };

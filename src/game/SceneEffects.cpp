@@ -99,16 +99,16 @@ auto ParticleSystem::emit( ParticleType type, glm::vec3 position, int count,
   }
 }
 
-auto ParticleSystem::addDecal(const engine::WorldRegistry& surfaces,glm::vec3 position,glm::vec3 normal,
+auto ParticleSystem::addDecal(engine::CollisionView surfaces,glm::vec3 position,glm::vec3 normal,
   engine::ObjectId support,float size,float spin) -> void
 {
   if ( m_decalCount >= decalLimit ) return;
   if (support!=0)
   {
-    const auto found=surfaces.objects().find(support);
-    if (found==surfaces.objects().end()) return;
+    const auto* found=surfaces.find(support);
+    if (!found) return;
     const auto yaw=supportYaw(found->second);
-    position=rotateYaw(position-found->second.position,-yaw);
+    position=rotateYaw(position-found->position,-yaw);
     normal=rotateYaw(normal,-yaw);
   }
   ++m_decalCount;
@@ -122,7 +122,7 @@ auto ParticleSystem::addDecal(const engine::WorldRegistry& surfaces,glm::vec3 po
                      .material = 9U + static_cast<engine::MaterialID>( std::floor( std::fmod( spin, 3.0F ) ) ) } );
 }
 
-auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> void
+auto ParticleSystem::update(engine::CollisionView surfaces,float dt) -> void
 {
   // Visual particles are not registered world objects. Only blood requests surface collision.
   engine::CompoundCollider probe{.shapes={{.halfExtent={probeRadius,probeRadius,probeRadius}}}};
@@ -143,7 +143,7 @@ auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> v
     if (particle.type==ParticleType::Blood)
     {
       probe.position=particle.position;
-      const auto collision=engine::CollisionHandler::checkMovement(surfaces,probe,target);
+      const auto collision=surfaces.cast(probe,target);
       float groundFraction=2.0F;
       if (target.z<=ground)
       {
@@ -183,23 +183,23 @@ auto ParticleSystem::update(const engine::WorldRegistry& surfaces,float dt) -> v
   std::erase_if(m_particles,[](const Particle& particle) -> bool {return particle.lifetime<=0.0F;});
 }
 
-auto ParticleSystem::removeUnsupported(const engine::WorldRegistry& surfaces,engine::ObjectId support) -> void
+auto ParticleSystem::removeUnsupported(engine::CollisionView surfaces,engine::ObjectId support) -> void
 {
   const auto group = m_attached.find( support );
   if ( group == m_attached.end() ) return;
-  const auto found=surfaces.objects().find(support);
+  const auto* found=surfaces.find(support);
   engine::CompoundCollider probe{.shapes={{.halfExtent={.015F,.015F,.015F}}}};
   const auto removed = std::erase_if(
       group->second,
       [ & ]( const Decal& decal ) -> bool
       {
-        if ( found == surfaces.objects().end() ) return true;
+        if ( !found ) return true;
         const auto yaw = supportYaw( found->second );
         probe.position =
-            found->second.position +
+            found->position +
             rotateYaw( decal.position - decal.normal * .018F, yaw );
         const auto hits =
-            engine::CollisionHandler::checkOverlap( surfaces, probe );
+            surfaces.overlap( probe );
         return !std::ranges::any_of(
             hits,
             [ support ]( const engine::CollisionHit& hit ) -> bool
@@ -212,7 +212,7 @@ auto ParticleSystem::removeUnsupported(const engine::WorldRegistry& surfaces,eng
   if ( group->second.empty() ) m_attached.erase( group );
 }
 
-auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegistry& surfaces,
+auto ParticleSystem::draw( engine::RenderQueue& queue, engine::CollisionView surfaces,
                            float alpha, engine::ObjectId hiddenOwner ) const -> void
 {
   const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
@@ -240,12 +240,14 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, const engine::WorldRegist
   }
   if ( !m_attached.empty() )
   {
-    for ( const auto id : surfaces.candidates( view.center() - bounds,
+    for ( const auto id : surfaces.nearby( view.center() - bounds,
                                                view.center() + bounds ) )
     {
       const auto group = m_attached.find( id );
       if ( group == m_attached.end() ) continue;
-      const auto& object = surfaces.objects().at( id );
+      const auto* support = surfaces.find( id );
+      if ( !support ) continue;
+      const auto& object = *support;
       const auto angle = supportYaw( object );
       for ( const auto& decal : group->second )
         drawMark( decal, object.position + rotateYaw( decal.position, angle ),

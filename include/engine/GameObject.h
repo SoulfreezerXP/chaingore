@@ -26,7 +26,7 @@
 
 namespace engine
 {
-class LevelRuntime;
+class GameLevelRuntime;
 class GameLevel;
 
 enum class UpdateMode : std::uint8_t
@@ -508,7 +508,7 @@ public:
   }
 
 private:
-  friend class LevelRuntime;
+  friend class GameLevelRuntime;
   friend class GameLevel;
 
   enum class Change : unsigned
@@ -519,7 +519,7 @@ private:
     Structure = 8U,
     Light = 16U
   };
-  // Owned by LevelRuntime, one notification record per registered root.
+  // Owned by GameLevelRuntime, one notification record per registered root.
   // Never owns an object. Bound only while the level is active.
   struct ChangeState
   {

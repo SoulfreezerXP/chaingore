@@ -8,6 +8,7 @@
 
 #include "engine/Engine.h"
 #include "engine/GameObject.h"
+#include "engine/GameLevel.h"
 #include "engine/Model3D.h"
 #include "engine/platform/Platform.h"
 #include "game/Game.h"
@@ -109,6 +110,44 @@ auto testScrolling() -> void
   roomCollisions.replaceGroup( room.id(), room.worldColliders().value() );
   check( roomCollisions.objects().empty(), "Detached children leave the owner registration" );
   engine::Engine engine{ nullptr };
+  {
+    auto level = std::make_shared<engine::GameLevel>();
+    auto body = std::make_shared<engine::GameObject>();
+    body->setId( 900001U );
+    body->setPosition( { 1, 0, 0 } );
+    body->setCollision( { { .halfExtent = { .5F, .5F, .5F } } } );
+    body->setFragmentLayout( std::make_shared<const engine::FragmentLayout>(
+        engine::FragmentLayout{ { .collider = { .halfExtent = { .5F, .5F, .5F } } } } ) );
+    body->setDamageQueryable( true );
+    check( level->addGameObject( body ), "Register shared root" );
+    check( engine.activateLevel( level ), "Activate level" );
+    check( &level->object( body->id() ) == body.get(), "Level preserves object identity" );
+    std::weak_ptr<engine::GameLevel> lifetime = level;
+    level.reset();
+    check( !lifetime.expired(), "Engine owns the active level" );
+    const engine::CompoundCollider probe{
+        .id = 900002U, .position = { 1, 0, 0 },
+        .shapes = { { .halfExtent = { .1F, .1F, .1F } } } };
+    check( !engine.damageSurfaces().overlap( probe ).empty(), "Initial collision projection" );
+    body->setPosition( { 10, 0, 0 } );
+    check( engine.damageSurfaces().overlap( probe ).empty(), "Old collision position removed" );
+    auto moved = probe;
+    moved.position = { 10, 0, 0 };
+    check( !engine.damageSurfaces().overlap( moved ).empty(), "Direct mutation updates collision" );
+    check( body->destroyFragment( 0 ), "Destroy shared object fragment" );
+    check( engine.damageSurfaces().overlap( moved ).empty(), "Fragment removal updates collision" );
+    engine.deactivateLevel();
+    check( lifetime.expired(), "Deactivate releases level" );
+    body->setPosition( { 20, 0, 0 } );
+    check( body->position().x == 20.F, "External object survives level release" );
+    auto next = std::make_shared<engine::GameLevel>();
+    check( next->addGameObject( body ), "Detached object can enter another level" );
+    check( engine.activateLevel( next ), "Reactivate shared root" );
+    check( next->removeGameObject( *body ), "Remove active root" );
+    body->setPosition( { 30, 0, 0 } );
+    check( engine.damageSurfaces().find( body->id() ) == nullptr, "Removed object is not indexed" );
+    engine.deactivateLevel();
+  }
   std::vector<engine::ModelRef> resources;
   for ( std::size_t id = 0; id < static_cast<std::size_t>( game::Model::Count );
         ++id )
