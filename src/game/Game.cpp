@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -12,7 +11,6 @@
 #include <iostream>
 #include <memory>
 #include <numbers>
-#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -26,7 +24,7 @@
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
 #include "game/SceneEffects.h"
-#include "engine/SceneIndex.h"
+#include "engine/GameLevel.h"
 
 extern "C" auto recordWorldState( int total, int active, int visible,
                                   int shadows, float x, float y ) -> void;
@@ -257,19 +255,6 @@ auto animateLimbs( engine::GameObject& body, float time, float worldX ) -> void
                        { 0, sign * sway, 0 }, { .23F, .24F, .68F } );
   }
 }
-auto submitHierarchy( engine::RenderQueue& queue,
-                      const engine::GameObject& root, bool showCover = true )
-    -> void
-{
-  root.visit(
-      glm::mat4{ 1.F }, queue.alpha(),
-      [ &queue, showCover ]( const engine::GameObject& part,
-                             const glm::mat4& world ) -> void
-      {
-        if ( showCover || !part.primitive() || part.position().z < 0 )
-          part.submitVisual( queue, world );
-      } );
-}
 auto attachPrimitive( engine::GameObject& owner, engine::ObjectId id,
                       glm::vec3 position, glm::vec3 size, glm::vec3 rotation,
                       engine::MaterialID material, glm::vec4 tint,
@@ -422,7 +407,6 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
                    engine::Mesh::Sphere );
   attachLight( body, 1000000U + id, { 0, 0, 1.30F - lampHeight * .5F },
                7.0F, { 1.0F, .66F, .30F, 4.0F } );
-  syncLights( body, 1.F );
   addDamageObject( std::move( body ), { .kind = DamageKind::Lamp }, {},
                    size * .5F + glm::vec3{ .05F } );
   ++m_lamps;
@@ -430,12 +414,12 @@ auto Game::addLamp( engine::ObjectId id, glm::vec2 position ) -> void
 
 auto Game::player() -> engine::GameObject&
 {
-  return m_objects.at( playerId );
+  return m_level->object( playerId );
 }
 
 auto Game::player() const -> const engine::GameObject&
 {
-  return m_objects.at( playerId );
+  return m_level->object( playerId );
 }
 
 auto Game::addDamageObject( engine::GameObject body, DamageRules rules,
@@ -443,59 +427,37 @@ auto Game::addDamageObject( engine::GameObject body, DamageRules rules,
 {
   const auto id = body.id();
   m_damageRules.emplace( id, rules );
-  const auto& object = m_objects.emplace( id, std::move( body ) ).first->second;
-  rebuildCollider( object, rules );
-  m_scene.sync( object, visualCenter, visualExtent, engine::UpdateMode::Static );
+  body.setDamageQueryable( rules.kind == DamageKind::Wall );
+  body.setVisualBounds( { .center = visualCenter, .extent = visualExtent } );
+  if ( !m_level->addGameObject( std::make_shared<engine::GameObject>( std::move( body ) ) ) )
+    std::cerr << "Duplicate damage object " << id << '\n';
 }
 
-auto Game::registerObjectCollision( const engine::GameObject& body ) -> void
+auto Game::createObject( engine::ObjectId id ) -> engine::GameObject&
 {
-  auto colliders = body.worldColliders();
-  if ( !colliders )
-  {
-    std::cerr << "Unsupported skewed or singular collider " << body.id() << '\n';
-    m_registry.eraseGroup( body.id() );
-    return;
-  }
-  m_registry.replaceGroup( body.id(), std::move( *colliders ) );
-}
-
-auto Game::rebuildCollider( const engine::GameObject& body,
-                            const DamageRules& rules ) -> void
-{
-  const auto world = body.localTransform();
-  const auto install = [ & ]( engine::WorldRegistry& registry,
-                              std::optional<engine::CompoundCollider> collider ) -> void
-  {
-    if ( !collider )
-    {
-      std::cerr << "Unsupported skewed or singular collider " << body.id() << '\n';
-      registry.erase( body.id() );
-      return;
-    }
-    registry.insert( std::move( *collider ) );
-  };
-  install( m_damageRegistry,
-           body.damageColliderInWorld( world, rules.kind == DamageKind::Wall ) );
-  registerObjectCollision( body );
-  if ( body.damaged() )
-    m_effects.removeUnsupported( m_damageRegistry, body.id() );
+  auto object = std::make_shared<engine::GameObject>();
+  object->setId( id );
+  if ( !m_level->addGameObject( object ) )
+    std::cerr << "Duplicate game object " << id << '\n';
+  return m_level->object( id );
 }
 
 auto Game::reset() -> void
 {
-  m_scene.clear();
+  m_level = std::make_shared<engine::GameLevel>();
+  m_level->setAmbientLight( { .20F, .23F, .29F } );
+  if ( !m_engine->activateLevel( m_level ) )
+  {
+    std::cerr << "Cannot activate game level\n";
+    return;
+  }
   m_active.clear();
-  m_objects.clear();
-  m_registry.clear();
-  m_damageRegistry.clear();
 
   m_lamps = 0;
   m_enemyLights = 0;
   m_reportTicks = 0;
   m_damageRules.clear();
   m_effects.clear();
-  m_lights.clear();
   m_bleeding.clear();
   m_bleeding.reserve( 55 );
   m_sawEmitter = ParticleEmitter{ ParticleType::Spark, 55.0F };
@@ -507,8 +469,8 @@ auto Game::reset() -> void
   addLight( 5, { -8.5F, 3.0F, 2.1F }, 6.0F, { .48F, .63F, .85F, 1.3F } );
   addLight( 6, { 9.75F, -6.25F, 1.6F }, 5.0F, { 1.0F, .54F, .18F, 3.2F } );
   addLight( campfireLightId, { campfirePosition, .8F }, 5.F, { 1, .46F, .13F, 4.15F } );
-  auto& playerBody = m_objects[ playerId ];
-  playerBody.setId( playerId );
+  auto& playerBody = createObject( playerId );
+  playerBody.setSceneVisible( false );
   playerBody.setPosition( { -2, 0, 0 } );
   playerBody.setCollision( { { .offset = { 0, 0, .8F },
                                .halfExtent = { .24F, .24F, .76F } } } );
@@ -523,7 +485,7 @@ auto Game::reset() -> void
   tool.setScale( glm::vec3{ 1.17F } );
   visual.attach( std::move( tool ) );
   attachLight( visual, playerLightId, { 0, 0, 2 }, 8.F, { 1, .87F, .71F, 2 } );
-  attachLight( visual, sawLightId, { 3.2F, 0, 1.4F }, 5.5F, { 1, .36F, .06F, 8.5F } );
+  attachLight( visual, sawLightId, { 3.2F, 0, 1.4F }, 5.5F, { 1, .36F, .06F, 0 } );
   playerBody.attach( std::move( visual ) );
   playerBody.snapshot();
   m_targetFacing = 0;
@@ -556,8 +518,9 @@ auto Game::reset() -> void
   const auto spawn = [ this ]( glm::vec2 position, EnemyState enemy ) -> void
   {
     const auto id = enemyBase + static_cast<engine::ObjectId>( m_enemies.size() );
-    auto& body = m_objects[ id ];
-    body.setId( id );
+    auto& body = createObject( id );
+    body.setSceneVisible( false );
+    body.setCollisionEnabled( false );
     body.setPosition( { position, 0 } );
     body.setCollision( { { .offset = { 0, 0, .76F },
                            .halfExtent = { .22F, .22F, .72F } } } );
@@ -603,8 +566,7 @@ auto Game::initialize( engine::Engine& engine ) -> void
 
 auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
 {
-  auto& body = m_objects[ id ];
-  body.setId( id );
+  auto& body = createObject( id );
   body.setPosition( { position, 0 } );
   body.setCollision( { { .offset = { 0, 0, 1.3F },
                          .halfExtent = { .26F, .26F, 1.3F } } } );
@@ -617,14 +579,12 @@ auto Game::addTree( engine::ObjectId id, glm::vec2 position ) -> void
   visual.setRotation( { position.x * .4F, 0, 0 } );
   visual.setTint( { .79F + .16F * v, .85F + .12F * v, .75F + .14F * v, 0 } );
   body.attach( std::move( visual ) );
-  registerObjectCollision( body );
-  m_scene.sync( body, { 0, 0, 3 }, { 3, 3, 3.5F }, engine::UpdateMode::Static );
+  body.setVisualBounds( { .center = { 0, 0, 3 }, .extent = { 3, 3, 3.5F } } );
 }
 
 auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
 {
-  auto& body = m_objects[ id ];
-  body.setId( id );
+  auto& body = createObject( id );
   body.setPosition( { position, 0 } );
   for ( int i = -1; i < 8; ++i )
   {
@@ -644,14 +604,12 @@ auto Game::addShrub( engine::ObjectId id, glm::vec2 position ) -> void
                         : glm::vec4{ .89F, .94F, .72F, 0 } );
     body.attach( std::move( part ) );
   }
-  m_scene.sync( body, { 0, 0, .85F }, { 2.8F, 2.8F, 1.1F },
-                engine::UpdateMode::Static );
+  body.setVisualBounds( { .center = { 0, 0, .85F }, .extent = { 2.8F, 2.8F, 1.1F } } );
 }
 
 auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
 {
-  auto& body = m_objects[ id ];
-  body.setId( id );
+  auto& body = createObject( id );
   body.setPosition( { center, 0 } );
   auto next = 3000000U + id * 64U;
   const auto piece = [ & ]( glm::vec3 pos, glm::vec3 size, glm::vec3 rotation,
@@ -686,8 +644,7 @@ auto Game::addHouse( engine::ObjectId id, glm::vec2 center ) -> void
              { 0, 0, 0 }, 1U, { 1, 1, 1, 0 } );
     }
   }
-  m_scene.sync( body, { 0, 0, 3.2F }, { 6.7F, 6.7F, 3.3F },
-                engine::UpdateMode::Static );
+  body.setVisualBounds( { .center = { 0, 0, 3.2F }, .extent = { 6.7F, 6.7F, 3.3F } } );
 }
 
 auto Game::populateOutskirts( engine::ObjectId& nextId ) -> void
@@ -737,15 +694,13 @@ auto Game::registerColliders() -> void
 {
   m_contact = 0;
   m_shapeTests = 0;
-  registerObjectCollision( player() );
   const auto addBoundary = [ this ]( engine::ObjectId id, glm::vec3 pos,
                                      glm::vec3 half ) -> void
   {
-    auto& body = m_objects[ id ];
-    body.setId( id );
+    auto& body = createObject( id );
+    body.setSceneVisible( false );
     body.setPosition( pos );
     body.setCollision( { { .halfExtent = half } } );
-    registerObjectCollision( body );
   };
   engine::ObjectId id = propBase;
   for ( const auto& pos : { glm::vec2{ 3, -3 }, glm::vec2{ 10, 3 } } )
@@ -786,22 +741,12 @@ auto Game::registerColliders() -> void
   for ( std::size_t i = 0; i < m_enemies.size(); ++i )
   {
     const auto enemyId = enemyBase + static_cast<engine::ObjectId>( i );
-    auto& body = m_objects.at( enemyId );
-    auto collider = body.collisionInWorld( body.localTransform() );
-    if ( !collider )
+    auto& body = m_level->object( enemyId );
+    if ( !m_engine->findFreePosition( body, { 0, .32F, 0 }, 24 ) )
     {
       std::cerr << "Invalid initial enemy collider " << enemyId << '\n';
       continue;
     }
-    auto candidate = std::move( *collider );
-    for ( int attempt = 0; attempt < 24; ++attempt )
-    {
-      if ( engine::CollisionHandler::checkOverlap( m_registry, candidate )
-               .empty() )
-        break;
-      candidate.position.y += .32F;
-    }
-    body.setPosition( candidate.position );
     engine::GameObject visual;
     visual.setId( 8000000U + enemyId );
     auto nextPart = 4000000U + static_cast<engine::ObjectId>( i ) * 10U;
@@ -840,42 +785,21 @@ auto Game::registerColliders() -> void
                    enemyLightColors.at( i ) );
     body.attach( std::move( visual ) );
     body.snapshot();
-    registerObjectCollision( body );
-    // Keep an extra tick of travel in visual bounds for interpolation.
-    m_scene.insert(
-        body.id(), { body.xy(), .85F }, { .95F, .95F, .95F },
-        i < enemyLightColors.size() ? engine::UpdateMode::Always : engine::UpdateMode::Nearby );
+    body.setCollisionEnabled( true );
+    body.setSceneVisible( true );
+    body.setVisualBounds( { .center = { 0, 0, .85F },
+                            .extent = { .95F, .95F, .95F },
+                            .includeHierarchy = false } );
+    body.setUpdateMode( i < enemyLightColors.size() ? engine::UpdateMode::Always
+                                                  : engine::UpdateMode::Nearby );
   }
 }
 
 auto Game::moveActor( engine::ObjectId id, glm::vec2 step ) -> void
 {
-  auto position = m_objects.at( id ).position();
-  glm::vec3 remaining{ step, 0 };
-  for ( int iteration = 0; iteration < 3; ++iteration )
-  {
-    if ( glm::dot( remaining, remaining ) < 1.e-10F ) break;
-    const auto target = position + remaining;
-    const auto result =
-        engine::CollisionHandler::checkMovement( m_registry, id, target );
-    m_shapeTests += result.shapeTests;
-    position = result.allowedPosition;
-    m_registry.move( id, position );
-    if ( id == playerId && !result.contacts.empty() )
-      m_contact = result.contacts.front().objectId;
-    remaining = target - position;
-    bool blocked = false;
-    for ( const auto& hit : result.contacts )
-    {
-      if ( hit.type != engine::CollisionType::Blocking ) continue;
-      const auto inward = glm::dot( remaining, hit.normal );
-      if ( inward < 0.0F ) remaining -= hit.normal * inward;
-      blocked = true;
-    }
-    if ( !blocked ) break;
-  }
-  m_objects.at( id ).setPosition( position );
-
+  const auto result = m_engine->moveObject( m_level->object( id ), { step, 0 } );
+  m_shapeTests += result.shapeTests;
+  if ( id == playerId && result.contact ) m_contact = result.contact;
 }
 
 auto Game::cut( float angle ) -> void
@@ -894,17 +818,17 @@ auto Game::cut( float angle ) -> void
   for ( const auto id : m_active )
   {
     auto& enemy = m_enemies.at( id - enemyBase );
-    auto& body = m_objects.at( id );
+    auto& body = m_level->object( id );
     if ( enemy.alive && distance( body.xy() ) < .60F )
     {
       enemy.alive = false;
-      m_registry.eraseGroup( body.id() );
-      m_scene.insert( id, { body.xy(), .05F }, { .95F, .95F, .1F },
-                      engine::UpdateMode::Static );
+      body.setCollisionEnabled( false );
+      body.setVisualBounds( { .center = { 0, 0, .05F },
+                              .extent = { .95F, .95F, .1F },
+                              .includeHierarchy = false } );
+      body.setUpdateMode( engine::UpdateMode::Static );
+      body.setLightsEnabled( false );
       body.snapshot();
-      if ( m_lights.contains( id ) ) --m_enemyLights;
-      for ( const auto& part : body.child( 0 ).attachments() )
-        if ( part.light() ) m_lights.erase( part.id() );
       --m_remaining;
       m_effects.emit( ParticleType::Blood, { body.xy(), .9F }, 110 );
       m_effects.emit( ParticleType::Bone, { body.xy(), .85F }, 24 );
@@ -918,18 +842,13 @@ auto Game::cut( float angle ) -> void
       .id = playerId,
       .position = { start, .80F },
       .shapes = { { .halfExtent = { .24F, .24F, .85F } } } };
-  auto hits = engine::CollisionHandler::checkMovement( m_damageRegistry, blade,
-                                                       { end, .80F } )
-                  .contacts;
-  const auto initial =
-      engine::CollisionHandler::checkOverlap( m_damageRegistry, blade );
-  hits.insert( hits.end(), initial.begin(), initial.end() );
+  const auto hits = m_engine->damageContacts( blade, { end, .80F } );
   if ( hits.empty() ) return;
   std::set<engine::ObjectId> owners;
   for ( const auto& hit : hits ) owners.insert( hit.objectId );
   for ( const auto id : owners )
   {
-    auto& body = m_objects.at( id );
+    auto& body = m_level->object( id );
     const auto& rules = m_damageRules.at( id );
     bool changed = false;
     const auto destroy = [ & ]( std::size_t fragmentIndex ) -> void
@@ -941,8 +860,6 @@ auto Game::cut( float angle ) -> void
       if ( rules.kind == DamageKind::Lamp )
       {
         --m_lamps;
-        for ( const auto& child : body.attachments() )
-          m_lights.erase( child.id() );
         body.clearAttachments();
       }
       if ( rules.kind == DamageKind::Glass ) body.clearAttachments();
@@ -1000,7 +917,7 @@ auto Game::cut( float angle ) -> void
         for ( std::size_t i = rules.dependentStart;
               i < body.fragments().size(); ++i )
           destroy( i );
-      rebuildCollider( body, rules );
+      m_effects.removeUnsupported( m_engine->damageSurfaces(), body.id() );
     }
   }
 }
@@ -1059,15 +976,14 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
 
   const auto dt = static_cast<float>( deltaTime );
   // Snapshot once before movement. Registry mutations affect the next query.
-  m_active = m_scene.updates(
-      engine::IsoView{ { player().xy(), .6F }, m_engine->aspectRatio() } );
+  m_active = m_engine->activeObjects( { player().xy(), .6F } );
   player().snapshot();
   auto& playerVisual = player().child( 0 );
   m_previousSawAngle = m_sawAngle;
   m_time += dt;
   const auto fireStrength = 3.9F + .45F * std::sin( m_time * 7.0F ) +
                             .25F * std::sin( m_time * 13.0F );
-  m_objects.at( campfireLightId ).setLight(
+  m_level->object( campfireLightId ).setLight(
       { .radius = 5.F, .colorStrength = { 1.F, .46F, .13F, fireStrength } } );
   m_contact = 0;
   m_shapeTests = 0;
@@ -1119,6 +1035,8 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   m_deploy =
       std::clamp( m_deploy + dt * ( heldSaw ? 9.0F : -7.0F ), 0.0F, 1.0F );
   m_cutting = heldSaw && m_deploy > .85F;
+  playerVisual.child( 2 ).setLight(
+      { .radius = 5.5F, .colorStrength = { 1, .36F, .06F, m_cutting ? 8.5F : 0.F } } );
   m_sawAngle = turn( m_sawAngle, playerVisual.yaw(), dt * 16.0F );
   m_sawHeight = std::lerp( .63F, .98F, m_deploy );
   const auto bob = std::sin( m_walk * 2.F ) * .035F;
@@ -1149,7 +1067,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   for ( const auto id : m_active )
   {
     const auto& enemy = m_enemies.at( id - enemyBase );
-    auto& body = m_objects.at( id );
+    auto& body = m_level->object( id );
     body.snapshot();
     if ( !enemy.alive ) continue;
     auto& visual = body.child( 0 );
@@ -1159,7 +1077,6 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
     {
       visual.setRotation( { std::atan2( step.y, step.x ), 0, 0 } );
       moveActor( body.id(), step );
-      m_scene.move( id, { body.xy(), .85F } );
     }
     animateLimbs( visual, m_time, body.position().x );
   }
@@ -1182,7 +1099,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
                  {
                    return emitter.expired();
                  } );
-  m_effects.update( m_damageRegistry, dt );
+  m_effects.update( m_engine->damageSurfaces(), dt );
   if ( ++m_reportTicks >= 5 )
   {
     m_reportTicks = 0;
@@ -1200,10 +1117,10 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   }
 }
 
-auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
+auto Game::drawOwner( engine::RenderQueue& queue, const engine::GameObject& body,
                       glm::vec2 camera ) const -> void
 {
-  const auto& body = m_objects.at( id );
+  const auto id = body.id();
   if ( id >= enemyBase && id < enemyBase + m_enemies.size() &&
        !m_enemies.at( id - enemyBase ).alive )
   {
@@ -1214,48 +1131,28 @@ auto Game::drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
   }
   const bool showCover = m_damageRules.contains( id ) ||
                          roofVisible( body.xy(), camera );
-  submitHierarchy( queue, body, showCover );
+  body.submitHierarchy( queue,
+      [ showCover ]( const engine::GameObject& part ) -> bool
+      {
+        return showCover || !part.primitive() || part.position().z < 0;
+      } );
 }
 
 auto Game::addLight( engine::ObjectId id, glm::vec3 position, float radius,
                      glm::vec4 color ) -> void
 {
-  auto& light = m_objects[ id ];
-  light.setId( id );
+  auto& light = createObject( id );
+  light.setSceneVisible( false );
   light.setPosition( position );
   light.setLight( { .radius = radius, .colorStrength = color } );
-  syncLights( light, 1.F );
 }
 
-auto Game::syncLights( const engine::GameObject& root, float alpha ) -> void
-{
-  root.visit(
-      glm::mat4{ 1.F }, alpha,
-      [ this ]( const engine::GameObject& child, const glm::mat4& world ) -> void
-      {
-        const auto& light = child.light();
-        if ( !light ) return;
-        auto color = light->colorStrength;
-        if ( child.id() == sawLightId && !m_cutting ) color.w = 0;
-        m_lights.set( child.id(), glm::vec3{ world[ 3 ] }, light->radius, color );
-      } );
-}
-
-auto Game::selectLights( engine::RenderQueue& queue, glm::vec2 p ) -> void
+auto Game::selectLights( engine::RenderQueue& queue ) -> void
 {
   m_enemyLights = 0;
   for ( std::size_t i = 0; i < enemyLightColors.size(); ++i )
-  {
-    const auto& enemy = m_enemies.at( i );
-    if ( !enemy.alive ) continue;
-    ++m_enemyLights;
-    syncLights( m_objects.at( enemyBase + static_cast<engine::ObjectId>( i ) ),
-                queue.alpha() );
-  }
-  syncLights( player(), queue.alpha() );
-  syncLights( m_objects.at( campfireLightId ), queue.alpha() );
-  queue.setAmbient( { .20F, .23F, .29F } );
-  m_selectedLights = m_lights.submit( queue, { p, .6F } );
+    if ( m_enemies.at( i ).alive ) ++m_enemyLights;
+  m_selectedLights = m_engine->submitLevelLights( queue );
 }
 
 auto Game::draw( engine::RenderQueue& queue ) -> void
@@ -1267,72 +1164,29 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
   box( queue, { 0, 0, -.13F }, { 208, 208, .24F }, { 0, 0, 0 }, 5U,
        { 1, 1, 1, 0 } );
   const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
-  const auto draws = m_scene.drawList( view );
-  for ( const auto id : draws.visible ) drawOwner( queue, id, p );
-  queue.setShadowOnly( true );
-  for ( const auto id : draws.shadowOnly ) drawOwner( queue, id, p );
-  queue.setShadowOnly( false );
+  const auto draws = m_engine->submitLevel( queue,
+      [ & ]( const engine::GameObject& body ) -> void { drawOwner( queue, body, p ); } );
   if ( view.overlaps( { campfirePosition, .5F }, { 1, 1, 1 } ) )
     drawCampfire( queue, campfirePosition, m_time );
   if ( m_surfaceDetails && view.overlaps( { 3, 0, 0 }, { 16, 12, 1 } ) )
     drawSurfaceDetails( queue );
-  submitHierarchy( queue, player() );
+  player().submitHierarchy( queue );
   const auto hiddenOwner =
       roofVisible( farmhouseCenter, p ) ? engine::ObjectId{} : farmhouseId;
-  m_effects.draw( queue, m_damageRegistry, alpha, hiddenOwner );
-  if ( m_showColliders )
-  {
-    const auto bounds = view.queryHalf();
-    for ( const auto id : m_registry.candidates( view.center() - bounds,
-                                                 view.center() + bounds ) )
-    {
-      const auto& object = m_registry.objects().at( id );
-      for ( const auto& collider : object.shapes )
-      {
-        const auto center = object.position + collider.offset;
-        const auto half = collider.halfExtent;
-        const glm::vec4 color = id == m_contact
-                                    ? glm::vec4{ 1, .25F, .1F, .9F }
-                                    : glm::vec4{ .15F, 1, .25F, .65F };
-        // Actual collider edges, not a second opaque model. Current debug
-        // shapes use yaw only.
-        const auto yaw = collider.rotation.x;
-        const auto rotate = [ yaw ]( glm::vec3 local ) -> glm::vec3
-        {
-          return { local.x * std::cos( yaw ) - local.y * std::sin( yaw ),
-                   local.x * std::sin( yaw ) + local.y * std::cos( yaw ),
-                   local.z };
-        };
-        constexpr float thickness = .018F;
-        for ( const float sign : { -1.0F, 1.0F } )
-        {
-          for ( const float side : { -1.0F, 1.0F } )
-          {
-            box( queue, center + rotate( { 0, side * half.y, sign * half.z } ),
-                 { half.x * 2, thickness, thickness }, { yaw, 0, 0 }, 4U,
-                 color );
-            box( queue, center + rotate( { side * half.x, 0, sign * half.z } ),
-                 { thickness, half.y * 2, thickness }, { yaw, 0, 0 }, 4U,
-                 color );
-            box( queue, center + rotate( { side * half.x, sign * half.y, 0 } ),
-                 { thickness, thickness, half.z * 2 }, { yaw, 0, 0 }, 4U,
-                 color );
-          }
-        }
-      }
-    }
-  }
-  selectLights( queue, p );
-  recordWorldState( static_cast<int>( m_scene.size() ),
+  m_effects.draw( queue, m_engine->damageSurfaces(), alpha, hiddenOwner );
+  if ( m_showColliders ) m_engine->submitCollisionDebug( queue, m_contact, 4U );
+  selectLights( queue );
+  recordWorldState( static_cast<int>( draws.total ),
                     static_cast<int>( m_active.size() ),
-                    static_cast<int>( draws.visible.size() ),
-                    static_cast<int>( draws.shadowOnly.size() ), p.x, p.y );
+                    static_cast<int>( draws.visible ),
+                    static_cast<int>( draws.shadowOnly ), p.x, p.y );
 }
 
 auto Game::terminate() -> void
 {
   m_pressed.clear();
   m_pressOrder.clear();
+  m_level.reset();
   m_engine = nullptr;
 }
 }  // namespace game

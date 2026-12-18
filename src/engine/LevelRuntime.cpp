@@ -168,11 +168,12 @@ auto LevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) -> v
   if ( structure )
   {
     clearLights( entry );
-    object.visit( glm::mat4{ 1.F }, 1.F,
-        [ & ]( const GameObject& node, const glm::mat4& ) -> void
-        {
-          if ( node.light() ) entry.lights.push_back( node.id() );
-        } );
+    if ( object.m_lightsEnabled )
+      object.visit( glm::mat4{ 1.F }, 1.F,
+          [ & ]( const GameObject& node, const glm::mat4& ) -> void
+          {
+            if ( node.light() ) entry.lights.push_back( node.id() );
+          } );
     if ( entry.lights.empty() ) m_lightOwners.erase( object.id() );
     else m_lightOwners.insert( object.id() );
   }

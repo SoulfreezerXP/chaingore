@@ -128,6 +128,12 @@ public:
     m_sceneVisible = visible;
     markChanged( Change::Structure );
   }
+  auto setLightsEnabled( bool enabled ) -> void
+  {
+    if ( m_lightsEnabled == enabled ) return;
+    m_lightsEnabled = enabled;
+    markChanged( Change::Structure );
+  }
   auto setCollisionEnabled( bool enabled ) -> void
   {
     m_collisionEnabled = enabled;
@@ -586,6 +592,7 @@ private:
   std::optional<bool> m_damageQuery;
   bool m_sceneVisible{ true };
   bool m_collisionEnabled{ true };
+  bool m_lightsEnabled{ true };
   bool m_snapshot{};
   glm::vec3 m_previousPosition{};
   glm::vec3 m_previousRotation{};

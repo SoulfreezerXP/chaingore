@@ -6,6 +6,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <map>
+#include <memory>
 #include <set>
 #include <span>
 #include <vector>
@@ -14,12 +15,11 @@
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/GameObject.h"
-#include "engine/LightRegistry.h"
+#include "engine/GameLevel.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
 #include "game/SceneEffects.h"
-#include "engine/SceneIndex.h"
 
 namespace game
 {
@@ -54,14 +54,12 @@ private:
   auto addDamageObject( engine::GameObject body, DamageRules rules,
                         glm::vec3 visualCenter, glm::vec3 visualExtent ) -> void;
   auto addPane( glm::vec3 position, glm::vec3 size ) -> void;
-  auto registerObjectCollision( const engine::GameObject& body ) -> void;
-  auto rebuildCollider( const engine::GameObject& body, const DamageRules& rules ) -> void;
   auto reset() -> void;
   auto addWall( glm::vec2 start, glm::vec2 end, float bottom = 0.0F,
                 float height = 2.8F ) -> void;
   auto addWindow() -> void;
   auto addLamp( engine::ObjectId id, glm::vec2 position ) -> void;
-  auto drawOwner( engine::RenderQueue& queue, engine::ObjectId id,
+  auto drawOwner( engine::RenderQueue& queue, const engine::GameObject& body,
                   glm::vec2 camera ) const -> void;
   auto populateOutskirts( engine::ObjectId& nextId ) -> void;
   auto addTree( engine::ObjectId id, glm::vec2 position ) -> void;
@@ -69,11 +67,9 @@ private:
   auto addHouse( engine::ObjectId id, glm::vec2 center ) -> void;
   auto addLight( engine::ObjectId id, glm::vec3 position, float radius,
                  glm::vec4 color ) -> void;
-  auto syncLights( const engine::GameObject& root, float alpha ) -> void;
-  auto selectLights( engine::RenderQueue& queue, glm::vec2 player ) -> void;
-  engine::SceneIndex m_scene;
-
-  std::map<engine::ObjectId, engine::GameObject> m_objects;
+  auto selectLights( engine::RenderQueue& queue ) -> void;
+  auto createObject( engine::ObjectId id ) -> engine::GameObject&;
+  std::shared_ptr<engine::GameLevel> m_level;
   std::vector<engine::ObjectId> m_active;
   int m_lamps{};
   int m_enemyLights{};
@@ -82,8 +78,6 @@ private:
   auto random() -> float;
   auto registerColliders() -> void;
   auto moveActor( engine::ObjectId id, glm::vec2 step ) -> void;
-  engine::WorldRegistry m_registry;
-  engine::WorldRegistry m_damageRegistry;
   engine::ObjectId m_contact{};
   std::size_t m_shapeTests{};
   bool m_showColliders{};
@@ -99,7 +93,6 @@ private:
   std::map<engine::ObjectId, DamageRules> m_damageRules;
   std::map<Model, engine::FragmentLayoutRef> m_furnitureLayouts;
   ParticleSystem m_effects;
-  engine::LightRegistry m_lights;
   ParticleEmitter m_sawEmitter;
   ParticleEmitter m_chimneyEmitter;
   ParticleEmitter m_campfireSmoke;
