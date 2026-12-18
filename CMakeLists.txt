@@ -159,7 +159,9 @@ add_executable(static-mesh-tests tests/engine/static_mesh.cpp src/engine/GLBLoad
 target_include_directories(static-mesh-tests PRIVATE include)
 target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
 target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng
+# Animated GLB fixtures require more than the default fixed WASM heap.
+# Match the game's existing memory growth policy without changing its flags.
+target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player@/reference-player\"")
 file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
