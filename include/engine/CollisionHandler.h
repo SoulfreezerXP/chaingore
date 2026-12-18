@@ -54,6 +54,7 @@ public:
   auto erase(ObjectId id) -> void;
   auto replaceGroup( ObjectId owner, std::vector<CompoundCollider> colliders ) -> void;
   auto eraseGroup( ObjectId owner ) -> void;
+  auto translateGroup( ObjectId owner, glm::vec3 delta ) -> void;
   auto move(ObjectId id,glm::vec3 position) -> void;
   [[nodiscard]] auto objects() const -> const std::map<ObjectId,CompoundCollider>& { return m_objects; }
   [[nodiscard]] auto candidates(glm::vec3 minimum,glm::vec3 maximum) const -> std::vector<ObjectId>;

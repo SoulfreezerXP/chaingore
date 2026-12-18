@@ -14,6 +14,7 @@
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/GameObject.h"
+#include "engine/LightRegistry.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
@@ -98,7 +99,7 @@ private:
   std::map<engine::ObjectId, DamageRules> m_damageRules;
   std::map<Model, engine::FragmentLayoutRef> m_furnitureLayouts;
   ParticleSystem m_effects;
-  LightRegistry m_lights;
+  engine::LightRegistry m_lights;
   ParticleEmitter m_sawEmitter;
   ParticleEmitter m_chimneyEmitter;
   ParticleEmitter m_campfireSmoke;

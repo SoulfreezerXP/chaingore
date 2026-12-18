@@ -98,21 +98,4 @@ private:
   engine::ObjectId m_owner{};
 };
 
-// Separate sparse spatial index over light influence bounds, not movement colliders.
-class LightRegistry
-{
-public:
-  auto clear() -> void;
-  auto set(engine::ObjectId id,glm::vec3 position,float radius,glm::vec4 colorStrength) -> void;
-  auto erase(engine::ObjectId id) -> void;
-  [[nodiscard]] auto contains( engine::ObjectId id ) const -> bool
-  {
-    return m_lights.contains( id );
-  }
-  [[nodiscard]] auto submit(engine::RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t;
-
-private:
-  engine::WorldRegistry m_index;
-  std::map<engine::ObjectId,engine::Light> m_lights;
-};
 } // namespace game

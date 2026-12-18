@@ -61,6 +61,7 @@ set(SOURCES
   src/engine/Model3DLoader.cpp
   src/game/SceneAssets.cpp
   src/engine/CollisionHandler.cpp
+  src/engine/LightRegistry.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
@@ -72,6 +73,7 @@ set(SOURCES
 set(HEADERS
   include/engine/IsoView.h
   include/engine/SceneIndex.h
+  include/engine/LightRegistry.h
   include/game/SceneEffects.h
   include/engine/GameObject.h
   include/engine/InputProcessor.h
@@ -160,6 +162,7 @@ add_executable(effects-tests
   tests/effects.cpp tests/scrolling.cpp
   src/game/Furniture.cpp
   src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
+  src/engine/LightRegistry.cpp
   src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
 target_include_directories(effects-tests PRIVATE include)
 target_link_libraries(effects-tests PRIVATE glm::glm)

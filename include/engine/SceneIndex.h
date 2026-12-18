@@ -16,13 +16,6 @@
 
 namespace engine
 {
-enum class UpdateMode : std::uint8_t
-{
-  Static,
-  Nearby,
-  Always
-};
-
 // Index visual bounds separately from movement geometry. A crown, roof or
 // attached prop can reach beyond a collider, even on a nonblocking object.
 class SceneIndex
@@ -89,6 +82,20 @@ public:
         } );
     insert( root.id(), ( low + high ) * .5F, ( high - low ) * .5F, mode );
   }
+  auto erase( ObjectId id ) -> void
+  {
+    m_visuals.erase( id );
+    m_nearby.erase( id );
+    m_always.erase( id );
+  }
+
+  auto translate( ObjectId id, glm::vec3 delta ) -> void
+  {
+    const auto& objects = m_visuals.objects();
+    const auto found = objects.find( id );
+    if ( found != objects.end() ) move( id, found->second.position + delta );
+  }
+
   auto move( ObjectId id, glm::vec3 center ) -> void
   {
     m_visuals.move( id, center );

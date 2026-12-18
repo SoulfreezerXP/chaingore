@@ -5,6 +5,7 @@
 
 #include "engine/CollisionHandler.h"
 #include "engine/RenderQueue.h"
+#include "engine/LightRegistry.h"
 #include "game/SceneEffects.h"
 #include "engine/SceneIndex.h"
 
@@ -51,7 +52,7 @@ auto main() -> int
   require( index.drawList( camera ).visible == draws.visible &&
                index.updates( camera ).size() == 2,
            "Distant additions must leave local work unchanged" );
-  game::LightRegistry lights;
+  engine::LightRegistry lights;
   engine::RenderQueue queue;
   lights.set(1,{19,0,0},4,{1,1,1,1});
   lights.set(2,{24,0,0},2,{1,1,1,1});

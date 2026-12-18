@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
@@ -25,6 +26,24 @@
 
 namespace engine
 {
+class LevelRuntime;
+class GameLevel;
+
+enum class UpdateMode : std::uint8_t
+{
+  Static,
+  Nearby,
+  Always
+};
+
+struct VisualBounds
+{
+  glm::vec3 center{};
+  glm::vec3 extent{};
+  // Authored conservative bounds for animated objects.
+  bool includeHierarchy{ true };
+};
+
 // A primitive has its own visual geometry; collision is independent.
 struct PrimitiveVisual
 {
@@ -87,6 +106,39 @@ struct LightProperties3D
 class GameObject
 {
 public:
+  GameObject() = default;
+  GameObject( const GameObject& ) = delete;
+  auto operator=( const GameObject& ) -> GameObject& = delete;
+  GameObject( GameObject&& ) noexcept = default;
+  auto operator=( GameObject&& ) noexcept -> GameObject& = default;
+
+  // Logical level properties, never an index or GPU resource.
+  auto setUpdateMode( UpdateMode mode ) -> void
+  {
+    m_updateMode = mode;
+    markChanged( Change::Structure );
+  }
+  auto setVisualBounds( VisualBounds bounds ) -> void
+  {
+    m_visualBounds = bounds;
+    markChanged( Change::Structure );
+  }
+  auto setSceneVisible( bool visible ) -> void
+  {
+    m_sceneVisible = visible;
+    markChanged( Change::Structure );
+  }
+  auto setCollisionEnabled( bool enabled ) -> void
+  {
+    m_collisionEnabled = enabled;
+    markChanged( Change::Structure );
+  }
+  auto setDamageQueryable( bool coarseWhenIntact ) -> void
+  {
+    m_damageQuery = coarseWhenIntact;
+    markChanged( Change::Structure );
+  }
+
   [[nodiscard]] auto id() const -> ObjectId
   {
     return m_id;
@@ -101,7 +153,9 @@ public:
   }
   auto setPosition( const glm::vec3& value ) -> void
   {
+    if ( m_position == value ) return;
     m_position = value;
+    markChanged( m_change && m_change->root == this ? Change::Translation : Change::ChildPose );
   }
   [[nodiscard]] auto rotation() const -> const glm::vec3&
   {
@@ -109,7 +163,9 @@ public:
   }
   auto setRotation( const glm::vec3& value ) -> void
   {
+    if ( m_rotation == value ) return;
     m_rotation = value;
+    markChanged( m_change && m_change->root == this ? Change::RootPose : Change::ChildPose );
   }
   [[nodiscard]] auto scale() const -> const glm::vec3&
   {
@@ -117,7 +173,9 @@ public:
   }
   auto setScale( const glm::vec3& value ) -> void
   {
+    if ( m_scale == value ) return;
     m_scale = value;
+    markChanged( m_change && m_change->root == this ? Change::RootPose : Change::ChildPose );
   }
   [[nodiscard]] auto model() const -> const ModelRef&
   {
@@ -135,6 +193,7 @@ public:
   {
     m_primitive = visual;
     m_model.reset();
+    markChanged( Change::Structure );
   }
   [[nodiscard]] auto primitive() const -> const std::optional<PrimitiveVisual>&
   {
@@ -144,12 +203,14 @@ public:
   {
     m_primitive.reset();
     m_model = std::move( value );
+    markChanged( Change::Structure );
   }
   // The intact local collider never becomes a scratch buffer for a query.
   // Empty intact shapes use the existing fine fragment geometry, if any.
   auto setCollision( std::vector<CollisionShape> shapes ) -> void
   {
     m_shapes = std::move( shapes );
+    markChanged( Change::Structure );
   }
   [[nodiscard]] auto collisionInWorld( const glm::mat4& world ) const
       -> std::optional<CompoundCollider>
@@ -178,7 +239,9 @@ public:
   }
   auto setLight( const LightProperties3D& value ) -> void
   {
+    const bool added = !m_light;
     m_light = value;
+    markChanged( added ? Change::Structure : Change::Light );
   }
   [[nodiscard]] auto attachments() const -> const std::vector<GameObject>&
   {
@@ -188,6 +251,8 @@ public:
   {
     child.snapshot();
     m_attachments.push_back( std::move( child ) );
+    m_attachments.back().bindChanges( m_change );
+    markChanged( Change::Structure );
   }
   [[nodiscard]] auto child( std::size_t index ) -> GameObject&
   {
@@ -200,6 +265,7 @@ public:
   auto clearAttachments() -> void
   {
     m_attachments.clear();
+    markChanged( Change::Structure );
   }
 
   auto snapshot() -> void
@@ -264,6 +330,8 @@ public:
       if ( it->id() != childId ) continue;
       auto child = std::move( *it );
       m_attachments.erase( it );
+      child.bindChanges( nullptr );
+      markChanged( Change::Structure );
       const auto pose = child.worldTransform( worldTransform( parent ) );
       child.m_position = glm::vec3{ pose[ 3 ] };
       // Retain the complete linear basis, including shear after nonuniform
@@ -308,11 +376,27 @@ public:
       pending.pop_back();
     }
   }
+  template <class Predicate>
+  auto submitHierarchy( RenderQueue& queue, const Predicate& visible ) const -> void
+  {
+    visit( glm::mat4{ 1.F }, queue.alpha(),
+           [ & ]( const GameObject& node, const glm::mat4& world ) -> void
+           {
+             if ( visible( node ) ) node.submitVisual( queue, world );
+           } );
+  }
+
+  auto submitHierarchy( RenderQueue& queue ) const -> void
+  {
+    submitHierarchy( queue, []( const GameObject& ) -> bool { return true; } );
+  }
+
   // Layout definitions are immutable and can be shared across instances.
   auto setFragmentLayout( FragmentLayoutRef layout ) -> void
   {
     m_fragments = std::move( layout );
     m_destruction.reset();
+    markChanged( Change::Structure );
   }
   [[nodiscard]] auto fragments() const -> const FragmentLayout&
   {
@@ -361,7 +445,9 @@ public:
     const auto count = fragments().size();
     if ( index >= count ) return false;
     if ( !m_destruction ) m_destruction.emplace( count );
-    return m_destruction->remove( index );
+    const bool removed = m_destruction->remove( index );
+    if ( removed ) markChanged( Change::Structure );
+    return removed;
   }
   // Submit actual remaining geometry; the renderer never receives damage
   // information. Owner traversal and gameplay visibility stay with the caller.
@@ -415,6 +501,46 @@ public:
   }
 
 private:
+  friend class LevelRuntime;
+  friend class GameLevel;
+
+  enum class Change : unsigned
+  {
+    Translation = 1U,
+    RootPose = 2U,
+    ChildPose = 4U,
+    Structure = 8U,
+    Light = 16U
+  };
+  // Owned by LevelRuntime, one notification record per registered root.
+  // Never owns an object. Bound only while the level is active.
+  struct ChangeState
+  {
+    GameObject* root{};
+    std::vector<ObjectId>* pending{};
+    unsigned flags{};
+  };
+
+  auto markChanged( Change change ) -> void
+  {
+    if ( !m_change ) return;
+    if ( m_change->flags == 0U ) m_change->pending->push_back( m_change->root->id() );
+    m_change->flags |= static_cast<unsigned>( change );
+  }
+  auto bindChanges( ChangeState* state ) -> void
+  {
+    std::vector<GameObject*> pending;
+    auto* node = this;
+    while ( true )
+    {
+      node->m_change = state;
+      for ( auto& child : node->m_attachments ) pending.push_back( &child );
+      if ( pending.empty() ) break;
+      node = pending.back();
+      pending.pop_back();
+    }
+  }
+
   [[nodiscard]] auto transformCollider( const glm::mat4& world,
                                         std::span<const CollisionShape> shapes ) const
       -> std::optional<CompoundCollider>
@@ -452,6 +578,12 @@ private:
     }
     return result;
   }
+  ChangeState* m_change{};
+  UpdateMode m_updateMode{ UpdateMode::Static };
+  std::optional<VisualBounds> m_visualBounds;
+  std::optional<bool> m_damageQuery;
+  bool m_sceneVisible{ true };
+  bool m_collisionEnabled{ true };
   bool m_snapshot{};
   glm::vec3 m_previousPosition{};
   glm::vec3 m_previousRotation{};

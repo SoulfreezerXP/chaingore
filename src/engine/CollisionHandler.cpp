@@ -199,6 +199,17 @@ auto WorldRegistry::replaceGroup( ObjectId owner,
   if ( !members.empty() ) m_groups.emplace( owner, std::move( members ) );
 }
 
+auto WorldRegistry::translateGroup( ObjectId owner, glm::vec3 delta ) -> void
+{
+  const auto group = m_groups.find( owner );
+  if ( group == m_groups.end() ) return;
+  for ( const auto id : group->second )
+  {
+    const auto object = m_objects.find( id );
+    if ( object != m_objects.end() ) move( id, object->second.position + delta );
+  }
+}
+
 auto WorldRegistry::move(ObjectId id,glm::vec3 position) -> void
 {
   const auto found=m_objects.find(id);
