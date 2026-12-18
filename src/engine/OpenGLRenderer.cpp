@@ -26,7 +26,7 @@
 #include "engine/Model3D.h"
 #include "engine/PrimitiveMesh.h"
 #include "engine/RenderQueue.h"
-#include "engine/TextureStore.h"
+#include "engine/opengl/TextureAtlas.h"
 
 namespace engine
 {
@@ -274,8 +274,6 @@ auto compileShader( GLenum type, const char* source ) -> GLuint
   return shader;
 }
 
-constexpr int textureSize = 512;
-constexpr int layers = 64;
 constexpr GLsizei shadowSize = 2048;
 constexpr auto depthSource = R"GLSL(#version 300 es
 precision highp float;
@@ -310,28 +308,6 @@ void main(){
   if(opacity<style.layers.w)discard;
 }
 )GLSL";
-
-auto flippedPixels( const Texture& texture ) -> std::vector<std::uint8_t>
-{
-  std::vector<std::uint8_t> pixels;
-  pixels.reserve( texture.pixels().size() );
-  const auto row = texture.width() * 4U;
-  for ( std::size_t y = texture.height(); y > 0; --y )
-    for ( std::size_t x = 0; x < row; ++x )
-      pixels.push_back( texture.pixels().at( ( y - 1U ) * row + x ) );
-  return pixels;
-}
-
-auto setArrayParameters( bool mipmapped ) -> void
-{
-  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER,
-                   mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR );
-  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S,
-                   mipmapped ? GL_REPEAT : GL_CLAMP_TO_EDGE );
-  glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T,
-                   mipmapped ? GL_REPEAT : GL_CLAMP_TO_EDGE );
-}
 
 }  // namespace
 
@@ -461,136 +437,17 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
   return true;
 }
 
-auto OpenGLRenderer::gpuTexture( TextureID id ) -> GPUTexture
-{
-  if ( id == 0 ) return {};
-  if ( id < m_gpuTextures.size() && m_gpuTextures.at( id ).handle )
-    return m_gpuTextures.at( id );
-  const auto texture = m_textureStore.get( id );
-  if ( !texture ) return {};
-  GLint limit{};
-  glGetIntegerv( GL_MAX_TEXTURE_SIZE, &limit );
-  if ( std::cmp_greater( texture->width(), limit ) ||
-       std::cmp_greater( texture->height(), limit ) )
-    return {};
-  const auto w = static_cast<int>( texture->width() );
-  const auto h = static_cast<int>( texture->height() );
-  const auto pixels = flippedPixels( *texture );
-  GPUTexture result;
-  glActiveTexture( GL_TEXTURE0 );
-  if ( !m_tiles )
-  {
-    GLint available{};
-    glGetIntegerv( GL_MAX_ARRAY_TEXTURE_LAYERS, &available );
-    if ( available < layers ) return {};
-    glGenTextures( 1, &m_tiles );
-    glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
-    glTexStorage3D( GL_TEXTURE_2D_ARRAY, 10, GL_RGBA8, textureSize, textureSize,
-                    layers );
-    setArrayParameters( true );
-    if ( glGetError() != GL_NO_ERROR )
-    {
-      glDeleteTextures( 1, &m_tiles );
-      m_tiles = 0;
-      return {};
-    }
-  }
-  if ( w == textureSize && h == textureSize && m_nextLayer < layers )
-  {
-    glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
-    glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, m_nextLayer, w, h, 1,
-                     GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
-    if ( glGetError() != GL_NO_ERROR ) return {};
-    result = {
-        .handle = m_tiles, .layer = m_nextLayer++, .region = { 0, 0, 1, 1 } };
-    m_dirty = true;
-  }
-  else
-  {
-    // One texel of separation and center-to-center addressing isolate bilinear
-    // samples.
-    const auto width = std::max( textureSize, w ),
-               height = std::max( textureSize, h );
-    TexturePage* page = nullptr;
-    for ( auto& candidate : m_texturePages )
-    {
-      if ( candidate.width != width || candidate.height != height ) continue;
-      if ( candidate.x + w > width &&
-           candidate.y + candidate.row + 1 + h <= height )
-      {
-        candidate.y += candidate.row + 1;
-        candidate.x = 0;
-        candidate.row = 0;
-      }
-      if ( candidate.x + w <= width && candidate.y + h <= height )
-      {
-        page = &candidate;
-        break;
-      }
-    }
-    if ( !page )
-    {
-      TexturePage item{ .handle = 0, .width = width, .height = height };
-      if ( width == textureSize && height == textureSize &&
-           m_nextLayer < layers )
-      {
-        item.handle = m_tiles;
-        item.layer = m_nextLayer++;
-      }
-      else
-      {
-        glGenTextures( 1, &item.handle );
-        glBindTexture( GL_TEXTURE_2D_ARRAY, item.handle );
-        glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, width, height, 1 );
-        setArrayParameters( false );
-        if ( glGetError() != GL_NO_ERROR )
-        {
-          glDeleteTextures( 1, &item.handle );
-          return {};
-        }
-      }
-      page = &m_texturePages.emplace_back( item );
-    }
-    glBindTexture( GL_TEXTURE_2D_ARRAY, page->handle );
-    glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, page->x, page->y, page->layer, w,
-                     h, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data() );
-    if ( glGetError() != GL_NO_ERROR ) return {};
-    const auto x = static_cast<float>( width ),
-               y = static_cast<float>( height );
-    result = { .handle = page->handle,
-               .layer = page->layer,
-               .region = { ( static_cast<float>( page->x ) + .5F ) / x,
-                           ( static_cast<float>( page->y ) + .5F ) / y,
-                           static_cast<float>( w - 1 ) / x,
-                           static_cast<float>( h - 1 ) / y } };
-    page->x += w + 1;
-    page->row = std::max( page->row, h );
-  }
-  if ( id >= m_gpuTextures.size() ) m_gpuTextures.resize( id + 1 );
-  m_gpuTextures.at( id ) = result;
-  ++m_textureUploads;
-  return result;
-}
-auto OpenGLRenderer::generateMipmaps() -> void
-{
-  if ( !m_dirty ) return;
-  glActiveTexture( GL_TEXTURE0 );
-  glBindTexture( GL_TEXTURE_2D_ARRAY, m_tiles );
-  glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
-  m_dirty = false;
-}
-
 auto OpenGLRenderer::resolveMaterial( const Material& material )
     -> std::optional<MaterialBinding>
 {
   const std::array references{ material.albedo, material.normalMap,
                                material.secondary, material.secondaryNormal,
                                material.mask };
-  std::array<GPUTexture, 5> textures{};
+  std::array<TextureAtlas::Region, 5> textures{};
   for ( std::size_t i = 0; i < references.size(); ++i )
   {
     if ( !references.at( i ) ) continue;
-    textures.at( i ) = gpuTexture( references.at( i )->id() );
+    textures.at( i ) = m_textureAtlas.resolve( references.at( i )->id() );
     if ( !textures.at( i ).handle ) return {};
   }
   const auto layer = [ & ]( std::size_t i ) -> float
@@ -634,7 +491,7 @@ auto OpenGLRenderer::bindMaterial( const Material& material ) -> bool
     side = resolveMaterial( m_surfaces.at( *material.side ) );
     if ( !side ) return false;
   }
-  generateMipmaps();
+  m_textureAtlas.generateMipmaps();
   const std::array styles{ primary->style, side ? side->style : Binding{} };
   glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
   glBufferSubData( GL_UNIFORM_BUFFER, 0,
@@ -643,18 +500,16 @@ auto OpenGLRenderer::bindMaterial( const Material& material ) -> bool
       GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5 };
   constexpr std::array<GLenum, 5> sideUnits{ GL_TEXTURE6, GL_TEXTURE7,
       GL_TEXTURE8, GL_TEXTURE9, GL_TEXTURE10 };
-  const auto bind = [ this ]( const std::array<GPUTexture, 5>& textures,
+  const auto bind = [ this ]( const std::array<TextureAtlas::Region, 5>& textures,
                         const std::array<GLenum, 5>& units ) -> void
   {
     for ( std::size_t i = 0; i < textures.size(); ++i )
     {
-      const auto handle = textures.at( i ).handle;
-      glActiveTexture( units.at( i ) );
-      glBindTexture( GL_TEXTURE_2D_ARRAY, handle ? handle : m_fallbackTexture );
+      m_textureAtlas.bind( units.at( i ), textures.at( i ).handle );
     }
   };
   bind( primary->textures, primaryUnits );
-  bind( side ? side->textures : std::array<GPUTexture, 5>{}, sideUnits );
+  bind( side ? side->textures : std::array<TextureAtlas::Region, 5>{}, sideUnits );
   return true;
 }
 
@@ -699,7 +554,7 @@ auto OpenGLRenderer::prepareTextures( const RenderQueue& queue ) -> void
   };
   models( queue.visible(), false );
   models( queue.shadowCasters(), true );
-  generateMipmaps();
+  m_textureAtlas.generateMipmaps();
 }
 
 auto OpenGLRenderer::drawPrimitiveBatches( const Batch& batch,
@@ -837,22 +692,7 @@ auto OpenGLRenderer::initialize() -> bool
   for ( std::size_t unit = 0; unit < samplerNames.size(); ++unit )
     glUniform1i( glGetUniformLocation( m_program, samplerNames.at( unit ) ),
                  static_cast<GLint>( unit ) );
-  // A complete neutral array keeps unused sampler bindings valid in WebGL.
-  glGenTextures( 1, &m_fallbackTexture );
-  constexpr std::array<std::uint8_t, 4> white{ 255, 255, 255, 255 };
-  glActiveTexture( GL_TEXTURE0 );
-  glBindTexture( GL_TEXTURE_2D_ARRAY, m_fallbackTexture );
-  glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, 1, 1, 1 );
-  glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1,
-                   GL_RGBA, GL_UNSIGNED_BYTE, white.data() );
-  setArrayParameters( false );
-  for ( const auto unit : { GL_TEXTURE1, GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5,
-                           GL_TEXTURE6, GL_TEXTURE7, GL_TEXTURE8, GL_TEXTURE9,
-                           GL_TEXTURE10 } )
-  {
-    glActiveTexture( static_cast<GLenum>( unit ) );
-    glBindTexture( GL_TEXTURE_2D_ARRAY, m_fallbackTexture );
-  }
+  m_textureAtlas.initialize();
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
   glGenBuffers( 1, &m_styles );
   glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
@@ -942,7 +782,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
   glViewport( 0, 0, shadowSize, shadowSize );
   glClear( GL_DEPTH_BUFFER_BIT );
-  const auto previousTextureUploads = m_textureUploads;
+  const auto previousTextureUploads = m_textureAtlas.uploads();
   const auto previousMeshUploads = m_meshUploads;
   prepareTextures( renderQueue );
   glUseProgram( m_depthProgram );
@@ -999,9 +839,9 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glDepthMask( GL_TRUE );
   glDisable( GL_BLEND );
   glBindVertexArray( 0 );
-  if ( previousTextureUploads != m_textureUploads || previousMeshUploads != m_meshUploads )
+  if ( previousTextureUploads != m_textureAtlas.uploads() || previousMeshUploads != m_meshUploads )
     std::cout << "GPU uploads: " << m_meshUploads << " meshes, "
-              << m_textureUploads << " textures, " << m_texturePages.size()
+              << m_textureAtlas.uploads() << " textures, " << m_textureAtlas.pageCount()
               << " packed pages\n";
 }
 
@@ -1024,13 +864,7 @@ auto OpenGLRenderer::terminate() -> void
     }
   }
   m_models.clear();
-  for ( const auto& page : m_texturePages )
-    if ( page.handle != m_tiles ) glDeleteTextures( 1, &page.handle );
-  m_texturePages.clear();
-  m_gpuTextures.clear();
-  glDeleteTextures( 1, &m_tiles );
-  glDeleteTextures( 1, &m_fallbackTexture );
-  m_fallbackTexture = 0;
+  m_textureAtlas.terminate();
   glDeleteBuffers( 1, &m_styles );
   glDeleteProgram( m_program );
   glDeleteProgram( m_depthProgram );
@@ -1044,10 +878,6 @@ auto OpenGLRenderer::terminate() -> void
   m_shadowFramebuffer = 0;
   m_shadowTexture = 0;
   m_styles = 0;
-  m_tiles = 0;
-  m_nextLayer = 0;
-  m_dirty = false;
-  m_textureUploads = 0;
   m_meshUploads = 0;
   m_program = 0;
 }

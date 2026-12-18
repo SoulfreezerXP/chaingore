@@ -55,6 +55,7 @@ set(SOURCES
   src/game/SceneEffects.cpp
   src/engine/InputProcessor.cpp
   src/engine/OpenGLRenderer.cpp
+  src/engine/opengl/TextureAtlas.cpp
   src/engine/GLBLoader.cpp
   src/engine/TextureStore.cpp
   src/engine/Model3DLoader.cpp
@@ -75,6 +76,7 @@ set(HEADERS
   include/engine/GameObject.h
   include/engine/InputProcessor.h
   include/engine/OpenGLRenderer.h
+  include/engine/opengl/TextureAtlas.h
   include/engine/GLBLoader.h
   include/engine/Mesh3D.h
   include/engine/PrimitiveMesh.h

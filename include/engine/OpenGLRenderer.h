@@ -15,6 +15,7 @@
 #include "engine/RenderQueue.h"
 #include "engine/Renderer.h"
 #include "engine/TextureStore.h"
+#include "engine/opengl/TextureAtlas.h"
 
 namespace engine
 {
@@ -24,7 +25,7 @@ public:
   OpenGLRenderer( const TextureStore& textures,
                   const std::vector<ModelRef>& models,
                   const std::vector<Material>& surfaces )
-      : m_textureStore( textures ),
+      : m_textureAtlas( textures ),
         m_resources( models ),
         m_surfaces( surfaces )
   {
@@ -51,19 +52,6 @@ private:
     Batch batch;
     const Material* material{};
   };
-  struct GPUTexture
-  {
-    GLuint handle{};
-    GLint layer{};
-    glm::vec4 region{};
-  };
-  struct TexturePage
-  {
-    GLuint handle{};
-    GLint layer{};
-    int width{}, height{};
-    int x{}, y{}, row{};
-  };
   struct Binding
   {
     glm::vec4 layers{}, mapping{}, uv{}, lighting{}, blend{};
@@ -75,21 +63,15 @@ private:
   struct MaterialBinding
   {
     Binding style;
-    std::array<GPUTexture, 5> textures;
+    std::array<TextureAtlas::Region, 5> textures;
   };
   using ModelParts = std::vector<ModelPart>;
-  const TextureStore& m_textureStore;
+  TextureAtlas m_textureAtlas;
   const std::vector<ModelRef>& m_resources;
   const std::vector<Material>& m_surfaces;
   std::map<ModelID, ModelParts> m_models;
-  std::vector<GPUTexture> m_gpuTextures;
-  std::vector<TexturePage> m_texturePages;
   GLuint m_styles{};
-  GLuint m_tiles{};
-  GLuint m_fallbackTexture{};
-  GLint m_nextLayer{};
-  bool m_dirty{};
-  std::size_t m_meshUploads{}, m_textureUploads{};
+  std::size_t m_meshUploads{};
   auto initializeModel( ModelID id ) -> bool;
   auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
   [[nodiscard]] auto resolveMaterial( const Material& material )
@@ -102,8 +84,6 @@ private:
   auto drawTransparent( const RenderQueue& queue, glm::vec3 direction ) -> void;
   GLint m_maskEnabled{};
   auto prepareTextures( const RenderQueue& queue ) -> void;
-  auto generateMipmaps() -> void;
-  auto gpuTexture( TextureID id ) -> GPUTexture;
 
   static auto initializeBatch( Batch& batch, const Mesh3D& geometry ) -> void;
   static auto drawBatch( const Batch& batch,
