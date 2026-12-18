@@ -75,4 +75,31 @@ public:
   [[nodiscard]] static auto checkMovement(const WorldRegistry& registry,ObjectId id,glm::vec3 target) -> CollisionResult;
   [[nodiscard]] static auto checkMovement(const WorldRegistry& registry,const CompoundCollider& source,glm::vec3 target) -> CollisionResult;
 };
+// A read-only view over engine-owned query geometry. Valid until the active
+// level changes. The spatial acceleration structure remains private.
+class CollisionView
+{
+public:
+  explicit CollisionView( const WorldRegistry& registry ) : m_registry( registry ) {}
+  [[nodiscard]] auto cast( const CompoundCollider& source, glm::vec3 target ) const -> CollisionResult
+  {
+    return CollisionHandler::checkMovement( m_registry, source, target );
+  }
+  [[nodiscard]] auto overlap( const CompoundCollider& source ) const -> std::vector<CollisionHit>
+  {
+    return CollisionHandler::checkOverlap( m_registry, source );
+  }
+  [[nodiscard]] auto find( ObjectId id ) const -> const CompoundCollider*
+  {
+    const auto found = m_registry.objects().find( id );
+    return found == m_registry.objects().end() ? nullptr : &found->second;
+  }
+  [[nodiscard]] auto nearby( glm::vec3 minimum, glm::vec3 maximum ) const -> std::vector<ObjectId>
+  {
+    return m_registry.candidates( minimum, maximum );
+  }
+
+private:
+  const WorldRegistry& m_registry;
+};
 } // namespace engine

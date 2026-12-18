@@ -1,21 +1,94 @@
 #include "engine/Engine.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <glm/ext/vector_float3.hpp>
+#include <vector>
 #include <iostream>
 #include <memory>
 #include <utility>
 
+#include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
+#include "engine/GameLevel.h"
+#include "engine/GameObject.h"
+#include "engine/Model3D.h"
 #include "engine/GameInterface.h"
 #include "engine/RenderQueue.h"
 #include "engine/Renderer.h"
 #include "engine/platform/Platform.h"
+#include "LevelRuntime.h"
 
 namespace engine
 {
 Engine::Engine( std::unique_ptr<Renderer> renderer )
     : m_renderer( std::move( renderer ) )
 {
+}
+
+Engine::~Engine() = default;
+
+auto Engine::activateLevel( std::shared_ptr<GameLevel> level ) -> bool
+{
+  if ( !level ) return false;
+  if ( m_levelRuntime && m_levelRuntime->level() == level.get() ) return true;
+  if ( !LevelRuntime::available( *level ) ) return false;
+  deactivateLevel();
+  m_levelRuntime = std::make_unique<LevelRuntime>( std::move( level ) );
+  return true;
+}
+
+auto Engine::deactivateLevel() -> void
+{
+  m_renderQueue.clear();
+  m_levelRuntime.reset();
+}
+
+auto Engine::moveObject( GameObject& object, glm::vec3 displacement ) -> MovementResult
+{
+  return m_levelRuntime->moveObject( object, displacement );
+}
+
+auto Engine::findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool
+{
+  return m_levelRuntime->findFreePosition( object, step, attempts );
+}
+
+auto Engine::damageSurfaces() -> CollisionView
+{
+  return m_levelRuntime->damageSurfaces();
+}
+
+auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )
+    -> std::vector<CollisionHit>
+{
+  auto surfaces = damageSurfaces();
+  auto hits = surfaces.cast( probe, target ).contacts;
+  const auto initial = surfaces.overlap( probe );
+  hits.insert( hits.end(), initial.begin(), initial.end() );
+  return hits;
+}
+
+auto Engine::activeObjects( glm::vec3 camera ) -> std::vector<ObjectId>
+{
+  return m_levelRuntime->activeObjects( camera, aspectRatio() );
+}
+
+auto Engine::submitLevel( RenderQueue& queue, const std::function<void( const GameObject& )>& submit )
+    -> SceneCounts
+{
+  return m_levelRuntime->submitLevel( queue, submit );
+}
+
+auto Engine::submitLevelLights( RenderQueue& queue ) -> std::size_t
+{
+  return m_levelRuntime->submitLights( queue );
+}
+
+auto Engine::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
+{
+  m_levelRuntime->submitCollisionDebug( queue, contact, material );
 }
 
 auto Engine::run( GameInterface& game ) -> void
@@ -111,6 +184,7 @@ auto Engine::shutdown() -> void
     m_game->terminate();
     m_game = nullptr;
   }
+  deactivateLevel();
   m_renderer->terminate();
   Platform::terminate();
 }

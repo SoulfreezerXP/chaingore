@@ -145,7 +145,7 @@ public:
   }
   auto setId( ObjectId value ) -> void
   {
-    m_id = value;
+    if ( !m_level && !m_change ) m_id = value;
   }
   [[nodiscard]] auto position() const -> const glm::vec3&
   {
@@ -491,6 +491,7 @@ public:
     visit( glm::mat4{ 1.F }, 1.F,
            [ & ]( const GameObject& node, const glm::mat4& world ) -> void
            {
+             if ( !node.m_collisionEnabled ) return;
              auto collider = node.collisionInWorld( world );
              if ( !collider ) valid = false;
              else if ( !collider->shapes.empty() )
@@ -523,11 +524,11 @@ private:
 
   auto markChanged( Change change ) -> void
   {
-    if ( !m_change ) return;
+    if ( !m_change || !m_change->pending ) return;
     if ( m_change->flags == 0U ) m_change->pending->push_back( m_change->root->id() );
     m_change->flags |= static_cast<unsigned>( change );
   }
-  auto bindChanges( ChangeState* state ) -> void
+  auto bindChanges( const std::shared_ptr<ChangeState>& state ) -> void
   {
     std::vector<GameObject*> pending;
     auto* node = this;
@@ -578,7 +579,8 @@ private:
     }
     return result;
   }
-  ChangeState* m_change{};
+  std::shared_ptr<ChangeState> m_change;
+  GameLevel* m_level{};
   UpdateMode m_updateMode{ UpdateMode::Static };
   std::optional<VisualBounds> m_visualBounds;
   std::optional<bool> m_damageQuery;
