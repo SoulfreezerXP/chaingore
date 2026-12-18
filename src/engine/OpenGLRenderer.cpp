@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/Mesh3D.h"
 #include "engine/Model3D.h"
 #include "engine/PrimitiveMesh.h"
@@ -127,6 +127,7 @@ vec4 samplePair(highp sampler2DArray primaryImage,highp sampler2DArray sideImage
 uniform sampler2D uShadow;
 in vec4 vShadow;
 uniform vec3 uCamera;
+uniform vec3 uCameraTarget;
 uniform vec4 uLightPositions[12];
 uniform vec4 uLightColors[12];
 uniform int uLightCount;
@@ -250,7 +251,7 @@ void main(){
     lit+=(base*diffuse+spec*vLighting.z)*uLightColors[i].rgb*uLightColors[i].w*a*a;
   }
   lit+=vColor.rgb*vColor.a;
-  float fog=smoothstep(12.,23.,distance(vWorld.xy,uCamera.xy-vec2(12.,-12.)));
+  float fog=smoothstep(12.,23.,distance(vWorld.xy,uCameraTarget.xy));
   lit=mix(lit,vec3(.09,.12,.17),fog*.25);
   if(vLayer==STAIN){
     lit=base*(.72+.28*shadow);
@@ -803,6 +804,7 @@ auto OpenGLRenderer::initialize() -> bool
   glUseProgram( m_program );
   m_viewProjection = glGetUniformLocation( m_program, "uViewProjection" );
   m_camera = glGetUniformLocation( m_program, "uCamera" );
+  m_cameraTarget = glGetUniformLocation( m_program, "uCameraTarget" );
   m_lightPositions = glGetUniformLocation( m_program, "uLightPositions[0]" );
   m_lightColors = glGetUniformLocation( m_program, "uLightColors[0]" );
   m_lightCount = glGetUniformLocation( m_program, "uLightCount" );
@@ -892,9 +894,10 @@ auto OpenGLRenderer::initialize() -> bool
 
 auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
 {
-  const auto center = renderQueue.camera();
-  const auto key = glm::normalize( IsoView::sun );
-  const IsoView view{ center, renderQueue.aspectRatio() };
+  const auto& camera = renderQueue.camera();
+  const auto center = camera.target;
+  const auto key = glm::normalize( CameraView::sun );
+  const CameraView view{ camera, renderQueue.aspectRatio() };
   const auto half = view.halfExtent();
   const auto shadowHalf = std::max( 15.0F, half.x + 4.2F );
   const auto lightMatrix =
@@ -928,12 +931,13 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glUniform1i( m_normalEnabled, renderQueue.normalMapping() ? 1 : 0 );
   glUniformMatrix4fv( m_lightMatrix, 1, GL_FALSE,
                       glm::value_ptr( lightMatrix ) );
-  const auto eye = center + IsoView::eyeOffset;
+  const auto eye = camera.eye();
   const auto matrix =
-      glm::ortho( -half.x, half.x, -half.y, half.y, .1F, 65.0F ) *
-      glm::lookAt( eye, center, glm::vec3{ 0, 0, 1 } );
+      glm::ortho( -half.x, half.x, -half.y, half.y, camera.nearPlane, camera.farPlane ) *
+      glm::lookAt( eye, center, camera.up );
   glUniformMatrix4fv( m_viewProjection, 1, GL_FALSE, glm::value_ptr( matrix ) );
   glUniform3fv( m_camera, 1, glm::value_ptr( eye ) );
+  glUniform3fv( m_cameraTarget, 1, glm::value_ptr( center ) );
   std::array<glm::vec4, maxPointLights> positions{};
   std::array<glm::vec4, maxPointLights> colors{};
   for ( std::size_t i = 0; i < positions.size(); ++i )

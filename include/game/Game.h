@@ -11,6 +11,7 @@
 #include <span>
 #include <vector>
 
+#include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
@@ -70,6 +71,7 @@ private:
   auto selectLights( engine::RenderQueue& queue ) -> void;
   auto createObject( engine::ObjectId id ) -> engine::GameObject&;
   std::shared_ptr<engine::GameLevel> m_level;
+  engine::Camera3D m_camera;
   std::vector<engine::ObjectId> m_active;
   int m_lamps{};
   int m_enemyLights{};

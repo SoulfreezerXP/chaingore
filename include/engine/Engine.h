@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
 #include "engine/Model3D.h"
@@ -37,7 +38,7 @@ public:
   [[nodiscard]] auto damageSurfaces() -> CollisionView;
   [[nodiscard]] auto damageContacts( const CompoundCollider& probe, glm::vec3 target )
       -> std::vector<CollisionHit>;
-  [[nodiscard]] auto activeObjects( glm::vec3 camera ) -> std::vector<ObjectId>;
+  [[nodiscard]] auto activeObjects( const Camera3D& camera ) -> std::vector<ObjectId>;
   struct SceneCounts
   {
     std::size_t total{};

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -20,7 +21,7 @@
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/GameObject.h"
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 #include "game/Models.h"
@@ -120,18 +121,22 @@ auto drawCampfire( engine::RenderQueue& queue, glm::vec2 center, float time )
     box( queue, { center, .13F + .025F * static_cast<float>( index ) },
          { .72F, .14F, .13F }, { angle, 0, 0 }, 8U, { .34F, .24F, .17F, 0 } );
   }
-  // A single continuous, animated flame silhouette; local Y points up the
-  // fixed ISO view. The raw-UV effect selector carries phase in color.a.
-  queue.addTransparent( { .position = { center, .63F },
-                          .scale = { .88F, 1.19F, 1 },
-                          .rotation = { pi * .25F, 0, .815F }, .material = 80U,
-                          .color = { 1, 1, 1, std::fmod( time, 1024.0F ) } } );
+  // Camera-facing flame. Local Y follows the actual camera's vertical.
+  const auto& camera = queue.camera();
+  const glm::vec3 position{ center, .63F };
+  const glm::mat4 pose{ glm::vec4{ camera.right() * .88F, 0 },
+                       glm::vec4{ camera.vertical() * 1.19F, 0 },
+                       glm::vec4{ -camera.forward(), 0 }, glm::vec4{ position, 1 } };
+  queue.addTransparent( { .position = position, .scale = { .88F, 1.19F, 1 },
+                          .material = 80U,
+                          .color = { 1, 1, 1, std::fmod( time, 1024.0F ) },
+                          .world = pose } );
 }
 
 // The same transparent artwork can be placed independently on any flat floor.
 auto drawSurfaceDetails( engine::RenderQueue& queue ) -> void
 {
-  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
+  const engine::CameraView view{ queue.camera(), queue.aspectRatio() };
   struct SurfaceDetail
   {
     glm::vec2 position;
@@ -977,7 +982,8 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
 
   const auto dt = static_cast<float>( deltaTime );
   // Snapshot once before movement. Registry mutations affect the next query.
-  m_active = m_engine->activeObjects( { player().xy(), .6F } );
+  m_camera.target = { player().xy(), .6F };
+  m_active = m_engine->activeObjects( m_camera );
   player().snapshot();
   auto& playerVisual = player().child( 0 );
   m_previousSawAngle = m_sawAngle;
@@ -1011,11 +1017,12 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   }
   if ( glm::dot( movement, movement ) > .01F )
   {
-    // Fixed ISO camera: screen right is (+X,+Y), screen up is (-X,+Y).
-    constexpr float axisScale = std::numbers::sqrt2_v<float> * .5F;
-    movement =
-        glm::normalize( glm::vec2{ ( movement.x - movement.y ) * axisScale,
-                                   ( movement.x + movement.y ) * axisScale } );
+    // Input is relative to the camera's ground-plane right direction.
+    auto right = glm::vec2{ m_camera.right() };
+    if ( glm::dot( right, right ) < 1.e-6F ) right = { 1, 0 };
+    right = glm::normalize( right );
+    const glm::vec2 forward{ -right.y, right.x };
+    movement = glm::normalize( right * movement.x + forward * movement.y );
     m_targetFacing = std::atan2( movement.y, movement.x );
     playerVisual.setRotation(
         { turn( playerVisual.yaw(), m_targetFacing, dt * 23.0F ), 0, 0 } );
@@ -1084,14 +1091,15 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   m_sawEmitter.setOffset( { 1.0F + m_sawLength, 0, m_sawHeight } );
   m_sawEmitter.setPose( { player().xy(), 0 }, m_sawAngle );
   if ( m_cutting ) m_sawEmitter.advance( m_effects, dt );
+  m_camera.target = { player().xy(), .6F };
   const auto chimney = glm::vec3{ farmhouseCenter, 0 } + chimneyOffset;
   m_chimneyEmitter.setPose( chimney, 0.0F );
   if ( roofVisible( farmhouseCenter, player().xy() ) &&
-       engine::IsoView{ { player().xy(), .6F }, m_engine->aspectRatio() }
+       engine::CameraView{ m_camera, m_engine->aspectRatio() }
            .overlaps( chimney, { 1, 1, 1 }, 10 ) )
     m_chimneyEmitter.advance( m_effects, dt );
   m_campfireSmoke.setPose( { campfirePosition, .62F }, 0.0F );
-  if ( engine::IsoView{ { player().xy(), .6F }, m_engine->aspectRatio() }
+  if ( engine::CameraView{ m_camera, m_engine->aspectRatio() }
            .overlaps( { campfirePosition, .62F }, { 1, 1, 1 }, 10 ) )
     m_campfireSmoke.advance( m_effects, dt );
   for ( auto& emitter : m_bleeding ) emitter.advance( m_effects, dt );
@@ -1160,11 +1168,13 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
 {
   const auto alpha = queue.alpha();
   const auto p = glm::vec2{ player().interpolatedPosition( alpha ) };
-  queue.setCamera( { p, 0.6F } );
+  auto camera = m_camera;
+  camera.target = { p, 0.6F };
+  queue.setCamera( camera );
   queue.setNormalMapping( m_normalMapping );
   box( queue, { 0, 0, -.13F }, { 208, 208, .24F }, { 0, 0, 0 }, 5U,
        { 1, 1, 1, 0 } );
-  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
+  const engine::CameraView view{ queue.camera(), queue.aspectRatio() };
   const auto draws = m_engine->submitLevel( queue,
       [ & ]( const engine::GameObject& body ) -> void { drawOwner( queue, body, p ); } );
   if ( view.overlaps( { campfirePosition, .5F }, { 1, 1, 1 } ) )

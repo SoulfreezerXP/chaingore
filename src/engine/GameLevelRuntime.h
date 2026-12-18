@@ -8,6 +8,7 @@
 #include <set>
 #include <vector>
 
+#include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
 #include "engine/Engine.h"
 #include "engine/GameLevel.h"
@@ -39,7 +40,7 @@ public:
   [[nodiscard]] auto moveObject( GameObject& object, glm::vec3 displacement ) -> Engine::MovementResult;
   [[nodiscard]] auto findFreePosition( GameObject& object, glm::vec3 step, int attempts ) -> bool;
   [[nodiscard]] auto damageSurfaces() -> CollisionView;
-  [[nodiscard]] auto activeObjects( glm::vec3 camera, float aspect ) -> std::vector<ObjectId>;
+  [[nodiscard]] auto activeObjects( const Camera3D& camera, float aspect ) -> std::vector<ObjectId>;
   auto submitLevel( RenderQueue& queue, const std::function<void( const GameObject& )>& submit )
       -> Engine::SceneCounts;
   [[nodiscard]] auto submitLights( RenderQueue& queue ) -> std::size_t;

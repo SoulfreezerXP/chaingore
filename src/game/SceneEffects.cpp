@@ -3,13 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <numbers>
 #include <utility>
 
 #include "engine/CollisionHandler.h"
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 
@@ -214,7 +216,7 @@ auto ParticleSystem::removeUnsupported(engine::CollisionView surfaces,engine::Ob
 auto ParticleSystem::draw( engine::RenderQueue& queue, engine::CollisionView surfaces,
                            float alpha, engine::ObjectId hiddenOwner ) const -> void
 {
-  const engine::IsoView view{ queue.camera(), queue.aspectRatio() };
+  const engine::CameraView view{ queue.camera(), queue.aspectRatio() };
   const auto drawMark = [ & ]( const Decal& decal, glm::vec3 position,
                                glm::vec3 normal ) -> void
   {
@@ -301,8 +303,12 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, engine::CollisionView sur
         const auto life=particle.lifetime/particle.duration;
         const auto span=size*(1.0F+(1.0F-life)*3.0F);
         const auto opacity=.27F*std::min(life*3.0F,(1.0F-life)*9.0F);
-        queue.addTransparent({.position=position,.scale={span,span,1},.rotation = { -pi*.25F, .815F, 0 }, .material = 35U,
-          .color={.42F,.44F,.45F,opacity}});
+        const auto& camera = queue.camera();
+        const glm::mat4 pose{ glm::vec4{ camera.right() * span, 0 },
+                             glm::vec4{ camera.vertical() * span, 0 },
+                             glm::vec4{ -camera.forward(), 0 }, glm::vec4{ position, 1 } };
+        queue.addTransparent({.position=position,.scale={span,span,1},.material = 35U,
+          .color={.42F,.44F,.45F,opacity}, .world = pose});
         break;
       }
     }

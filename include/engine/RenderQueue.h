@@ -9,6 +9,7 @@
 #include <map>
 #include <vector>
 
+#include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 
 namespace engine
@@ -129,12 +130,12 @@ public:
     for ( const auto& entry : m_particles ) count += entry.second.size();
     return count;
   }
-  auto setCamera( glm::vec3 target ) -> void { m_camera = target; }
+  auto setCamera( const Camera3D& camera ) -> void { m_camera = camera; }
   auto setNormalMapping( bool enabled ) -> void { m_normalMapping=enabled; }
   [[nodiscard]] auto normalMapping() const -> bool { return m_normalMapping; }
   auto setAlpha( float alpha ) -> void { m_alpha = alpha; }
   [[nodiscard]] auto alpha() const -> float { return m_alpha; }
-  [[nodiscard]] auto camera() const -> glm::vec3 { return m_camera; }
+  [[nodiscard]] auto camera() const -> const Camera3D& { return m_camera; }
   [[nodiscard]] auto boxes() const -> const PrimitiveBatches&
   {
     return m_visible.boxes;
@@ -177,7 +178,7 @@ private:
   std::vector<Instance> m_transparent;
   glm::vec3 m_ambient{.34F,.36F,.39F};
   std::size_t m_lightCount{};
-  glm::vec3 m_camera{};
+  Camera3D m_camera;
   int m_width{ 1024 };
   int m_height{ 768 };
   float m_alpha{};

@@ -17,7 +17,7 @@
 #include "engine/Engine.h"
 #include "engine/GameLevel.h"
 #include "engine/GameObject.h"
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
 
@@ -270,10 +270,10 @@ auto GameLevelRuntime::damageSurfaces() -> CollisionView
   return CollisionView{ m_damage };
 }
 
-auto GameLevelRuntime::activeObjects( glm::vec3 camera, float aspect ) -> std::vector<ObjectId>
+auto GameLevelRuntime::activeObjects( const Camera3D& camera, float aspect ) -> std::vector<ObjectId>
 {
   flushChanges();
-  return m_scene.updates( IsoView{ camera, aspect } );
+  return m_scene.updates( CameraView{ camera, aspect } );
 }
 
 auto GameLevelRuntime::submitLevel( RenderQueue& queue,
@@ -281,7 +281,7 @@ auto GameLevelRuntime::submitLevel( RenderQueue& queue,
     -> Engine::SceneCounts
 {
   flushChanges();
-  const auto draws = m_scene.drawList( IsoView{ queue.camera(), queue.aspectRatio() } );
+  const auto draws = m_scene.drawList( CameraView{ queue.camera(), queue.aspectRatio() } );
   for ( const auto id : draws.visible ) submit( m_level->object( id ) );
   queue.setShadowOnly( true );
   for ( const auto id : draws.shadowOnly ) submit( m_level->object( id ) );
@@ -299,13 +299,13 @@ auto GameLevelRuntime::submitLights( RenderQueue& queue ) -> std::size_t
     if ( entry.dynamicLights ) syncLights( *entry.changes->root, queue.alpha() );
   }
   queue.setAmbient( m_level->ambientLight() );
-  return m_lights.submit( queue, queue.camera() );
+  return m_lights.submit( queue, queue.camera().target );
 }
 
 auto GameLevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contact, MaterialID material ) -> void
 {
   flushChanges();
-  const IsoView view{ queue.camera(), queue.aspectRatio() };
+  const CameraView view{ queue.camera(), queue.aspectRatio() };
   const auto edge = [ &queue ]( glm::vec3 position, glm::vec3 scale,
                                 glm::vec3 rotation, MaterialID surface, glm::vec4 color ) -> void
   {

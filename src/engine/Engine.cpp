@@ -9,6 +9,7 @@
 #include <memory>
 #include <utility>
 
+#include "engine/Camera3D.h"
 #include "engine/CollisionHandler.h"
 #include "engine/EventQueue.h"
 #include "engine/GameLevel.h"
@@ -70,7 +71,7 @@ auto Engine::damageContacts( const CompoundCollider& probe, glm::vec3 target )
   return hits;
 }
 
-auto Engine::activeObjects( glm::vec3 camera ) -> std::vector<ObjectId>
+auto Engine::activeObjects( const Camera3D& camera ) -> std::vector<ObjectId>
 {
   if ( !m_gameLevelRuntime ) return {};
   return m_gameLevelRuntime->activeObjects( camera, aspectRatio() );

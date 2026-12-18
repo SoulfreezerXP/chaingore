@@ -73,7 +73,7 @@ set(SOURCES
   src/game/Game.cpp
 )
 set(HEADERS
-  include/engine/IsoView.h
+  include/engine/Camera3D.h
   include/engine/SceneIndex.h
   include/engine/LightRegistry.h
   include/engine/GameLevel.h

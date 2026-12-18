@@ -26,11 +26,16 @@ auto testScrolling() -> void;
 auto main() -> int
 {
   testScrolling();
-  const engine::IsoView camera{};
-  const engine::IsoView wide{ { 0, 0, 0 }, 16.0F / 9.0F };
+  const engine::CameraView camera{};
+  const engine::CameraView wide{ {}, 16.0F / 9.0F };
   require( !camera.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ) &&
                wide.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ),
            "Wider viewport reveals additional geometry without scaling it" );
+  const engine::Camera3D turned{ .offset = { -12, -12, 16 } };
+  const engine::CameraView turnedView{ turned };
+  require( camera.overlaps( { 9, -9, 0 }, { .1F, .1F, .1F } ) &&
+               !turnedView.overlaps( { 9, -9, 0 }, { .1F, .1F, .1F } ),
+           "Rotated camera must rotate its visibility query" );
   engine::SceneIndex index;
   index.insert( 1, { 0, 0, 0 }, { 5, 5, 1 }, engine::UpdateMode::Nearby );
   index.insert( 2, { 100, 100, 0 }, { 1, 1, 1 }, engine::UpdateMode::Always );

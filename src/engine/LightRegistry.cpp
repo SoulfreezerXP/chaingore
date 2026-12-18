@@ -8,7 +8,7 @@
 #include <glm/geometric.hpp>
 
 #include "engine/CollisionHandler.h"
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/RenderQueue.h"
 
 namespace engine
@@ -41,7 +41,9 @@ auto LightRegistry::erase(ObjectId id) -> void
 
 auto LightRegistry::submit(RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t
 {
-  const IsoView view{ cameraCenter, queue.aspectRatio() };
+  auto camera = queue.camera();
+  camera.target = cameraCenter;
+  const CameraView view{ camera, queue.aspectRatio() };
   const auto viewHalf = view.queryHalf();
   const auto minimum=cameraCenter-viewHalf;
   const auto maximum=cameraCenter+viewHalf;

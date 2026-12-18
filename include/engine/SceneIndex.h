@@ -12,7 +12,7 @@
 
 #include "engine/CollisionHandler.h"
 #include "engine/GameObject.h"
-#include "engine/IsoView.h"
+#include "engine/Camera3D.h"
 #include "engine/Model3D.h"
 
 namespace engine
@@ -103,7 +103,7 @@ public:
     m_nearby.move( id, center );
   }
 
-  [[nodiscard]] auto updates( const IsoView& view ) const
+  [[nodiscard]] auto updates( const CameraView& view ) const
       -> std::vector<ObjectId>
   {
     constexpr float margin = 10.0F;
@@ -128,7 +128,7 @@ public:
     std::vector<ObjectId> shadowOnly;
   };
 
-  [[nodiscard]] auto drawList( const IsoView& view ) const -> DrawList
+  [[nodiscard]] auto drawList( const CameraView& view ) const -> DrawList
   {
     DrawList result;
     const auto bounds = view.queryHalf() + glm::vec3{ 8, 6, 0 };
