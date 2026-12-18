@@ -229,11 +229,11 @@ auto main() -> int
   const auto jog = rig.findClip( "Jog_Fwd_Loop" );
   check( idle && jog, "Locomotion clips are required" );
   const auto bind = engine::sampleSkin( rig, std::nullopt, 0.F );
-  const auto pose = engine::sampleSkin( rig, jog, .21F );
+  const auto jogPose = engine::sampleSkin( rig, jog, .21F );
   const auto next = engine::sampleSkin( rig, jog, .21F + .25F );
-  check( bind.size() == 65U && pose.size() == bind.size() && next != pose,
+  check( bind.size() == 65U && jogPose.size() == bind.size() && next != jogPose,
          "Skeletal playback must produce changing joint transforms" );
-  for ( const auto& matrix : pose )
+  for ( const auto& matrix : jogPose )
     for ( int column = 0; column < 4; ++column )
       for ( int row = 0; row < 4; ++row )
         check( std::isfinite( matrix[ column ][ row ] ), "Pose must remain finite" );
