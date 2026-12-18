@@ -98,11 +98,13 @@ auto Engine::submitCollisionDebug( RenderQueue& queue, ObjectId contact, Materia
 
 auto Engine::run( GameInterface& game ) -> void
 {
+  std::cout << "[startup] WebGL context creation begins\n" << std::flush;
   if ( !Platform::initialize() )
   {
     std::cerr << "Cannot initialize platform\n";
     return;
   }
+  std::cout << "[startup] WebGL context ready; renderer initialization begins\n" << std::flush;
   if ( !m_renderer->initialize() )
   {
     std::cerr << "Cannot initialize renderer\n";
@@ -110,6 +112,8 @@ auto Engine::run( GameInterface& game ) -> void
     return;
   }
 
+  std::cout << "[startup] Renderer initialized; game level initialization begins\n" << std::flush;
+  m_firstFrame = true;
   m_game = &game;
   m_game->initialize( *this );
   if ( m_terminationRequested )
@@ -118,6 +122,7 @@ auto Engine::run( GameInterface& game ) -> void
     return;
   }
 
+  std::cout << "[startup] Level initialized; starting frame loop\n" << std::flush;
   Platform::run( *this, m_inputQueue );
 }
 
@@ -177,8 +182,17 @@ auto Engine::loop( double time ) -> FrameResult
   m_renderQueue.clear();
   const auto alpha = m_accumulator / tickTime;
   m_renderQueue.setAlpha( static_cast<float>( alpha ) );
+  if ( m_firstFrame )
+    std::cout << "[startup] First scene submission begins\n" << std::flush;
   m_game->draw( m_renderQueue );
+  if ( m_firstFrame )
+    std::cout << "[startup] First renderer call begins\n" << std::flush;
   m_renderer->render( m_renderQueue );
+  if ( m_firstFrame )
+  {
+    std::cout << "[startup] First renderer call returned\n" << std::flush;
+    m_firstFrame = false;
+  }
   return { .running = true, .ticks = ticks, .discardedMs = discardedMs };
 }
 

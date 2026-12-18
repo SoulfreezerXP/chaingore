@@ -254,6 +254,48 @@ html.touch-mode #sound-controls{bottom:25%;right:2%}
   layout();
 })();
 </script>
+<script>
+var Module = {
+  print(text) {
+    console.log(text);
+    if (typeof text === 'string' && text.startsWith('[startup] '))
+      window.tcmStartupRecord(text.slice(10));
+  },
+  printErr(text) {
+    console.error(text);
+    window.tcmStartupRecord('stderr: ' + text);
+  },
+  onAbort(reason) { window.tcmStartupRecord('ABORT: ' + reason); },
+  setStatus(text) {
+    if (text) window.tcmStartupRecord(text);
+  }
+};
+(() => {
+  const key = 'tcm-startup-report';
+  const lines = [];
+  let finished = false;
+  window.tcmStartupRecord = text => {
+    if (finished) return;
+    lines.push(performance.now().toFixed(0) + ' ms  ' + text);
+    if (lines.length > 200) lines.shift();
+    try { localStorage.setItem(key, lines.join('\n')); } catch (_) {}
+    document.getElementById('status').textContent = text;
+    if (text === 'First renderer call returned') {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.tcmStartupRecord('Browser reached subsequent animation frame');
+        finished = true;
+      }));
+    }
+  };
+  window.tcmStartupRecord('HTML ready; waiting for WASM and packaged data');
+  window.addEventListener('error', e => window.tcmStartupRecord('Error: ' + e.message));
+  window.addEventListener('unhandledrejection', e => window.tcmStartupRecord('Rejected: ' + String(e.reason)));
+  document.getElementById('canvas').addEventListener('webglcontextlost', () => {
+    finished = false;
+    window.tcmStartupRecord('WebGL context lost');
+  });
+})();
+</script>
 {{{ SCRIPT }}}
 </body>
 </html>

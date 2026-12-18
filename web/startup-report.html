@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>TCM startup report</title>
+<style>body{font:16px system-ui;max-width:900px;margin:2rem auto;padding:0 1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>Last startup report</h1>
+<p>This page does not load WebAssembly, game assets or WebGL. It reads the saved startup checkpoints from this browser only.</p>
+<button id="copy">Copy report</button>
+<pre id="report"></pre>
+<script>
+const report=document.getElementById('report');
+try { report.textContent=localStorage.getItem('tcm-startup-report') || 'No startup report recorded yet.'; }
+catch(e) { report.textContent='Startup report unavailable: '+e.message; }
+document.getElementById('copy').onclick=()=>navigator.clipboard.writeText(report.textContent);
+</script>
+</html>

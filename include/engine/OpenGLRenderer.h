@@ -105,6 +105,7 @@ private:
   GLuint m_styles{};
   GLuint m_boundStyles{};
   std::size_t m_meshUploads{};
+  bool m_firstFrame{ true };
   auto initializeModel( ModelID id ) -> bool;
   auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
   [[nodiscard]] auto resolveMaterial( const Material& material )
