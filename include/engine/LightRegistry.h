@@ -5,7 +5,8 @@
 #include <glm/vec4.hpp>
 #include <map>
 
-#include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
+#include "engine/SpatialGrid.h"
 #include "engine/RenderQueue.h"
 
 namespace engine
@@ -24,7 +25,7 @@ public:
   [[nodiscard]] auto submit(RenderQueue& queue,glm::vec3 cameraCenter) const -> std::size_t;
 
 private:
-  WorldRegistry m_index;
+  SpatialGrid m_index;
   std::map<ObjectId,Light> m_lights;
 };
 }  // namespace engine

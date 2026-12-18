@@ -92,6 +92,9 @@ set(HEADERS
   include/game/Models.h
   include/game/SceneAssets.h
   include/engine/CollisionHandler.h
+  include/engine/ObjectId.h
+  include/engine/SpatialGrid.h
+  include/engine/LevelRegistry.h
   include/engine/Engine.h
   include/engine/EventQueue.h
   include/engine/GameInterface.h
@@ -158,7 +161,8 @@ target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng
 file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
 set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES})
 
-add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp)
+add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp
+  src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp src/engine/LightRegistry.cpp)
 target_include_directories(collision-tests PRIVATE include)
 target_link_libraries(collision-tests PRIVATE glm::glm)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)

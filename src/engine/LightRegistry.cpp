@@ -7,7 +7,8 @@
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 
-#include "engine/CollisionHandler.h"
+#include "engine/ObjectId.h"
+#include "engine/SpatialGrid.h"
 #include "engine/Camera3D.h"
 #include "engine/RenderQueue.h"
 
@@ -24,11 +25,12 @@ auto LightRegistry::set(ObjectId id,glm::vec3 position,float radius,glm::vec4 co
   const auto previous=m_lights.find(id);
   if (previous==m_lights.end() || previous->second.positionRadius.w!=radius)
   {
-    m_index.insert({.id=id,.position=position,.shapes={{.halfExtent={radius,radius,radius}}}});
+    m_index.set( id, { .minimum = position - glm::vec3{ radius },
+                       .maximum = position + glm::vec3{ radius } } );
   }
   else if (glm::vec3{previous->second.positionRadius}!=position)
   {
-    m_index.move(id,position);
+    m_index.translate( id, position - glm::vec3{ previous->second.positionRadius } );
   }
   m_lights.insert_or_assign(id,Light{.positionRadius={position,radius},.colorStrength=colorStrength});
 }

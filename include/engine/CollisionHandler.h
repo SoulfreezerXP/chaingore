@@ -1,16 +1,17 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <map>
+#include <optional>
 #include <vector>
 
 #include <glm/vec3.hpp>
 
+#include "engine/ObjectId.h"
+#include "engine/SpatialGrid.h"
+
 namespace engine
 {
-using ObjectId = std::uint32_t;
 enum class CollisionType : std::uint8_t { Blocking, NonBlocking, IgnoredByMovement };
 
 struct CollisionShape
@@ -46,65 +47,65 @@ struct CollisionResult
   std::size_t shapeTests{};
 };
 
-class WorldRegistry
-{
-public:
-  auto clear() -> void;
-  auto insert(CompoundCollider collider) -> void;
-  auto erase(ObjectId id) -> void;
-  auto replaceGroup( ObjectId owner, std::vector<CompoundCollider> colliders ) -> void;
-  auto eraseGroup( ObjectId owner ) -> void;
-  auto translateGroup( ObjectId owner, glm::vec3 delta ) -> void;
-  auto move(ObjectId id,glm::vec3 position) -> void;
-  [[nodiscard]] auto objects() const -> const std::map<ObjectId,CompoundCollider>& { return m_objects; }
-  [[nodiscard]] auto candidates(glm::vec3 minimum,glm::vec3 maximum) const -> std::vector<ObjectId>;
-private:
-  using Cell = std::array<int,3>;
-  static auto cells(glm::vec3 minimum,glm::vec3 maximum) -> std::vector<Cell>;
-  std::map<ObjectId,CompoundCollider> m_objects;
-  std::map<Cell,std::vector<ObjectId>> m_cells;
-  std::map<ObjectId,std::vector<Cell>> m_memberships;
-  std::map<ObjectId,std::vector<ObjectId>> m_groups;
-};
+class GameLevel;
+class LevelRegistry;
 
+enum class CollisionQuery : std::uint8_t { Movement, Damage };
+
+// The level and registry remain the only sources of object identity and
+// spatial membership. World-space colliders exist only during a query.
 class CollisionHandler
 {
 public:
-  [[nodiscard]] static auto checkOverlap(const WorldRegistry& registry,const CompoundCollider& source) -> std::vector<CollisionHit>;
-  // All shapes translate together; orientation is fixed for the duration of a cast.
-  [[nodiscard]] static auto checkMovement(const WorldRegistry& registry,ObjectId id,glm::vec3 target) -> CollisionResult;
-  [[nodiscard]] static auto checkMovement(const WorldRegistry& registry,const CompoundCollider& source,glm::vec3 target) -> CollisionResult;
+  CollisionHandler( const GameLevel& level, const LevelRegistry& registry )
+      : m_level( level ), m_registry( registry ) {}
+  [[nodiscard]] static auto bounds( const CompoundCollider& collider ) -> SpatialBounds;
+  [[nodiscard]] auto colliders( ObjectId id, CollisionQuery query ) const
+      -> std::vector<CompoundCollider>;
+  [[nodiscard]] auto find( ObjectId id, CollisionQuery query ) const
+      -> std::optional<CompoundCollider>;
+  [[nodiscard]] auto nearby( glm::vec3 minimum, glm::vec3 maximum, CollisionQuery query ) const
+      -> std::vector<ObjectId>;
+  [[nodiscard]] auto checkOverlap( const CompoundCollider& source, CollisionQuery query ) const
+      -> std::vector<CollisionHit>;
+  [[nodiscard]] auto checkMovement( const CompoundCollider& source, glm::vec3 target,
+                                    CollisionQuery query ) const -> CollisionResult;
+
+private:
+  const GameLevel& m_level;
+  const LevelRegistry& m_registry;
 };
-// A read-only view over engine-owned query geometry. Valid until the active
-// level changes. The spatial acceleration structure remains private.
+
+// Short-lived non-owning interface to collision queries for effects.
 class CollisionView
 {
 public:
   CollisionView() = default;
-  explicit CollisionView( const WorldRegistry& registry ) : m_registry( &registry ) {}
+  explicit CollisionView( const CollisionHandler& handler, CollisionQuery query )
+      : m_handler( &handler ), m_query( query ) {}
   [[nodiscard]] auto cast( const CompoundCollider& source, glm::vec3 target ) const -> CollisionResult
   {
-    if ( !m_registry ) return { .allowedPosition = target, .contacts = {} };
-    return CollisionHandler::checkMovement( *m_registry, source, target );
+    if ( !m_handler ) return { .allowedPosition = target, .contacts = {} };
+    return m_handler->checkMovement( source, target, m_query );
   }
   [[nodiscard]] auto overlap( const CompoundCollider& source ) const -> std::vector<CollisionHit>
   {
-    if ( !m_registry ) return {};
-    return CollisionHandler::checkOverlap( *m_registry, source );
+    if ( !m_handler ) return {};
+    return m_handler->checkOverlap( source, m_query );
   }
-  [[nodiscard]] auto find( ObjectId id ) const -> const CompoundCollider*
+  [[nodiscard]] auto find( ObjectId id ) const -> std::optional<CompoundCollider>
   {
-    if ( !m_registry ) return nullptr;
-    const auto found = m_registry->objects().find( id );
-    return found == m_registry->objects().end() ? nullptr : &found->second;
+    if ( !m_handler ) return {};
+    return m_handler->find( id, m_query );
   }
   [[nodiscard]] auto nearby( glm::vec3 minimum, glm::vec3 maximum ) const -> std::vector<ObjectId>
   {
-    if ( !m_registry ) return {};
-    return m_registry->candidates( minimum, maximum );
+    if ( !m_handler ) return {};
+    return m_handler->nearby( minimum, maximum, m_query );
   }
 
 private:
-  const WorldRegistry* m_registry{};
+  const CollisionHandler* m_handler{};
+  CollisionQuery m_query{ CollisionQuery::Damage };
 };
-} // namespace engine
+}  // namespace engine

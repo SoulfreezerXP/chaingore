@@ -6,8 +6,13 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
-#include <set>
 #include <utility>
+
+#include "engine/GameLevel.h"
+#include "engine/GameObject.h"
+#include "engine/LevelRegistry.h"
+#include "engine/ObjectId.h"
+#include "engine/SpatialGrid.h"
 #include <vector>
 
 #include <glm/geometric.hpp>
@@ -18,18 +23,12 @@ namespace engine
 {
 namespace
 {
-constexpr float cellSize=4.0F;
 constexpr float epsilon=1.e-6F;
 struct Box
 {
   glm::vec3 center{};
   glm::vec3 half{};
   std::array<glm::vec3,3> axes{};
-};
-struct Bounds
-{
-  glm::vec3 minimum{std::numeric_limits<float>::max()};
-  glm::vec3 maximum{std::numeric_limits<float>::lowest()};
 };
 auto makeBox(const CompoundCollider& object,const CollisionShape& shape) -> Box
 {
@@ -48,9 +47,10 @@ auto extent(const Box& box) -> glm::vec3
 {
   return glm::abs(box.axes[0])*box.half.x+glm::abs(box.axes[1])*box.half.y+glm::abs(box.axes[2])*box.half.z;
 }
-auto bounds(const CompoundCollider& object,glm::vec3 delta={}) -> Bounds
+auto sweptBounds(const CompoundCollider& object,glm::vec3 delta={}) -> SpatialBounds
 {
-  Bounds result;
+  SpatialBounds result{ .minimum = glm::vec3{std::numeric_limits<float>::max()},
+                        .maximum = glm::vec3{std::numeric_limits<float>::lowest()} };
   for (const auto& shape : object.shapes)
   {
     const auto box=makeBox(object,shape);
@@ -133,119 +133,68 @@ auto sweep(const Box& a,const Box& b,glm::vec3 delta) -> std::optional<Sweep>
 }
 } // namespace
 
-auto WorldRegistry::cells(glm::vec3 minimum,glm::vec3 maximum) -> std::vector<Cell>
+auto CollisionHandler::bounds( const CompoundCollider& collider ) -> SpatialBounds
 {
-  const auto lo=glm::floor(minimum/cellSize);
-  const auto hi=glm::floor(maximum/cellSize);
-  std::vector<Cell> result;
-  for (int z=static_cast<int>(lo.z);z<=static_cast<int>(hi.z);++z)
-    for (int y=static_cast<int>(lo.y);y<=static_cast<int>(hi.y);++y)
-      for (int x=static_cast<int>(lo.x);x<=static_cast<int>(hi.x);++x)
-        result.push_back({x,y,z});
-  return result;
-}
-auto WorldRegistry::clear() -> void
-{
-  m_objects.clear();
-  m_cells.clear();
-  m_memberships.clear();
-  m_groups.clear();
-}
-auto WorldRegistry::insert(CompoundCollider collider) -> void
-{
-  const auto id=collider.id;
-  erase(id);
-  if (collider.shapes.empty()) return;
-  const auto area=bounds(collider);
-  auto membership=cells(area.minimum,area.maximum);
-  for (const auto& cell : membership) m_cells[cell].push_back(id);
-  m_memberships.emplace(id,std::move(membership));
-  m_objects.emplace(id,std::move(collider));
-}
-auto WorldRegistry::erase(ObjectId id) -> void
-{
-  const auto found=m_memberships.find(id);
-  if (found==m_memberships.end()) return;
-  for (const auto& cell : found->second)
-  {
-    auto entry=m_cells.find(cell);
-    if (entry==m_cells.end()) continue;
-    std::erase(entry->second,id);
-    if (entry->second.empty()) m_cells.erase(entry);
-  }
-  m_memberships.erase(found);
-  m_objects.erase(id);
-}
-auto WorldRegistry::eraseGroup( ObjectId owner ) -> void
-{
-  const auto group = m_groups.find( owner );
-  if ( group == m_groups.end() ) return;
-  for ( const auto id : group->second ) erase( id );
-  m_groups.erase( group );
+  if ( collider.shapes.empty() )
+    return { .minimum = collider.position, .maximum = collider.position };
+  return sweptBounds( collider );
 }
 
-auto WorldRegistry::replaceGroup( ObjectId owner,
-                                  std::vector<CompoundCollider> colliders ) -> void
+auto CollisionHandler::colliders( ObjectId id, CollisionQuery query ) const
+    -> std::vector<CompoundCollider>
 {
-  eraseGroup( owner );
-  std::vector<ObjectId> members;
-  members.reserve( colliders.size() );
-  for ( auto& collider : colliders )
+  if ( !m_registry.find( id ) ) return {};
+  const auto& object = m_level.object( id );
+  if ( query == CollisionQuery::Damage )
   {
-    if ( collider.shapes.empty() ) continue;
-    members.push_back( collider.id );
-    insert( std::move( collider ) );
+    auto collider = object.damageCollider();
+    if ( !collider || collider->shapes.empty() ) return {};
+    std::vector<CompoundCollider> result;
+    result.push_back( std::move( *collider ) );
+    return result;
   }
-  if ( !members.empty() ) m_groups.emplace( owner, std::move( members ) );
+  if ( !object.collisionEnabled() ) return {};
+  auto result = object.worldColliders();
+  if ( !result ) return {};
+  return std::move( *result );
 }
 
-auto WorldRegistry::translateGroup( ObjectId owner, glm::vec3 delta ) -> void
+auto CollisionHandler::find( ObjectId id, CollisionQuery query ) const
+    -> std::optional<CompoundCollider>
 {
-  const auto group = m_groups.find( owner );
-  if ( group == m_groups.end() ) return;
-  for ( const auto id : group->second )
-  {
-    const auto object = m_objects.find( id );
-    if ( object != m_objects.end() ) move( id, object->second.position + delta );
-  }
+  if ( !m_registry.find( id ) ) return {};
+  const auto& object = m_level.object( id );
+  if ( query == CollisionQuery::Movement && !object.collisionEnabled() ) return {};
+  auto collider = query == CollisionQuery::Damage ? object.damageCollider()
+      : object.collisionInWorld( object.localTransform() );
+  if ( !collider || collider->shapes.empty() ) return {};
+  return collider;
 }
 
-auto WorldRegistry::move(ObjectId id,glm::vec3 position) -> void
+auto CollisionHandler::nearby( glm::vec3 minimum, glm::vec3 maximum, CollisionQuery query ) const
+    -> std::vector<ObjectId>
 {
-  const auto found=m_objects.find(id);
-  if (found==m_objects.end()) return;
-  if (found->second.position==position) return;
-  const auto delta=position-found->second.position;
-  auto area=bounds(found->second);
-  auto membership=cells(area.minimum+delta,area.maximum+delta);
-  if (membership==m_memberships.at(id))
+  auto ids = m_registry.candidates( minimum, maximum );
+  std::erase_if( ids, [ & ]( ObjectId id ) -> bool
   {
-    found->second.position=position;
-    return;
-  }
-  auto object=found->second;
-  object.position=position;
-  insert(std::move(object));
+    const auto& object = m_level.object( id );
+    return query == CollisionQuery::Damage ? !object.damageQueryable()
+                                           : !object.collisionEnabled();
+  } );
+  return ids;
 }
-auto WorldRegistry::candidates(glm::vec3 minimum,glm::vec3 maximum) const -> std::vector<ObjectId>
-{
-  std::set<ObjectId> unique;
-  for (const auto& cell : cells(minimum,maximum))
-  {
-    const auto found=m_cells.find(cell);
-    if (found!=m_cells.end()) unique.insert(found->second.begin(),found->second.end());
-  }
-  return {unique.begin(),unique.end()};
-}
-auto CollisionHandler::checkOverlap(const WorldRegistry& registry,const CompoundCollider& source) -> std::vector<CollisionHit>
+
+auto CollisionHandler::checkOverlap( const CompoundCollider& source, CollisionQuery query ) const -> std::vector<CollisionHit>
 {
   std::vector<CollisionHit> contacts;
   if (source.shapes.empty()) return contacts;
-  const auto area=bounds(source);
-  for (const auto id : registry.candidates(area.minimum,area.maximum))
+  const auto area=sweptBounds(source);
+  for (const auto owner : nearby(area.minimum,area.maximum,query))
   {
-    if (id==source.id) continue;
-    const auto& other=registry.objects().at(id);
+    if (owner==source.id) continue;
+    for (const auto& other : colliders(owner,query))
+    {
+    if (other.id==source.id) continue;
     for (std::size_t i=0;i<source.shapes.size();++i)
     {
       const auto& moving=source.shapes.at(i);
@@ -273,30 +222,29 @@ auto CollisionHandler::checkOverlap(const WorldRegistry& registry,const Compound
         {
           const auto type=moving.type==CollisionType::Blocking&&fixed.type==CollisionType::Blocking?
             CollisionType::Blocking:CollisionType::NonBlocking;
-          contacts.push_back({.objectId=id,.sourceShape=i,.targetShape=j,.type=type,.fraction=0.0F,.normal=normal});
+          contacts.push_back({.objectId=other.id,.sourceShape=i,.targetShape=j,.type=type,.fraction=0.0F,.normal=normal});
         }
       }
     }
   }
+  }
   return contacts;
 }
-auto CollisionHandler::checkMovement(const WorldRegistry& registry,ObjectId id,glm::vec3 target) -> CollisionResult
-{
-  return checkMovement(registry,registry.objects().at(id),target);
-}
-auto CollisionHandler::checkMovement(const WorldRegistry& registry,const CompoundCollider& source,glm::vec3 target) -> CollisionResult
+auto CollisionHandler::checkMovement( const CompoundCollider& source, glm::vec3 target, CollisionQuery query ) const -> CollisionResult
 {
   CollisionResult result{.allowedPosition=target,.contacts={},.candidates=0,.shapeTests=0};
   if (source.shapes.empty()) return result;
   const auto delta=target-source.position;
-  const auto area=bounds(source,delta);
-  const auto ids=registry.candidates(area.minimum,area.maximum);
+  const auto area=sweptBounds(source,delta);
+  const auto ids=nearby(area.minimum,area.maximum,query);
   float limit=1.0F;
-  for (const auto id : ids)
+  for (const auto owner : ids)
   {
-    if (id==source.id) continue;
+    if (owner==source.id) continue;
+    for (const auto& other : colliders(owner,query))
+    {
+    if (other.id==source.id) continue;
     ++result.candidates;
-    const auto& other=registry.objects().at(id);
     for (std::size_t i=0;i<source.shapes.size();++i)
     {
       const auto& moving=source.shapes.at(i);
@@ -311,11 +259,12 @@ auto CollisionHandler::checkMovement(const WorldRegistry& registry,const Compoun
         if (!hit) continue;
         const auto type=moving.type==CollisionType::Blocking&&fixed.type==CollisionType::Blocking?
           CollisionType::Blocking:CollisionType::NonBlocking;
-        result.contacts.push_back({.objectId=id,.sourceShape=i,.targetShape=j,.type=type,
+        result.contacts.push_back({.objectId=other.id,.sourceShape=i,.targetShape=j,.type=type,
           .fraction=hit->fraction,.normal=hit->normal});
         if (type==CollisionType::Blocking) limit=std::min(limit,hit->fraction);
       }
     }
+  }
   }
   std::erase_if(result.contacts,[limit](const CollisionHit& hit) -> bool {return hit.fraction>limit+epsilon;});
   std::ranges::sort(result.contacts,{},&CollisionHit::fraction);

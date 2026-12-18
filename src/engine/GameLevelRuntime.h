@@ -13,6 +13,7 @@
 #include "engine/Engine.h"
 #include "engine/GameLevel.h"
 #include "engine/GameObject.h"
+#include "engine/LevelRegistry.h"
 #include "engine/LightRegistry.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
@@ -61,15 +62,15 @@ private:
   auto sync( Entry& entry, GameObject& object, unsigned flags ) -> void;
   auto syncLights( const GameObject& object, float alpha ) -> void;
   auto clearLights( Entry& entry ) -> void;
-  auto syncCollision( Entry& entry, const GameObject& object ) -> void;
+  auto registerBounds( Entry& entry, const GameObject& object ) -> void;
   auto syncVisual( const GameObject& object ) -> void;
 
   std::shared_ptr<GameLevel> m_level;
   std::map<ObjectId, Entry> m_entries;
   std::vector<ObjectId> m_pending;
   std::set<ObjectId> m_lightOwners;
-  WorldRegistry m_movement;
-  WorldRegistry m_damage;
+  LevelRegistry m_registry;
+  CollisionHandler m_collision;
   SceneIndex m_scene;
   LightRegistry m_lights;
 };

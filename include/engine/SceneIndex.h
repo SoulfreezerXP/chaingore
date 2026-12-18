@@ -6,11 +6,14 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <map>
 #include <optional>
 #include <set>
 #include <vector>
 
-#include "engine/CollisionHandler.h"
+#include "engine/LevelRegistry.h"
+#include "engine/ObjectId.h"
+#include "engine/SpatialGrid.h"
 #include "engine/GameObject.h"
 #include "engine/Camera3D.h"
 #include "engine/Model3D.h"
@@ -22,23 +25,15 @@ namespace engine
 class SceneIndex
 {
 public:
-  auto clear() -> void
-  {
-    m_visuals.clear();
-    m_nearby.clear();
-    m_always.clear();
-  }
+  explicit SceneIndex( const LevelRegistry& registry ) : m_registry( registry ) {}
 
   auto insert( ObjectId id, glm::vec3 center, glm::vec3 extent,
                UpdateMode mode ) -> void
   {
-    m_visuals.insert( { .id = id,
-                        .position = center,
-                        .shapes = { { .halfExtent = extent } } } );
-    m_nearby.erase( id );
+    m_visuals.insert_or_assign( id, Entry{ .bounds = { .minimum = center - extent,
+                                                      .maximum = center + extent },
+                                          .mode = mode } );
     m_always.erase( id );
-    if ( mode == UpdateMode::Nearby )
-      m_nearby.insert( m_visuals.objects().at( id ) );
     if ( mode == UpdateMode::Always ) m_always.insert( id );
   }
 
@@ -86,21 +81,27 @@ public:
   auto erase( ObjectId id ) -> void
   {
     m_visuals.erase( id );
-    m_nearby.erase( id );
     m_always.erase( id );
+  }
+
+  [[nodiscard]] auto find( ObjectId id ) const -> const SpatialBounds*
+  {
+    const auto found = m_visuals.find( id );
+    return found == m_visuals.end() ? nullptr : &found->second.bounds;
   }
 
   auto translate( ObjectId id, glm::vec3 delta ) -> void
   {
-    const auto& objects = m_visuals.objects();
-    const auto found = objects.find( id );
-    if ( found != objects.end() ) move( id, found->second.position + delta );
+    const auto found = m_visuals.find( id );
+    if ( found == m_visuals.end() ) return;
+    found->second.bounds.minimum += delta;
+    found->second.bounds.maximum += delta;
   }
 
   auto move( ObjectId id, glm::vec3 center ) -> void
   {
-    m_visuals.move( id, center );
-    m_nearby.move( id, center );
+    const auto* bounds = find( id );
+    if ( bounds ) translate( id, center - ( bounds->minimum + bounds->maximum ) * .5F );
   }
 
   [[nodiscard]] auto updates( const CameraView& view ) const
@@ -109,13 +110,16 @@ public:
     constexpr float margin = 10.0F;
     const auto bounds = view.queryHalf( margin );
     auto ids =
-        m_nearby.candidates( view.center() - bounds, view.center() + bounds );
+        m_registry.candidates( view.center() - bounds, view.center() + bounds );
     std::erase_if( ids,
                    [ & ]( ObjectId id ) -> bool
                    {
-                     const auto& item = m_nearby.objects().at( id );
-                     return !view.overlaps( item.position,
-                                            item.shapes.front().halfExtent,
+                     const auto found = m_visuals.find( id );
+                     if ( found == m_visuals.end() || found->second.mode != UpdateMode::Nearby )
+                       return true;
+                     const auto& area = found->second.bounds;
+                     return !view.overlaps( ( area.minimum + area.maximum ) * .5F,
+                                            ( area.maximum - area.minimum ) * .5F,
                                             margin );
                    } );
     ids.insert( ids.end(), m_always.begin(), m_always.end() );
@@ -132,14 +136,16 @@ public:
   {
     DrawList result;
     const auto bounds = view.queryHalf() + glm::vec3{ 8, 6, 0 };
-    for ( const auto id : m_visuals.candidates( view.center() - bounds,
+    for ( const auto id : m_registry.candidates( view.center() - bounds,
                                                 view.center() + bounds ) )
     {
-      const auto& item = m_visuals.objects().at( id );
-      const auto extent = item.shapes.front().halfExtent;
-      if ( view.overlaps( item.position, extent ) )
+      const auto* area = find( id );
+      if ( !area ) continue;
+      const auto position = ( area->minimum + area->maximum ) * .5F;
+      const auto extent = ( area->maximum - area->minimum ) * .5F;
+      if ( view.overlaps( position, extent ) )
         result.visible.push_back( id );
-      else if ( view.castsIntoView( item.position, extent ) )
+      else if ( view.castsIntoView( position, extent ) )
         result.shadowOnly.push_back( id );
     }
     return result;
@@ -147,12 +153,17 @@ public:
 
   [[nodiscard]] auto size() const -> std::size_t
   {
-    return m_visuals.objects().size();
+    return m_visuals.size();
   }
 
 private:
-  WorldRegistry m_visuals;
-  WorldRegistry m_nearby;
+  struct Entry
+  {
+    SpatialBounds bounds;
+    UpdateMode mode{};
+  };
+  const LevelRegistry& m_registry;
+  std::map<ObjectId, Entry> m_visuals;
   std::set<ObjectId> m_always;
 };
 }  // namespace engine

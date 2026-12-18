@@ -174,6 +174,14 @@ public:
     m_collisionEnabled = enabled;
     markChanged( Change::Structure );
   }
+  [[nodiscard]] auto collisionEnabled() const -> bool { return m_collisionEnabled; }
+  [[nodiscard]] auto damageQueryable() const -> bool { return m_damageQuery.has_value(); }
+  [[nodiscard]] auto damageCollider() const -> std::optional<CompoundCollider>
+  {
+    if ( !m_damageQuery ) return {};
+    return damageColliderInWorld( localTransform(), *m_damageQuery );
+  }
+
   auto setDamageQueryable( bool coarseWhenIntact ) -> void
   {
     m_damageQuery = coarseWhenIntact;

@@ -7,6 +7,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <iostream>
 #include <memory>
@@ -19,12 +20,13 @@
 #include "engine/GameObject.h"
 #include "engine/Camera3D.h"
 #include "engine/Model3D.h"
+#include "engine/SpatialGrid.h"
 #include "engine/RenderQueue.h"
 
 namespace engine
 {
 GameLevelRuntime::GameLevelRuntime( std::shared_ptr<GameLevel> level )
-    : m_level( std::move( level ) )
+    : m_level( std::move( level ) ), m_collision( *m_level, m_registry ), m_scene( m_registry )
 {
   m_level->m_runtime = this;
   for ( const auto& item : m_level->m_objects ) add( *item.second );
@@ -76,40 +78,37 @@ auto GameLevelRuntime::remove( GameObject& object ) -> void
   }
   std::erase( m_pending, id );
   m_lightOwners.erase( id );
-  m_movement.eraseGroup( id );
-  m_damage.erase( id );
+  m_registry.erase( id );
   m_scene.erase( id );
 }
 
-auto GameLevelRuntime::syncCollision( Entry& entry, const GameObject& object ) -> void
+auto GameLevelRuntime::registerBounds( Entry& entry, const GameObject& object ) -> void
 {
-  entry.childColliders = false;
-  if ( object.m_collisionEnabled )
+  SpatialBounds area{ .minimum = object.position(), .maximum = object.position() };
+  const auto include = [ & ]( SpatialBounds bounds ) -> void
   {
-    auto colliders = object.worldColliders();
+    area.minimum = glm::min( area.minimum, bounds.minimum );
+    area.maximum = glm::max( area.maximum, bounds.maximum );
+  };
+  if ( const auto* visual = m_scene.find( object.id() ) ) include( *visual );
+  entry.childColliders = false;
+  if ( object.collisionEnabled() )
+  {
+    const auto colliders = object.worldColliders();
     if ( colliders )
     {
-      entry.childColliders = std::ranges::any_of( *colliders,
-          [ & ]( const CompoundCollider& collider ) -> bool { return collider.id != object.id(); } );
-      m_movement.replaceGroup( object.id(), std::move( *colliders ) );
+      for ( const auto& collider : *colliders )
+      {
+        entry.childColliders = entry.childColliders || collider.id != object.id();
+        include( CollisionHandler::bounds( collider ) );
+      }
     }
     else
-    {
       std::cerr << "Unsupported skewed or singular collider " << object.id() << '\n';
-      m_movement.eraseGroup( object.id() );
-    }
   }
-  else
-    m_movement.eraseGroup( object.id() );
-
-  if ( object.m_damageQuery )
-  {
-    auto collider = object.damageColliderInWorld( object.localTransform(), *object.m_damageQuery );
-    if ( collider ) m_damage.insert( std::move( *collider ) );
-    else m_damage.erase( object.id() );
-  }
-  else
-    m_damage.erase( object.id() );
+  if ( const auto damage = object.damageCollider(); damage && !damage->shapes.empty() )
+    include( CollisionHandler::bounds( *damage ) );
+  m_registry.set( object.id(), area );
 }
 
 auto GameLevelRuntime::syncVisual( const GameObject& object ) -> void
@@ -153,20 +152,15 @@ auto GameLevelRuntime::sync( Entry& entry, GameObject& object, unsigned flags ) 
   const bool rootPose = changed( GameObject::Change::RootPose );
   const bool childPose = changed( GameObject::Change::ChildPose );
   const auto delta = object.position() - entry.position;
-  if ( structure || rootPose || ( childPose && entry.childColliders ) )
-    syncCollision( entry, object );
-  else if ( changed( GameObject::Change::Translation ) && delta != glm::vec3{} )
-  {
-    m_movement.translateGroup( object.id(), delta );
-    const auto found = m_damage.objects().find( object.id() );
-    if ( found != m_damage.objects().end() )
-      m_damage.move( object.id(), found->second.position + delta );
-  }
-
   const bool fixedBounds = object.m_visualBounds && !object.m_visualBounds->includeHierarchy;
-  if ( structure || ( !fixedBounds && ( rootPose || childPose ) ) ) syncVisual( object );
-  else if ( changed( GameObject::Change::Translation ) && delta != glm::vec3{} )
-    m_scene.translate( object.id(), delta );
+  const bool visualChanged = structure || ( !fixedBounds && ( rootPose || childPose ) );
+  if ( visualChanged ) syncVisual( object );
+  else if ( delta != glm::vec3{} ) m_scene.translate( object.id(), delta );
+
+  if ( visualChanged || rootPose || ( childPose && entry.childColliders ) )
+    registerBounds( entry, object );
+  else if ( delta != glm::vec3{} )
+    m_registry.translate( object.id(), delta );
 
   if ( structure )
   {
@@ -206,8 +200,8 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
   if ( object.m_level != m_level.get() ) return {};
   const auto id = object.id();
   auto position = object.position();
-  const auto source = m_movement.objects().find( id );
-  if ( source == m_movement.objects().end() )
+  auto source = m_collision.find( id, CollisionQuery::Movement );
+  if ( !source )
   {
     object.setPosition( position + displacement );
     flushChanges();
@@ -219,11 +213,10 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
   {
     if ( glm::dot( remaining, remaining ) < 1.e-10F ) break;
     const auto target = position + remaining;
-    const auto result = CollisionHandler::checkMovement( m_movement, id, target );
+    const auto result = m_collision.checkMovement( *source, target, CollisionQuery::Movement );
     movement.shapeTests += result.shapeTests;
     position = result.allowedPosition;
-    m_movement.translateGroup( id, position - object.position() );
-    object.setPosition( position );
+    source->position = position;
     if ( !result.contacts.empty() ) movement.contact = result.contacts.front().objectId;
     remaining = target - position;
     bool blocked = false;
@@ -236,15 +229,7 @@ auto GameLevelRuntime::moveObject( GameObject& object, glm::vec3 displacement ) 
     }
     if ( !blocked ) break;
   }
-  // Movement membership is already current; synchronize the other indices
-  // once, using the same final object position.
-  auto& entry = m_entries.at( id );
-  const auto delta = object.position() - entry.position;
-  m_scene.translate( id, delta );
-  const auto damage = m_damage.objects().find( id );
-  if ( damage != m_damage.objects().end() )
-    m_damage.move( id, damage->second.position + delta );
-  entry.position = object.position();
+  object.setPosition( position );
   flushChanges();
   return movement;
 }
@@ -257,7 +242,7 @@ auto GameLevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int
   if ( !collider ) return false;
   for ( int attempt = 0; attempt < attempts; ++attempt )
   {
-    if ( CollisionHandler::checkOverlap( m_movement, *collider ).empty() ) break;
+    if ( m_collision.checkOverlap( *collider, CollisionQuery::Movement ).empty() ) break;
     collider->position += step;
   }
   object.setPosition( collider->position );
@@ -267,7 +252,7 @@ auto GameLevelRuntime::findFreePosition( GameObject& object, glm::vec3 step, int
 auto GameLevelRuntime::damageSurfaces() -> CollisionView
 {
   flushChanges();
-  return CollisionView{ m_damage };
+  return CollisionView{ m_collision, CollisionQuery::Damage };
 }
 
 auto GameLevelRuntime::activeObjects( const Camera3D& camera, float aspect ) -> std::vector<ObjectId>
@@ -313,10 +298,12 @@ auto GameLevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contac
                             .rotation = rotation, .material = surface, .color = color } );
   };
     const auto bounds = view.queryHalf();
-    for ( const auto id : m_movement.candidates( view.center() - bounds,
+    for ( const auto root : m_registry.candidates( view.center() - bounds,
                                                  view.center() + bounds ) )
     {
-      const auto& object = m_movement.objects().at( id );
+      for ( const auto& object : m_collision.colliders( root, CollisionQuery::Movement ) )
+      {
+      const auto id = object.id;
       for ( const auto& collider : object.shapes )
       {
         const auto center = object.position + collider.offset;
@@ -349,6 +336,7 @@ auto GameLevelRuntime::submitCollisionDebug( RenderQueue& queue, ObjectId contac
                  color );
           }
         }
+      }
       }
     }
 

@@ -106,7 +106,7 @@ auto ParticleSystem::addDecal(engine::CollisionView surfaces,glm::vec3 position,
   if ( m_decalCount >= decalLimit ) return;
   if (support!=0)
   {
-    const auto* found=surfaces.find(support);
+    const auto found=surfaces.find(support);
     if (!found) return;
     const auto yaw=supportYaw(*found);
     position=rotateYaw(position-found->position,-yaw);
@@ -188,7 +188,7 @@ auto ParticleSystem::removeUnsupported(engine::CollisionView surfaces,engine::Ob
 {
   const auto group = m_attached.find( support );
   if ( group == m_attached.end() ) return;
-  const auto* found=surfaces.find(support);
+  const auto found=surfaces.find(support);
   engine::CompoundCollider probe{.shapes={{.halfExtent={.015F,.015F,.015F}}}};
   const auto removed = std::erase_if(
       group->second,
@@ -246,7 +246,7 @@ auto ParticleSystem::draw( engine::RenderQueue& queue, engine::CollisionView sur
     {
       const auto group = m_attached.find( id );
       if ( group == m_attached.end() ) continue;
-      const auto* support = surfaces.find( id );
+      const auto support = surfaces.find( id );
       if ( !support ) continue;
       const auto& object = *support;
       const auto angle = supportYaw( object );
