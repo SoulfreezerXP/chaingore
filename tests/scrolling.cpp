@@ -65,7 +65,7 @@ extern "C" auto recordWorldState( int total, int active, int visible, int,
   scene.visible = visible;
 }
 extern "C" auto recordIsoState( float, float, int destroyed, int, float, int,
-                                int, int ) -> void
+                                int, int, int ) -> void
 {
   scene.destroyed = destroyed;
 }

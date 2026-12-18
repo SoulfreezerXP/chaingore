@@ -41,7 +41,7 @@ extern "C" auto recordEffectsState( int particles, int decals, int wallDecals,
                                     int lamps, int enemyLights ) -> void;
 extern "C" auto recordIsoState( float x, float y, int destroyed, int particles,
                                 float length, int attacks, int remaining,
-                                int active ) -> void;
+                                int active, int blending ) -> void;
 
 namespace game
 {
@@ -1364,6 +1364,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
         m_surfaceDetails = !m_surfaceDetails;
       }
       if ( event.key == Key::K && newPress ) m_showColliders = !m_showColliders;
+      if ( event.key == Key::G && newPress ) m_animationBlending = !m_animationBlending;
       if ( event.key == Key::B )
       {
         m_effects.emit( ParticleType::Spark, { player().xy(), .9F }, 5000 );
@@ -1434,7 +1435,8 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   }
   const auto displacement = player().xy() - previousPosition;
   playerVisual.child( 3 ).advanceAnimation(
-      glm::dot( displacement, displacement ) > 1.e-6F ? "Jog_Fwd_Loop" : "Idle_Loop", dt );
+      glm::dot( displacement, displacement ) > 1.e-6F ? "Jog_Fwd_Loop" : "Idle_Loop",
+      dt, m_animationBlending ? .18F : 0.F );
   m_sawLength = std::clamp(
       m_sawLength + dt * 2.0F *
                         ( static_cast<float>( m_pressed.contains( Key::E ) ) -
@@ -1523,7 +1525,8 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
                           m_showColliders ? 1 : 0 );
     recordIsoState( player().xy().x, player().xy().y, m_destroyed,
                     static_cast<int>( m_effects.particleCount() ), m_sawLength,
-                    m_attacks, m_remaining, static_cast<int>( m_cutting ) );
+                    m_attacks, m_remaining, static_cast<int>( m_cutting ),
+                    static_cast<int>( m_animationBlending ) );
   }
 }
 

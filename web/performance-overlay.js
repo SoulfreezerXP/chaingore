@@ -91,12 +91,12 @@ addToLibrary({
 });
 
 addToLibrary({
-  recordIsoState: function(x,y,destroyed,particles,length,attacks,remaining,active) {
-    window.isoState={x,y,destroyed,particles,length,attacks,remaining,active};
+  recordIsoState: function(x,y,destroyed,particles,length,attacks,remaining,active,blending) {
+    window.isoState={x,y,destroyed,particles,length,attacks,remaining,active,blending};
     document.getElementById('remaining').textContent=remaining+' / 55 LEFT';
     document.getElementById('progress-fill').style.width=(remaining/55*100)+'%';
     if (window.isoAudioUpdate) window.isoAudioUpdate(active);
-    document.getElementById('status').textContent='FRAGMENTS '+destroyed+'  |  PARTICLES '+particles+'  |  SAW '+length.toFixed(1);
+    document.getElementById('status').textContent='FRAGMENTS '+destroyed+'  |  PARTICLES '+particles+'  |  SAW '+length.toFixed(1)+'  |  BLEND '+(blending?'ON':'OFF');
     const c=document.getElementById('map').getContext('2d');
     c.clearRect(0,0,128,128);
     c.strokeStyle='#807c72';c.lineWidth=2;

@@ -91,6 +91,7 @@ private:
   engine::ObjectId m_contact{};
   std::size_t m_shapeTests{};
   bool m_showColliders{};
+  bool m_animationBlending{ true };
   auto cut( float angle ) -> void;
 
   auto loadSurfaces() -> bool;

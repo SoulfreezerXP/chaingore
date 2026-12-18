@@ -276,6 +276,15 @@ auto main() -> int
   playback.snapshot();
   check( playback.skin( rig, 0.F ) == engine::sampleSkin( rig, jog, .2F ),
          "Retiring a completed fade must preserve its final pose" );
+  playback.advance( rig, *idle, .05F, .2F );
+  playback.snapshot();
+  playback.advance( rig, *idle, .05F, 0.F );
+  check( playback.skin( rig, 1.F ) == engine::sampleSkin( rig, idle, .1F ),
+         "Disabling blending must cancel an active transition" );
+  playback.snapshot();
+  playback.advance( rig, *jog, .05F, 0.F );
+  check( playback.skin( rig, 1.F ) == engine::sampleSkin( rig, jog, .05F ),
+         "Zero fade duration must switch clips directly" );
   std::cout
       << "CPU models, indexed geometry, textures, animation and instance state passed\n";
   return EXIT_SUCCESS;

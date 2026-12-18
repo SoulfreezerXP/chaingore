@@ -190,6 +190,7 @@ public:
                 float fadeSeconds ) -> void
   {
     if ( clip >= skeleton.clips.size() || !std::isfinite( seconds ) ) return;
+    if ( !std::isfinite( fadeSeconds ) || fadeSeconds <= 0.F ) m_transition.reset();
     if ( m_clip != clip )
     {
       if ( m_clip && std::isfinite( fadeSeconds ) && fadeSeconds > 0.F )

@@ -27,4 +27,4 @@ Clang-Format is advisory. Browser tests use Playwright and pngjs. See assets/mod
 
 ## Controls
 
-WASD/arrows move, Space attacks, Q/E adjust saw length, R resets, B emits a test particle burst. The scene and art are work in progress. Discrete destruction is not full rigid-body physics.
+WASD/arrows move, Space attacks, Q/E adjust saw length, R resets, B emits a test particle burst, G toggles animation blending (on by default). The scene and art are work in progress. Discrete destruction is not full rigid-body physics.

@@ -36,7 +36,8 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
       std::pair{ std::string_view{ "KeyB" }, Key::B },
       std::pair{ std::string_view{ "KeyN" }, Key::N },
       std::pair{ std::string_view{ "KeyV" }, Key::V },
-      std::pair{ std::string_view{ "KeyK" }, Key::K } };
+      std::pair{ std::string_view{ "KeyK" }, Key::K },
+      std::pair{ std::string_view{ "KeyG" }, Key::G } };
 
   for ( const auto& [ code, key ] : keys )
   {
