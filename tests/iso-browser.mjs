@@ -18,16 +18,12 @@ try {
   const loadedModels=[];
   page.on('console',m=>{
     if(m.text().includes('GLB loaded:'))loadedModels.push(m.text());
-    if(m.text().startsWith('[startup] ')||m.text().startsWith('GPU uploads:'))console.log(m.text());
   });
   page.on('pageerror',e=>{errors.push(String(e));console.error('Browser page error:',e);});
   page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error('Browser console error:',m.text());}});
   page.on('requestfailed',request=>console.error('Browser request failed:',request.url(),request.failure()?.errorText));
   await page.goto('http://127.0.0.1:8765/index.html');
   await page.waitForFunction(()=>window.isoState, undefined, {timeout:30000});
-  const startupReport=await page.evaluate(()=>localStorage.getItem('tcm-startup-report'));
-  console.log('Startup checkpoints:\n'+startupReport);
-  assert(startupReport?.includes('First renderer call returned'),'First renderer checkpoint missing');
   assert(await page.locator('#touch-controls').isHidden(),'Touch controls must be hidden on desktop');
   assert(loadedModels.some(s=>s.includes('tree.glb (2 primitives)')),'Tree GLB must load both material parts');
   assert(loadedModels.some(s=>s.includes('stool.glb (1 primitives)')),'Stool GLB must load');
@@ -62,48 +58,6 @@ try {
   assert(world.total>400&&world.active>0&&world.active<55&&world.visible>0&&world.visible<world.total/2);
   assert(Math.abs(world.x-first.x)<.001&&Math.abs(world.y-first.y)<.001);
   console.log('A10 initial view',world);
-  // Short, observational sample of steady-state WebGL submission. This is
-  // test-only instrumentation, not a release-build profiling dependency.
-  const submissionProfile=await page.evaluate(async()=>{
-    const proto=WebGL2RenderingContext.prototype;
-    const methods=['drawArraysInstanced','drawElementsInstanced','bindTexture',
-      'bindBufferBase','bufferData','bufferSubData','texSubImage2D','texSubImage3D','generateMipmap'];
-    const originals=new Map();
-    const counts={draws:0,instances:0,arrayTextureBinds:0,uniformBufferBinds:0,
-      uniformWrites:0,instanceWrites:0,materialTableUploads:0,textureUploads:0,mipmaps:0};
-    for(const name of methods) {
-      const original=proto[name];
-      originals.set(name,original);
-      proto[name]=function(...args) {
-        switch(name) {
-          case 'drawArraysInstanced': counts.draws++;counts.instances+=args[3];break;
-          case 'drawElementsInstanced': counts.draws++;counts.instances+=args[4];break;
-          case 'bindTexture': if(args[0]===this.TEXTURE_2D_ARRAY)counts.arrayTextureBinds++;break;
-          case 'bindBufferBase': if(args[0]===this.UNIFORM_BUFFER)counts.uniformBufferBinds++;break;
-          case 'bufferData':
-          case 'bufferSubData':
-            if(args[0]===this.UNIFORM_BUFFER)counts.uniformWrites++;
-            if(args[0]===this.ARRAY_BUFFER)counts.instanceWrites++;
-            break;
-          case 'texSubImage2D':counts.materialTableUploads++;break;
-          case 'texSubImage3D':counts.textureUploads++;break;
-          case 'generateMipmap':counts.mipmaps++;break;
-        }
-        return Reflect.apply(original,this,args);
-      };
-    }
-    const frames=8;
-    const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-    const start=performance.now();
-    try {
-      for(let i=0;i<frames;i++)await nextFrame();
-      return {frames,elapsedMs:performance.now()-start,counts,
-        perFrame:Object.fromEntries(Object.entries(counts).map(([k,v])=>[k,v/frames]))};
-    } finally {
-      for(const [name,original] of originals)proto[name]=original;
-    }
-  });
-  console.log('Renderer submission profile (Chromium SwiftShader): '+JSON.stringify(submissionProfile));
   // Capture the canvas region directly: locator.screenshot waits for consecutive
   // stable animation frames, which can stall under software WebGL rendering.
   const capture=async()=>{

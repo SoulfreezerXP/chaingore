@@ -805,9 +805,7 @@ auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
 
 auto OpenGLRenderer::initialize() -> bool
 {
-  std::cout << "[startup] Main vertex shader compilation\n" << std::flush;
   const auto vs = compileShader( GL_VERTEX_SHADER, vertexSource );
-  std::cout << "[startup] Main fragment shader compilation\n" << std::flush;
   const auto fs = compileShader( GL_FRAGMENT_SHADER, fragmentSource );
   if ( vs == 0 || fs == 0 )
   {
@@ -818,9 +816,7 @@ auto OpenGLRenderer::initialize() -> bool
   m_program = glCreateProgram();
   glAttachShader( m_program, vs );
   glAttachShader( m_program, fs );
-  std::cout << "[startup] Main shader program link\n" << std::flush;
   glLinkProgram( m_program );
-  std::cout << "[startup] Main glLinkProgram returned; checking link status\n" << std::flush;
   glDeleteShader( vs );
   glDeleteShader( fs );
   GLint linked{};
@@ -833,7 +829,6 @@ auto OpenGLRenderer::initialize() -> bool
     std::cerr << log.data() << '\n';
     return false;
   }
-  std::cout << "[startup] Main shader program ready\n" << std::flush;
   glUseProgram( m_program );
   m_viewProjection = glGetUniformLocation( m_program, "uViewProjection" );
   m_camera = glGetUniformLocation( m_program, "uCamera" );
@@ -863,7 +858,6 @@ auto OpenGLRenderer::initialize() -> bool
   initializeBatch( m_sphere, sphereMesh() );
   initializeBatch( m_quad, quadMesh() );
   initializeBatch( m_particle, sphereMesh( 4, 6 ) );
-  std::cout << "[startup] Depth shader compilation\n" << std::flush;
   const auto dvs = compileShader( GL_VERTEX_SHADER, vertexSource );
   const auto dfs = compileShader( GL_FRAGMENT_SHADER, depthSource );
   if ( dvs == 0 || dfs == 0 )
@@ -875,7 +869,6 @@ auto OpenGLRenderer::initialize() -> bool
   m_depthProgram = glCreateProgram();
   glAttachShader( m_depthProgram, dvs );
   glAttachShader( m_depthProgram, dfs );
-  std::cout << "[startup] Depth shader program link\n" << std::flush;
   glLinkProgram( m_depthProgram );
   glDeleteShader( dvs );
   glDeleteShader( dfs );
@@ -893,7 +886,6 @@ auto OpenGLRenderer::initialize() -> bool
   glUseProgram( m_program );
   m_depthMatrix = glGetUniformLocation( m_depthProgram, "uViewProjection" );
   m_lightMatrix = glGetUniformLocation( m_program, "uLightMatrix" );
-  std::cout << "[startup] Shadow framebuffer allocation\n" << std::flush;
   glGenTextures( 1, &m_shadowTexture );
   glActiveTexture( GL_TEXTURE2 );
   glBindTexture( GL_TEXTURE_2D, m_shadowTexture );
@@ -922,7 +914,6 @@ auto OpenGLRenderer::initialize() -> bool
   glDepthFunc( GL_LEQUAL );
   glDisable( GL_CULL_FACE );
   glViewport( 0, 0, 1024, 768 );
-  m_firstFrame = true;
   return true;
 }
 
@@ -943,11 +934,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glClear( GL_DEPTH_BUFFER_BIT );
   const auto previousTextureUploads = m_textureAtlas.uploads();
   const auto previousMeshUploads = m_meshUploads;
-  if ( m_firstFrame )
-    std::cout << "[startup] First texture and mesh preparation begins\n" << std::flush;
   prepareTextures( renderQueue );
-  if ( m_firstFrame )
-    std::cout << "[startup] First texture preparation returned; shadow pass begins\n" << std::flush;
 
   glUseProgram( m_depthProgram );
   glUniformMatrix4fv( m_depthMatrix, 1, GL_FALSE,
@@ -962,8 +949,6 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   drawPrimitiveBatches( m_sphere, casters.spheres, true );
   drawModels( casters, true );
   glDisable( GL_POLYGON_OFFSET_FILL );
-  if ( m_firstFrame )
-    std::cout << "[startup] First shadow pass returned; color pass begins\n" << std::flush;
   glBindFramebuffer( GL_FRAMEBUFFER, 0 );
   glViewport( 0, 0, renderQueue.width(), renderQueue.height() );
   glClearColor( .035F, .044F, .06F, 1.0F );
@@ -1006,11 +991,6 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glDepthMask( GL_TRUE );
   glDisable( GL_BLEND );
   glBindVertexArray( 0 );
-  if ( m_firstFrame )
-  {
-    std::cout << "[startup] First color pass returned\n" << std::flush;
-    m_firstFrame = false;
-  }
   if ( previousTextureUploads != m_textureAtlas.uploads() || previousMeshUploads != m_meshUploads )
     std::cout << "GPU uploads: " << m_meshUploads << " meshes, "
               << m_textureAtlas.uploads() << " textures, " << m_textureAtlas.pageCount()

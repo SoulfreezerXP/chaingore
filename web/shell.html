@@ -255,66 +255,26 @@ html.touch-mode #sound-controls{bottom:25%;right:2%}
 })();
 </script>
 <script>
-var Module = {
-  print(text) {
-    console.log(text);
-    if (typeof text === 'string' && text.startsWith('[startup] '))
-      window.tcmStartupRecord(text.slice(10));
-  },
-  printErr(text) {
-    console.error(text);
-    window.tcmStartupRecord('stderr: ' + text);
-  },
-  onAbort(reason) { window.tcmStartupRecord('ABORT: ' + reason); },
-  setStatus(text) {
-    if (text) window.tcmDownloadStatus(text);
-  }
-};
-(() => {
-  const key = 'tcm-startup-report';
-  const lines = [];
-  let finished = false;
-  let latestDownload = '';
-  let lastDownloadLog = -Infinity;
-  // Emscripten's loaded count is decoded bytes; Content-Length can be
-  // compressed bytes. Never divide the two, and avoid a synchronous storage
-  // write for each incoming chunk.
-  window.tcmDownloadStatus = text => {
-    const match = /^Downloading data\.\.\. \((\d+)\/\d+\)$/.exec(text);
-    if (match) {
-      latestDownload = 'Downloading data... ' + (Number(match[1]) / 1048576).toFixed(2) + ' MiB received (decoded)';
-      if (performance.now() - lastDownloadLog >= 250) {
-        lastDownloadLog = performance.now();
-        window.tcmStartupRecord(latestDownload);
+// Emscripten counts decoded bytes, but Content-Length may be compressed.
+// Report only the received data size, without a misleading total.
+var Module = (() => {
+  const status = document.getElementById('status');
+  let lastDownloadUpdate = -Infinity;
+  return {
+    setStatus(text) {
+      if (!text) return;
+      const match = /^Downloading data\.\.\. \((\d+)\/\d+\)$/.exec(text);
+      if (match) {
+        const now = performance.now();
+        if (now - lastDownloadUpdate < 250) return;
+        lastDownloadUpdate = now;
+        status.textContent = 'Downloading data... ' + (Number(match[1]) / 1048576).toFixed(2) + ' MiB received';
+      } else {
+        status.textContent = text;
       }
-      return;
-    }
-    if (latestDownload) {
-      window.tcmStartupRecord(latestDownload);
-      latestDownload = '';
-    }
-    window.tcmStartupRecord(text);
+    },
+    onAbort() { status.textContent = 'Game initialization failed.'; }
   };
-  window.tcmStartupRecord = text => {
-    if (finished) return;
-    lines.push(performance.now().toFixed(0) + ' ms  ' + text);
-    if (lines.length > 200) lines.shift();
-    try { localStorage.setItem(key, lines.join('\n')); } catch (_) {}
-    document.getElementById('status').textContent = text;
-    if (text === 'First renderer call returned') {
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        window.tcmStartupRecord('Browser reached subsequent animation frame');
-        finished = true;
-      }));
-    }
-  };
-  window.tcmStartupRecord('HTML ready; waiting for WASM and packaged data');
-  window.addEventListener('error', e => window.tcmStartupRecord('Error: ' + e.message));
-  window.addEventListener('unhandledrejection', e => window.tcmStartupRecord('Rejected: ' + String(e.reason)));
-  document.getElementById('canvas').addEventListener('webglcontextlost', () => {
-    finished = false;
-    window.tcmStartupRecord('WebGL context lost');
-  });
 })();
 </script>
 {{{ SCRIPT }}}

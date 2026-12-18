@@ -81,7 +81,6 @@ private:
   RenderQueue m_renderQueue;
   bool m_terminationRequested{};
   bool m_paused{};
-  bool m_firstFrame{ true };
   double m_previousTime{ -1.0 };
   double m_accumulator{};
 };

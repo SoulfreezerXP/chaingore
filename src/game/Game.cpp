@@ -565,9 +565,7 @@ auto Game::reset() -> void
              .phase = static_cast<float>( i ) * .83F } );
   }
   m_remaining = static_cast<int>( m_enemies.size() );
-  std::cout << "[startup] Level objects and collision registration begins\n" << std::flush;
   registerColliders();
-  std::cout << "[startup] Level objects and collision registration complete\n" << std::flush;
 }
 
 // Game asset loading. GPU resources are still created by the renderer on demand.
@@ -695,7 +693,6 @@ auto Game::loadSurfaces() -> bool
 }
 auto Game::loadAssets() -> bool
 {
-  std::cout << "[startup] Shared textures and materials loading\n" << std::flush;
   if ( !m_textures.loadShared( "/assets/shared_textures" ) || !loadSurfaces() )
   {
     std::cerr << "Cannot load shared game textures and surfaces\n";
@@ -802,14 +799,12 @@ auto Game::loadAssets() -> bool
       Package{ .key = Model::ImportedPlayer, .directory = "imported-player" },
       Package{ .key = Model::ImportedSaw, .directory = "imported-saw" } };
   static_assert( packages.size() == static_cast<std::size_t>( Model::Count ) );
-  std::cout << "[startup] Model packages loading\n" << std::flush;
   engine::Model3DLoader loader{ m_textures };
   m_models.resize( packages.size() );
   for ( const auto& package : packages )
   {
     const auto id = static_cast<std::size_t>( package.key );
     if ( m_models.at( id ) ) return false;
-    std::cout << "[startup] Loading model " << package.directory << '\n' << std::flush;
     auto model =
         loader.load( std::string{ "/assets/models/" } + package.directory, id );
     if ( !model )
