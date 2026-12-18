@@ -235,8 +235,8 @@ auto testScrolling() -> void
   const auto west = scene;
   std::cout << "A10 total " << home.total << ", active/visible at origin "
             << home.active << "/" << home.visible << ", west " << west.active
-            << "/" << west.visible << ", camera x " << queue.camera().target.x << '\n';
-  check( std::abs( queue.camera().target.x + 49.92F ) < .01F,
+            << "/" << west.visible << ", camera x " << queue.camera().target().x << '\n';
+  check( std::abs( queue.camera().target().x + 49.92F ) < .01F,
          "Interpolated follow camera must pass the old boundary" );
   check( west.active < home.active && west.active > 0 &&
              west.visible < west.total / 2,
@@ -249,9 +249,9 @@ auto testScrolling() -> void
   input.push( { Key::Left, false } );
   input.push( { Key::Right, true } );
   advance( 50 );
-  check( queue.camera().target.y > 7.8F, "Outpost doorway must be traversable" );
+  check( queue.camera().target().y > 7.8F, "Outpost doorway must be traversable" );
   advance( 55 );
-  check( queue.camera().target.y > 13 && queue.camera().target.y < 14,
+  check( queue.camera().target().y > 13 && queue.camera().target().y < 14,
          "Outpost wall must block movement" );
   input.push( { Key::Up, false } );
   input.push( { Key::Right, false } );
@@ -261,8 +261,8 @@ auto testScrolling() -> void
   input.push( { Key::Left, false } );
   input.push( { Key::Right, true } );
   advance( 300 );
-  check( std::abs( queue.camera().target.x + 2.08F ) < .02F &&
-             std::abs( queue.camera().target.y ) < .2F,
+  check( std::abs( queue.camera().target().x + 2.08F ) < .02F &&
+             std::abs( queue.camera().target().y ) < .2F,
          "Return trip must reach the start" );
   std::cout << "Home/return marks " << marks << "/" << stains() << ", stored "
             << home.decals << "/" << scene.decals << ", lamps " << home.lamps

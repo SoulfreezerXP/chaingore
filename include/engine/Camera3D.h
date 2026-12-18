@@ -10,25 +10,43 @@ namespace engine
 {
 // Orthographic 3D camera. Orientation is arbitrary; the initial pose is
 // the game's existing isometric-style view, not an engine restriction.
-struct Camera3D
+class Camera3D
 {
-  glm::vec3 target{};
-  glm::vec3 offset{ 12, -12, 16 };
-  glm::vec3 up{ 0, 0, 1 };
-  float halfHeight{ 8.1F };
-  float nearPlane{ .1F };
-  float farPlane{ 65.F };
+public:
+  auto setTarget( glm::vec3 target ) -> void { m_target = target; }
+  auto setOffset( glm::vec3 offset ) -> void { m_offset = offset; }
+  auto setUp( glm::vec3 up ) -> void { m_up = up; }
+  auto setHalfHeight( float halfHeight ) -> void { m_halfHeight = halfHeight; }
+  auto setClipPlanes( float nearPlane, float farPlane ) -> void
+  {
+    m_nearPlane = nearPlane;
+    m_farPlane = farPlane;
+  }
 
-  [[nodiscard]] auto eye() const -> glm::vec3 { return target + offset; }
-  [[nodiscard]] auto forward() const -> glm::vec3 { return -glm::normalize( offset ); }
+  [[nodiscard]] auto target() const -> glm::vec3 { return m_target; }
+  [[nodiscard]] auto offset() const -> glm::vec3 { return m_offset; }
+  [[nodiscard]] auto up() const -> glm::vec3 { return m_up; }
+  [[nodiscard]] auto halfHeight() const -> float { return m_halfHeight; }
+  [[nodiscard]] auto nearPlane() const -> float { return m_nearPlane; }
+  [[nodiscard]] auto farPlane() const -> float { return m_farPlane; }
+  [[nodiscard]] auto eye() const -> glm::vec3 { return m_target + m_offset; }
+  [[nodiscard]] auto forward() const -> glm::vec3 { return -glm::normalize( m_offset ); }
   [[nodiscard]] auto right() const -> glm::vec3
   {
-    return glm::normalize( glm::cross( forward(), up ) );
+    return glm::normalize( glm::cross( forward(), m_up ) );
   }
   [[nodiscard]] auto vertical() const -> glm::vec3
   {
     return glm::normalize( glm::cross( right(), forward() ) );
   }
+
+private:
+  glm::vec3 m_target{};
+  glm::vec3 m_offset{ 12, -12, 16 };
+  glm::vec3 m_up{ 0, 0, 1 };
+  float m_halfHeight{ 8.1F };
+  float m_nearPlane{ .1F };
+  float m_farPlane{ 65.F };
 };
 
 // Camera-dependent queries are deliberately outside the spatial registry.
@@ -37,10 +55,10 @@ class CameraView
 {
 public:
   explicit CameraView( const Camera3D& camera = {}, float aspect = 4.F / 3.F )
-      : m_center( camera.target ), m_half( camera.halfHeight * aspect, camera.halfHeight ),
+      : m_center( camera.target() ), m_half( camera.halfHeight() * aspect, camera.halfHeight() ),
         m_right( camera.right() ), m_up( camera.vertical() ), m_forward( camera.forward() ),
-        m_near( camera.nearPlane - glm::length( camera.offset ) ),
-        m_far( camera.farPlane - glm::length( camera.offset ) )
+        m_near( camera.nearPlane() - glm::length( camera.offset() ) ),
+        m_far( camera.farPlane() - glm::length( camera.offset() ) )
   {
   }
 

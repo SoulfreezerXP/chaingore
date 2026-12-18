@@ -1,6 +1,5 @@
 #include "GameLevelRuntime.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <functional>

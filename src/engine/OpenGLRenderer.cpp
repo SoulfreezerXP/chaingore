@@ -895,7 +895,7 @@ auto OpenGLRenderer::initialize() -> bool
 auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
 {
   const auto& camera = renderQueue.camera();
-  const auto center = camera.target;
+  const auto center = camera.target();
   const auto key = glm::normalize( CameraView::sun );
   const CameraView view{ camera, renderQueue.aspectRatio() };
   const auto half = view.halfExtent();
@@ -933,8 +933,8 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
                       glm::value_ptr( lightMatrix ) );
   const auto eye = camera.eye();
   const auto matrix =
-      glm::ortho( -half.x, half.x, -half.y, half.y, camera.nearPlane, camera.farPlane ) *
-      glm::lookAt( eye, center, camera.up );
+      glm::ortho( -half.x, half.x, -half.y, half.y, camera.nearPlane(), camera.farPlane() ) *
+      glm::lookAt( eye, center, camera.up() );
   glUniformMatrix4fv( m_viewProjection, 1, GL_FALSE, glm::value_ptr( matrix ) );
   glUniform3fv( m_camera, 1, glm::value_ptr( eye ) );
   glUniform3fv( m_cameraTarget, 1, glm::value_ptr( center ) );

@@ -983,7 +983,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
 
   const auto dt = static_cast<float>( deltaTime );
   // Snapshot once before movement. Registry mutations affect the next query.
-  m_camera.target = { player().xy(), .6F };
+  m_camera.setTarget( { player().xy(), .6F } );
   m_active = m_engine->activeObjects( m_camera );
   player().snapshot();
   auto& playerVisual = player().child( 0 );
@@ -1092,7 +1092,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   m_sawEmitter.setOffset( { 1.0F + m_sawLength, 0, m_sawHeight } );
   m_sawEmitter.setPose( { player().xy(), 0 }, m_sawAngle );
   if ( m_cutting ) m_sawEmitter.advance( m_effects, dt );
-  m_camera.target = { player().xy(), .6F };
+  m_camera.setTarget( { player().xy(), .6F } );
   const auto chimney = glm::vec3{ farmhouseCenter, 0 } + chimneyOffset;
   m_chimneyEmitter.setPose( chimney, 0.0F );
   if ( roofVisible( farmhouseCenter, player().xy() ) &&
@@ -1170,7 +1170,7 @@ auto Game::draw( engine::RenderQueue& queue ) -> void
   const auto alpha = queue.alpha();
   const auto p = glm::vec2{ player().interpolatedPosition( alpha ) };
   auto camera = m_camera;
-  camera.target = { p, 0.6F };
+  camera.setTarget( { p, 0.6F } );
   queue.setCamera( camera );
   queue.setNormalMapping( m_normalMapping );
   box( queue, { 0, 0, -.13F }, { 208, 208, .24F }, { 0, 0, 0 }, 5U,

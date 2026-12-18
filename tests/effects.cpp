@@ -34,7 +34,8 @@ auto main() -> int
   require( !camera.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ) &&
                wide.overlaps( { 9, 9, 0 }, { .1F, .1F, .1F } ),
            "Wider viewport reveals additional geometry without scaling it" );
-  const engine::Camera3D turned{ .offset = { -12, -12, 16 } };
+  engine::Camera3D turned;
+  turned.setOffset( { -12, -12, 16 } );
   const engine::CameraView turnedView{ turned };
   require( camera.overlaps( { 8, -8, 0 }, { .1F, .1F, .1F } ) &&
                !turnedView.overlaps( { 8, -8, 0 }, { .1F, .1F, .1F } ),
