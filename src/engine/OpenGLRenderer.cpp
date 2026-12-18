@@ -559,6 +559,8 @@ auto OpenGLRenderer::surfaceSlot( MaterialID id ) -> std::optional<MaterialSlot>
 
 auto OpenGLRenderer::bindGroup( std::size_t index ) -> void
 {
+  // Resolve-on-demand may have uploaded a new complete array layer.
+  m_textureAtlas.generateMipmaps();
   const auto& group = m_materialGroups.at( index );
   if ( m_boundStyles != group.buffer )
   {
@@ -650,7 +652,6 @@ auto OpenGLRenderer::drawPrimitiveBatches( const Batch& batch,
     auto& run = m_primitiveRuns.at( slot->group );
     for ( const auto& instance : entry.second ) appendInstance( run, instance, slot->styleIndex );
   }
-  m_textureAtlas.generateMipmaps();
   for ( std::size_t i = 0; i < m_primitiveRuns.size(); ++i )
   {
     if ( m_primitiveRuns.at( i ).empty() ) continue;
@@ -705,7 +706,6 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
       {
         const auto slot = materialSlot( mat );
         if ( !slot ) continue;
-        m_textureAtlas.generateMipmaps();
         bindGroup( slot->group );
         style = slot->styleIndex;
       }
