@@ -59,7 +59,6 @@ set(SOURCES
   src/engine/GLBLoader.cpp
   src/engine/TextureStore.cpp
   src/engine/Model3DLoader.cpp
-  src/game/SceneAssets.cpp
   src/engine/CollisionHandler.cpp
   src/engine/LightRegistry.cpp
   src/engine/GameLevel.cpp
@@ -69,7 +68,6 @@ set(SOURCES
   src/engine/EventQueue.cpp
   src/engine/platform/PerformanceOverlay.cpp
   src/engine/platform/PlatformWeb.cpp
-  src/game/Furniture.cpp
   src/game/Game.cpp
 )
 set(HEADERS
@@ -90,7 +88,6 @@ set(HEADERS
   include/engine/Model3D.h
   include/engine/Model3DLoader.h
   include/game/Models.h
-  include/game/SceneAssets.h
   include/engine/CollisionHandler.h
   include/engine/ObjectId.h
   include/engine/SpatialGrid.h
@@ -169,15 +166,15 @@ target_compile_options(collision-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
 add_executable(effects-tests
   tests/effects.cpp tests/scrolling.cpp
-  src/game/Furniture.cpp
   src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
+  src/engine/GLBLoader.cpp src/engine/TextureStore.cpp src/engine/Model3DLoader.cpp
   src/engine/LightRegistry.cpp
   src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp
   src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
 target_include_directories(effects-tests PRIVATE include)
-target_link_libraries(effects-tests PRIVATE glm::glm)
+target_link_libraries(effects-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
 target_compile_options(effects-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_options(effects-tests PRIVATE -sEXIT_RUNTIME=1)
+target_link_options(effects-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng)
 add_executable(game ${SOURCES} ${HEADERS})
 add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)

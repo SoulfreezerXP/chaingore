@@ -19,6 +19,7 @@
 #include "engine/GameLevel.h"
 #include "engine/Model3D.h"
 #include "engine/RenderQueue.h"
+#include "engine/TextureStore.h"
 #include "game/Models.h"
 #include "game/SceneEffects.h"
 
@@ -27,9 +28,16 @@ namespace game
 class Game final : public engine::GameInterface
 {
 public:
-  explicit Game( std::span<const engine::ModelRef> models ) : m_models( models )
+  Game() = default;
+  explicit Game( std::span<const engine::ModelRef> models )
+      : m_models( models.begin(), models.end() )
   {
   }
+
+  [[nodiscard]] auto loadAssets() -> bool;
+  [[nodiscard]] auto textures() const -> const engine::TextureStore& { return m_textures; }
+  [[nodiscard]] auto models() const -> const std::vector<engine::ModelRef>& { return m_models; }
+  [[nodiscard]] auto surfaces() const -> const std::vector<engine::Material>& { return m_surfaces; }
   auto initialize( engine::Engine& engine ) -> void override;
   auto update( double deltaTime, engine::EventQueue& eventQueue )
       -> void override;
@@ -85,7 +93,10 @@ private:
   bool m_showColliders{};
   auto cut( float angle ) -> void;
 
-  std::span<const engine::ModelRef> m_models;
+  auto loadSurfaces() -> bool;
+  engine::TextureStore m_textures;
+  std::vector<engine::ModelRef> m_models;
+  std::vector<engine::Material> m_surfaces;
   engine::Engine* m_engine{};
   std::set<engine::Key> m_pressed;
   std::vector<engine::Key> m_pressOrder;
