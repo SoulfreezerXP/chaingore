@@ -42,6 +42,7 @@ private:
   {
     GLuint vao{};
     GLuint vertices{};
+    GLuint skin{};
     GLuint indices{};
     GLsizei indexCount{};
     GLuint instances{};
@@ -124,6 +125,9 @@ private:
   auto drawOrderedPrimitives( const Batch& batch, std::span<const Instance> instances ) -> void;
   auto drawTransparent( const RenderQueue& queue, glm::vec3 direction ) -> void;
   GLint m_maskEnabled{};
+  GLint m_skinEnabled{};
+  GLint m_depthSkinEnabled{};
+  GLuint m_jointTexture{};
   auto prepareTextures( const RenderQueue& queue ) -> void;
 
   static auto initializeBatch( Batch& batch, const Mesh3D& geometry ) -> void;

@@ -18,6 +18,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -140,6 +141,9 @@ public:
     m_tint = other.m_tint;
     m_primitive = other.m_primitive;
     m_model = std::move( other.m_model );
+    m_animationClip = other.m_animationClip;
+    m_animationTime = other.m_animationTime;
+    m_previousAnimationTime = other.m_previousAnimationTime;
     m_shapes = std::move( other.m_shapes );
     m_fragments = std::move( other.m_fragments );
     m_destruction = std::move( other.m_destruction );
@@ -243,6 +247,7 @@ public:
   {
     m_primitive = visual;
     m_model.reset();
+    m_animationClip.reset();
     markChanged( Change::Structure );
   }
   [[nodiscard]] auto primitive() const -> const std::optional<PrimitiveVisual>&
@@ -253,7 +258,23 @@ public:
   {
     m_primitive.reset();
     m_model = std::move( value );
+    m_animationClip.reset();
+    m_animationTime = 0.F;
+    m_previousAnimationTime = 0.F;
     markChanged( Change::Structure );
+  }
+  auto advanceAnimation( std::string_view name, float seconds ) -> void
+  {
+    if ( !m_model || !m_model->skeleton ) return;
+    const auto clip = m_model->skeleton->findClip( name );
+    if ( !clip ) return;
+    if ( clip != m_animationClip )
+    {
+      m_animationClip = clip;
+      m_animationTime = 0.F;
+      m_previousAnimationTime = 0.F;
+    }
+    m_animationTime += std::max( seconds, 0.F );
   }
   // The intact local collider never becomes a scratch buffer for a query.
   // Empty intact shapes use the existing fine fragment geometry, if any.
@@ -327,6 +348,7 @@ public:
       node->m_previousPosition = node->m_position;
       node->m_previousRotation = node->m_rotation;
       node->m_previousScale = node->m_scale;
+      node->m_previousAnimationTime = node->m_animationTime;
       node->m_snapshot = true;
       for ( auto& child : node->m_attachments ) pending.push_back( &child );
       if ( pending.empty() ) break;
@@ -507,8 +529,17 @@ public:
                               const std::optional<PrimitiveVisual>& primitive ) -> void
     {
       if ( model )
-        queue.addModel( model->id, { .position = glm::vec3{ world[ 3 ] },
-                                     .color = m_tint, .world = world } );
+      {
+        Instance instance{ .position = glm::vec3{ world[ 3 ] },
+                           .color = m_tint, .world = world };
+        if ( model->skeleton )
+        {
+          const auto time = std::lerp( m_previousAnimationTime, m_animationTime, queue.alpha() );
+          instance.skinPose = std::make_shared<const std::vector<glm::mat4>>(
+              sampleSkin( *model->skeleton, model == m_model ? m_animationClip : std::nullopt, time ) );
+        }
+        queue.addModel( model->id, instance );
+      }
       if ( primitive )
       {
         const auto pose = glm::scale( glm::translate( world, primitive->offset ),
@@ -649,6 +680,9 @@ private:
   glm::vec4 m_tint{ 1, 1, 1, 0 };
   std::optional<PrimitiveVisual> m_primitive;
   ModelRef m_model;
+  std::optional<std::size_t> m_animationClip;
+  float m_animationTime{};
+  float m_previousAnimationTime{};
   std::vector<CollisionShape> m_shapes;
   FragmentLayoutRef m_fragments;
   std::optional<DestructionLayer3D> m_destruction;

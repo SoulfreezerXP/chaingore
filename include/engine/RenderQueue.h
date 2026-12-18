@@ -7,6 +7,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 #include <map>
+#include <memory>
 #include <vector>
 
 #include "engine/Camera3D.h"
@@ -25,6 +26,7 @@ struct Instance
   MaterialID material{};
   glm::vec4 color{1.0F};        // RGB and emission
   glm::mat4 world{0.F}; // Affine instance when world[3].w is one
+  std::shared_ptr<const std::vector<glm::mat4>> skinPose{};
 };
 
 inline constexpr std::size_t maxPointLights=12;

@@ -486,7 +486,6 @@ auto Game::reset() -> void
                                .halfExtent = { .24F, .24F, .76F } } } );
   engine::GameObject visual;
   visual.setId( playerVisualId );
-  visual.setModel( m_models[ Model::ImportedPlayer ] );
   engine::GameObject tool;
   tool.setId( 900001U );
   tool.setModel( m_models[ Model::ImportedSaw ] );
@@ -496,6 +495,12 @@ auto Game::reset() -> void
   visual.attach( std::move( tool ) );
   attachLight( visual, playerLightId, { 0, 0, 2 }, 8.F, { 1, .87F, .71F, 2 } );
   attachLight( visual, sawLightId, { 3.2F, 0, 1.4F }, 5.5F, { 1, .36F, .06F, 0 } );
+  engine::GameObject character;
+  character.setModel( m_models[ Model::ImportedPlayer ] );
+  character.setRotation( { pi * .5F, 0, 0 } );
+  character.setScale( glm::vec3{ 1.15F } );
+  character.advanceAnimation( "Idle_Loop", 0.F );
+  visual.attach( std::move( character ) );
   playerBody.attach( std::move( visual ) );
   playerBody.snapshot();
   m_targetFacing = 0;
@@ -796,7 +801,7 @@ auto Game::loadAssets() -> bool
                .directory = "stool-fragment-0-5" },
       Package{ .key = Model::StoolFragment0_6,
                .directory = "stool-fragment-0-6" },
-      Package{ .key = Model::ImportedPlayer, .directory = "imported-player" },
+      Package{ .key = Model::ImportedPlayer, .directory = "reference-player" },
       Package{ .key = Model::ImportedSaw, .directory = "imported-saw" } };
   static_assert( packages.size() == static_cast<std::size_t>( Model::Count ) );
   engine::Model3DLoader loader{ m_textures };
@@ -1407,6 +1412,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
       movement.y = -1.0F;
     }
   }
+  const auto previousPosition = player().xy();
   if ( glm::dot( movement, movement ) > .01F )
   {
     // Input is relative to the camera's ground-plane right direction.
@@ -1426,6 +1432,9 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
   {
     m_walk = turn( m_walk, 0.0F, dt * 10.0F );
   }
+  const auto displacement = player().xy() - previousPosition;
+  playerVisual.child( 3 ).advanceAnimation(
+      glm::dot( displacement, displacement ) > 1.e-6F ? "Jog_Fwd_Loop" : "Idle_Loop", dt );
   m_sawLength = std::clamp(
       m_sawLength + dt * 2.0F *
                         ( static_cast<float>( m_pressed.contains( Key::E ) ) -
@@ -1439,7 +1448,7 @@ auto Game::update( double deltaTime, engine::EventQueue& events ) -> void
       { .radius = 5.5F, .colorStrength = { 1, .36F, .06F, m_cutting ? 8.5F : 0.F } } );
   m_sawAngle = turn( m_sawAngle, playerVisual.yaw(), dt * 16.0F );
   m_sawHeight = std::lerp( .63F, .98F, m_deploy );
-  const auto bob = std::sin( m_walk * 2.F ) * .035F;
+  constexpr float bob = 0.F; // Skeletal locomotion supplies body motion.
   playerVisual.setPosition( { 0, 0, bob } );
   const auto relative = m_sawAngle - playerVisual.yaw();
   const auto blade =

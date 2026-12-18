@@ -219,7 +219,40 @@ auto main() -> int
   check( chair->bounds.has_value() && engine::boxMesh().vertices.size() == 36 &&
              engine::quadMesh().vertices.size() == 6,
          "CPU model bounds and common procedural mesh generation" );
+  const auto animated = loader.load( "/reference-player", 99U );
+  check( animated && animated->skeleton && animated->meshes.size() == 2U,
+         "Reference character must load with a skeleton" );
+  const auto& rig = *animated->skeleton;
+  check( rig.joints.size() == 65U && rig.clips.size() == 43U,
+         "Reference rig and animation clips must be retained" );
+  const auto idle = rig.findClip( "Idle_Loop" );
+  const auto jog = rig.findClip( "Jog_Fwd_Loop" );
+  check( idle && jog, "Locomotion clips are required" );
+  const auto bind = engine::sampleSkin( rig, std::nullopt, 0.F );
+  const auto pose = engine::sampleSkin( rig, jog, .21F );
+  const auto next = engine::sampleSkin( rig, jog, .46F );
+  check( bind.size() == 65U && pose.size() == bind.size() && next != pose,
+         "Skeletal playback must produce changing joint transforms" );
+  for ( const auto& matrix : pose )
+    for ( int column = 0; column < 4; ++column )
+      for ( int row = 0; row < 4; ++row )
+        check( std::isfinite( matrix[ column ][ row ] ), "Pose must remain finite" );
+  for ( const auto& part : animated->meshes )
+    check( part.geometry.vertices.size() == part.geometry.skinWeights.size(),
+           "Every skinned vertex requires joint weights" );
+  engine::GameObject actor;
+  actor.setModel( animated );
+  actor.advanceAnimation( "Jog_Fwd_Loop", .21F );
+  actor.snapshot();
+  actor.advanceAnimation( "Jog_Fwd_Loop", .25F );
+  queue.clear();
+  queue.setAlpha( 1.F );
+  actor.submitVisual( queue, actor.localTransform() );
+  check( queue.models( animated->id ).size() == 1U &&
+         queue.models( animated->id ).front().skinPose &&
+         *queue.models( animated->id ).front().skinPose == next,
+         "Instance animation pose must reach the render queue" );
   std::cout
-      << "CPU models, indexed geometry, textures and instance state passed\n";
+      << "CPU models, indexed geometry, textures, animation and instance state passed\n";
   return EXIT_SUCCESS;
 }

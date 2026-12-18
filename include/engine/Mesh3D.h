@@ -18,6 +18,12 @@ struct Vertex3D
   glm::vec4 color{ 1.0F };
 };
 
+struct SkinWeights
+{
+  glm::uvec4 joints{};
+  glm::vec4 weights{};
+};
+
 struct Mesh3D
 {
   bool hasTexCoords{};
@@ -25,6 +31,7 @@ struct Mesh3D
 
   std::vector<Vertex3D> vertices;
   std::vector<std::uint32_t> indices;
+  std::vector<SkinWeights> skinWeights{};
 };
 
 }  // namespace engine

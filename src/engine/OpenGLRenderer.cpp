@@ -44,6 +44,17 @@ layout(location=5) in vec3 iRotation;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
 layout(location=12) in uint iStyle;
+layout(location=13) in uvec4 aJoints;
+layout(location=14) in vec4 aWeights;
+uniform highp sampler2D uJointPalette;
+uniform bool uSkinned;
+mat4 jointMatrix(uint joint){
+  int row=int(joint);
+  return mat4(texelFetch(uJointPalette,ivec2(0,row),0),
+              texelFetch(uJointPalette,ivec2(1,row),0),
+              texelFetch(uJointPalette,ivec2(2,row),0),
+              texelFetch(uJointPalette,ivec2(3,row),0));
+}
 flat out highp uvec2 vMaterial;
 // Resolve the common material payload per vertex, not per fragment.
 flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
@@ -66,11 +77,18 @@ void main(){
   mat3 ry=mat3(c.y,0.,-s.y,0.,1.,0.,s.y,0.,c.y);
   mat3 rx=mat3(1.,0.,0.,0.,c.z,s.z,0.,-s.z,c.z);
   mat3 r=rz*ry*rx;
-  vWorld=iPosition+r*(aPosition*iScale);
-  vNormal=normalize(r*(aNormal/max(iScale,vec3(.001))));
+  vec3 position=aPosition,normal=aNormal;
+  if(uSkinned){
+    mat4 skin=aWeights.x*jointMatrix(aJoints.x)+aWeights.y*jointMatrix(aJoints.y)
+             +aWeights.z*jointMatrix(aJoints.z)+aWeights.w*jointMatrix(aJoints.w);
+    position=(skin*vec4(position,1.)).xyz;
+    normal=normalize(mat3(skin)*normal);
+  }
+  vWorld=iPosition+r*(position*iScale);
+  vNormal=normalize(r*(normal/max(iScale,vec3(.001))));
   if(iWorld[3].w==1.){
-    vWorld=(iWorld*vec4(aPosition,1.)).xyz;
-    vNormal=normalize(transpose(inverse(mat3(iWorld)))*aNormal);
+    vWorld=(iWorld*vec4(position,1.)).xyz;
+    vNormal=normalize(transpose(inverse(mat3(iWorld)))*normal);
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
@@ -354,6 +372,21 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
   glEnableVertexAttribArray( 7 );
   glVertexAttribPointer( 7, 4, GL_FLOAT, GL_FALSE, stride,
                          std::bit_cast<const void*>( offsetof( Vertex3D, color ) ) );
+  if ( !geometry.skinWeights.empty() )
+  {
+    glGenBuffers( 1, &batch.skin );
+    glBindBuffer( GL_ARRAY_BUFFER, batch.skin );
+    glBufferData( GL_ARRAY_BUFFER,
+                  static_cast<GLsizeiptr>( geometry.skinWeights.size() * sizeof( SkinWeights ) ),
+                  geometry.skinWeights.data(), GL_STATIC_DRAW );
+    const auto skinStride = static_cast<GLsizei>( sizeof( SkinWeights ) );
+    glEnableVertexAttribArray( 13 );
+    glVertexAttribIPointer( 13, 4, GL_UNSIGNED_INT, skinStride,
+                           std::bit_cast<const void*>( offsetof( SkinWeights, joints ) ) );
+    glEnableVertexAttribArray( 14 );
+    glVertexAttribPointer( 14, 4, GL_FLOAT, GL_FALSE, skinStride,
+                          std::bit_cast<const void*>( offsetof( SkinWeights, weights ) ) );
+  }
   if ( !geometry.indices.empty() )
   {
     glGenBuffers( 1, &batch.indices );
@@ -447,6 +480,7 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
     {
       glDeleteVertexArrays( 1, &part.batch.vao );
       glDeleteBuffers( 1, &part.batch.vertices );
+      glDeleteBuffers( 1, &part.batch.skin );
       glDeleteBuffers( 1, &part.batch.indices );
       glDeleteBuffers( 1, &part.batch.instances );
     }
@@ -739,7 +773,26 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
         style = slot->styleIndex;
       }
       if ( mask ) glUniform1i( m_maskEnabled, 1 );
-      drawInstances( part.batch, instances, style );
+      if ( part.batch.skin )
+      {
+        const auto enabled = depth ? m_depthSkinEnabled : m_skinEnabled;
+        glUniform1i( enabled, 1 );
+        glActiveTexture( GL_TEXTURE12 );
+        glBindTexture( GL_TEXTURE_2D, m_jointTexture );
+        static_assert( sizeof( glm::mat4 ) == 16U * sizeof( float ) );
+        for ( const auto& instance : instances )
+        {
+          if ( !instance.skinPose || instance.skinPose->empty() ||
+               instance.skinPose->size() > 256U ) continue;
+          glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 4,
+                           static_cast<GLsizei>( instance.skinPose->size() ),
+                           GL_RGBA, GL_FLOAT, glm::value_ptr( instance.skinPose->front() ) );
+          drawInstances( part.batch, std::span<const Instance>{ &instance, 1U }, style );
+        }
+        glUniform1i( enabled, 0 );
+      }
+      else
+        drawInstances( part.batch, instances, style );
       if ( mask ) glUniform1i( m_maskEnabled, 0 );
     }
   }
@@ -846,6 +899,9 @@ auto OpenGLRenderer::initialize() -> bool
   m_textureAtlas.initialize();
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
   glUniform1i( glGetUniformLocation( m_program, "uMaterialTable" ), 11 );
+  m_skinEnabled = glGetUniformLocation( m_program, "uSkinned" );
+  glUniform1i( m_skinEnabled, 0 );
+  glUniform1i( glGetUniformLocation( m_program, "uJointPalette" ), 12 );
   m_defaultMaterialTable = createMaterialTable();
   if ( !m_defaultMaterialTable ) return false;
   const std::array<Binding, stylesPerGroup> initialStyles{};
@@ -879,6 +935,15 @@ auto OpenGLRenderer::initialize() -> bool
   }
   glUseProgram( m_depthProgram );
   glUniform1i( glGetUniformLocation( m_depthProgram, "uMaterialTable" ), 11 );
+  m_depthSkinEnabled = glGetUniformLocation( m_depthProgram, "uSkinned" );
+  glUniform1i( m_depthSkinEnabled, 0 );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uJointPalette" ), 12 );
+  glGenTextures( 1, &m_jointTexture );
+  glActiveTexture( GL_TEXTURE12 );
+  glBindTexture( GL_TEXTURE_2D, m_jointTexture );
+  glTexStorage2D( GL_TEXTURE_2D, 1, GL_RGBA32F, 4, 256 );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
   m_maskEnabled = glGetUniformLocation( m_depthProgram, "uMaskEnabled" );
   glUniform1i( m_maskEnabled, 0 );
   glUniform1i( glGetUniformLocation( m_depthProgram, "uAlbedo" ), 0 );
@@ -1011,6 +1076,7 @@ auto OpenGLRenderer::terminate() -> void
     {
       glDeleteVertexArrays( 1, &part.batch.vao );
       glDeleteBuffers( 1, &part.batch.vertices );
+      glDeleteBuffers( 1, &part.batch.skin );
       glDeleteBuffers( 1, &part.batch.indices );
       glDeleteBuffers( 1, &part.batch.instances );
     }
@@ -1024,6 +1090,8 @@ auto OpenGLRenderer::terminate() -> void
   m_boundMaterialTable = 0;
   m_textureAtlas.terminate();
   glDeleteTextures( 1, &m_defaultMaterialTable );
+  glDeleteTextures( 1, &m_jointTexture );
+  m_jointTexture = 0;
   glDeleteProgram( m_program );
   glDeleteProgram( m_depthProgram );
   glDeleteFramebuffers( 1, &m_shadowFramebuffer );

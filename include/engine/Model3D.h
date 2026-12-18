@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "engine/Mesh3D.h"
+#include "engine/Skeleton.h"
 #include "engine/TextureStore.h"
 
 namespace engine
@@ -81,6 +82,7 @@ struct Model3D
   std::string name;
   std::vector<ModelMesh> meshes;
   std::optional<ModelBounds> bounds{};
+  std::optional<Skeleton> skeleton{};
 };
 using ModelRef = std::shared_ptr<const Model3D>;
 }  // namespace engine

@@ -89,6 +89,7 @@ set(HEADERS
   include/engine/PrimitiveMesh.h
   include/engine/TextureStore.h
   include/engine/Model3D.h
+  include/engine/Skeleton.h
   include/engine/Model3DLoader.h
   include/game/Models.h
   include/engine/CollisionHandler.h
@@ -159,9 +160,12 @@ target_include_directories(static-mesh-tests PRIVATE include)
 target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
 target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\"")
+  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player@/reference-player\"")
 file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
-set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES})
+set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES}
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/player.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/model.json")
 
 add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp
   src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp src/engine/LightRegistry.cpp)

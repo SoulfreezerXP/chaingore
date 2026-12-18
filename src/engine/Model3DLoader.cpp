@@ -155,14 +155,18 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id )
   }
   const auto geometry = metadata.at( "geometry" ).get<std::string>();
   const auto path = resolve( folder, geometry );
+  Skeleton skeleton;
   auto parts =
-      geometry == "quad" ? quad() : loadGLB( path.c_str(), m_textures );
-  if ( parts.empty() || !correctAxes( metadata, parts ) )
+      geometry == "quad" ? quad() : loadGLB( path.c_str(), m_textures, &skeleton );
+  // A skinned asset must use the canonical engine axes for both mesh and rig.
+  if ( parts.empty() || ( !skeleton.joints.empty() && metadata.contains( "axisCorrection" ) ) ||
+       !correctAxes( metadata, parts ) )
   {
     std::cerr << "Invalid geometry: " << path << '\n';
     return {};
   }
   Model3D model{ .id = id, .name = folder.filename().string(), .meshes = {} };
+  if ( !skeleton.joints.empty() ) model.skeleton = std::move( skeleton );
   const auto definitions =
       metadata.value( "materials", nlohmann::json::object() );
   const auto fallback = metadata.value( "defaultMaterial", metadata );

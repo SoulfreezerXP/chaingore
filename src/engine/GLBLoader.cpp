@@ -2,6 +2,7 @@
 
 #include <cgltf.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -12,6 +13,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/matrix.hpp>
 #include <iostream>
@@ -25,6 +27,7 @@
 
 #include "engine/Mesh3D.h"
 #include "engine/Model3D.h"
+#include "engine/Skeleton.h"
 #include "engine/TextureStore.h"
 
 namespace engine
@@ -89,6 +92,7 @@ auto imageResource( const Import& source, const cgltf_texture_view& view,
   return target != nullptr;
 }
 auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
+                      const cgltf_skin* skin,
                       std::vector<ImportedPrimitive>& output,
                       const Import& source ) -> bool
 {
@@ -111,6 +115,15 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
        ( colors != nullptr && ( positions->count != colors->count ||
                                 ( colors->type != cgltf_type_vec3 &&
                                   colors->type != cgltf_type_vec4 ) ) ) )
+    return false;
+
+  const auto* joints = cgltf_find_accessor( &primitive, cgltf_attribute_type_joints, 0 );
+  const auto* weights = cgltf_find_accessor( &primitive, cgltf_attribute_type_weights, 0 );
+  if ( skin && ( !normals || !joints || !weights ||
+                 joints->type != cgltf_type_vec4 || weights->type != cgltf_type_vec4 ||
+                 joints->count != positions->count || weights->count != positions->count ||
+                 cgltf_find_accessor( &primitive, cgltf_attribute_type_joints, 1 ) ||
+                 cgltf_find_accessor( &primitive, cgltf_attribute_type_weights, 1 ) ) )
     return false;
 
   const auto count = primitive.indices != nullptr ? primitive.indices->count
@@ -164,6 +177,7 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
     part.indices.reserve( count );
   }
   part.vertices.reserve( indexed ? positions->count : count );
+  if ( skin ) part.skinWeights.reserve( indexed ? positions->count : count );
   for ( cgltf_size i = 0; i < count; ++i )
   {
     const auto corner = determinant >= 0.F || i % 3U == 0U
@@ -220,6 +234,27 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
       mapping.at( index ) = static_cast<std::uint32_t>( part.vertices.size() );
       part.indices.push_back( mapping.at( index ) );
     }
+    if ( skin )
+    {
+      std::array<cgltf_uint, 4> ids{};
+      std::array<float, 4> amounts{};
+      if ( !cgltf_accessor_read_uint( joints, index, ids.data(), ids.size() ) ||
+           !cgltf_accessor_read_float( weights, index, amounts.data(), amounts.size() ) )
+        return false;
+      float sum = 0.F;
+      for ( std::size_t component = 0; component < ids.size(); ++component )
+      {
+        if ( ids.at( component ) >= skin->joints_count ||
+             !std::isfinite( amounts.at( component ) ) ||
+             amounts.at( component ) < 0.F ) return false;
+        sum += amounts.at( component );
+      }
+      if ( !std::isfinite( sum ) || sum <= 0.F ) return false;
+      part.skinWeights.push_back(
+          { .joints = { ids.at( 0 ), ids.at( 1 ), ids.at( 2 ), ids.at( 3 ) },
+            .weights = glm::vec4{ amounts.at( 0 ), amounts.at( 1 ),
+                                 amounts.at( 2 ), amounts.at( 3 ) } / sum } );
+    }
     part.vertices.push_back( vertex );
   }
 
@@ -244,18 +279,139 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
   return true;
 }
 
+auto importSkeleton( const cgltf_data& data, Skeleton& rig ) -> bool
+{
+  // Initial supported subset: one skin, TRS nodes, up to four influences,
+  // linear and step animation. Reject unsupported features explicitly.
+  if ( data.skins_count != 1U || data.nodes_count == 0U ||
+       data.nodes_count > 4096U ) return false;
+  const auto& skin = data.skins[ 0 ];
+  if ( skin.joints_count == 0U || skin.joints_count > 256U ) return false;
+  const glm::mat4 axes{
+      glm::vec4{ 1, 0, 0, 0 }, glm::vec4{ 0, 0, 1, 0 },
+      glm::vec4{ 0, -1, 0, 0 }, glm::vec4{ 0, 0, 0, 1 } };
+  rig.nodes.reserve( data.nodes_count );
+  std::vector<std::size_t> pending;
+  for ( cgltf_size i = 0; i < data.nodes_count; ++i )
+  {
+    const auto& source = data.nodes[ i ];
+    if ( source.has_matrix ) return false;
+    SkeletonNode node;
+    if ( source.name ) node.name = source.name;
+    if ( source.parent ) node.parent = cgltf_node_index( &data, source.parent );
+    else pending.push_back( i );
+    if ( source.has_translation )
+      node.bind.translation = engineAxes( glm::make_vec3( source.translation ) );
+    if ( source.has_rotation )
+    {
+      const auto q = glm::make_vec4( source.rotation );
+      node.bind.rotation = trackQuaternion( { q.x, -q.z, q.y, q.w } );
+    }
+    if ( source.has_scale )
+      node.bind.scale = { source.scale[ 0 ], source.scale[ 2 ], source.scale[ 1 ] };
+    rig.nodes.push_back( std::move( node ) );
+  }
+  while ( !pending.empty() )
+  {
+    const auto index = pending.back();
+    pending.pop_back();
+    rig.parentFirst.push_back( index );
+    const auto& node = data.nodes[ index ];
+    for ( cgltf_size i = 0; i < node.children_count; ++i )
+      pending.push_back( cgltf_node_index( &data, node.children[ i ] ) );
+  }
+  if ( rig.parentFirst.size() != rig.nodes.size() ) return false;
+  if ( skin.inverse_bind_matrices &&
+       ( skin.inverse_bind_matrices->type != cgltf_type_mat4 ||
+         skin.inverse_bind_matrices->count != skin.joints_count ) ) return false;
+  rig.joints.reserve( skin.joints_count );
+  for ( cgltf_size i = 0; i < skin.joints_count; ++i )
+  {
+    SkinJoint joint{ .node = cgltf_node_index( &data, skin.joints[ i ] ) };
+    if ( skin.inverse_bind_matrices )
+    {
+      std::array<float, 16> values{};
+      if ( !cgltf_accessor_read_float( skin.inverse_bind_matrices, i,
+                                       values.data(), values.size() ) ) return false;
+      for ( const auto value : values )
+        if ( !std::isfinite( value ) ) return false;
+      joint.inverseBind = axes * glm::make_mat4( values.data() ) * glm::transpose( axes );
+    }
+    rig.joints.push_back( joint );
+  }
+  rig.clips.reserve( data.animations_count );
+  for ( cgltf_size i = 0; i < data.animations_count; ++i )
+  {
+    const auto& animation = data.animations[ i ];
+    AnimationClip clip;
+    if ( animation.name ) clip.name = animation.name;
+    clip.tracks.reserve( animation.channels_count );
+    for ( cgltf_size c = 0; c < animation.channels_count; ++c )
+    {
+      const auto& channel = animation.channels[ c ];
+      if ( !channel.target_node || !channel.sampler ) return false;
+      const auto& sampler = *channel.sampler;
+      if ( sampler.interpolation != cgltf_interpolation_type_linear &&
+           sampler.interpolation != cgltf_interpolation_type_step ) return false;
+      AnimationTrack track;
+      track.node = cgltf_node_index( &data, channel.target_node );
+      track.step = sampler.interpolation == cgltf_interpolation_type_step;
+      if ( channel.target_path == cgltf_animation_path_type_translation )
+        track.path = TrackPath::Translation;
+      else if ( channel.target_path == cgltf_animation_path_type_rotation )
+        track.path = TrackPath::Rotation;
+      else if ( channel.target_path == cgltf_animation_path_type_scale )
+        track.path = TrackPath::Scale;
+      else return false;
+      const auto rotation = track.path == TrackPath::Rotation;
+      const auto* input = sampler.input;
+      const auto* output = sampler.output;
+      if ( !input || !output || input->type != cgltf_type_scalar ||
+           output->type != ( rotation ? cgltf_type_vec4 : cgltf_type_vec3 ) ||
+           input->count == 0U || input->count != output->count ) return false;
+      track.times.reserve( input->count );
+      track.values.reserve( input->count );
+      for ( cgltf_size k = 0; k < input->count; ++k )
+      {
+        float time{};
+        std::array<float, 4> values{};
+        if ( !cgltf_accessor_read_float( input, k, &time, 1U ) ||
+             !cgltf_accessor_read_float( output, k, values.data(), rotation ? 4U : 3U ) ||
+             !std::isfinite( time ) || time < 0.F ||
+             ( !track.times.empty() && time <= track.times.back() ) ) return false;
+        for ( const auto value : values )
+          if ( !std::isfinite( value ) ) return false;
+        const auto x = values.at( 0 ), y = values.at( 1 ), z = values.at( 2 );
+        const auto w = values.at( 3 );
+        if ( rotation && x*x + y*y + z*z + w*w <= 0.F ) return false;
+        if ( track.path == TrackPath::Scale )
+          track.values.push_back( { x, z, y, 0.F } );
+        else
+          track.values.push_back( { x, -z, y, w } );
+        track.times.push_back( time );
+      }
+      clip.duration = std::max( clip.duration, track.times.back() );
+      clip.tracks.push_back( std::move( track ) );
+    }
+    rig.clips.push_back( std::move( clip ) );
+  }
+  return true;
+}
+
 auto appendNode( const cgltf_node& node, std::vector<ImportedPrimitive>& output,
                  const Import& source ) -> bool
 {
-  if ( node.skin != nullptr ) return false;
   if ( node.mesh != nullptr )
   {
     std::array<float, 16> transform{};
     cgltf_node_transform_world( &node, transform.data() );
-    const auto world = glm::make_mat4( transform.data() );
+    // Skinning already applies joint world transforms and inverse bind matrices.
+    // Baking the mesh node transform here would apply it a second time.
+    if ( source.data.skins_count && !node.skin ) return false;
+    const auto world = node.skin ? glm::mat4{ 1.F } : glm::make_mat4( transform.data() );
     for ( cgltf_size i = 0; i < node.mesh->primitives_count; ++i )
     {
-      if ( !appendPrimitive( node.mesh->primitives[ i ], world, output,
+      if ( !appendPrimitive( node.mesh->primitives[ i ], world, node.skin, output,
                              source ) )
         return false;
     }
@@ -264,7 +420,7 @@ auto appendNode( const cgltf_node& node, std::vector<ImportedPrimitive>& output,
 }
 }  // namespace
 
-auto loadGLB( const char* path, TextureStore& store )
+auto loadGLB( const char* path, TextureStore& store, Skeleton* skeleton )
     -> std::vector<ImportedPrimitive>
 {
   const cgltf_options options{};
@@ -278,11 +434,12 @@ auto loadGLB( const char* path, TextureStore& store )
            cgltf_result_success ||
        cgltf_validate( data.get() ) != cgltf_result_success )
     return {};
-  if ( data->skins_count || data->animations_count ||
-       data->extensions_required_count )
+  if ( data->extensions_required_count ) return {};
+  Skeleton rig;
+  if ( ( data->skins_count || data->animations_count ) &&
+       ( !skeleton || !importSkeleton( *data, rig ) ) )
   {
-    std::cerr << "Unsupported skin, animation or required extension: " << path
-              << '\n';
+    std::cerr << "Unsupported skin or animation: " << path << '\n';
     return {};
   }
   const auto* scene = data->scene;
@@ -311,6 +468,7 @@ auto loadGLB( const char* path, TextureStore& store )
       pending.push_back( node->children[ i ] );
     }
   }
+  if ( skeleton ) *skeleton = std::move( rig );
   return parts;
 }
 }  // namespace engine

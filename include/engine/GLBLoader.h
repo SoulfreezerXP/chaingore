@@ -14,6 +14,7 @@ struct ImportedPrimitive
   std::string binding;
   Material material;
 };
-[[nodiscard]] auto loadGLB( const char* path, TextureStore& store )
+[[nodiscard]] auto loadGLB( const char* path, TextureStore& store,
+                            Skeleton* skeleton = nullptr )
     -> std::vector<ImportedPrimitive>;
 }  // namespace engine
