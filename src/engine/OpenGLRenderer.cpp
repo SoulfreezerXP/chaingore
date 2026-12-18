@@ -43,12 +43,14 @@ layout(location=4) in vec3 iScale;
 layout(location=5) in vec3 iRotation;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 aVertexColor;
+layout(location=12) in uint iStyle;
+flat out highp uint vStyle;
 uniform mat4 uViewProjection;
 struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
   vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
   vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
   vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
+layout(std140) uniform Styles{Style styles[64];};
 flat out highp int vSide;
 uniform mat4 uLightMatrix;
 out vec4 vShadow;
@@ -71,9 +73,10 @@ void main(){
   }
   vUV=aUV;
   vVertexColor=aVertexColor;
-  Style style=primaryStyle;
+  vStyle=iStyle;
+  Style style=styles[int(iStyle)];
   vSide=0;
-  if(primaryStyle.mapping.w>.5&&aNormal.z<.5){style=sideStyle;vSide=1;}
+  if(style.mapping.w>.5&&aNormal.z<.5){style=styles[int(iStyle)+1];vSide=1;}
   float rate=style.mapping.z;
   if(style.mapping.y==1.){
     vec3 n=abs(vNormal);
@@ -98,6 +101,7 @@ in vec2 vUV;
 in vec4 vVertexColor;
 flat in vec4 vColor;
 flat in highp int vSide;
+flat in highp uint vStyle;
 uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
 uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
 uniform bool uNormalEnabled;
@@ -105,7 +109,7 @@ struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
   vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
   vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
   vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
+layout(std140) uniform Styles{Style styles[64];};
 const float TERRAIN=1.,VERTICAL_BLEND=2.,FLAME=3.,SMOKE=4.,GLASS=5.,STAIN=6.;
 vec4 sampleImage(highp sampler2DArray images,vec4 region,float layer,vec2 uv,vec2 wrapMode){
   if(region.z==1.&&region.w==1.){
@@ -139,8 +143,7 @@ float visibility(vec3 n,vec3 key){
   return sum/9.;
 }
 void main(){
-  Style style=primaryStyle;
-  if(vSide!=0)style=sideStyle;
+  Style style=styles[int(vStyle)+vSide];
   float vLayer=style.mapping.x;
   vec4 vLayers=style.layers,vLighting=style.lighting,vBlend=style.blend;
   if(vLayer==FLAME){
@@ -284,10 +287,11 @@ struct Style{vec4 layers;vec4 mapping;vec4 uv;vec4 lighting;vec4 blend;
   vec4 colorRegion;vec4 normalRegion;vec4 baseColor;vec4 wrap;
   vec4 secondaryRegion;vec4 secondaryNormalRegion;vec4 maskRegion;
   vec4 maskMapping;vec4 fade;};
-layout(std140) uniform Styles{Style primaryStyle;Style sideStyle;};
+layout(std140) uniform Styles{Style styles[64];};
 in vec2 vUV;
 in vec4 vVertexColor;
 flat in highp int vSide;
+flat in highp uint vStyle;
 float opacityAt(highp sampler2DArray image,Style style){
   vec4 region=style.colorRegion;
   if(region.z==1.&&region.w==1.){
@@ -300,8 +304,7 @@ float opacityAt(highp sampler2DArray image,Style style){
 }
 void main(){
   if(!uMaskEnabled)return;
-  Style style=primaryStyle;
-  if(vSide!=0)style=sideStyle;
+  Style style=styles[int(vStyle)+vSide];
   float opacity=vVertexColor.a*style.baseColor.a;
   if(style.layers.x>=0.)
     opacity*=(vSide==0?opacityAt(uAlbedo,style):opacityAt(uSideAlbedo,style));
@@ -352,28 +355,33 @@ auto OpenGLRenderer::initializeBatch( Batch& batch,
   // Allocate instance storage on demand, rather than reserving 60000 for every
   // model part.
   constexpr std::array offsets{
-      offsetof( Instance, position ),
-      offsetof( Instance, scale ),
-      offsetof( Instance, rotation ),
-      offsetof( Instance, color ),
-      offsetof( Instance, world ),
-      offsetof( Instance, world ) + sizeof( glm::vec4 ),
-      offsetof( Instance, world ) + 2U * sizeof( glm::vec4 ),
-      offsetof( Instance, world ) + 3U * sizeof( glm::vec4 ) };
+      offsetof( DrawInstance, position ),
+      offsetof( DrawInstance, scale ),
+      offsetof( DrawInstance, rotation ),
+      offsetof( DrawInstance, color ),
+      offsetof( DrawInstance, world ),
+      offsetof( DrawInstance, world ) + sizeof( glm::vec4 ),
+      offsetof( DrawInstance, world ) + 2U * sizeof( glm::vec4 ),
+      offsetof( DrawInstance, world ) + 3U * sizeof( glm::vec4 ) };
   for ( GLuint i = 0; i < offsets.size(); ++i )
   {
     const auto location = i + ( i < 4U ? 3U : 4U );
     glEnableVertexAttribArray( location );
     glVertexAttribPointer( location, i < 3U ? 3 : 4, GL_FLOAT, GL_FALSE,
-                           static_cast<GLsizei>( sizeof( Instance ) ),
+                           static_cast<GLsizei>( sizeof( DrawInstance ) ),
                            std::bit_cast<const void*>( offsets[ i ] ) );
     glVertexAttribDivisor( location, 1 );
   }
+  glEnableVertexAttribArray( 12 );
+  glVertexAttribIPointer( 12, 1, GL_UNSIGNED_INT,
+                          static_cast<GLsizei>( sizeof( DrawInstance ) ),
+                          std::bit_cast<const void*>( offsetof( DrawInstance, styleIndex ) ) );
+  glVertexAttribDivisor( 12, 1 );
   glBindVertexArray( 0 );
 }
 
 auto OpenGLRenderer::drawBatch( const Batch& batch,
-                                std::span<const Instance> instances ) -> void
+                                std::span<const DrawInstance> instances ) -> void
 {
   if ( instances.empty() )
   {
@@ -382,7 +390,7 @@ auto OpenGLRenderer::drawBatch( const Batch& batch,
   const auto count = instances.size();
   if ( count >
        static_cast<std::size_t>( std::numeric_limits<GLsizeiptr>::max() ) /
-           sizeof( Instance ) )
+           sizeof( DrawInstance ) )
   {
     std::cerr << "Instance buffer exceeds GL address space\n";
     return;
@@ -392,14 +400,14 @@ auto OpenGLRenderer::drawBatch( const Batch& batch,
   if ( count > batch.instanceCapacity )
   {
     glBufferData( GL_ARRAY_BUFFER,
-                  static_cast<GLsizeiptr>( count * sizeof( Instance ) ),
+                  static_cast<GLsizeiptr>( count * sizeof( DrawInstance ) ),
                   instances.data(), GL_STREAM_DRAW );
     batch.instanceCapacity = count;
   }
   else
   {
     glBufferSubData( GL_ARRAY_BUFFER, 0,
-                     static_cast<GLsizeiptr>( count * sizeof( Instance ) ),
+                     static_cast<GLsizeiptr>( count * sizeof( DrawInstance ) ),
                      instances.data() );
   }
   if ( batch.indexCount > 0 )
@@ -476,62 +484,121 @@ auto OpenGLRenderer::resolveMaterial( const Material& material )
       .textures = textures };
 }
 
-auto OpenGLRenderer::bindMaterial( const Material& material ) -> bool
+auto OpenGLRenderer::materialSlot( const Material& material )
+    -> std::optional<MaterialSlot>
 {
+  // CPU resources are immutable after SceneAssets::load and outlive the backend.
+  if ( const auto found = m_materialSlots.find( &material ); found != m_materialSlots.end() )
+    return found->second;
   const auto primary = resolveMaterial( material );
-  if ( !primary )
-  {
-    std::cerr << "Material texture upload failed\n";
-    return false;
-  }
+  if ( !primary ) return {};
   std::optional<MaterialBinding> side;
   if ( material.side )
   {
-    if ( *material.side >= m_surfaces.size() ) return false;
+    if ( *material.side >= m_surfaces.size() ) return {};
     side = resolveMaterial( m_surfaces.at( *material.side ) );
-    if ( !side ) return false;
+    if ( !side ) return {};
   }
-  m_textureAtlas.generateMipmaps();
-  const std::array styles{ primary->style, side ? side->style : Binding{} };
-  glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
-  glBufferSubData( GL_UNIFORM_BUFFER, 0,
-                   static_cast<GLsizeiptr>( sizeof( styles ) ), styles.data() );
-  constexpr std::array<GLenum, 5> primaryUnits{ GL_TEXTURE0, GL_TEXTURE1,
-      GL_TEXTURE3, GL_TEXTURE4, GL_TEXTURE5 };
-  constexpr std::array<GLenum, 5> sideUnits{ GL_TEXTURE6, GL_TEXTURE7,
-      GL_TEXTURE8, GL_TEXTURE9, GL_TEXTURE10 };
-  const auto bind = [ this ]( const std::array<TextureAtlas::Region, 5>& textures,
-                        const std::array<GLenum, 5>& units ) -> void
+  std::array<GLuint, 10> handles{};
+  for ( std::size_t i = 0; i < primary->textures.size(); ++i )
   {
-    for ( std::size_t i = 0; i < textures.size(); ++i )
+    handles.at( i ) = primary->textures.at( i ).handle;
+    if ( side ) handles.at( i + 5U ) = side->textures.at( i ).handle;
+  }
+  // An absent texture does not constrain that sampler. Materials using
+  // different regions/layers of the same actual GPU array are compatible.
+  std::size_t groupIndex = 0;
+  for ( ; groupIndex < m_materialGroups.size(); ++groupIndex )
+  {
+    const auto& group = m_materialGroups.at( groupIndex );
+    if ( group.used + 2U > stylesPerGroup ) continue;
+    bool compatible = true;
+    for ( std::size_t i = 0; i < handles.size(); ++i )
+      if ( handles.at( i ) && group.handles.at( i ) &&
+           handles.at( i ) != group.handles.at( i ) ) compatible = false;
+    if ( compatible ) break;
+  }
+  if ( groupIndex == m_materialGroups.size() )
+  {
+    MaterialGroup group;
+    glGenBuffers( 1, &group.buffer );
+    glBindBuffer( GL_UNIFORM_BUFFER, group.buffer );
+    glBufferData( GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>( stylesPerGroup * sizeof( Binding ) ),
+                  nullptr, GL_STATIC_DRAW );
+    if ( glGetError() != GL_NO_ERROR )
     {
-      m_textureAtlas.bind( units.at( i ), textures.at( i ).handle );
+      glDeleteBuffers( 1, &group.buffer );
+      return {};
     }
-  };
-  bind( primary->textures, primaryUnits );
-  bind( side ? side->textures : std::array<TextureAtlas::Region, 5>{}, sideUnits );
-  return true;
+    m_materialGroups.push_back( group );
+  }
+  auto& group = m_materialGroups.at( groupIndex );
+  const std::array styles{ primary->style, side ? side->style : Binding{} };
+  glBindBuffer( GL_UNIFORM_BUFFER, group.buffer );
+  glBufferSubData( GL_UNIFORM_BUFFER, static_cast<GLintptr>( group.used * sizeof( Binding ) ),
+                   static_cast<GLsizeiptr>( sizeof( styles ) ), styles.data() );
+  if ( glGetError() != GL_NO_ERROR ) return {};
+  for ( std::size_t i = 0; i < handles.size(); ++i )
+    if ( handles.at( i ) ) group.handles.at( i ) = handles.at( i );
+  const MaterialSlot slot{ .group = groupIndex,
+                           .styleIndex = static_cast<std::uint32_t>( group.used ) };
+  group.used += styles.size();
+  m_materialSlots.emplace( &material, slot );
+  return slot;
 }
 
-auto OpenGLRenderer::bindSurface( MaterialID id ) -> bool
+auto OpenGLRenderer::surfaceSlot( MaterialID id ) -> std::optional<MaterialSlot>
 {
   if ( id >= m_surfaces.size() )
   {
     std::cerr << "Unknown material " << id << '\n';
-    return false;
+    return {};
   }
-  return bindMaterial( m_surfaces.at( id ) );
+  return materialSlot( m_surfaces.at( id ) );
+}
+
+auto OpenGLRenderer::bindGroup( std::size_t index ) -> void
+{
+  const auto& group = m_materialGroups.at( index );
+  if ( m_boundStyles != group.buffer )
+  {
+    glBindBufferBase( GL_UNIFORM_BUFFER, 0, group.buffer );
+    m_boundStyles = group.buffer;
+  }
+  constexpr std::array<GLenum, 10> units{ GL_TEXTURE0, GL_TEXTURE1, GL_TEXTURE3,
+      GL_TEXTURE4, GL_TEXTURE5, GL_TEXTURE6, GL_TEXTURE7, GL_TEXTURE8,
+      GL_TEXTURE9, GL_TEXTURE10 };
+  for ( std::size_t i = 0; i < units.size(); ++i )
+    m_textureAtlas.bind( units.at( i ), group.handles.at( i ) );
+}
+
+auto OpenGLRenderer::appendInstance( std::vector<DrawInstance>& destination,
+                                     const Instance& instance, std::uint32_t style ) -> void
+{
+  destination.push_back( { .position = instance.position,
+                           .scale = instance.scale,
+                           .rotation = instance.rotation,
+                           .styleIndex = style,
+                           .color = instance.color,
+                           .world = instance.world } );
+}
+
+auto OpenGLRenderer::drawInstances( const Batch& batch,
+                                    std::span<const Instance> instances,
+                                    std::uint32_t style ) -> void
+{
+  m_drawInstances.clear();
+  m_drawInstances.reserve( instances.size() );
+  for ( const auto& instance : instances ) appendInstance( m_drawInstances, instance, style );
+  drawBatch( batch, m_drawInstances );
 }
 
 auto OpenGLRenderer::prepareTextures( const RenderQueue& queue ) -> void
 {
-  // Resolve only materials submitted in this frame, before generating
-  // mipmaps. Repeated resolution hits the virtual-ID cache.
+  // Prepare immutable style slots only on first use, before any draw.
   const auto prepare = [ this ]( const Material& material ) -> void
   {
-    static_cast<void>( resolveMaterial( material ) );
-    if ( material.side && *material.side < m_surfaces.size() )
-      static_cast<void>( resolveMaterial( m_surfaces.at( *material.side ) ) );
+    static_cast<void>( materialSlot( material ) );
   };
   std::set<MaterialID> used;
   for ( const auto* groups : { &queue.boxes(), &queue.spheres(), &queue.particles() } )
@@ -561,24 +628,62 @@ auto OpenGLRenderer::drawPrimitiveBatches( const Batch& batch,
                                             const PrimitiveBatches& groups,
                                             bool depth ) -> void
 {
+  if ( depth )
+  {
+    // The existing primitive shadow path is solid, independent of material.
+    // Keep a single draw for each geometry rather than a draw per material.
+    m_drawInstances.clear();
+    for ( const auto& entry : groups )
+      for ( const auto& instance : entry.second ) appendInstance( m_drawInstances, instance, 0 );
+    drawBatch( batch, m_drawInstances );
+    return;
+  }
+  m_primitiveRuns.resize( m_materialGroups.size() );
+  for ( auto& run : m_primitiveRuns ) run.clear();
   for ( const auto& entry : groups )
   {
-    if ( entry.second.empty() || ( !depth && !bindSurface( entry.first ) ) ) continue;
-    drawBatch( batch, entry.second );
+    if ( entry.second.empty() ) continue;
+    const auto slot = surfaceSlot( entry.first );
+    if ( !slot ) continue;
+    if ( m_primitiveRuns.size() < m_materialGroups.size() )
+      m_primitiveRuns.resize( m_materialGroups.size() );
+    auto& run = m_primitiveRuns.at( slot->group );
+    for ( const auto& instance : entry.second ) appendInstance( run, instance, slot->styleIndex );
+  }
+  m_textureAtlas.generateMipmaps();
+  for ( std::size_t i = 0; i < m_primitiveRuns.size(); ++i )
+  {
+    if ( m_primitiveRuns.at( i ).empty() ) continue;
+    bindGroup( i );
+    drawBatch( batch, m_primitiveRuns.at( i ) );
   }
 }
 
 auto OpenGLRenderer::drawOrderedPrimitives( const Batch& batch,
                                              std::span<const Instance> instances ) -> void
 {
-  for ( std::size_t start = 0; start < instances.size(); )
+  // Preserve order; only merge adjacent draws sharing compatible GPU resources.
+  m_drawInstances.clear();
+  std::optional<std::size_t> group;
+  const auto flush = [ & ]() -> void
   {
-    const auto material = instances[ start ].material;
-    auto end = start + 1U;
-    while ( end < instances.size() && instances[ end ].material == material ) ++end;
-    if ( bindSurface( material ) ) drawBatch( batch, instances.subspan( start, end - start ) );
-    start = end;
+    if ( !group || m_drawInstances.empty() ) return;
+    bindGroup( *group );
+    drawBatch( batch, m_drawInstances );
+    m_drawInstances.clear();
+  };
+  for ( const auto& instance : instances )
+  {
+    const auto slot = surfaceSlot( instance.material );
+    if ( !slot ) continue;
+    if ( group != slot->group )
+    {
+      flush();
+      group = slot->group;
+    }
+    appendInstance( m_drawInstances, instance, slot->styleIndex );
   }
+  flush();
 }
 
 auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
@@ -595,9 +700,17 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
       const auto& mat = *part.material;
       if ( mat.alphaMode == AlphaMode::Blend ) continue;
       const bool mask = depth && mat.alphaMode == AlphaMode::Mask;
-      if ( ( !depth || mask ) && !bindMaterial( mat ) ) continue;
+      std::uint32_t style = 0;
+      if ( !depth || mask )
+      {
+        const auto slot = materialSlot( mat );
+        if ( !slot ) continue;
+        m_textureAtlas.generateMipmaps();
+        bindGroup( slot->group );
+        style = slot->styleIndex;
+      }
       if ( mask ) glUniform1i( m_maskEnabled, 1 );
-      drawBatch( part.batch, instances );
+      drawInstances( part.batch, instances, style );
       if ( mask ) glUniform1i( m_maskEnabled, 0 );
     }
   }
@@ -633,24 +746,32 @@ auto OpenGLRenderer::drawTransparent( const RenderQueue& queue,
     }
   }
   std::ranges::stable_sort( items, {}, &Item::depth );
-  std::vector<Instance> run;
-  for ( std::size_t start = 0; start < items.size(); )
+  // Preserve the sorted sequence, batching adjacent compatible geometry.
+  m_drawInstances.clear();
+  const Batch* batch = nullptr;
+  std::optional<std::size_t> group;
+  const auto flush = [ & ]() -> void
   {
-    const auto* part = items.at( start ).part;
-    const auto material = items.at( start ).instance->material;
-    run.clear();
-    do
+    if ( !batch || !group || m_drawInstances.empty() ) return;
+    bindGroup( *group );
+    drawBatch( *batch, m_drawInstances );
+    m_drawInstances.clear();
+  };
+  for ( const auto& item : items )
+  {
+    const auto slot = item.part ? materialSlot( *item.part->material )
+                                : surfaceSlot( item.instance->material );
+    if ( !slot ) continue;
+    const auto* nextBatch = item.part ? &item.part->batch : &m_quad;
+    if ( batch != nextBatch || group != slot->group )
     {
-      run.push_back( *items.at( start++ ).instance );
-    } while ( start < items.size() && items.at( start ).part == part &&
-              ( part || items.at( start ).instance->material == material ) );
-    if ( part )
-    {
-      if ( bindMaterial( *part->material ) ) drawBatch( part->batch, run );
+      flush();
+      batch = nextBatch;
+      group = slot->group;
     }
-    else if ( bindSurface( material ) )
-      drawBatch( m_quad, run );
+    appendInstance( m_drawInstances, *item.instance, slot->styleIndex );
   }
+  flush();
 }
 
 auto OpenGLRenderer::initialize() -> bool
@@ -696,11 +817,12 @@ auto OpenGLRenderer::initialize() -> bool
   m_normalEnabled = glGetUniformLocation( m_program, "uNormalEnabled" );
   glGenBuffers( 1, &m_styles );
   glBindBuffer( GL_UNIFORM_BUFFER, m_styles );
-  const std::array<Binding, 2> initialStyles{};
+  const std::array<Binding, stylesPerGroup> initialStyles{};
   glBufferData( GL_UNIFORM_BUFFER,
                 static_cast<GLsizeiptr>( sizeof( initialStyles ) ),
                 initialStyles.data(), GL_DYNAMIC_DRAW );
   glBindBufferBase( GL_UNIFORM_BUFFER, 0, m_styles );
+  m_boundStyles = m_styles;
   glUniformBlockBinding( m_program,
                          glGetUniformBlockIndex( m_program, "Styles" ), 0 );
 
@@ -864,6 +986,12 @@ auto OpenGLRenderer::terminate() -> void
     }
   }
   m_models.clear();
+  for ( const auto& group : m_materialGroups ) glDeleteBuffers( 1, &group.buffer );
+  m_materialGroups.clear();
+  m_materialSlots.clear();
+  m_primitiveRuns.clear();
+  m_drawInstances.clear();
+  m_boundStyles = 0;
   m_textureAtlas.terminate();
   glDeleteBuffers( 1, &m_styles );
   glDeleteProgram( m_program );
