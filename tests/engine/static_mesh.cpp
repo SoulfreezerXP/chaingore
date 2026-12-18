@@ -230,7 +230,7 @@ auto main() -> int
   check( idle && jog, "Locomotion clips are required" );
   const auto bind = engine::sampleSkin( rig, std::nullopt, 0.F );
   const auto pose = engine::sampleSkin( rig, jog, .21F );
-  const auto next = engine::sampleSkin( rig, jog, .46F );
+  const auto next = engine::sampleSkin( rig, jog, .21F + .25F );
   check( bind.size() == 65U && pose.size() == bind.size() && next != pose,
          "Skeletal playback must produce changing joint transforms" );
   for ( const auto& matrix : pose )

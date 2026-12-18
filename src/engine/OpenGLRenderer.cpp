@@ -938,6 +938,8 @@ auto OpenGLRenderer::initialize() -> bool
   m_depthSkinEnabled = glGetUniformLocation( m_depthProgram, "uSkinned" );
   glUniform1i( m_depthSkinEnabled, 0 );
   glUniform1i( glGetUniformLocation( m_depthProgram, "uJointPalette" ), 12 );
+  // Disabled integer attributes on static VAOs still require an integer default.
+  glVertexAttribI4ui( 13, 0U, 0U, 0U, 0U );
   glGenTextures( 1, &m_jointTexture );
   glActiveTexture( GL_TEXTURE12 );
   glBindTexture( GL_TEXTURE_2D, m_jointTexture );
