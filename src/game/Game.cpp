@@ -483,8 +483,9 @@ auto Game::reset() -> void
   auto& playerBody = createObject( playerId );
   playerBody.setSceneVisible( false );
   playerBody.setPosition( { -2, 0, 0 } );
-  playerBody.setCollision( { { .offset = { 0, 0, .8F },
-                               .halfExtent = { .24F, .24F, .76F } } } );
+  const engine::CollisionShape bodyShape{ .offset = { 0, 0, .8F },
+                                          .halfExtent = { .24F, .24F, .76F } };
+  playerBody.setCollision( { bodyShape } );
   engine::GameObject visual;
   visual.setId( playerVisualId );
   engine::GameObject tool;
@@ -499,6 +500,10 @@ auto Game::reset() -> void
   engine::GameObject character;
   character.setModel( m_models[ Model::ImportedPlayer ] );
   character.setRotation( { pi * .5F, 0, 0 } );
+  const auto& playerBounds = character.model()->bounds.value();
+  const float modelHeight = playerBounds.maximum.z - playerBounds.minimum.z;
+  const float bodyHeight = bodyShape.offset.z + bodyShape.halfExtent.z;
+  character.setScale( glm::vec3{ bodyHeight / modelHeight } );
   character.advanceAnimation( "Idle_Loop", 0.F );
   visual.attach( std::move( character ) );
   playerBody.attach( std::move( visual ) );
@@ -804,7 +809,7 @@ auto Game::loadAssets() -> bool
                .directory = "stool-fragment-0-6" },
       Package{ .key = Model::ImportedPlayer,
                .directory = "chaingore-player",
-               .fit = engine::StaticModelFit::zUpXForward( 1.83F ) },
+               .fit = engine::StaticModelFit::zUpXForward() },
       Package{ .key = Model::ImportedSaw, .directory = "imported-saw" } };
   static_assert( packages.size() == static_cast<std::size_t>( Model::Count ) );
   engine::Model3DLoader loader{ m_textures };

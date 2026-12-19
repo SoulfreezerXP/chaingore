@@ -149,21 +149,19 @@ auto correctAxes( const nlohmann::json& metadata,
   }
   return true;
 }
-auto fitToGround( Model3D& model, float height ) -> bool
+auto fitToGround( Model3D& model ) -> bool
 {
-  if ( !model.bounds || !std::isfinite( height ) || height <= 0.F ) return false;
+  if ( !model.bounds ) return false;
   auto& bounds = *model.bounds;
   const auto extent = bounds.maximum - bounds.minimum;
   if ( extent.z <= 0.F ) return false;
-  const float scale = height / extent.z;
-  if ( !std::isfinite( scale ) || scale <= 0.F ) return false;
   const glm::vec3 origin =
       bounds.minimum + glm::vec3{ extent.x * .5F, extent.y * .5F, 0.F };
   for ( auto& mesh : model.meshes )
     for ( auto& vertex : mesh.geometry.vertices )
-      vertex.position = ( vertex.position - origin ) * scale;
-  bounds.minimum = ( bounds.minimum - origin ) * scale;
-  bounds.maximum = ( bounds.maximum - origin ) * scale;
+      vertex.position -= origin;
+  bounds.minimum -= origin;
+  bounds.maximum -= origin;
   return true;
 }
 }  // namespace
@@ -228,7 +226,7 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id,
     model.meshes.push_back( { .geometry = std::move( part.geometry ),
                               .material = std::move( material ) } );
   }
-  if ( fit && !fitToGround( model, fit->height ) ) return {};
+  if ( fit && !fitToGround( model ) ) return {};
   std::cout << "GLB loaded: " << path << " (" << model.meshes.size()
             << " primitives)\n";
   return std::make_shared<const Model3D>( std::move( model ) );

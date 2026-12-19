@@ -12,15 +12,13 @@ namespace engine
 struct StaticModelFit
 {
   glm::mat3 axes{ 1.F };
-  float height{};
 
   // A Z-up, X-forward export decoded as glTF arrives with up -Y and
   // front +X. Rotate to the model convention (up +Z, front -Y).
-  [[nodiscard]] static constexpr auto zUpXForward( float targetHeight )
+  [[nodiscard]] static constexpr auto zUpXForward()
       -> StaticModelFit
   {
-    return { .axes = { { 0, -1, 0 }, { 0, 0, -1 }, { 1, 0, 0 } },
-             .height = targetHeight };
+    return { .axes = { { 0, -1, 0 }, { 0, 0, -1 }, { 1, 0, 0 } } };
   }
 };
 
