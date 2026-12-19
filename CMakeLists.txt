@@ -14,214 +14,60 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_program(CLANG_FORMAT NAMES clang-format-22 clang-format)
-option(ENABLE_TIDY_CHECK "Require strict Clang-Tidy before building the game" ON)
-if(ENABLE_TIDY_CHECK)
-  find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
-endif()
-
-include(FetchContent)
-set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
-set(GLM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
-set(JSON_SystemInclude ON CACHE BOOL "" FORCE)
-FetchContent_Declare(glm
-  URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-  SYSTEM)
-FetchContent_Declare(nlohmann_json
-  URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-  SYSTEM)
-FetchContent_Declare(cgltf
-  URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-  SOURCE_SUBDIR unused)
-FetchContent_MakeAvailable(glm nlohmann_json cgltf)
-add_library(cgltf_impl STATIC src/thirdparty/cgltf_impl.cpp)
-target_include_directories(cgltf_impl SYSTEM PUBLIC "${cgltf_SOURCE_DIR}")
-
-find_program(EMBUILDER NAMES embuilder REQUIRED)
-execute_process(
-  COMMAND "${EMBUILDER}" build libpng
-  COMMAND_ERROR_IS_FATAL ANY
-)
-
-# Finished runtime assets are versioned in the game repository.
-file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/*"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/shared_textures/*.png")
-configure_file("assets/CHAINSAW OVERDRIVE.mp3" "${CMAKE_CURRENT_BINARY_DIR}/music.mp3" COPYONLY)
-
+find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
 
 set(SOURCES
-  src/game/SceneEffects.cpp
-  src/engine/InputProcessor.cpp
-  src/engine/OpenGLRenderer.cpp
-  src/engine/opengl/TextureAtlas.cpp
-  src/engine/GLBLoader.cpp
-  src/engine/TextureStore.cpp
-  src/engine/Model3DLoader.cpp
-  src/engine/CollisionHandler.cpp
-  src/engine/LightRegistry.cpp
-  src/engine/GameLevel.cpp
-  src/engine/GameLevelRuntime.cpp
   src/main.cpp
   src/engine/Engine.cpp
   src/engine/EventQueue.cpp
-  src/engine/platform/PerformanceOverlay.cpp
+  src/engine/InputProcessor.cpp
   src/engine/platform/PlatformWeb.cpp
   src/game/Game.cpp
 )
 set(HEADERS
-  include/engine/Camera3D.h
-  include/engine/SceneIndex.h
-  include/engine/LightRegistry.h
-  include/engine/GameLevel.h
-  src/engine/GameLevelRuntime.h
-  include/game/SceneEffects.h
-  include/engine/GameObject.h
-  include/engine/InputProcessor.h
-  include/engine/OpenGLRenderer.h
-  include/engine/opengl/TextureAtlas.h
-  include/engine/GLBLoader.h
-  include/engine/Mesh3D.h
-  include/engine/PrimitiveMesh.h
-  include/engine/TextureStore.h
-  include/engine/Model3D.h
-  include/engine/Skeleton.h
-  include/engine/Model3DLoader.h
-  include/game/Models.h
-  include/engine/CollisionHandler.h
-  include/engine/ObjectId.h
-  include/engine/SpatialGrid.h
-  include/engine/LevelRegistry.h
   include/engine/Engine.h
   include/engine/EventQueue.h
+  include/engine/InputProcessor.h
   include/engine/GameInterface.h
-  include/engine/Renderer.h
-  include/engine/RenderQueue.h
   include/engine/platform/Platform.h
-  src/engine/platform/PerformanceOverlay.h
   include/game/Game.h
 )
 
-set(FORMAT_STAMP "${CMAKE_CURRENT_BINARY_DIR}/format-check.stamp")
-set(TIDY_STAMP "${CMAKE_CURRENT_BINARY_DIR}/tidy-check.stamp")
-
-if(CLANG_FORMAT)
-  add_custom_command(
-    OUTPUT "${FORMAT_STAMP}"
-    COMMAND "${CLANG_FORMAT}" --dry-run --Werror ${SOURCES} ${HEADERS}
-    COMMAND "${CMAKE_COMMAND}" -E touch "${FORMAT_STAMP}"
-    DEPENDS ${SOURCES} ${HEADERS} .clang-format CMakeLists.txt "${CLANG_FORMAT}"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    VERBATIM
-  )
-  add_custom_target(format-check DEPENDS "${FORMAT_STAMP}")
-endif()
-
-if(ENABLE_TIDY_CHECK)
-  execute_process(
-    COMMAND "${CMAKE_CXX_COMPILER}" --cflags
-    OUTPUT_VARIABLE EMSCRIPTEN_CLANG_FLAGS
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    COMMAND_ERROR_IS_FATAL ANY
-  )
-  separate_arguments(EMSCRIPTEN_CLANG_FLAGS NATIVE_COMMAND "${EMSCRIPTEN_CLANG_FLAGS}")
-  set(TIDY_COMMAND "${CLANG_TIDY}")
-  foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
-    list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
-  endforeach()
-
-  add_custom_command(
-    OUTPUT "${TIDY_STAMP}"
-    COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
-    COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
-    DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
-            "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    VERBATIM
-  )
-  add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
-endif()
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-# Test fixture preparation only; no production assets are generated.
 execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py" "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures"
+  COMMAND "${CMAKE_CXX_COMPILER}" --cflags
+  OUTPUT_VARIABLE EMSCRIPTEN_CLANG_FLAGS
+  OUTPUT_STRIP_TRAILING_WHITESPACE
   COMMAND_ERROR_IS_FATAL ANY
 )
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine/create_static_mesh_fixtures.py")
-add_executable(static-mesh-tests tests/engine/static_mesh.cpp src/engine/GLBLoader.cpp
-  src/engine/TextureStore.cpp src/engine/Model3DLoader.cpp)
-target_include_directories(static-mesh-tests PRIVATE include)
-target_link_libraries(static-mesh-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
-target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-# Animated GLB fixtures require more than the default fixed WASM heap.
-# Match the game's existing memory growth policy without changing its flags.
-target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 --use-port=libpng
-  "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player@/chaingore-player\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player@/reference-player\"")
-file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
-set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES}
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player/player.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player/model.json"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/player.glb"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/model.json")
+separate_arguments(EMSCRIPTEN_CLANG_FLAGS NATIVE_COMMAND "${EMSCRIPTEN_CLANG_FLAGS}")
+set(TIDY_COMMAND "${CLANG_TIDY}")
+foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
+  list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
+endforeach()
 
-add_executable(collision-tests tests/collision.cpp src/engine/CollisionHandler.cpp
-  src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp src/engine/LightRegistry.cpp)
-target_include_directories(collision-tests PRIVATE include)
-target_link_libraries(collision-tests PRIVATE glm::glm)
-target_compile_options(collision-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_options(collision-tests PRIVATE -sEXIT_RUNTIME=1)
-add_executable(effects-tests
-  tests/effects.cpp tests/scrolling.cpp
-  src/game/Game.cpp src/game/SceneEffects.cpp src/engine/CollisionHandler.cpp
-  src/engine/GLBLoader.cpp src/engine/TextureStore.cpp src/engine/Model3DLoader.cpp
-  src/engine/LightRegistry.cpp
-  src/engine/GameLevel.cpp src/engine/GameLevelRuntime.cpp
-  src/engine/Engine.cpp src/engine/EventQueue.cpp src/engine/InputProcessor.cpp)
-target_include_directories(effects-tests PRIVATE include)
-target_link_libraries(effects-tests PRIVATE glm::glm cgltf_impl nlohmann_json::nlohmann_json)
-target_compile_options(effects-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_link_options(effects-tests PRIVATE -sEXIT_RUNTIME=1 --use-port=libpng)
-add_executable(game ${SOURCES} ${HEADERS})
-if(ENABLE_TIDY_CHECK)
-  add_dependencies(game tidy-check)
-endif()
-target_include_directories(game PRIVATE include)
-target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json cgltf_impl)
-set_target_properties(game PROPERTIES
-  OUTPUT_NAME index
-  SUFFIX ".html"
+set(TIDY_STAMP "${CMAKE_CURRENT_BINARY_DIR}/tidy-check.stamp")
+add_custom_command(
+  OUTPUT "${TIDY_STAMP}"
+  COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
+  COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
+  DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
+          "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  VERBATIM
 )
+add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
+
+add_executable(game ${SOURCES} ${HEADERS})
+add_dependencies(game tidy-check)
+target_include_directories(game PRIVATE include)
+set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
-  -Wall
-  -Wextra
-  -Wpedantic
-  -Werror
-  -Wconversion
-  -Wsign-conversion
-  -Wshadow
-  -Wold-style-cast
-  -Wcast-align
-  -Wnon-virtual-dtor
-  -Woverloaded-virtual
-  -Wformat=2
-  -Wundef
-  -Wdouble-promotion
-  -Wimplicit-fallthrough
-  -Wextra-semi
-  -Wzero-as-null-pointer-constant
-  -Wnull-dereference
-  -Wmissing-declarations
-  -Wunreachable-code
-  -Wswitch-enum
-  -Wdeprecated
+  -Wall -Wextra -Wpedantic -Werror
+  -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Wcast-align
+  -Wnon-virtual-dtor -Woverloaded-virtual -Wformat=2 -Wundef
+  -Wdouble-promotion -Wimplicit-fallthrough -Wextra-semi
+  -Wzero-as-null-pointer-constant -Wnull-dereference -Wmissing-declarations
+  -Wunreachable-code -Wswitch-enum -Wdeprecated
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
 )
@@ -230,17 +76,8 @@ target_link_options(game PRIVATE
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
-  -sALLOW_MEMORY_GROWTH=1
-  -sMIN_WEBGL_VERSION=2
-  -sMAX_WEBGL_VERSION=2
-  --use-port=libpng
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models@/assets/models\""
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/shared_textures@/assets/shared_textures\""
-  --js-library "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
-  "${CMAKE_CURRENT_SOURCE_DIR}/web/performance-overlay.js"
-  ${RUNTIME_ASSETS}
 )

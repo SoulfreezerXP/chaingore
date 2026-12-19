@@ -1,5 +1,4 @@
-name: ChainGore build and preview
-run-name: "ChainGore — ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}"
+name: ChainGore build
 
 on:
   push:
@@ -7,116 +6,25 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'Build mode (develop/main always Full)'
-        type: choice
-        options: [quick, full]
-        default: quick
-        required: true
-
-env:
-  BUILD_MODE: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }}
 
 permissions:
   contents: read
 
-concurrency:
-  group: preview-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: emscripten-core/setup-emsdk@v15
         with:
           version: '4.0.21'
-      - name: Install LLVM quality tools
-        if: env.BUILD_MODE == 'Full'
+      - name: Install Clang-Tidy
         run: |
           wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 22
-          sudo apt-get install -y clang-format-22 clang-tidy-22
-          em++ --version
-          clang-format-22 --version
-          clang-tidy-22 --version
+          sudo apt-get install -y clang-tidy-22
       - name: Configure
-        run: |
-          tidy=OFF
-          if [ "$BUILD_MODE" = Full ]; then tidy=ON; fi
-          emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TIDY_CHECK=$tidy
-      - name: Clang-Format (advisory)
-        if: env.BUILD_MODE == 'Full'
-        continue-on-error: true
-        run: cmake --build build --target format-check
-      - name: Clang-Tidy
-        if: env.BUILD_MODE == 'Full'
-        run: cmake --build build --target tidy-check
-      - name: Compile and link
+        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Clang-Tidy, compile and link
         run: cmake --build build --parallel
-      - name: Collision unit tests
-        run: node build/collision-tests.js
-      - name: Static GLB importer tests
-        working-directory: build
-        run: node static-mesh-tests.js
-      - name: Effects, destruction and scrolling unit tests
-        run: node build/effects-tests.js
-      - name: Install browser test dependencies
-        run: |
-          npm install --no-save playwright pngjs
-          npx playwright install --with-deps chromium
-      - name: Browser smoke test (Quick)
-        if: env.BUILD_MODE == 'Quick'
-        run: |
-          python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
-          node tests/iso-smoke.mjs
-      - name: Browser gameplay regression (Full)
-        if: env.BUILD_MODE == 'Full'
-        run: |
-          python3 -m http.server 8765 --directory build > /tmp/iso-http.log 2>&1 &
-          node tests/iso-browser.mjs
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && env.BUILD_MODE == 'Full' }}
-        continue-on-error: true
-        with:
-          name: visual-check
-          path: screenshots/
-          if-no-files-found: ignore
-          retention-days: 1
-          compression-level: 0
-      - name: Package preview
-        if: github.event_name != 'pull_request'
-        run: |
-          preview=f8c3a97b625e41d08e74ac9f136b52de
-          mkdir -p "dist/$preview"
-          cat > dist/index.html <<EOF
-          <!doctype html><meta charset="utf-8"><title>ChainGore</title>
-          <script>location.replace("./$preview/" + location.search + location.hash)</script>
-          <a href="./$preview/">Play ChainGore</a>
-          EOF
-          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 "dist/$preview/"
-      - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request'
-        with:
-          path: dist
-
-  preview:
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-24.04
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v5
-        id: deployment

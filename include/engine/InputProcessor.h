@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <queue>
 
 #include "engine/EventQueue.h"
@@ -11,6 +12,10 @@ using InputQueue = std::queue<Event>;
 class InputProcessor
 {
 public:
-  auto process( InputQueue& input, EventQueue& events ) const -> void;
+  auto process( InputQueue& input, EventQueue& events ) -> void;
+
+private:
+  std::map<Key, bool> m_realKeyStates;
+  std::map<Key, bool> m_virtualKeyStates;
 };
 }  // namespace engine

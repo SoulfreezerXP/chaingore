@@ -1,12 +1,9 @@
-#include <emscripten/em_types.h>
 #include <emscripten/html5.h>
-#include <emscripten/html5_webgl.h>
 
 #include <array>
 #include <string_view>
 #include <utility>
 
-#include "PerformanceOverlay.h"
 #include "engine/Engine.h"
 #include "engine/EventQueue.h"
 #include "engine/InputProcessor.h"
@@ -16,8 +13,7 @@ namespace engine::Platform
 {
 namespace
 {
-auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
-    -> bool
+auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data ) -> bool
 {
   constexpr std::array keys{
       std::pair{ std::string_view{ "Escape" }, Key::Escape },
@@ -56,16 +52,7 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data )
 
 auto onFrame( double time, void* data ) -> bool
 {
-  auto& engine = *static_cast<Engine*>( data );
-  int width{};
-  int height{};
-  if ( emscripten_webgl_get_drawing_buffer_size(
-           emscripten_webgl_get_current_context(), &width, &height ) ==
-       EMSCRIPTEN_RESULT_SUCCESS )
-  {
-    engine.setViewport( width, height );
-  }
-  return runFrameWithPerformanceOverlay( engine, time );
+  return static_cast<Engine*>( data )->loop( time );
 }
 
 auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
@@ -74,30 +61,13 @@ auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
   static_cast<Engine*>( data )->setPaused( event->hidden );
   return false;
 }
-}  // namespace
 
-auto initialize() -> bool
+auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
 {
-  EmscriptenWebGLContextAttributes attributes{};
-  emscripten_webgl_init_context_attributes( &attributes );
-  attributes.majorVersion = 2;
-  attributes.alpha = false;
-  attributes.depth = true;
-  attributes.antialias = false;
-  const auto context =
-      emscripten_webgl_create_context( "#canvas", &attributes );
-  if ( context <= 0 )
-  {
-    return false;
-  }
-  if ( emscripten_webgl_make_context_current( context ) !=
-       EMSCRIPTEN_RESULT_SUCCESS )
-  {
-    emscripten_webgl_destroy_context( context );
-    return false;
-  }
-  return true;
+  static_cast<InputQueue*>( data )->push( { .key = Key::ReleaseAll } );
+  return false;
 }
+}  // namespace
 
 auto run( Engine& engine, InputQueue& inputQueue ) -> void
 {
@@ -105,10 +75,11 @@ auto run( Engine& engine, InputQueue& inputQueue ) -> void
                                    false, onKey );
   emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
                                  false, onKey );
+  emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
+                                false, onBlur );
   emscripten_set_visibilitychange_callback( &engine, false, onVisibility );
   EmscriptenVisibilityChangeEvent visibility{};
-  const auto result = emscripten_get_visibility_status( &visibility );
-  if ( result == EMSCRIPTEN_RESULT_SUCCESS )
+  if ( emscripten_get_visibility_status( &visibility ) == EMSCRIPTEN_RESULT_SUCCESS )
   {
     engine.setPaused( visibility.hidden );
   }
@@ -118,14 +89,11 @@ auto run( Engine& engine, InputQueue& inputQueue ) -> void
 auto terminate() -> void
 {
   emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
+  emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
+                                false, nullptr );
   emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                    false, nullptr );
-  emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false,
-                                 nullptr );
-  const auto context = emscripten_webgl_get_current_context();
-  if ( context > 0 )
-  {
-    emscripten_webgl_destroy_context( context );
-  }
+  emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
+                                 false, nullptr );
 }
 }  // namespace engine::Platform
