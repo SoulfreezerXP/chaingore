@@ -1,4 +1,6 @@
-# Texas Chainsoldier Massacre
+# ChainGore
+
+[Play ChainGore](https://soulfreezerxp.github.io/chaingore/) · [Builds](https://github.com/SoulfreezerXP/chaingore/actions)
 
 Isometric 3D C++23 game prototype using Emscripten 4.0.21 and WebGL2. No external game engine. Fixed 50 Hz simulation, interpolated rendering, static GLB models, hierarchical game objects, normal mapping, collision, discrete destruction, instanced rendering and cached GPU resources.
 

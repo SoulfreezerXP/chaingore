@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Texas Chainsoldier Massacre — ISO 3D</title>
+<title>ChainGore — ISO 3D</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090c12;color:#c5c6c8;font:13px system-ui,sans-serif;text-align:center}
 main{position:relative;width:min(100vw,calc((100vh - 55px)*4/3),1200px);margin:auto}
 #canvas{display:block;width:100%;height:auto;background:#111722}
-#title{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#e2c6a0;text-transform:uppercase;letter-spacing:3px;font:700 12px Georgia,serif;text-shadow:0 2px 6px black;pointer-events:none}
+#title{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#e2c6a0;letter-spacing:3px;font:700 12px Georgia,serif;text-shadow:0 2px 6px black;pointer-events:none}
 #map{position:absolute;right:2%;top:3%;width:14%;height:auto;background:#0a1018b0;border:1px solid #6d6554;box-shadow:0 3px 12px #0009}
 #hud{position:absolute;bottom:2%;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 5%;pointer-events:none}
 .orb{width:clamp(36px,10vw,93px);aspect-ratio:1;border:3px solid #827360;border-radius:50%;box-shadow:inset 0 0 10px #000,0 4px 10px #000a;background:radial-gradient(circle at 30% 25%,#ed8170,#951b22 37%,#3c060c 83%);display:grid;place-items:center;color:#fff4e8;font:bold 11px Georgia,serif}
@@ -55,7 +55,7 @@ html.touch-mode #sound-controls{bottom:25%;right:2%}
 </style>
 </head>
 <body>
-<main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ISO 3D / Outdoor test</div><div id="objective"><span id="remaining">8 / 8 LEFT</span><div id="progress"><div id="progress-fill"></div></div></div><div id="sound-controls"><button id="music" type="button">Music: on</button><button id="sfx" type="button">Saw: on</button></div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div><div id="touch-controls" hidden><div id="touch-stick" aria-label="Movement joystick"><div id="touch-knob"></div></div><div id="touch-actions"><button id="touch-fullscreen" type="button" aria-label="Fullscreen">&#x26F6;</button><button id="touch-saw" type="button" aria-label="Saw attack">SAW</button></div></div></main>
+<main><canvas id="canvas" width="1024" height="768"></canvas><div id="title">ChainGore</div><div id="objective"><span id="remaining">8 / 8 LEFT</span><div id="progress"><div id="progress-fill"></div></div></div><div id="sound-controls"><button id="music" type="button">Music: on</button><button id="sfx" type="button">Saw: on</button></div><canvas id="map" width="128" height="128"></canvas><div id="hud"><div class="orb">HP</div><div id="status">Initializing WebGL2…</div><div class="orb blue">ENERGY</div></div><div id="touch-controls" hidden><div id="touch-stick" aria-label="Movement joystick"><div id="touch-knob"></div></div><div id="touch-actions"><button id="touch-fullscreen" type="button" aria-label="Fullscreen">&#x26F6;</button><button id="touch-saw" type="button" aria-label="Saw attack">SAW</button></div></div></main>
 <p id="controls"><kbd>WASD / arrows</kbd> screen axes · <kbd>Space</kbd> single saw swing · <kbd>Q / E</kbd> saw length · <kbd>N</kbd> normal maps on/off · <kbd>V</kbd> A5 decals on/off · <kbd>G</kbd> animation blending on/off · <kbd>B</kbd> particle burst · <kbd>R</kbd> reset · <kbd>F3</kbd> performance · <button id="fullscreen" type="button" aria-pressed="false">F4 — Fullscreen</button><span id="fullscreen-error" role="status"></span></p>
 <script>
 (() => {

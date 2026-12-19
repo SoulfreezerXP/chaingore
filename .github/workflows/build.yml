@@ -1,5 +1,5 @@
-name: Build and preview
-run-name: "${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}"
+name: ChainGore build and preview
+run-name: "ChainGore — ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || inputs.mode == 'full') && 'Full' || 'Quick' }} — ${{ github.ref_name }}"
 
 on:
   push:
@@ -91,8 +91,14 @@ jobs:
       - name: Package preview
         if: github.event_name != 'pull_request'
         run: |
-          mkdir -p dist/f8c3a97b625e41d08e74ac9f136b52de
-          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 dist/f8c3a97b625e41d08e74ac9f136b52de/
+          preview=f8c3a97b625e41d08e74ac9f136b52de
+          mkdir -p "dist/$preview"
+          cat > dist/index.html <<EOF
+          <!doctype html><meta charset="utf-8"><title>ChainGore</title>
+          <script>location.replace("./$preview/" + location.search + location.hash)</script>
+          <a href="./$preview/">Play ChainGore</a>
+          EOF
+          cp build/index.html build/index.js build/index.wasm build/index.data build/music.mp3 "dist/$preview/"
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:
