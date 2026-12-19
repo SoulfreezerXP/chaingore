@@ -5,40 +5,44 @@
 
 namespace engine
 {
-enum class Key : std::uint8_t
-{
-  Escape,
-  Left,
-  Right,
-  Up,
-  Down,
-  A,
-  D,
-  W,
-  S,
-  Space,
-  Q,
-  E,
-  R,
-  B, N, V, K, G,
-  ReleaseAll
-};
+  enum class Key : std::uint8_t
+  {
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    A,
+    D,
+    W,
+    S,
+    Space,
+    Q,
+    E,
+    R,
+    B,
+    N,
+    V,
+    K,
+    G,
+    ReleaseAll
+  };
 
-struct Event
-{
-  Key m_key{};
-  bool m_pressed{};
-};
+  struct Event
+  {
+    Key m_key{};
+    bool m_pressed{};
+  };
 
-class EventQueue
-{
-public:
-  auto push( Event event ) -> void;
-  auto pop( Event& event ) -> bool;
-  auto swapQueues() -> void;
+  class EventQueue
+  {
+  public:
+    auto push( Event event ) -> void;
+    auto pop( Event& event ) -> bool;
+    auto swapQueues() -> void;
 
-private:
-  std::queue<Event> m_current;
-  std::queue<Event> m_pending;
-};
+  private:
+    std::queue<Event> m_current;
+    std::queue<Event> m_pending;
+  };
 }  // namespace engine

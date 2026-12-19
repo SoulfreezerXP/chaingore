@@ -5,26 +5,26 @@
 
 namespace engine
 {
-class GameInterface;
+  class GameInterface;
 
-class Engine
-{
-public:
-  auto run( GameInterface& game ) -> void;
-  auto terminate() -> void;
-  auto setPaused( bool paused ) -> void;
-  auto loop( double time ) -> bool;
+  class Engine
+  {
+  public:
+    auto run( GameInterface& game ) -> void;
+    auto terminate() -> void;
+    auto setPaused( bool paused ) -> void;
+    auto loop( double time ) -> bool;
 
-private:
-  auto shutdown() -> void;
+  private:
+    auto shutdown() -> void;
 
-  GameInterface* m_game{};
-  InputQueue m_inputQueue;
-  InputProcessor m_inputProcessor;
-  EventQueue m_eventQueue;
-  bool m_terminationRequested{};
-  bool m_paused{};
-  double m_previousTime{ -1.0 };
-  double m_accumulator{};
-};
+    GameInterface* m_game{};
+    InputQueue m_inputQueue;
+    InputProcessor m_inputProcessor;
+    EventQueue m_eventQueue;
+    bool m_terminationRequested{};
+    bool m_paused{};
+    double m_previousTime{ -1.0 };
+    double m_accumulator{};
+  };
 }  // namespace engine

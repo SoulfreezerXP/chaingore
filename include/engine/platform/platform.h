@@ -4,11 +4,11 @@
 
 namespace engine
 {
-class Engine;
+  class Engine;
 }
 
 namespace engine::Platform
 {
-auto run( Engine& engine, InputQueue& inputQueue ) -> void;
-auto terminate() -> void;
+  auto run( Engine& engine, InputQueue& inputQueue ) -> void;
+  auto terminate() -> void;
 }  // namespace engine::Platform

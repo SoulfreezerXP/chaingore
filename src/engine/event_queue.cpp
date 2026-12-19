@@ -4,25 +4,25 @@
 
 namespace engine
 {
-auto EventQueue::push( Event event ) -> void
-{
-  m_pending.push( event );
-}
-
-auto EventQueue::pop( Event& event ) -> bool
-{
-  if ( m_current.empty() )
+  auto EventQueue::push( Event event ) -> void
   {
-    return false;
+    m_pending.push( event );
   }
-  event = m_current.front();
-  m_current.pop();
-  return true;
-}
 
-auto EventQueue::swapQueues() -> void
-{
-  assert( m_current.empty() );
-  m_current.swap( m_pending );
-}
+  auto EventQueue::pop( Event& event ) -> bool
+  {
+    if ( m_current.empty() )
+    {
+      return false;
+    }
+    event = m_current.front();
+    m_current.pop();
+    return true;
+  }
+
+  auto EventQueue::swapQueues() -> void
+  {
+    assert( m_current.empty() );
+    m_current.swap( m_pending );
+  }
 }  // namespace engine

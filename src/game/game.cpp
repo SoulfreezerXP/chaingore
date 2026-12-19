@@ -6,29 +6,29 @@
 
 namespace game
 {
-auto Game::initialize( engine::Engine& engine ) -> void
-{
-  m_engine = &engine;
-}
-
-auto Game::update( double, engine::EventQueue& eventQueue ) -> void
-{
-  engine::Event event{};
-  while ( eventQueue.pop( event ) )
+  auto Game::initialize( engine::Engine& engine ) -> void
   {
-    if ( event.m_key == engine::Key::Escape && event.m_pressed )
+    m_engine = &engine;
+  }
+
+  auto Game::update( double, engine::EventQueue& eventQueue ) -> void
+  {
+    engine::Event event{};
+    while ( eventQueue.pop( event ) )
     {
-      m_engine->terminate();
+      if ( event.m_key == engine::Key::Escape && event.m_pressed )
+      {
+        m_engine->terminate();
+      }
     }
   }
-}
 
-auto Game::draw( engine::Renderer& ) -> void
-{
-}
+  auto Game::draw( engine::Renderer& ) -> void
+  {
+  }
 
-auto Game::terminate() -> void
-{
-  m_engine = nullptr;
-}
+  auto Game::terminate() -> void
+  {
+    m_engine = nullptr;
+  }
 }  // namespace game
