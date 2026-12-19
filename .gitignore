@@ -1,2 +1,7 @@
+# Build output
 /build/
 /build-*/
+
+# Local Qt Creator settings
+/.qtcreator/
+/CMakeLists.txt.user*
