@@ -2,15 +2,16 @@
 
 namespace engine
 {
-  class Terrain;
+  class Entity;
   class Camera;
-  class GameObject;
+  class Renderer;
 
   class Level
   {
   public:
-    auto add( Terrain& terrain ) -> void;
-    auto add( Camera& camera ) -> void;
-    auto add( GameObject& object ) -> void;
+    auto add( Entity& entity ) -> void;
+    auto setActiveCamera( Camera& camera ) -> void;
+    auto update( double deltaTime ) -> void;
+    auto draw( Renderer& renderer ) const -> void;
   };
 }  // namespace engine

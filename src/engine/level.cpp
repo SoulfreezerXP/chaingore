@@ -2,15 +2,19 @@
 
 namespace engine
 {
-  auto Level::add( Terrain& ) -> void
+  auto Level::add( Entity& ) -> void
   {
   }
 
-  auto Level::add( Camera& ) -> void
+  auto Level::setActiveCamera( Camera& ) -> void
   {
   }
 
-  auto Level::add( GameObject& ) -> void
+  auto Level::update( double ) -> void
+  {
+  }
+
+  auto Level::draw( Renderer& ) const -> void
   {
   }
 }  // namespace engine

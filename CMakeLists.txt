@@ -6,11 +6,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(FetchContent)
+set(GLM_BUILD_LIBRARY OFF CACHE BOOL "" FORCE)
+set(GLM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(glm
+  URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  SYSTEM)
+FetchContent_MakeAvailable(glm)
+
 set(SOURCES
   src/main.cpp
   src/engine/engine.cpp
   src/engine/world.cpp
   src/engine/level.cpp
+  src/engine/entity.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -20,6 +30,7 @@ set(HEADERS
   include/engine/engine.h
   include/engine/world.h
   include/engine/level.h
+  include/engine/entity.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h
@@ -29,6 +40,7 @@ set(HEADERS
 
 add_executable(game ${SOURCES} ${HEADERS})
 target_include_directories(game PRIVATE include)
+target_link_libraries(game PRIVATE glm::glm)
 set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
   -Wall -Wextra -Wpedantic -Werror
