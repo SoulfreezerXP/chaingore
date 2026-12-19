@@ -2,12 +2,12 @@
   "geometry": "shrub.glb",
   "materials": {
     "bark": {
-      "primaryColorTexture": "../../shared_textures/bark-color.png",
-      "primaryNormalTexture": "../../shared_textures/bark-normal.png"
+      "primaryColorTexture": "bark-color.png",
+      "primaryNormalTexture": "bark-normal.png"
     },
     "foliage": {
-      "primaryColorTexture": "../../shared_textures/foliage-color.png",
-      "primaryNormalTexture": "../../shared_textures/foliage-normal.png",
+      "primaryColorTexture": "foliage-color.png",
+      "primaryNormalTexture": "foliage-normal.png",
       "primaryNormalScale": 0.7,
       "keyLightSpecularStrength": 0.008,
       "pointLightSpecularStrength": 0.012

@@ -83,7 +83,8 @@ png(root / "shared_textures" / "wood.png", (50, 90, 120, 128))
 for name in ("chair", "table", "cabinet"):
     directory = root / "models" / name
     directory.mkdir(parents=True, exist_ok=True)
-    manifest = {"geometry": "quad", "primaryColorTexture": "../../shared_textures/wood.png"}
+    png(directory / "wood.png", (50, 90, 120, 128))
+    manifest = {"geometry": "quad", "primaryColorTexture": "wood.png"}
     if name == "cabinet":
         png(directory / "texture.png", (50, 90, 120, 255))
         manifest["primaryColorTexture"] = "texture.png"

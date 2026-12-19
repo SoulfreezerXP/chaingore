@@ -2,8 +2,8 @@
   "geometry": "grass.glb",
   "materials": {
     "foliage": {
-      "primaryColorTexture": "../../shared_textures/foliage-color.png",
-      "primaryNormalTexture": "../../shared_textures/foliage-normal.png",
+      "primaryColorTexture": "foliage-color.png",
+      "primaryNormalTexture": "foliage-normal.png",
       "primaryNormalScale": 0.7,
       "keyLightSpecularStrength": 0.008,
       "pointLightSpecularStrength": 0.012

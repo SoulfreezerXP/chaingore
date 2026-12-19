@@ -2,13 +2,13 @@
   "geometry": "saw-housing.glb",
   "materials": {
     "housing": {
-      "primaryColorTexture": "../../shared_textures/housing-color.png",
-      "primaryNormalTexture": "../../shared_textures/housing-normal.png",
+      "primaryColorTexture": "housing-color.png",
+      "primaryNormalTexture": "housing-normal.png",
       "keyLightSpecularStrength": 0.32
     },
     "metal": {
-      "primaryColorTexture": "../../shared_textures/metal-color.png",
-      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "primaryColorTexture": "metal-color.png",
+      "primaryNormalTexture": "metal-normal.png",
       "keyLightSpecularStrength": 0.32
     }
   }

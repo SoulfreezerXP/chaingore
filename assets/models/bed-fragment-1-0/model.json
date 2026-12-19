@@ -2,8 +2,8 @@
   "geometry": "bed-fragment-1-0.glb",
   "materials": {
     "bed-top": {
-      "primaryColorTexture": "../../shared_textures/bed-top-color.png",
-      "primaryNormalTexture": "../../shared_textures/bed-top-normal.png",
+      "primaryColorTexture": "bed-top-color.png",
+      "primaryNormalTexture": "bed-top-normal.png",
       "textureContentSize": [
         144,
         75

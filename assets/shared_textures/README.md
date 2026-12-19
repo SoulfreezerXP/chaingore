@@ -1,5 +1,5 @@
-# Shared runtime textures
+# Procedural surface and effect textures
 
-Finished PNG color maps, normal maps and effect textures, checked into Git. Multiple model packages reference these files with ordinary relative paths. Model-local textures remain in the corresponding model directory. TextureStore loads both through the same CPU resource path.
+These finished PNGs are used by the game's separate procedural surface and effect material setup. The legacy directory name is retained for compatibility. Model packages keep their own images in their respective directories or embedded in GLB; they do not depend on this directory.
 
-Asset authoring and conversion are performed separately, never during the game build.
+TextureStore registers both kinds of resources using engine-wide TextureIDs. The renderer manages their GPU placement independently. Asset authoring and conversion are performed separately, never during the game build.

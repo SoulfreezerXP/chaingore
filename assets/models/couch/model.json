@@ -2,8 +2,8 @@
   "geometry": "couch.glb",
   "materials": {
     "sofa-arm": {
-      "primaryColorTexture": "../../shared_textures/couch-arm-side-color.png",
-      "primaryNormalTexture": "../../shared_textures/couch-arm-side-normal.png",
+      "primaryColorTexture": "couch-arm-side-color.png",
+      "primaryNormalTexture": "couch-arm-side-normal.png",
       "textureContentSize": [
         64,
         32
@@ -11,8 +11,8 @@
       "primaryNormalScale": 0.75
     },
     "sofa-back": {
-      "primaryColorTexture": "../../shared_textures/couch-back-color.png",
-      "primaryNormalTexture": "../../shared_textures/couch-back-normal.png",
+      "primaryColorTexture": "couch-back-color.png",
+      "primaryNormalTexture": "couch-back-normal.png",
       "textureContentSize": [
         144,
         52
@@ -20,8 +20,8 @@
       "primaryNormalScale": 0.75
     },
     "sofa-front": {
-      "primaryColorTexture": "../../shared_textures/couch-front-color.png",
-      "primaryNormalTexture": "../../shared_textures/couch-front-normal.png",
+      "primaryColorTexture": "couch-front-color.png",
+      "primaryNormalTexture": "couch-front-normal.png",
       "textureContentSize": [
         144,
         26
@@ -29,8 +29,8 @@
       "primaryNormalScale": 0.75
     },
     "sofa-seat": {
-      "primaryColorTexture": "../../shared_textures/couch-seat-color.png",
-      "primaryNormalTexture": "../../shared_textures/couch-seat-normal.png",
+      "primaryColorTexture": "couch-seat-color.png",
+      "primaryNormalTexture": "couch-seat-normal.png",
       "textureContentSize": [
         144,
         61
@@ -38,8 +38,8 @@
       "primaryNormalScale": 0.75
     },
     "wood": {
-      "primaryColorTexture": "../../shared_textures/wood-color.png",
-      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "wood-color.png",
+      "primaryNormalTexture": "wood-normal.png"
     }
   }
 }

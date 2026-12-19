@@ -2,8 +2,8 @@
   "geometry": "cabinet-fragment-0-1.glb",
   "materials": {
     "wood": {
-      "primaryColorTexture": "../../shared_textures/wood-color.png",
-      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "wood-color.png",
+      "primaryNormalTexture": "wood-normal.png"
     }
   }
 }

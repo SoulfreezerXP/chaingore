@@ -92,12 +92,21 @@ auto main() -> int
   const auto table = loader.load( "/fixtures/models/table", 1 );
   const auto cabinet = loader.load( "/fixtures/models/cabinet", 2 );
   check( chair && table && cabinet, "Model manifests must load" );
-  const auto shared = chair->meshes.front().material.primaryColorTexture;
+  const auto shared = store.find( "/fixtures/shared_textures/wood.png" );
+  const auto chairTexture = chair->meshes.front().material.primaryColorTexture;
+  const auto tableTexture = table->meshes.front().material.primaryColorTexture;
   const auto local = cabinet->meshes.front().material.primaryColorTexture;
-  check( shared && local && shared == table->meshes.front().material.primaryColorTexture &&
-             shared->id() != local->id() && store.get( shared->id() ) == shared &&
+  check( shared && chairTexture && tableTexture && local &&
+             chairTexture->pixels() == tableTexture->pixels() &&
+             chairTexture->id() != tableTexture->id() &&
+             shared->id() != chairTexture->id() &&
+             shared->id() != tableTexture->id() &&
+             store.get( chairTexture->id() ) == chairTexture &&
+             store.get( tableTexture->id() ) == tableTexture &&
              store.get( local->id() ) == local,
-         "Local and shared images must use one ID store" );
+         "Independent model textures must use distinct engine-wide IDs" );
+  check( store.loadPNG( "/fixtures/models/chair/wood.png" ) == chairTexture,
+         "Repeated access to a model-local image must retain its ID" );
   check( shared->width() == 1 && shared->height() == 1 &&
              shared->pixels().at( 3 ) == 128 && local->pixels().at( 3 ) == 255,
          "RGBA and dimensions must survive decoding" );

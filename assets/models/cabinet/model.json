@@ -2,8 +2,8 @@
   "geometry": "cabinet.glb",
   "materials": {
     "cabinet-front": {
-      "primaryColorTexture": "../../shared_textures/cabinet-front-color.png",
-      "primaryNormalTexture": "../../shared_textures/cabinet-front-normal.png",
+      "primaryColorTexture": "cabinet-front-color.png",
+      "primaryNormalTexture": "cabinet-front-normal.png",
       "textureContentSize": [
         256,
         512
@@ -11,13 +11,13 @@
       "primaryNormalScale": 0.75
     },
     "metal": {
-      "primaryColorTexture": "../../shared_textures/metal-color.png",
-      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "primaryColorTexture": "metal-color.png",
+      "primaryNormalTexture": "metal-normal.png",
       "keyLightSpecularStrength": 0.32
     },
     "wood": {
-      "primaryColorTexture": "../../shared_textures/wood-color.png",
-      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "wood-color.png",
+      "primaryNormalTexture": "wood-normal.png"
     }
   }
 }

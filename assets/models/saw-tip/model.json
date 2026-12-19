@@ -2,8 +2,8 @@
   "geometry": "saw-tip.glb",
   "materials": {
     "metal": {
-      "primaryColorTexture": "../../shared_textures/metal-color.png",
-      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "primaryColorTexture": "metal-color.png",
+      "primaryNormalTexture": "metal-normal.png",
       "keyLightSpecularStrength": 0.32
     }
   }

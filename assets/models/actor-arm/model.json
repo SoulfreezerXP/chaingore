@@ -2,8 +2,8 @@
   "geometry": "actor-arm.glb",
   "materials": {
     "cloth": {
-      "primaryColorTexture": "../../shared_textures/cloth-color.png",
-      "primaryNormalTexture": "../../shared_textures/cloth-normal.png"
+      "primaryColorTexture": "cloth-color.png",
+      "primaryNormalTexture": "cloth-normal.png"
     }
   }
 }

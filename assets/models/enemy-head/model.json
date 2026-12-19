@@ -2,8 +2,8 @@
   "geometry": "enemy-head.glb",
   "materials": {
     "skin": {
-      "primaryColorTexture": "../../shared_textures/skin-color.png",
-      "primaryNormalTexture": "../../shared_textures/skin-normal.png"
+      "primaryColorTexture": "skin-color.png",
+      "primaryNormalTexture": "skin-normal.png"
     }
   }
 }

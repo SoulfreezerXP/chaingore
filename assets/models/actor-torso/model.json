@@ -2,12 +2,12 @@
   "geometry": "actor-torso.glb",
   "materials": {
     "cloth": {
-      "primaryColorTexture": "../../shared_textures/cloth-color.png",
-      "primaryNormalTexture": "../../shared_textures/cloth-normal.png"
+      "primaryColorTexture": "cloth-color.png",
+      "primaryNormalTexture": "cloth-normal.png"
     },
     "metal": {
-      "primaryColorTexture": "../../shared_textures/metal-color.png",
-      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "primaryColorTexture": "metal-color.png",
+      "primaryNormalTexture": "metal-normal.png",
       "keyLightSpecularStrength": 0.32
     }
   }

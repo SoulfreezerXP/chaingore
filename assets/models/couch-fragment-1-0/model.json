@@ -2,8 +2,8 @@
   "geometry": "couch-fragment-1-0.glb",
   "materials": {
     "sofa-front": {
-      "primaryColorTexture": "../../shared_textures/couch-front-color.png",
-      "primaryNormalTexture": "../../shared_textures/couch-front-normal.png",
+      "primaryColorTexture": "couch-front-color.png",
+      "primaryNormalTexture": "couch-front-normal.png",
       "textureContentSize": [
         144,
         26
