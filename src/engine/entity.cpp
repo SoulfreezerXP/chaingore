@@ -38,6 +38,20 @@ namespace engine
     return m_dimensions;
   }
 
+  auto Entity::isVisible() const -> bool
+  {
+    for ( const auto* entity = this; entity != nullptr;
+          entity = entity->m_parent )
+    {
+      if ( !entity->m_visible )
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   auto Entity::setPosition( glm::vec3 position ) -> void
   {
     m_position = position;
@@ -51,6 +65,11 @@ namespace engine
   auto Entity::setDimensions( glm::vec3 dimensions ) -> void
   {
     m_dimensions = dimensions;
+  }
+
+  auto Entity::setVisible( bool visible ) -> void
+  {
+    m_visible = visible;
   }
 
   Entity::~Entity()

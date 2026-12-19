@@ -26,10 +26,12 @@ namespace engine
     [[nodiscard]] auto position() const -> glm::vec3;
     [[nodiscard]] auto rotation() const -> glm::vec3;
     [[nodiscard]] auto dimensions() const -> glm::vec3;
+    [[nodiscard]] auto isVisible() const -> bool;
 
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::vec3 rotation ) -> void;
     auto setDimensions( glm::vec3 dimensions ) -> void;
+    auto setVisible( bool visible ) -> void;
 
     auto attachChild( Entity& child ) -> void;
     auto detachChild( Entity& child ) -> void;
@@ -43,6 +45,7 @@ namespace engine
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
+    bool m_visible{ true };
     Entity* m_parent{};
     std::unique_ptr< std::vector< Entity* > > m_children;
   };
