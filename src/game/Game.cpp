@@ -801,7 +801,7 @@ auto Game::loadAssets() -> bool
                .directory = "stool-fragment-0-5" },
       Package{ .key = Model::StoolFragment0_6,
                .directory = "stool-fragment-0-6" },
-      Package{ .key = Model::ImportedPlayer, .directory = "reference-player" },
+      Package{ .key = Model::ImportedPlayer, .directory = "tcm-player" },
       Package{ .key = Model::ImportedSaw, .directory = "imported-saw" } };
   static_assert( packages.size() == static_cast<std::size_t>( Model::Count ) );
   engine::Model3DLoader loader{ m_textures };
