@@ -97,21 +97,30 @@ auto loadMaterial( const nlohmann::json& definition,
   return true;
 }
 auto correctAxes( const nlohmann::json& metadata,
+                  const std::optional<StaticModelFit>& fit,
                   std::vector<ImportedPrimitive>& parts ) -> bool
 {
-  if ( !metadata.contains( "axisCorrection" ) ) return true;
-  const auto& values = metadata.at( "axisCorrection" );
-  if ( !values.is_array() || values.size() != 9U ) return false;
-  glm::mat3 correction{ 1.0F };
-  for ( int column = 0; column < 3; ++column )
-    for ( int row = 0; row < 3; ++row )
-    {
-      const auto& value = values.at( static_cast<std::size_t>( column ) * 3U +
-                                     static_cast<std::size_t>( row ) );
-      if ( !value.is_number() ) return false;
-      correction[ column ][ row ] = value.get<float>();
-      if ( !std::isfinite( correction[ column ][ row ] ) ) return false;
-    }
+  if ( !fit && !metadata.contains( "axisCorrection" ) ) return true;
+  glm::mat3 correction{ 1.F };
+  if ( fit )
+  {
+    if ( metadata.contains( "axisCorrection" ) ) return false;
+    correction = fit->axes;
+  }
+  else
+  {
+    const auto& values = metadata.at( "axisCorrection" );
+    if ( !values.is_array() || values.size() != 9U ) return false;
+    for ( int column = 0; column < 3; ++column )
+      for ( int row = 0; row < 3; ++row )
+      {
+        const auto& value = values.at( static_cast<std::size_t>( column ) * 3U +
+                                       static_cast<std::size_t>( row ) );
+        if ( !value.is_number() ) return false;
+        correction[ column ][ row ] = value.get<float>();
+        if ( !std::isfinite( correction[ column ][ row ] ) ) return false;
+      }
+  }
   const auto determinant = glm::determinant( correction );
   if ( !std::isfinite( determinant ) || std::abs( determinant ) < 1.e-8F )
     return false;
@@ -140,8 +149,26 @@ auto correctAxes( const nlohmann::json& metadata,
   }
   return true;
 }
+auto fitToGround( Model3D& model, float height ) -> bool
+{
+  if ( !model.bounds || !std::isfinite( height ) || height <= 0.F ) return false;
+  auto& bounds = *model.bounds;
+  const auto extent = bounds.maximum - bounds.minimum;
+  if ( extent.z <= 0.F ) return false;
+  const float scale = height / extent.z;
+  if ( !std::isfinite( scale ) || scale <= 0.F ) return false;
+  const glm::vec3 origin =
+      bounds.minimum + glm::vec3{ extent.x * .5F, extent.y * .5F, 0.F };
+  for ( auto& mesh : model.meshes )
+    for ( auto& vertex : mesh.geometry.vertices )
+      vertex.position = ( vertex.position - origin ) * scale;
+  bounds.minimum = ( bounds.minimum - origin ) * scale;
+  bounds.maximum = ( bounds.maximum - origin ) * scale;
+  return true;
+}
 }  // namespace
-auto Model3DLoader::load( const std::string& directory, std::size_t id )
+auto Model3DLoader::load( const std::string& directory, std::size_t id,
+                          const std::optional<StaticModelFit>& fit )
     -> ModelRef
 {
   const std::filesystem::path folder{ directory };
@@ -159,8 +186,9 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id )
   auto parts =
       geometry == "quad" ? quad() : loadGLB( path.c_str(), m_textures, &skeleton );
   // A skinned asset must use the canonical engine axes for both mesh and rig.
-  if ( parts.empty() || ( !skeleton.joints.empty() && metadata.contains( "axisCorrection" ) ) ||
-       !correctAxes( metadata, parts ) )
+  if ( parts.empty() || ( !skeleton.joints.empty() &&
+                         ( fit || metadata.contains( "axisCorrection" ) ) ) ||
+       !correctAxes( metadata, fit, parts ) )
   {
     std::cerr << "Invalid geometry: " << path << '\n';
     return {};
@@ -200,6 +228,7 @@ auto Model3DLoader::load( const std::string& directory, std::size_t id )
     model.meshes.push_back( { .geometry = std::move( part.geometry ),
                               .material = std::move( material ) } );
   }
+  if ( fit && !fitToGround( model, fit->height ) ) return {};
   std::cout << "GLB loaded: " << path << " (" << model.meshes.size()
             << " primitives)\n";
   return std::make_shared<const Model3D>( std::move( model ) );

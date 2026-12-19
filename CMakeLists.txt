@@ -163,9 +163,12 @@ target_compile_options(static-mesh-tests PRIVATE -Wall -Wextra -Wpedantic -Werro
 # Match the game's existing memory growth policy without changing its flags.
 target_link_options(static-mesh-tests PRIVATE -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 --use-port=libpng
   "SHELL:--preload-file \"${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures@/fixtures\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player@/chaingore-player\""
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player@/reference-player\"")
 file(GLOB_RECURSE STATIC_MESH_FIXTURES "${CMAKE_CURRENT_BINARY_DIR}/static-mesh-fixtures/*")
 set_property(TARGET static-mesh-tests APPEND PROPERTY LINK_DEPENDS ${STATIC_MESH_FIXTURES}
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player/player.glb"
+  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/chaingore-player/model.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/player.glb"
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/reference-player/model.json")
 
