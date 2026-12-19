@@ -16,7 +16,8 @@ namespace game
     engine::Event event{};
     while ( eventQueue.pop( event ) )
     {
-      if ( event.m_key == engine::Key::Escape && event.m_pressed )
+      if ( event.m_key == engine::Key::Escape &&
+           event.m_action == engine::KeyAction::Pressed )
       {
         m_engine->terminate();
       }

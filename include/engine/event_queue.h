@@ -28,10 +28,16 @@ namespace engine
     ReleaseAll
   };
 
+  enum class KeyAction : std::uint8_t
+  {
+    Released,
+    Pressed
+  };
+
   struct Event
   {
     Key m_key{};
-    bool m_pressed{};
+    KeyAction m_action{ KeyAction::Released };
   };
 
   class EventQueue

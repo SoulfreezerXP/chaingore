@@ -15,7 +15,7 @@ namespace engine
     auto process( InputQueue& input, EventQueue& events ) -> void;
 
   private:
-    std::map<Key, bool> m_realKeyStates;
-    std::map<Key, bool> m_virtualKeyStates;
+    std::map<Key, KeyAction> m_realKeyStates;
+    std::map<Key, KeyAction> m_virtualKeyStates;
   };
 }  // namespace engine

@@ -1,5 +1,6 @@
 #include "engine/input_processor.h"
 
+#include <map>
 #include <optional>
 
 #include "engine/event_queue.h"
@@ -8,6 +9,13 @@ namespace engine
 {
   namespace
   {
+    auto hasKeyState( const std::map<Key, KeyAction>& states, Key key,
+                      KeyAction action ) -> bool
+    {
+      const auto it = states.find( key );
+      return it != states.end() && it->second == action;
+    }
+
     auto opposite( Key key ) -> std::optional<Key>
     {
       switch ( key )
@@ -63,25 +71,27 @@ namespace engine
         continue;
       }
 
-      m_realKeyStates[ event.m_key ] = event.m_pressed;
-      if ( m_virtualKeyStates[ event.m_key ] == event.m_pressed )
+      m_realKeyStates[ event.m_key ] = event.m_action;
+      if ( hasKeyState( m_virtualKeyStates, event.m_key, event.m_action ) )
       {
         continue;
       }
 
-      if ( event.m_pressed && m_virtualKeyStates[ *other ] )
+      if ( event.m_action == KeyAction::Pressed &&
+           hasKeyState( m_realKeyStates, *other, KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_pressed = false } );
-        m_virtualKeyStates[ *other ] = false;
+        events.push( { .m_key = *other, .m_action = KeyAction::Released } );
+        m_virtualKeyStates[ *other ] = KeyAction::Released;
       }
 
       events.push( event );
-      m_virtualKeyStates[ event.m_key ] = event.m_pressed;
+      m_virtualKeyStates[ event.m_key ] = event.m_action;
 
-      if ( !event.m_pressed && m_realKeyStates[ *other ] )
+      if ( event.m_action == KeyAction::Released &&
+           hasKeyState( m_realKeyStates, *other, KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_pressed = true } );
-        m_virtualKeyStates[ *other ] = true;
+        events.push( { .m_key = *other, .m_action = KeyAction::Pressed } );
+        m_virtualKeyStates[ *other ] = KeyAction::Pressed;
       }
     }
   }

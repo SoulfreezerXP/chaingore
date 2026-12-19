@@ -45,7 +45,9 @@ namespace engine::Platform
           {
             static_cast<InputQueue*>( data )->push(
                 { .m_key = key,
-                  .m_pressed = eventType == EMSCRIPTEN_EVENT_KEYDOWN } );
+                  .m_action = eventType == EMSCRIPTEN_EVENT_KEYDOWN
+                                  ? KeyAction::Pressed
+                                  : KeyAction::Released } );
           }
           return true;
         }
