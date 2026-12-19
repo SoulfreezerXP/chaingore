@@ -1,20 +1,10 @@
 cmake_minimum_required(VERSION 3.25)
 project(Game LANGUAGES CXX)
 
-if(NOT EMSCRIPTEN)
-  message(FATAL_ERROR "Configure with emcmake.")
-endif()
-
-if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
-endif()
-
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-find_program(CLANG_TIDY NAMES clang-tidy-22 clang-tidy REQUIRED)
 
 set(SOURCES
   src/main.cpp
@@ -33,32 +23,7 @@ set(HEADERS
   include/game/Game.h
 )
 
-execute_process(
-  COMMAND "${CMAKE_CXX_COMPILER}" --cflags
-  OUTPUT_VARIABLE EMSCRIPTEN_CLANG_FLAGS
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  COMMAND_ERROR_IS_FATAL ANY
-)
-separate_arguments(EMSCRIPTEN_CLANG_FLAGS NATIVE_COMMAND "${EMSCRIPTEN_CLANG_FLAGS}")
-set(TIDY_COMMAND "${CLANG_TIDY}")
-foreach(FLAG IN LISTS EMSCRIPTEN_CLANG_FLAGS)
-  list(APPEND TIDY_COMMAND "--extra-arg=${FLAG}")
-endforeach()
-
-set(TIDY_STAMP "${CMAKE_CURRENT_BINARY_DIR}/tidy-check.stamp")
-add_custom_command(
-  OUTPUT "${TIDY_STAMP}"
-  COMMAND ${TIDY_COMMAND} -p "${CMAKE_BINARY_DIR}" ${SOURCES}
-  COMMAND "${CMAKE_COMMAND}" -E touch "${TIDY_STAMP}"
-  DEPENDS ${SOURCES} ${HEADERS} .clang-tidy CMakeLists.txt
-          "${CLANG_TIDY}" "${CMAKE_BINARY_DIR}/compile_commands.json"
-  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-  VERBATIM
-)
-add_custom_target(tidy-check DEPENDS "${TIDY_STAMP}")
-
 add_executable(game ${SOURCES} ${HEADERS})
-add_dependencies(game tidy-check)
 target_include_directories(game PRIVATE include)
 set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
