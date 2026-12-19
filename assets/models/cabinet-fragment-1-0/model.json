@@ -2,13 +2,17 @@
   "geometry": "cabinet-fragment-1-0.glb",
   "materials": {
     "cabinet-front": {
-      "primaryColorTexture": "cabinet-front-color.png",
-      "primaryNormalTexture": "cabinet-front-normal.png",
-      "textureContentSize": [
-        256,
-        512
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "cabinet-front-color.png",
+          "normalTexture": "cabinet-front-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            256,
+            512
+          ]
+        }
+      ]
     }
   }
 }

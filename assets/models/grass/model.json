@@ -2,11 +2,15 @@
   "geometry": "grass.glb",
   "materials": {
     "foliage": {
-      "primaryColorTexture": "foliage-color.png",
-      "primaryNormalTexture": "foliage-normal.png",
-      "primaryNormalScale": 0.7,
       "keyLightSpecularStrength": 0.008,
-      "pointLightSpecularStrength": 0.012
+      "pointLightSpecularStrength": 0.012,
+      "layers": [
+        {
+          "colorTexture": "foliage-color.png",
+          "normalTexture": "foliage-normal.png",
+          "normalScale": 0.7
+        }
+      ]
     }
   }
 }

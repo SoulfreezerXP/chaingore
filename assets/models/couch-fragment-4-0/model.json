@@ -2,13 +2,17 @@
   "geometry": "couch-fragment-4-0.glb",
   "materials": {
     "sofa-arm": {
-      "primaryColorTexture": "couch-arm-side-color.png",
-      "primaryNormalTexture": "couch-arm-side-normal.png",
-      "textureContentSize": [
-        64,
-        32
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-arm-side-color.png",
+          "normalTexture": "couch-arm-side-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            64,
+            32
+          ]
+        }
+      ]
     }
   }
 }

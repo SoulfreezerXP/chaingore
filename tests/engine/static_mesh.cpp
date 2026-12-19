@@ -75,12 +75,12 @@ auto main() -> int
          "Supplied normals must be preserved" );
   check( vertex.uv == glm::vec2{ .25F, .25F },
          "Existing UV convention must be preserved" );
-  check( near( complete.front().material.baseColorFactor.r, .2F ),
+  check( near( complete.front().material.color.r, .2F ),
          "Base color factor must be preserved" );
 
   const auto material = engine::loadGLB( "/fixtures/material.glb", store );
   check( material.size() == 1 &&
-             near( material.front().material.baseColorFactor.b, .6F ) &&
+             near( material.front().material.color.b, .6F ) &&
              !material.front().geometry.hasVertexColors,
          "Material-only color must load" );
   check( engine::loadGLB( "/fixtures/missing.glb", store ).empty(),
@@ -93,9 +93,9 @@ auto main() -> int
   const auto cabinet = loader.load( "/fixtures/models/cabinet", 2 );
   check( chair && table && cabinet, "Model manifests must load" );
   const auto shared = store.find( "/fixtures/shared_textures/wood.png" );
-  const auto chairTexture = chair->meshes.front().material.primaryColorTexture;
-  const auto tableTexture = table->meshes.front().material.primaryColorTexture;
-  const auto local = cabinet->meshes.front().material.primaryColorTexture;
+  const auto chairTexture = chair->meshes.front().material.layers.front().colorTexture;
+  const auto tableTexture = table->meshes.front().material.layers.front().colorTexture;
+  const auto local = cabinet->meshes.front().material.layers.front().colorTexture;
   check( shared && chairTexture && tableTexture && local &&
              chairTexture->pixels() == tableTexture->pixels() &&
              chairTexture->id() != tableTexture->id() &&
@@ -121,9 +121,9 @@ auto main() -> int
          "Both GLBs load via model manifests" );
   const auto& mesh = embedded->meshes.front();
   const auto& mat = mesh.material;
-  check( mat.primaryColorTexture && mat.primaryNormalTexture && mat.primaryColorTexture->pixels() == shared->pixels() &&
-             mat.primaryColorTexture != shared && mat.primaryNormalTexture != local &&
-             mat.primaryNormalTexture->pixels()[ 2 ] == 255 &&
+  check( mat.layers.front().colorTexture && mat.layers.front().normalTexture && mat.layers.front().colorTexture->pixels() == shared->pixels() &&
+             mat.layers.front().colorTexture != shared && mat.layers.front().normalTexture != local &&
+             mat.layers.front().normalTexture->pixels()[ 2 ] == 255 &&
              mat.alphaMode == engine::AlphaMode::Mask &&
              near( mat.alphaCutoff, .35F ) && mesh.geometry.hasVertexColors,
          "Embedded PNG, external normal map, mask and color" );
@@ -136,6 +136,30 @@ auto main() -> int
              store.loadPNG( "/fixtures/models/../shared_textures/wood.png" ) ==
                  shared,
          "Normalized path and invalid IDs" );
+  const auto layered = loader.load( "/fixtures/models/layered", 5 );
+  check( layered && layered->meshes.size() == 1, "Layered model must load" );
+  const auto& layeredMaterial = layered->meshes.front().material;
+  check( layeredMaterial.layers.size() == 2 &&
+             near( layeredMaterial.color.r, .2F ) &&
+             near( layeredMaterial.color.a, .8F ),
+         "Material color and ordered layers must survive import" );
+  const auto& firstLayer = layeredMaterial.layers.front();
+  const auto& nextLayer = layeredMaterial.layers.at( 1 );
+  check( firstLayer.colorTexture && nextLayer.colorTexture &&
+             firstLayer.colorTexture->id() != nextLayer.colorTexture->id() &&
+             firstLayer.normalTexture &&
+             firstLayer.normalTexture == nextLayer.normalTexture &&
+             nextLayer.blendMaskTexture &&
+             nextLayer.blendMaskTexture->pixels().at( 0 ) == 64 &&
+             near( nextLayer.normalScale, .5F ) &&
+             near( nextLayer.blendWeight, .75F ),
+         "Layer textures, shared model-local image and blend parameters" );
+  check( nextLayer.textureMapping.projection == engine::TextureProjection::Ground &&
+             near( nextLayer.textureMapping.frequency, .25F ) &&
+             nextLayer.blendMaskMapping.projection == engine::TextureProjection::World &&
+             near( nextLayer.blendMaskMapping.uvTransform.w, .2F ) &&
+             nextLayer.blendMaskMapping.clampU && nextLayer.blendMaskMapping.clampV,
+         "Independent texture and mask mapping" );
   engine::GameObject first;
   engine::GameObject second;
   const auto layout = std::make_shared<const engine::FragmentLayout>(

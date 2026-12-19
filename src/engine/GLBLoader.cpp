@@ -56,7 +56,7 @@ struct Import
   TextureStore& textures;
 };
 auto imageResource( const Import& source, const cgltf_texture_view& view,
-                    TextureRef& target, Material& material ) -> bool
+                    TextureRef& target, TextureMapping& mapping ) -> bool
 {
   if ( view.texture == nullptr ) return true;
   if ( view.texcoord != 0 || view.has_transform ) return false;
@@ -67,8 +67,8 @@ auto imageResource( const Import& source, const cgltf_texture_view& view,
     if ( sampler->wrap_s == cgltf_wrap_mode_mirrored_repeat ||
          sampler->wrap_t == cgltf_wrap_mode_mirrored_repeat )
       return false;
-    material.clampU = sampler->wrap_s == cgltf_wrap_mode_clamp_to_edge;
-    material.clampV = sampler->wrap_t == cgltf_wrap_mode_clamp_to_edge;
+    mapping.clampU = sampler->wrap_s == cgltf_wrap_mode_clamp_to_edge;
+    mapping.clampV = sampler->wrap_t == cgltf_wrap_mode_clamp_to_edge;
   }
   if ( const auto* buffer = image->buffer_view )
   {
@@ -151,14 +151,14 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
     if ( skin && material.alphaMode == AlphaMode::Blend ) return false;
     const auto& pbr = mat->pbr_metallic_roughness;
     if ( mat->has_pbr_metallic_roughness )
-      material.baseColorFactor = glm::make_vec4( pbr.base_color_factor );
+      material.color = glm::make_vec4( pbr.base_color_factor );
     if ( mat->normal_texture.texture )
-      material.primaryNormalScale = mat->normal_texture.scale;
-    if ( !imageResource( source, pbr.base_color_texture, material.primaryColorTexture,
-                         material ) ||
-         !imageResource( source, mat->normal_texture, material.primaryNormalTexture,
-                         material ) ||
-         ( !uvs && ( material.primaryColorTexture || material.primaryNormalTexture ) ) )
+      material.layers.front().normalScale = mat->normal_texture.scale;
+    if ( !imageResource( source, pbr.base_color_texture, material.layers.front().colorTexture,
+                         material.layers.front().textureMapping ) ||
+         !imageResource( source, mat->normal_texture, material.layers.front().normalTexture,
+                         material.layers.front().textureMapping ) ||
+         ( !uvs && ( material.layers.front().colorTexture || material.layers.front().normalTexture ) ) )
     {
       std::cerr << "Expected PNG and TEXCOORD_0 without texture transforms: "
                 << source.path << '\n';

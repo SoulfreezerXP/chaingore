@@ -2,9 +2,13 @@
   "geometry": "saw-tooth.glb",
   "materials": {
     "metal": {
-      "primaryColorTexture": "metal-color.png",
-      "primaryNormalTexture": "metal-normal.png",
-      "keyLightSpecularStrength": 0.32
+      "keyLightSpecularStrength": 0.32,
+      "layers": [
+        {
+          "colorTexture": "metal-color.png",
+          "normalTexture": "metal-normal.png"
+        }
+      ]
     }
   }
 }

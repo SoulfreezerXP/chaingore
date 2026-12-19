@@ -2,13 +2,17 @@
   "geometry": "couch-fragment-1-0.glb",
   "materials": {
     "sofa-front": {
-      "primaryColorTexture": "couch-front-color.png",
-      "primaryNormalTexture": "couch-front-normal.png",
-      "textureContentSize": [
-        144,
-        26
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-front-color.png",
+          "normalTexture": "couch-front-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            144,
+            26
+          ]
+        }
+      ]
     }
   }
 }

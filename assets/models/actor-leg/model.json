@@ -2,8 +2,12 @@
   "geometry": "actor-leg.glb",
   "materials": {
     "cloth": {
-      "primaryColorTexture": "cloth-color.png",
-      "primaryNormalTexture": "cloth-normal.png"
+      "layers": [
+        {
+          "colorTexture": "cloth-color.png",
+          "normalTexture": "cloth-normal.png"
+        }
+      ]
     }
   }
 }

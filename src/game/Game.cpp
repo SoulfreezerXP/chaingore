@@ -613,13 +613,13 @@ auto Game::loadSurfaces() -> bool
     engine::Material material;
     material.alphaMode = engine::AlphaMode::Mask;
     material.alphaCutoff = .035F;
-    material.primaryColorTexture = m_textures.loadPNG( prefix + "-color.png" );
+    material.layers.front().colorTexture = m_textures.loadPNG( prefix + "-color.png" );
     const auto normal = prefix + "-normal.png";
-    material.primaryNormalTexture = m_textures.find( normal );
-    if ( !material.primaryNormalTexture )
-      material.primaryNormalTexture =
+    material.layers.front().normalTexture = m_textures.find( normal );
+    if ( !material.layers.front().normalTexture )
+      material.layers.front().normalTexture =
           m_textures.find( "/assets/shared_textures/flat-normal.png" );
-    if ( !material.primaryColorTexture || !material.primaryNormalTexture )
+    if ( !material.layers.front().colorTexture || !material.layers.front().normalTexture )
     {
       std::cerr << "Cannot load surface material " << name << '\n';
       return false;
@@ -633,49 +633,56 @@ auto Game::loadSurfaces() -> bool
   for ( std::size_t i = 0; i < sources.size(); ++i )
     m_surfaces.at( 40 + i ) = sources.at( i );
   auto& ground = m_surfaces.at( 5 );
-  ground.textureProjection = TextureProjection::Ground;
-  ground.textureFrequency = .25F;
+  ground.layers.front().textureMapping.projection = TextureProjection::Ground;
+  ground.layers.front().textureMapping.frequency = .25F;
   ground.renderTechnique = RenderTechnique::Terrain;
-  ground.secondaryColorTexture = sources.at( 25 ).primaryColorTexture;
-  ground.secondaryNormalTexture = sources.at( 25 ).primaryNormalTexture;
-  ground.blendMaskTexture = sources.at( 27 ).primaryColorTexture;
-  ground.blendMaskMapping = { 25.F, 25.F, 50.F, 50.F };
+  ground.layers.push_back( sources.at( 25 ).layers.front() );
+  auto& soil = ground.layers.at( 1 );
+  soil.textureMapping = ground.layers.front().textureMapping;
+  soil.blendMaskTexture = sources.at( 27 ).layers.front().colorTexture;
+  soil.blendMaskMapping.projection = TextureProjection::Ground;
+  soil.blendMaskMapping.uvTransform = { .5F, .5F, .02F, .02F };
+  soil.blendMaskMapping.clampU = true;
+  soil.blendMaskMapping.clampV = true;
   ground.terrainBlendFade = { 17.F, 25.F };
-  ground.secondaryNormalScale = .55F;
-  ground.primaryNormalScale = .55F;
+  soil.normalScale = .55F;
+  ground.layers.front().normalScale = .55F;
   ground.keyLightSpecularStrength = .008F;
   ground.pointLightSpecularStrength = .012F;
-  m_surfaces.at( 6 ).textureProjection = TextureProjection::Ground;
-  m_surfaces.at( 6 ).textureFrequency = .65F;
+  m_surfaces.at( 6 ).layers.front().textureMapping.projection = TextureProjection::Ground;
+  m_surfaces.at( 6 ).layers.front().textureMapping.frequency = .65F;
   m_surfaces.at( 29 ) = sources.at( 1 );
   auto& wall = m_surfaces.at( 29 );
   wall.renderTechnique = RenderTechnique::VerticalBlend;
-  wall.secondaryColorTexture = sources.at( 26 ).primaryColorTexture;
-  wall.secondaryNormalTexture = sources.at( 26 ).primaryNormalTexture;
-  wall.blendMaskTexture = sources.at( 28 ).primaryColorTexture;
-  wall.blendMaskMapping = { 0, 0, .75F * 7.F, 2.8F };
-  wall.secondaryNormalScale = .7F;
+  wall.layers.push_back( sources.at( 26 ).layers.front() );
+  auto& plaster = wall.layers.at( 1 );
+  plaster.blendMaskTexture = sources.at( 28 ).layers.front().colorTexture;
+  plaster.blendMaskMapping.projection = TextureProjection::World;
+  plaster.blendMaskMapping.uvTransform = { 0.F, 0.F, 1.F / 7.F, 1.F / 2.8F };
+  plaster.blendMaskMapping.clampV = true;
+  plaster.normalScale = .7F;
   m_surfaces.at( 38 ) = sources.at( 30 );
   m_surfaces.at( 39 ) = sources.at( 31 );
   for ( auto id : { 1U, 29U, 38U } )
   {
     auto& mat = m_surfaces.at( id );
-    mat.textureProjection = TextureProjection::World;
-    mat.textureFrequency = .75F;
-    mat.primaryNormalScale = 1.15F;
+    mat.layers.front().textureMapping.projection = TextureProjection::World;
+    mat.layers.front().textureMapping.frequency = .75F;
+    mat.layers.front().normalScale = 1.15F;
   }
+  plaster.textureMapping = wall.layers.front().textureMapping;
   for ( auto id : { 2U, 8U, 14U } )
   {
     auto& mat = m_surfaces.at( id );
-    mat.textureProjection = TextureProjection::Scaled;
-    mat.textureFrequency = .70F;
+    mat.layers.front().textureMapping.projection = TextureProjection::Scaled;
+    mat.layers.front().textureMapping.frequency = .70F;
   }
   for ( auto id : { 7U, 16U, 39U } )
   {
     auto& mat = m_surfaces.at( id );
     mat.sideMaterialId = 14U;
-    mat.primaryNormalScale = 1.35F;
-    mat.uvTransform = { .5F / 512, .5F / 512, 511.F / 512, 267.F / 512 };
+    mat.layers.front().normalScale = 1.35F;
+    mat.layers.front().textureMapping.uvTransform = { .5F / 512, .5F / 512, 511.F / 512, 267.F / 512 };
   }
   for ( auto id : { 9U, 10U, 11U, 12U } )
     m_surfaces.at( id ).renderTechnique = RenderTechnique::Stain;
@@ -684,7 +691,7 @@ auto Game::loadSurfaces() -> bool
   {
     auto& mat = m_surfaces.at( 30 + i );
     mat = sources.at( 29 );
-    mat.uvTransform = { ( 8.5F + 256 * static_cast<float>( i % 2 ) ) / 512,
+    mat.layers.front().textureMapping.uvTransform = { ( 8.5F + 256 * static_cast<float>( i % 2 ) ) / 512,
                ( 8.5F + 256 * ( i < 2U ? 0.F : 1.F ) ) / 512, 239.F / 512,
                239.F / 512 };
   }

@@ -84,10 +84,10 @@ for name in ("chair", "table", "cabinet"):
     directory = root / "models" / name
     directory.mkdir(parents=True, exist_ok=True)
     png(directory / "wood.png", (50, 90, 120, 128))
-    manifest = {"geometry": "quad", "primaryColorTexture": "wood.png"}
+    manifest = {"geometry": "quad", "layers": [{"colorTexture": "wood.png"}]}
     if name == "cabinet":
         png(directory / "texture.png", (50, 90, 120, 255))
-        manifest["primaryColorTexture"] = "texture.png"
+        manifest["layers"][0]["colorTexture"] = "texture.png"
         manifest["axisCorrection"] = [-1, 0, 0, 0, 1, 0, 0, 0, 1]
     (directory / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -97,3 +97,23 @@ make(directory / "sample.glb", normals=True, uvs=True, colors=True, material=Tru
      embedded=(root / "shared_textures" / "wood.png").read_bytes())
 (directory / "model.json").write_text('{"geometry":"sample.glb"}')
 (root / "model.json").write_text('{"geometry":"position.glb"}')
+
+# Two ordered layers, independent mapping and a material-wide color override.
+directory = root / "models" / "layered"
+png(directory / "grass.png", (10, 200, 30, 255))
+png(directory / "soil.png", (120, 60, 30, 255))
+png(directory / "normal.png", (128, 128, 255, 255))
+png(directory / "mask.png", (64, 0, 0, 255))
+manifest = {
+    "geometry": "quad",
+    "color": [0.2, 0.4, 0.6, 0.8],
+    "layers": [
+        {"colorTexture": "grass.png", "normalTexture": "normal.png"},
+        {"colorTexture": "soil.png", "normalTexture": "normal.png",
+         "normalScale": 0.5, "blendMaskTexture": "mask.png", "blendWeight": 0.75,
+         "textureMapping": {"projection": "ground", "frequency": 0.25},
+         "blendMaskMapping": {"projection": "world", "uvTransform": [0, 0, 0.1, 0.2],
+                              "clampU": True, "clampV": True}}
+    ]
+}
+(directory / "model.json").write_text(json.dumps(manifest), encoding="utf-8")

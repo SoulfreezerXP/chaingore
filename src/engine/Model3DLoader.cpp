@@ -43,57 +43,125 @@ auto resolve( const std::filesystem::path& directory,
 {
   return ( directory / filename ).lexically_normal().generic_string();
 }
+auto readNumber( const nlohmann::json& definition, const char* key,
+                 float& value ) -> bool
+{
+  if ( !definition.contains( key ) ) return true;
+  if ( !definition.at( key ).is_number() ) return false;
+  value = definition.at( key ).get<float>();
+  return std::isfinite( value );
+}
+auto readVector( const nlohmann::json& values, glm::vec4& target ) -> bool
+{
+  if ( !values.is_array() || values.size() != 4U ) return false;
+  for ( int i = 0; i < 4; ++i )
+  {
+    const auto& value = values.at( static_cast<std::size_t>( i ) );
+    if ( !value.is_number() ) return false;
+    target[i] = value.get<float>();
+    if ( !std::isfinite( target[i] ) ) return false;
+  }
+  return true;
+}
+auto loadMapping( const nlohmann::json& definition, TextureMapping& mapping ) -> bool
+{
+  if ( !definition.is_object() ) return false;
+  if ( definition.contains( "projection" ) )
+  {
+    if ( !definition.at( "projection" ).is_string() ) return false;
+    const auto name = definition.at( "projection" ).get<std::string>();
+    if ( name == "mesh" ) mapping.projection = TextureProjection::Mesh;
+    else if ( name == "world" ) mapping.projection = TextureProjection::World;
+    else if ( name == "ground" ) mapping.projection = TextureProjection::Ground;
+    else if ( name == "scaled" ) mapping.projection = TextureProjection::Scaled;
+    else return false;
+  }
+  if ( !readNumber( definition, "frequency", mapping.frequency ) ||
+       mapping.frequency <= 0.F ) return false;
+  if ( definition.contains( "uvTransform" ) &&
+       !readVector( definition.at( "uvTransform" ), mapping.uvTransform ) )
+    return false;
+  for ( const auto* key : { "clampU", "clampV" } )
+    if ( definition.contains( key ) && !definition.at( key ).is_boolean() )
+      return false;
+  mapping.clampU = definition.value( "clampU", mapping.clampU );
+  mapping.clampV = definition.value( "clampV", mapping.clampV );
+  return true;
+}
+auto loadLayer( const nlohmann::json& definition,
+                const std::filesystem::path& directory, TextureStore& store,
+                MaterialLayer& layer ) -> bool
+{
+  if ( !definition.is_object() ) return false;
+  for ( const auto* key : { "colorTexture", "normalTexture", "blendMaskTexture" } )
+  {
+    if ( !definition.contains( key ) ) continue;
+    auto* target = &layer.colorTexture;
+    if ( std::string_view{ key } == "normalTexture" ) target = &layer.normalTexture;
+    if ( std::string_view{ key } == "blendMaskTexture" ) target = &layer.blendMaskTexture;
+    if ( definition.at( key ).is_null() )
+    {
+      target->reset();
+      continue;
+    }
+    if ( !definition.at( key ).is_string() ) return false;
+    *target = store.loadPNG(
+        resolve( directory, definition.at( key ).get<std::string>() ) );
+    if ( !*target ) return false;
+  }
+  if ( !readNumber( definition, "normalScale", layer.normalScale ) ||
+       !readNumber( definition, "blendWeight", layer.blendWeight ) ||
+       layer.normalScale < 0.F || layer.blendWeight < 0.F ||
+       layer.blendWeight > 1.F ) return false;
+  if ( definition.contains( "textureMapping" ) &&
+       !loadMapping( definition.at( "textureMapping" ), layer.textureMapping ) )
+    return false;
+  if ( definition.contains( "blendMaskMapping" ) &&
+       !loadMapping( definition.at( "blendMaskMapping" ), layer.blendMaskMapping ) )
+    return false;
+  if ( definition.contains( "textureContentSize" ) )
+  {
+    const auto& size = definition.at( "textureContentSize" );
+    if ( !layer.colorTexture || !size.is_array() || size.size() != 2 ||
+         !size.at( 0 ).is_number_unsigned() ||
+         !size.at( 1 ).is_number_unsigned() )
+      return false;
+    const auto w = static_cast<float>( layer.colorTexture->width() );
+    const auto h = static_cast<float>( layer.colorTexture->height() );
+    const auto x = size.at( 0 ).get<float>(), y = size.at( 1 ).get<float>();
+    if ( x < 1 || y < 1 || x > w || y > h ) return false;
+    layer.textureMapping.uvTransform = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
+  }
+  return true;
+}
 auto loadMaterial( const nlohmann::json& definition,
                    const std::filesystem::path& directory, TextureStore& store,
                    Material& material ) -> bool
 {
   if ( !definition.is_object() ) return false;
-  for ( const auto* key : { "primaryColorTexture", "primaryNormalTexture" } )
+  if ( definition.contains( "color" ) &&
+       !readVector( definition.at( "color" ), material.color ) ) return false;
+  if ( definition.contains( "layers" ) )
   {
-    if ( !definition.contains( key ) ) continue;
-    if ( !definition.at( key ).is_string() ) return false;
-    auto texture = store.loadPNG(
-        resolve( directory, definition.at( key ).get<std::string>() ) );
-    if ( !texture ) return false;
-    if ( std::string_view{ key } == "primaryColorTexture" )
-      material.primaryColorTexture = std::move( texture );
-    else
-      material.primaryNormalTexture = std::move( texture );
+    const auto& layers = definition.at( "layers" );
+    if ( !layers.is_array() || layers.empty() ) return false;
+    material.layers.resize( layers.size() );
+    for ( std::size_t i = 0; i < layers.size(); ++i )
+      if ( !loadLayer( layers.at( i ), directory, store, material.layers.at( i ) ) )
+        return false;
+    if ( material.layers.front().blendMaskTexture ||
+         material.layers.front().blendWeight != 1.F ) return false;
   }
-  for ( const auto* key : { "primaryNormalScale", "keyLightSpecularStrength", "pointLightSpecularStrength" } )
-    if ( definition.contains( key ) && !definition.at( key ).is_number() )
-      return false;
-  material.primaryNormalScale =
-      definition.value( "primaryNormalScale", material.primaryNormalScale );
-  material.keyLightSpecularStrength = definition.value( "keyLightSpecularStrength", material.keyLightSpecularStrength );
-  material.pointLightSpecularStrength = definition.value( "pointLightSpecularStrength", material.pointLightSpecularStrength );
-  if ( definition.contains( "textureContentSize" ) )
-  {
-    const auto& size = definition.at( "textureContentSize" );
-    if ( !material.primaryColorTexture || !size.is_array() || size.size() != 2 ||
-         !size.at( 0 ).is_number_unsigned() ||
-         !size.at( 1 ).is_number_unsigned() )
-      return false;
-    const auto w = static_cast<float>( material.primaryColorTexture->width() );
-    const auto h = static_cast<float>( material.primaryColorTexture->height() );
-    const auto x = size.at( 0 ).get<float>(), y = size.at( 1 ).get<float>();
-    if ( x < 1 || y < 1 || x > w || y > h ) return false;
-    material.uvTransform = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
-  }
-  if ( definition.contains( "alphaCutoff" ) )
-  {
-    if ( !definition.at( "alphaCutoff" ).is_number() ) return false;
-    material.alphaCutoff = definition.at( "alphaCutoff" ).get<float>();
-  }
+  if ( !readNumber( definition, "keyLightSpecularStrength", material.keyLightSpecularStrength ) ||
+       !readNumber( definition, "pointLightSpecularStrength", material.pointLightSpecularStrength ) ||
+       !readNumber( definition, "alphaCutoff", material.alphaCutoff ) ) return false;
   if ( !definition.contains( "alphaMode" ) ) return true;
   if ( !definition.at( "alphaMode" ).is_string() ) return false;
-  const auto alpha = definition.value( "alphaMode", std::string{ "opaque" } );
-  if ( alpha == "blend" )
-    material.alphaMode = AlphaMode::Blend;
-  else if ( alpha == "mask" )
-    material.alphaMode = AlphaMode::Mask;
-  else if ( alpha != "opaque" )
-    return false;
+  const auto alpha = definition.at( "alphaMode" ).get<std::string>();
+  if ( alpha == "blend" ) material.alphaMode = AlphaMode::Blend;
+  else if ( alpha == "mask" ) material.alphaMode = AlphaMode::Mask;
+  else if ( alpha == "opaque" ) material.alphaMode = AlphaMode::Opaque;
+  else return false;
   return true;
 }
 auto correctAxes( const nlohmann::json& metadata,

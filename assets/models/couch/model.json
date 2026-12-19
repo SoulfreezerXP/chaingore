@@ -2,44 +2,64 @@
   "geometry": "couch.glb",
   "materials": {
     "sofa-arm": {
-      "primaryColorTexture": "couch-arm-side-color.png",
-      "primaryNormalTexture": "couch-arm-side-normal.png",
-      "textureContentSize": [
-        64,
-        32
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-arm-side-color.png",
+          "normalTexture": "couch-arm-side-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            64,
+            32
+          ]
+        }
+      ]
     },
     "sofa-back": {
-      "primaryColorTexture": "couch-back-color.png",
-      "primaryNormalTexture": "couch-back-normal.png",
-      "textureContentSize": [
-        144,
-        52
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-back-color.png",
+          "normalTexture": "couch-back-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            144,
+            52
+          ]
+        }
+      ]
     },
     "sofa-front": {
-      "primaryColorTexture": "couch-front-color.png",
-      "primaryNormalTexture": "couch-front-normal.png",
-      "textureContentSize": [
-        144,
-        26
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-front-color.png",
+          "normalTexture": "couch-front-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            144,
+            26
+          ]
+        }
+      ]
     },
     "sofa-seat": {
-      "primaryColorTexture": "couch-seat-color.png",
-      "primaryNormalTexture": "couch-seat-normal.png",
-      "textureContentSize": [
-        144,
-        61
-      ],
-      "primaryNormalScale": 0.75
+      "layers": [
+        {
+          "colorTexture": "couch-seat-color.png",
+          "normalTexture": "couch-seat-normal.png",
+          "normalScale": 0.75,
+          "textureContentSize": [
+            144,
+            61
+          ]
+        }
+      ]
     },
     "wood": {
-      "primaryColorTexture": "wood-color.png",
-      "primaryNormalTexture": "wood-normal.png"
+      "layers": [
+        {
+          "colorTexture": "wood-color.png",
+          "normalTexture": "wood-normal.png"
+        }
+      ]
     }
   }
 }

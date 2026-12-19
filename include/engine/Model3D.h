@@ -40,33 +40,38 @@ enum class RenderTechnique : std::uint8_t
   Glass,
   Stain
 };
-struct Material
+// Logical image coordinates, independent of atlas placement.
+struct TextureMapping
 {
-  TextureRef primaryColorTexture;
-  TextureRef primaryNormalTexture;
-  // RGBA multiplier of the primary color, before surface blending.
-  glm::vec4 baseColorFactor{ 1.0F };
-  float alphaCutoff{ .5F };
-  glm::vec4 uvTransform{ 0, 0, 1, 1 };
-  TextureProjection textureProjection{};
-  RenderTechnique renderTechnique{};
-  float textureFrequency{ 1.F };
-  // The current shader uses separate strengths for key and point lights.
-  float keyLightSpecularStrength{ .075F };
-  float pointLightSpecularStrength{ .12F };
-  std::optional<MaterialID> sideMaterialId;
-  TextureRef secondaryColorTexture;
-  TextureRef secondaryNormalTexture;
-  TextureRef blendMaskTexture;
-  // Mapping parameters for the existing terrain/vertical blend techniques.
-  // XY: offset in source coordinates; ZW: span. Fade is in world units.
-  glm::vec4 blendMaskMapping{ 0, 0, 1, 1 };
-  glm::vec2 terrainBlendFade{ 0, 1 };
-  float secondaryNormalScale{ 1.F };
-  float primaryNormalScale{ 1.F };
+  TextureProjection projection{ TextureProjection::Mesh };
+  float frequency{ 1.F };
+  glm::vec4 uvTransform{ 0, 0, 1, 1 }; // offset.xy, scale.zw
   bool clampU{};
   bool clampV{};
+};
+struct MaterialLayer
+{
+  TextureRef colorTexture;
+  TextureRef normalTexture;
+  float normalScale{ 1.F };
+  TextureRef blendMaskTexture;
+  float blendWeight{ 1.F };
+  TextureMapping textureMapping;
+  TextureMapping blendMaskMapping;
+};
+struct Material
+{
+  glm::vec4 color{ 1.F };
+  // Layer zero defines coverage; later layers blend surface color and normals.
+  std::vector<MaterialLayer> layers{ MaterialLayer{} };
   AlphaMode alphaMode{ AlphaMode::Opaque };
+  float alphaCutoff{ .5F };
+  float keyLightSpecularStrength{ .075F };
+  float pointLightSpecularStrength{ .12F };
+  RenderTechnique renderTechnique{ RenderTechnique::Lit };
+  std::optional<MaterialID> sideMaterialId;
+  // Only used by the procedural terrain technique.
+  glm::vec2 terrainBlendFade{ 0, 1 };
 };
 struct ModelMesh
 {

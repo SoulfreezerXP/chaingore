@@ -2,8 +2,12 @@
   "geometry": "actor-hand.glb",
   "materials": {
     "skin": {
-      "primaryColorTexture": "skin-color.png",
-      "primaryNormalTexture": "skin-normal.png"
+      "layers": [
+        {
+          "colorTexture": "skin-color.png",
+          "normalTexture": "skin-normal.png"
+        }
+      ]
     }
   }
 }

@@ -66,22 +66,23 @@ private:
     Batch batch;
     const Material* material{};
   };
+  // GPU payload for the current two-layer backend. The CPU material has
+  // an ordered vector of layers; unsupported counts are reported, not truncated.
   struct Binding
   {
-    glm::vec4 layers{}, mapping{}, uvTransform{}, lighting{}, blend{};
-    glm::vec4 primaryColorRegion{}, primaryNormalRegion{}, baseColorFactor{}, wrap{};
-    glm::vec4 secondaryColorRegion{}, secondaryNormalRegion{}, blendMaskRegion{};
-    glm::vec4 blendMaskMapping{}, terrainBlendFade{};
+    glm::vec4 layer0{}, mapping0{}, transform0{}, lighting{}, layer1{};
+    glm::vec4 colorRegion0{}, normalRegion0{}, color{}, wrap0{};
+    glm::vec4 colorRegion1{}, normalRegion1{}, maskRegion1{}, maskTransform1{};
+    glm::vec4 terrainFade{}, mapping1{}, transform1{}, maskMapping1{};
   };
-  static_assert( sizeof( Binding ) == 14U * sizeof( glm::vec4 ) );
+  static_assert( sizeof( Binding ) == 17U * sizeof( glm::vec4 ) );
   struct MaterialBinding
   {
     Binding style;
     std::array<TextureAtlas::Region, 5> textures;
   };
-  // One RGBA32F texel per Binding field, two rows per material (primary/side).
-  // Groups retain their existing logical slots and compatible image arrays.
-  static constexpr GLsizei styleFields = 14;
+  // Two rows per material (main face and optional side face).
+  static constexpr GLsizei styleFields = 17;
   static constexpr std::size_t stylesPerGroup = 64;
   struct MaterialSlot
   {

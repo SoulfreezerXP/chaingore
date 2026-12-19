@@ -2,8 +2,12 @@
   "geometry": "couch-fragment-0-0.glb",
   "materials": {
     "wood": {
-      "primaryColorTexture": "wood-color.png",
-      "primaryNormalTexture": "wood-normal.png"
+      "layers": [
+        {
+          "colorTexture": "wood-color.png",
+          "normalTexture": "wood-normal.png"
+        }
+      ]
     }
   }
 }
