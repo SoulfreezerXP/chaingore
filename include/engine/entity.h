@@ -27,6 +27,10 @@ namespace engine
     [[nodiscard]] auto rotation() const -> glm::vec3;
     [[nodiscard]] auto dimensions() const -> glm::vec3;
 
+    auto setPosition( glm::vec3 position ) -> void;
+    auto setRotation( glm::vec3 rotation ) -> void;
+    auto setDimensions( glm::vec3 dimensions ) -> void;
+
     auto attachChild( Entity& child ) -> void;
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;

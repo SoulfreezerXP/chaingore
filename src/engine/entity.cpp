@@ -38,6 +38,21 @@ namespace engine
     return m_dimensions;
   }
 
+  auto Entity::setPosition( glm::vec3 position ) -> void
+  {
+    m_position = position;
+  }
+
+  auto Entity::setRotation( glm::vec3 rotation ) -> void
+  {
+    m_rotation = rotation;
+  }
+
+  auto Entity::setDimensions( glm::vec3 dimensions ) -> void
+  {
+    m_dimensions = dimensions;
+  }
+
   Entity::~Entity()
   {
     detachFromParent();
