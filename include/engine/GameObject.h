@@ -267,7 +267,7 @@ public:
     const auto& skeleton = *m_model->skeleton;
     const auto clip = skeleton.findClip( name );
     if ( !clip ) return;
-    if ( !m_animation ) m_animation.emplace();
+    if ( !m_animation ) m_animation = std::make_unique<AnimationPlayback>();
     m_animation->advance( skeleton, *clip, seconds, fadeSeconds, options );
   }
   [[nodiscard]] auto animationFinished() const -> bool
@@ -680,7 +680,8 @@ private:
   glm::vec4 m_tint{ 1, 1, 1, 0 };
   std::optional<PrimitiveVisual> m_primitive;
   ModelRef m_model;
-  std::optional<AnimationPlayback> m_animation;
+  // Allocate playback only when an object actually starts an animation.
+  std::unique_ptr<AnimationPlayback> m_animation;
   std::vector<CollisionShape> m_shapes;
   FragmentLayoutRef m_fragments;
   std::optional<DestructionLayer3D> m_destruction;

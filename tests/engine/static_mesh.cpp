@@ -342,6 +342,16 @@ auto main() -> int
   actor.advanceAnimation( "Idle_Loop", rig.clips.at( *idle ).duration, 0.F,
                           { .mode = engine::AnimationMode::Once } );
   check( actor.animationFinished(), "GameObject must expose one-shot completion" );
+  engine::GameObject movedActor;
+  movedActor = std::move( actor );
+  check( movedActor.animationFinished(), "Moving an object must preserve playback" );
+  movedActor.setModel( chair );
+  check( !movedActor.animationFinished(), "Replacing a model must release playback" );
+  queue.clear();
+  movedActor.submitVisual( queue, movedActor.localTransform() );
+  check( queue.models( chair->id ).size() == 1U &&
+             !queue.models( chair->id ).front().skinPose,
+         "Static replacement must not submit an animation pose" );
   std::cout
       << "CPU models, indexed geometry, textures, animation and instance state passed\n";
   return EXIT_SUCCESS;

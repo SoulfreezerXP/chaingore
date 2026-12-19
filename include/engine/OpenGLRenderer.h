@@ -107,7 +107,8 @@ private:
   GLuint m_boundMaterialTable{};
   std::size_t m_meshUploads{};
   auto initializeModel( ModelID id ) -> bool;
-  auto drawModels( const OpaqueInstances& instances, bool depth ) -> void;
+  auto drawModels( const OpaqueInstances& instances, bool depth,
+                   const std::vector<glm::mat4>*& uploadedPose ) -> void;
   [[nodiscard]] auto resolveMaterial( const Material& material )
       -> std::optional<MaterialBinding>;
   [[nodiscard]] auto materialSlot( const Material& material )

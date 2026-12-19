@@ -750,8 +750,8 @@ auto OpenGLRenderer::drawOrderedPrimitives( const Batch& batch,
   flush();
 }
 
-auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
-    -> void
+auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth,
+                                 const std::vector<glm::mat4>*& uploadedPose ) -> void
 {
   for ( std::size_t id = 0; id < batches.models.size(); ++id )
   {
@@ -784,9 +784,14 @@ auto OpenGLRenderer::drawModels( const OpaqueInstances& batches, bool depth )
         {
           if ( !instance.skinPose || instance.skinPose->empty() ||
                instance.skinPose->size() > 256U ) continue;
-          glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 4,
-                           static_cast<GLsizei>( instance.skinPose->size() ),
-                           GL_RGBA, GL_FLOAT, glm::value_ptr( instance.skinPose->front() ) );
+          // An immutable frame pose can serve multiple mesh parts and passes.
+          if ( uploadedPose != instance.skinPose.get() )
+          {
+            glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 4,
+                             static_cast<GLsizei>( instance.skinPose->size() ),
+                             GL_RGBA, GL_FLOAT, glm::value_ptr( instance.skinPose->front() ) );
+            uploadedPose = instance.skinPose.get();
+          }
           drawInstances( part.batch, std::span<const Instance>{ &instance, 1U }, style );
         }
         glUniform1i( enabled, 0 );
@@ -1002,6 +1007,8 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   const auto previousTextureUploads = m_textureAtlas.uploads();
   const auto previousMeshUploads = m_meshUploads;
   prepareTextures( renderQueue );
+  // Valid only during this render: the queue owns all submitted poses.
+  const std::vector<glm::mat4>* uploadedPose = nullptr;
 
   glUseProgram( m_depthProgram );
   glUniformMatrix4fv( m_depthMatrix, 1, GL_FALSE,
@@ -1010,11 +1017,11 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glPolygonOffset( 1.5F, 2.0F );
   drawPrimitiveBatches( m_box, renderQueue.boxes(), true );
   drawPrimitiveBatches( m_sphere, renderQueue.spheres(), true );
-  drawModels( renderQueue.visible(), true );
+  drawModels( renderQueue.visible(), true, uploadedPose );
   const auto& casters = renderQueue.shadowCasters();
   drawPrimitiveBatches( m_box, casters.boxes, true );
   drawPrimitiveBatches( m_sphere, casters.spheres, true );
-  drawModels( casters, true );
+  drawModels( casters, true, uploadedPose );
   glDisable( GL_POLYGON_OFFSET_FILL );
   glBindFramebuffer( GL_FRAMEBUFFER, 0 );
   glViewport( 0, 0, renderQueue.width(), renderQueue.height() );
@@ -1048,7 +1055,7 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
 
   drawPrimitiveBatches( m_box, renderQueue.boxes(), false );
   drawPrimitiveBatches( m_sphere, renderQueue.spheres(), false );
-  drawModels( renderQueue.visible(), false );
+  drawModels( renderQueue.visible(), false, uploadedPose );
   drawPrimitiveBatches( m_particle, renderQueue.particles(), false );
   glEnable( GL_BLEND );
   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
