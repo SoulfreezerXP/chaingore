@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/vec3.hpp>
+#include <glm/ext/vector_float3.hpp>
 
 namespace engine
 {
@@ -12,11 +12,12 @@ namespace engine
     virtual ~Entity();
 
     auto attach( Entity& child ) -> void;
+    auto detach( Entity& child ) -> void;
 
     virtual auto update( double deltaTime ) -> void;
     virtual auto draw( Renderer& renderer ) const -> void;
 
-  protected:
+  private:
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };

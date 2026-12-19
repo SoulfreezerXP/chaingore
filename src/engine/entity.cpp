@@ -8,6 +8,10 @@ namespace engine
   {
   }
 
+  auto Entity::detach( Entity& ) -> void
+  {
+  }
+
   auto Entity::update( double ) -> void
   {
   }
