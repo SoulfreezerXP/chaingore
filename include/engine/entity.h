@@ -1,5 +1,8 @@
 #pragma once
 
+#include <memory>
+#include <vector>
+
 #include <glm/ext/vector_float3.hpp>
 
 namespace engine
@@ -9,7 +12,13 @@ namespace engine
   class Entity
   {
   public:
+    Entity() = default;
     virtual ~Entity();
+
+    Entity( const Entity& ) = delete;
+    auto operator=( const Entity& ) -> Entity& = delete;
+    Entity( Entity&& ) = delete;
+    auto operator=( Entity&& ) -> Entity& = delete;
 
     auto attach( Entity& child ) -> void;
     auto detach( Entity& child ) -> void;
@@ -21,5 +30,7 @@ namespace engine
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
+    Entity* m_parent{};
+    std::unique_ptr<std::vector<Entity*>> m_children;
   };
 }  // namespace engine
