@@ -12,4 +12,8 @@ namespace engine
   auto Renderer::pushLight( const Light& ) -> void
   {
   }
+
+  auto Renderer::pushParticles( const ParticleBatch& ) -> void
+  {
+  }
 }  // namespace engine

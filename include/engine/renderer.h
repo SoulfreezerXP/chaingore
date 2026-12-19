@@ -5,6 +5,7 @@
 namespace engine
 {
   class Light;
+  class ParticleBatch;
 
   class Renderer
   {
@@ -12,5 +13,6 @@ namespace engine
     auto pushBox( glm::vec3 position, glm::vec3 rotation,
                   glm::vec3 dimensions, glm::vec3 color ) -> void;
     auto pushLight( const Light& light ) -> void;
+    auto pushParticles( const ParticleBatch& particleBatch ) -> void;
   };
 }  // namespace engine
