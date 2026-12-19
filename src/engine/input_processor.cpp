@@ -9,14 +9,14 @@ namespace engine
 {
   namespace
   {
-    auto hasKeyState( const std::map<Key, KeyAction>& states, Key key,
+    auto hasKeyState( const std::map< Key, KeyAction >& states, Key key,
                       KeyAction action ) -> bool
     {
       const auto it = states.find( key );
       return it != states.end() && it->second == action;
     }
 
-    auto opposite( Key key ) -> std::optional<Key>
+    auto opposite( Key key ) -> std::optional< Key >
     {
       switch ( key )
       {

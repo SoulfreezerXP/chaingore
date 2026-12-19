@@ -7,7 +7,7 @@
 
 namespace engine
 {
-  using InputQueue = std::queue<Event>;
+  using InputQueue = std::queue< Event >;
 
   class InputProcessor
   {
@@ -15,7 +15,7 @@ namespace engine
     auto process( InputQueue& input, EventQueue& events ) -> void;
 
   private:
-    std::map<Key, KeyAction> m_realKeyStates;
-    std::map<Key, KeyAction> m_virtualKeyStates;
+    std::map< Key, KeyAction > m_realKeyStates;
+    std::map< Key, KeyAction > m_virtualKeyStates;
   };
 }  // namespace engine

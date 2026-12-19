@@ -43,7 +43,7 @@ namespace engine::Platform
         {
           if ( !event->repeat )
           {
-            static_cast<InputQueue*>( data )->push(
+            static_cast< InputQueue* >( data )->push(
                 { .m_key = key,
                   .m_action = eventType == EMSCRIPTEN_EVENT_KEYDOWN
                                   ? KeyAction::Pressed
@@ -57,19 +57,19 @@ namespace engine::Platform
 
     auto onFrame( double time, void* data ) -> bool
     {
-      return static_cast<Engine*>( data )->loop( time );
+      return static_cast< Engine* >( data )->loop( time );
     }
 
     auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
                        void* data ) -> bool
     {
-      static_cast<Engine*>( data )->setPaused( event->hidden );
+      static_cast< Engine* >( data )->setPaused( event->hidden );
       return false;
     }
 
     auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
     {
-      static_cast<InputQueue*>( data )->push( { .m_key = Key::ReleaseAll } );
+      static_cast< InputQueue* >( data )->push( { .m_key = Key::ReleaseAll } );
       return false;
     }
   }  // namespace

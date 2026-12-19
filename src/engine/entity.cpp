@@ -69,7 +69,7 @@ namespace engine
 
     if ( !m_children )
     {
-      m_children = std::make_unique<std::vector<Entity*>>();
+      m_children = std::make_unique< std::vector< Entity* > >();
     }
     m_children->push_back( &child );
 

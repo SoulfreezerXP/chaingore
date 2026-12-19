@@ -1,10 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <vector>
-
-#include <glm/ext/vector_float3.hpp>
 
 namespace engine
 {
@@ -41,6 +40,6 @@ namespace engine
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
     Entity* m_parent{};
-    std::unique_ptr<std::vector<Entity*>> m_children;
+    std::unique_ptr< std::vector< Entity* > > m_children;
   };
 }  // namespace engine

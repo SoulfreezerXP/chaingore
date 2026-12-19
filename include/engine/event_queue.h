@@ -48,7 +48,7 @@ namespace engine
     auto swapQueues() -> void;
 
   private:
-    std::queue<Event> m_current;
-    std::queue<Event> m_pending;
+    std::queue< Event > m_current;
+    std::queue< Event > m_pending;
   };
 }  // namespace engine
