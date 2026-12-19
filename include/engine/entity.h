@@ -14,8 +14,8 @@ namespace engine
     auto attach( Entity& child ) -> void;
     auto detach( Entity& child ) -> void;
 
-    virtual auto update( double deltaTime ) -> void;
-    virtual auto draw( Renderer& renderer ) const -> void;
+    virtual auto update( double deltaTime ) -> void = 0;
+    virtual auto draw( Renderer& renderer ) const -> void = 0;
 
   private:
     glm::vec3 m_position{ 0.0F };

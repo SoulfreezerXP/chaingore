@@ -11,12 +11,4 @@ namespace engine
   auto Entity::detach( Entity& ) -> void
   {
   }
-
-  auto Entity::update( double ) -> void
-  {
-  }
-
-  auto Entity::draw( Renderer& ) const -> void
-  {
-  }
 }  // namespace engine
