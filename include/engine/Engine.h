@@ -66,6 +66,10 @@ public:
     bool running;
     int ticks;
     double discardedMs{};
+    double simulationMs{};
+    double submissionMs{};
+    double rendererMs{};
+    RenderStats renderStats{};
   };
   auto loop( double time ) -> FrameResult;
 

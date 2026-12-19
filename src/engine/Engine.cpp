@@ -1,6 +1,7 @@
 #include "engine/Engine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <glm/ext/vector_float3.hpp>
@@ -138,6 +139,12 @@ auto Engine::setPaused( bool paused ) -> void
 
 auto Engine::loop( double time ) -> FrameResult
 {
+  using Clock = std::chrono::steady_clock;
+  const auto started = Clock::now();
+  const auto elapsedMs = []( Clock::time_point from, Clock::time_point to )
+  {
+    return std::chrono::duration<double, std::milli>( to - from ).count();
+  };
   int ticks = 0;
   if ( m_paused && !m_terminationRequested )
   {
@@ -174,12 +181,19 @@ auto Engine::loop( double time ) -> FrameResult
     return { .running = false, .ticks = ticks };
   }
 
+  const auto simulationEnd = Clock::now();
   m_renderQueue.clear();
   const auto alpha = m_accumulator / tickTime;
   m_renderQueue.setAlpha( static_cast<float>( alpha ) );
   m_game->draw( m_renderQueue );
+  const auto submissionEnd = Clock::now();
   m_renderer->render( m_renderQueue );
-  return { .running = true, .ticks = ticks, .discardedMs = discardedMs };
+  const auto rendererEnd = Clock::now();
+  return { .running = true, .ticks = ticks, .discardedMs = discardedMs,
+           .simulationMs = elapsedMs( started, simulationEnd ),
+           .submissionMs = elapsedMs( simulationEnd, submissionEnd ),
+           .rendererMs = elapsedMs( submissionEnd, rendererEnd ),
+           .renderStats = m_renderer->stats() };
 }
 
 auto Engine::shutdown() -> void

@@ -36,6 +36,7 @@ public:
   auto initialize() -> bool override;
   auto render( const RenderQueue& renderQueue ) -> void override;
   auto terminate() -> void override;
+  [[nodiscard]] auto stats() const -> RenderStats override { return m_stats; }
 
 private:
   struct Batch
@@ -107,6 +108,7 @@ private:
   GLuint m_defaultMaterialTable{};
   GLuint m_boundMaterialTable{};
   std::size_t m_meshUploads{};
+  RenderStats m_stats;
   auto initializeModel( ModelID id ) -> bool;
   auto drawModels( const OpaqueInstances& instances, bool depth,
                    const std::vector<glm::mat4>*& uploadedPose ) -> void;
@@ -133,7 +135,7 @@ private:
   auto prepareTextures( const RenderQueue& queue ) -> void;
 
   static auto initializeBatch( Batch& batch, const Mesh3D& geometry ) -> void;
-  static auto drawBatch( const Batch& batch,
+  auto drawBatch( const Batch& batch,
                          std::span<const DrawInstance> instances ) -> void;
   GLuint m_program{};
 

@@ -28,6 +28,9 @@
 #include "engine/RenderQueue.h"
 #include "engine/opengl/TextureAtlas.h"
 
+extern "C" auto beginPerformanceGpu( int pass ) -> void;
+extern "C" auto endPerformanceGpu() -> void;
+
 namespace engine
 {
 namespace
@@ -466,6 +469,9 @@ auto OpenGLRenderer::drawBatch( const Batch& batch,
                      static_cast<GLsizeiptr>( count * sizeof( DrawInstance ) ),
                      instances.data() );
   }
+  ++m_stats.drawCalls;
+  const auto elements = batch.indexCount > 0 ? batch.indexCount : batch.vertexCount;
+  m_stats.triangles += static_cast<std::size_t>( elements / 3 ) * count;
   if ( batch.indexCount > 0 )
     glDrawElementsInstanced( GL_TRIANGLES, batch.indexCount, GL_UNSIGNED_INT,
                              nullptr, static_cast<GLsizei>( count ) );
@@ -1022,6 +1028,8 @@ auto OpenGLRenderer::initialize() -> bool
 
 auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
 {
+  m_stats = {};
+  beginPerformanceGpu( 0 );
   const auto& camera = renderQueue.camera();
   const auto center = camera.target();
   const auto key = glm::normalize( CameraView::sun );
@@ -1054,6 +1062,10 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   drawPrimitiveBatches( m_sphere, casters.spheres, true );
   drawModels( casters, true, uploadedPose );
   glDisable( GL_POLYGON_OFFSET_FILL );
+  m_stats.shadowDrawCalls = m_stats.drawCalls;
+  m_stats.shadowTriangles = m_stats.triangles;
+  endPerformanceGpu();
+  beginPerformanceGpu( 1 );
   glBindFramebuffer( GL_FRAMEBUFFER, 0 );
   glViewport( 0, 0, renderQueue.width(), renderQueue.height() );
   glClearColor( .035F, .044F, .06F, 1.0F );
@@ -1096,6 +1108,9 @@ auto OpenGLRenderer::render( const RenderQueue& renderQueue ) -> void
   glDepthMask( GL_TRUE );
   glDisable( GL_BLEND );
   glBindVertexArray( 0 );
+  endPerformanceGpu();
+  m_stats.meshUploads = m_meshUploads - previousMeshUploads;
+  m_stats.textureUploads = m_textureAtlas.uploads() - previousTextureUploads;
   if ( previousTextureUploads != m_textureAtlas.uploads() || previousMeshUploads != m_meshUploads )
     std::cout << "GPU uploads: " << m_meshUploads << " meshes, "
               << m_textureAtlas.uploads() << " textures, " << m_textureAtlas.pageCount()
