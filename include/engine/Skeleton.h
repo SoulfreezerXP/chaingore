@@ -229,7 +229,8 @@ public:
     {
       const auto elapsed = std::lerp( m_transition->previousElapsed,
                                       m_transition->elapsed, alpha );
-      const auto weight = std::clamp( elapsed / m_transition->duration, 0.F, 1.F );
+      const auto progress = std::clamp( elapsed / m_transition->duration, 0.F, 1.F );
+      const auto weight = progress * progress * ( 3.F - 2.F * progress );
       if ( weight < 1.F )
       {
         const auto sourceTime = std::lerp( m_transition->previousSourceTime,

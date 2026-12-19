@@ -265,6 +265,12 @@ auto main() -> int
          "Crossfade must blend local poses before skinning" );
   check( playback.skin( rig, .5F ) != midpoint,
          "Presentation alpha must interpolate the crossfade" );
+  auto quarterPose = engine::sampleLocalPose( rig, idle, .05F );
+  const auto quarterSourceTime = std::lerp( .21F, .21F + .1F, .5F );
+  engine::blendLocalPose( quarterPose,
+                          engine::sampleLocalPose( rig, jog, quarterSourceTime ), .15625F );
+  check( playback.skin( rig, .5F ) == engine::skinMatrices( rig, quarterPose ),
+         "Quarter-time crossfade must use the Smoothstep weight of 15.625 percent" );
   playback.snapshot();
   playback.advance( rig, *jog, .1F, .2F );
   check( playback.skin( rig, 0.F ) == midpoint,
