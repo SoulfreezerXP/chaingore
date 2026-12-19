@@ -20,8 +20,9 @@ namespace engine
     Entity( Entity&& ) = delete;
     auto operator=( Entity&& ) -> Entity& = delete;
 
-    auto attach( Entity& child ) -> void;
-    auto detach( Entity& child ) -> void;
+    auto attachChild( Entity& child ) -> void;
+    auto detachChild( Entity& child ) -> void;
+    auto detachFromParent() -> void;
 
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( Renderer& renderer ) const -> void = 0;

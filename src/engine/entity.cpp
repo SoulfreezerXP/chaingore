@@ -7,10 +7,7 @@ namespace engine
 {
   Entity::~Entity()
   {
-    if ( m_parent != nullptr )
-    {
-      m_parent->detach( *this );
-    }
+    detachFromParent();
 
     if ( m_children )
     {
@@ -21,7 +18,7 @@ namespace engine
     }
   }
 
-  auto Entity::attach( Entity& child ) -> void
+  auto Entity::attachChild( Entity& child ) -> void
   {
     if ( child.m_parent == this )
     {
@@ -43,14 +40,11 @@ namespace engine
     }
     m_children->push_back( &child );
 
-    if ( child.m_parent != nullptr )
-    {
-      child.m_parent->detach( child );
-    }
+    child.detachFromParent();
     child.m_parent = this;
   }
 
-  auto Entity::detach( Entity& child ) -> void
+  auto Entity::detachChild( Entity& child ) -> void
   {
     if ( child.m_parent != this )
     {
@@ -63,6 +57,14 @@ namespace engine
     if ( m_children->empty() )
     {
       m_children.reset();
+    }
+  }
+
+  auto Entity::detachFromParent() -> void
+  {
+    if ( m_parent != nullptr )
+    {
+      m_parent->detachChild( *this );
     }
   }
 }  // namespace engine
