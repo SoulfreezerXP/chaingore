@@ -4,6 +4,7 @@ NamespaceIndentation: All
 AccessModifierOffset: -2
 PointerAlignment: Left
 DerivePointerAlignment: false
+SpacesInAngles: Always
 SpacesInSquareBrackets: true
 SpacesInParens: Custom
 SpacesInParensOptions:

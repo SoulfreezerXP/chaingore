@@ -23,7 +23,10 @@ namespace engine
     Entity( Entity&& ) = delete;
     auto operator=( Entity&& ) -> Entity& = delete;
 
-    auto id() const -> EntityId;
+    [[nodiscard]] auto id() const -> EntityId;
+    [[nodiscard]] auto position() const -> glm::vec3;
+    [[nodiscard]] auto rotation() const -> glm::vec3;
+    [[nodiscard]] auto dimensions() const -> glm::vec3;
 
     auto attachChild( Entity& child ) -> void;
     auto detachChild( Entity& child ) -> void;

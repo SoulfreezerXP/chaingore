@@ -23,6 +23,21 @@ namespace engine
     return m_id;
   }
 
+  auto Entity::position() const -> glm::vec3
+  {
+    return m_position;
+  }
+
+  auto Entity::rotation() const -> glm::vec3
+  {
+    return m_rotation;
+  }
+
+  auto Entity::dimensions() const -> glm::vec3
+  {
+    return m_dimensions;
+  }
+
   Entity::~Entity()
   {
     detachFromParent();
