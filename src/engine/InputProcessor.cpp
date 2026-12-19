@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include "engine/EventQueue.h"
+
 namespace engine
 {
 namespace

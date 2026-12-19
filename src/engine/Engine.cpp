@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "engine/EventQueue.h"
 #include "engine/GameInterface.h"
 #include "engine/platform/Platform.h"
 

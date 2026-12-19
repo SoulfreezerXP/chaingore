@@ -1,3 +1,4 @@
+#include <emscripten/em_types.h>
 #include <emscripten/html5.h>
 
 #include <array>
