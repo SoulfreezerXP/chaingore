@@ -1,10 +1,10 @@
-#include "engine/Engine.h"
+#include "engine/engine.h"
 
 #include <algorithm>
 
-#include "engine/EventQueue.h"
-#include "engine/GameInterface.h"
-#include "engine/platform/Platform.h"
+#include "engine/event_queue.h"
+#include "engine/game_interface.h"
+#include "engine/platform/platform.h"
 
 namespace engine
 {
@@ -35,7 +35,7 @@ auto Engine::setPaused( bool paused ) -> void
   m_previousTime = -1.0;
   if ( paused )
   {
-    m_inputQueue.push( { .key = Key::ReleaseAll } );
+    m_inputQueue.push( { .m_key = Key::ReleaseAll } );
   }
 }
 

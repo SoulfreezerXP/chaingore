@@ -1,8 +1,8 @@
-#include "game/Game.h"
+#include "game/game.h"
 
-#include "engine/Engine.h"
-#include "engine/EventQueue.h"
-#include "engine/GameInterface.h"
+#include "engine/engine.h"
+#include "engine/event_queue.h"
+#include "engine/game_interface.h"
 
 namespace game
 {
@@ -16,7 +16,7 @@ auto Game::update( double, engine::EventQueue& eventQueue ) -> void
   engine::Event event{};
   while ( eventQueue.pop( event ) )
   {
-    if ( event.key == engine::Key::Escape && event.pressed )
+    if ( event.m_key == engine::Key::Escape && event.m_pressed )
     {
       m_engine->terminate();
     }

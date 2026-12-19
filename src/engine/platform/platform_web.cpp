@@ -5,10 +5,10 @@
 #include <string_view>
 #include <utility>
 
-#include "engine/Engine.h"
-#include "engine/EventQueue.h"
-#include "engine/InputProcessor.h"
-#include "engine/platform/Platform.h"
+#include "engine/engine.h"
+#include "engine/event_queue.h"
+#include "engine/input_processor.h"
+#include "engine/platform/platform.h"
 
 namespace engine::Platform
 {
@@ -43,7 +43,7 @@ auto onKey( int eventType, const EmscriptenKeyboardEvent* event, void* data ) ->
       if ( !event->repeat )
       {
         static_cast<InputQueue*>( data )->push(
-            { .key = key, .pressed = eventType == EMSCRIPTEN_EVENT_KEYDOWN } );
+            { .m_key = key, .m_pressed = eventType == EMSCRIPTEN_EVENT_KEYDOWN } );
       }
       return true;
     }
@@ -65,7 +65,7 @@ auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
 
 auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
 {
-  static_cast<InputQueue*>( data )->push( { .key = Key::ReleaseAll } );
+  static_cast<InputQueue*>( data )->push( { .m_key = Key::ReleaseAll } );
   return false;
 }
 }  // namespace

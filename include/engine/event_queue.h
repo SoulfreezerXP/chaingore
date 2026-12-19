@@ -26,8 +26,8 @@ enum class Key : std::uint8_t
 
 struct Event
 {
-  Key key{};
-  bool pressed{};
+  Key m_key{};
+  bool m_pressed{};
 };
 
 class EventQueue

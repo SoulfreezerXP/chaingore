@@ -8,19 +8,19 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(SOURCES
   src/main.cpp
-  src/engine/Engine.cpp
-  src/engine/EventQueue.cpp
-  src/engine/InputProcessor.cpp
-  src/engine/platform/PlatformWeb.cpp
-  src/game/Game.cpp
+  src/engine/engine.cpp
+  src/engine/event_queue.cpp
+  src/engine/input_processor.cpp
+  src/engine/platform/platform_web.cpp
+  src/game/game.cpp
 )
 set(HEADERS
-  include/engine/Engine.h
-  include/engine/EventQueue.h
-  include/engine/InputProcessor.h
-  include/engine/GameInterface.h
-  include/engine/platform/Platform.h
-  include/game/Game.h
+  include/engine/engine.h
+  include/engine/event_queue.h
+  include/engine/input_processor.h
+  include/engine/game_interface.h
+  include/engine/platform/platform.h
+  include/game/game.h
 )
 
 add_executable(game ${SOURCES} ${HEADERS})

@@ -1,8 +1,8 @@
-#include "engine/InputProcessor.h"
+#include "engine/input_processor.h"
 
 #include <optional>
 
-#include "engine/EventQueue.h"
+#include "engine/event_queue.h"
 
 namespace engine
 {
@@ -43,7 +43,7 @@ auto InputProcessor::process( InputQueue& input, EventQueue& events ) -> void
     const auto event = input.front();
     input.pop();
 
-    if ( event.key == Key::ReleaseAll )
+    if ( event.m_key == Key::ReleaseAll )
     {
       m_realKeyStates.clear();
       m_virtualKeyStates.clear();
@@ -51,31 +51,31 @@ auto InputProcessor::process( InputQueue& input, EventQueue& events ) -> void
       continue;
     }
 
-    const auto other = opposite( event.key );
+    const auto other = opposite( event.m_key );
     if ( !other )
     {
       events.push( event );
       continue;
     }
 
-    m_realKeyStates[ event.key ] = event.pressed;
-    if ( m_virtualKeyStates[ event.key ] == event.pressed )
+    m_realKeyStates[ event.m_key ] = event.m_pressed;
+    if ( m_virtualKeyStates[ event.m_key ] == event.m_pressed )
     {
       continue;
     }
 
-    if ( event.pressed && m_virtualKeyStates[ *other ] )
+    if ( event.m_pressed && m_virtualKeyStates[ *other ] )
     {
-      events.push( { .key = *other, .pressed = false } );
+      events.push( { .m_key = *other, .m_pressed = false } );
       m_virtualKeyStates[ *other ] = false;
     }
 
     events.push( event );
-    m_virtualKeyStates[ event.key ] = event.pressed;
+    m_virtualKeyStates[ event.m_key ] = event.m_pressed;
 
-    if ( !event.pressed && m_realKeyStates[ *other ] )
+    if ( !event.m_pressed && m_realKeyStates[ *other ] )
     {
-      events.push( { .key = *other, .pressed = true } );
+      events.push( { .m_key = *other, .m_pressed = true } );
       m_virtualKeyStates[ *other ] = true;
     }
   }

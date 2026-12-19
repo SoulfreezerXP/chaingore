@@ -1,7 +1,7 @@
 #include <cstdlib>
 
-#include "engine/Engine.h"
-#include "game/Game.h"
+#include "engine/engine.h"
+#include "game/game.h"
 
 auto main() -> int
 {

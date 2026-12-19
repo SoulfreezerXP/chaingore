@@ -3,7 +3,7 @@
 #include <map>
 #include <queue>
 
-#include "engine/EventQueue.h"
+#include "engine/event_queue.h"
 
 namespace engine
 {

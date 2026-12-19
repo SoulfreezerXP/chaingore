@@ -1,7 +1,7 @@
 #pragma once
 
-#include "engine/EventQueue.h"
-#include "engine/InputProcessor.h"
+#include "engine/event_queue.h"
+#include "engine/input_processor.h"
 
 namespace engine
 {

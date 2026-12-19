@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/GameInterface.h"
+#include "engine/game_interface.h"
 
 namespace game
 {
