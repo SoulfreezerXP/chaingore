@@ -5,6 +5,24 @@
 
 namespace engine
 {
+  namespace
+  {
+    auto nextEntityId() -> EntityId
+    {
+      static EntityId nextId{ 1 };
+      return nextId++;
+    }
+  }  // namespace
+
+  Entity::Entity() : m_id{ nextEntityId() }
+  {
+  }
+
+  auto Entity::id() const -> EntityId
+  {
+    return m_id;
+  }
+
   Entity::~Entity()
   {
     detachFromParent();

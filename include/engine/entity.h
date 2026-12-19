@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -9,16 +10,20 @@ namespace engine
 {
   class Renderer;
 
+  using EntityId = std::uint64_t;
+
   class Entity
   {
   public:
-    Entity() = default;
+    Entity();
     virtual ~Entity();
 
     Entity( const Entity& ) = delete;
     auto operator=( const Entity& ) -> Entity& = delete;
     Entity( Entity&& ) = delete;
     auto operator=( Entity&& ) -> Entity& = delete;
+
+    auto id() const -> EntityId;
 
     auto attachChild( Entity& child ) -> void;
     auto detachChild( Entity& child ) -> void;
@@ -28,6 +33,7 @@ namespace engine
     virtual auto draw( Renderer& renderer ) const -> void = 0;
 
   private:
+    const EntityId m_id;
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
