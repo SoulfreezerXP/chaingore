@@ -11,6 +11,8 @@ namespace engine
   public:
     virtual ~Entity();
 
+    auto attach( Entity& child ) -> void;
+
     virtual auto update( double deltaTime ) -> void;
     virtual auto draw( Renderer& renderer ) const -> void;
 

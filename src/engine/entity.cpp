@@ -4,6 +4,10 @@ namespace engine
 {
   Entity::~Entity() = default;
 
+  auto Entity::attach( Entity& ) -> void
+  {
+  }
+
   auto Entity::update( double ) -> void
   {
   }
