@@ -18,9 +18,10 @@ namespace engine
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;
     auto setPaused( bool paused ) -> void;
-    auto loop( double time ) -> bool;
-
   private:
+    friend class Platform;
+
+    auto loop( double time ) -> bool;
     auto shutdown() -> void;
 
     GameInterface* m_game{};

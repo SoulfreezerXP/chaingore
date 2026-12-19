@@ -5,10 +5,14 @@
 namespace engine
 {
   class Engine;
-}
 
-namespace engine::Platform
-{
-  auto run( Engine& engine, InputQueue& inputQueue ) -> void;
-  auto terminate() -> void;
-}  // namespace engine::Platform
+  class Platform
+  {
+  public:
+    static auto run( Engine& engine, InputQueue& inputQueue ) -> void;
+    static auto terminate() -> void;
+
+  private:
+    static auto onFrame( double time, void* data ) -> bool;
+  };
+}  // namespace engine

@@ -10,7 +10,7 @@
 #include "engine/input_processor.h"
 #include "engine/platform/platform.h"
 
-namespace engine::Platform
+namespace engine
 {
   namespace
   {
@@ -55,11 +55,6 @@ namespace engine::Platform
       return false;
     }
 
-    auto onFrame( double time, void* data ) -> bool
-    {
-      return static_cast< Engine* >( data )->loop( time );
-    }
-
     auto onVisibility( int, const EmscriptenVisibilityChangeEvent* event,
                        void* data ) -> bool
     {
@@ -74,7 +69,12 @@ namespace engine::Platform
     }
   }  // namespace
 
-  auto run( Engine& engine, InputQueue& inputQueue ) -> void
+  auto Platform::onFrame( double time, void* data ) -> bool
+  {
+    return static_cast< Engine* >( data )->loop( time );
+  }
+
+  auto Platform::run( Engine& engine, InputQueue& inputQueue ) -> void
   {
     emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW,
                                      &inputQueue, false, onKey );
@@ -92,7 +92,7 @@ namespace engine::Platform
     emscripten_request_animation_frame_loop( onFrame, &engine );
   }
 
-  auto terminate() -> void
+  auto Platform::terminate() -> void
   {
     emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
@@ -102,4 +102,4 @@ namespace engine::Platform
     emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                    false, nullptr );
   }
-}  // namespace engine::Platform
+}  // namespace engine
