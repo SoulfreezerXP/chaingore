@@ -1,0 +1,16 @@
+#pragma once
+
+#include <glm/ext/vector_float3.hpp>
+
+namespace engine
+{
+  class Light;
+
+  class Renderer
+  {
+  public:
+    auto pushBox( glm::vec3 position, glm::vec3 rotation,
+                  glm::vec3 dimensions, glm::vec3 color ) -> void;
+    auto pushLight( const Light& light ) -> void;
+  };
+}  // namespace engine

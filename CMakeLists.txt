@@ -21,6 +21,9 @@ set(SOURCES
   src/engine/world.cpp
   src/engine/level.cpp
   src/engine/entity.cpp
+  src/engine/renderer.cpp
+  src/engine/camera.cpp
+  src/engine/light.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -31,6 +34,9 @@ set(HEADERS
   include/engine/world.h
   include/engine/level.h
   include/engine/entity.h
+  include/engine/renderer.h
+  include/engine/camera.h
+  include/engine/light.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h
