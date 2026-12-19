@@ -94,10 +94,14 @@ struct Skeleton
   return glm::mix( a, b, alpha );
 }
 
+enum class AnimationMode : std::uint8_t { Loop, Once };
+
 // Sample local TRS before hierarchical composition or skinning.
 [[nodiscard]] inline auto sampleLocalPose( const Skeleton& skeleton,
                                           std::optional<std::size_t> clipIndex,
-                                          float seconds ) -> std::vector<NodePose>
+                                          float seconds,
+                                          AnimationMode mode = AnimationMode::Loop )
+    -> std::vector<NodePose>
 {
   std::vector<NodePose> pose;
   pose.reserve( skeleton.nodes.size() );
@@ -106,7 +110,10 @@ struct Skeleton
   {
     const auto& clip = skeleton.clips.at( *clipIndex );
     const auto time = clip.duration > 0.F && std::isfinite( seconds )
-        ? std::fmod( std::max( seconds, 0.F ), clip.duration ) : 0.F;
+        ? ( mode == AnimationMode::Loop
+                ? std::fmod( std::max( seconds, 0.F ), clip.duration )
+                : std::clamp( seconds, 0.F, clip.duration ) )
+        : 0.F;
     for ( const auto& track : clip.tracks )
     {
       const auto value = sampleTrack( track, time );
@@ -164,10 +171,21 @@ inline auto blendLocalPose( std::vector<NodePose>& target,
 }
 [[nodiscard]] inline auto sampleSkin( const Skeleton& skeleton,
                                      std::optional<std::size_t> clipIndex,
-                                     float seconds ) -> std::vector<glm::mat4>
+                                     float seconds,
+                                     AnimationMode mode = AnimationMode::Loop )
+    -> std::vector<glm::mat4>
 {
-  return skinMatrices( skeleton, sampleLocalPose( skeleton, clipIndex, seconds ) );
+  return skinMatrices( skeleton, sampleLocalPose( skeleton, clipIndex, seconds, mode ) );
 }
+
+// Playback speed affects clip time, not the real-time transition duration.
+// Restart is an explicit one-shot request; mode changes select a new playback.
+struct AnimationOptions
+{
+  float speed{ 1.F };
+  AnimationMode mode{ AnimationMode::Loop };
+  bool restart{};
+};
 
 // Instance-owned clip playback. Both clocks and blend weight are sampled at
 // the same presentation alpha as the owning GameObject's transform.
@@ -187,17 +205,23 @@ public:
   }
 
   auto advance( const Skeleton& skeleton, std::size_t clip, float seconds,
-                float fadeSeconds ) -> void
+                float fadeSeconds, AnimationOptions options = {} ) -> void
   {
-    if ( clip >= skeleton.clips.size() || !std::isfinite( seconds ) ) return;
+    if ( clip >= skeleton.clips.size() || !std::isfinite( seconds ) ||
+         !std::isfinite( options.speed ) || options.speed < 0.F ) return;
+    const auto dt = std::max( seconds, 0.F );
+    const auto clipStep = dt * options.speed;
+    if ( !std::isfinite( clipStep ) ) return;
     if ( !std::isfinite( fadeSeconds ) || fadeSeconds <= 0.F ) m_transition.reset();
-    if ( m_clip != clip )
+    if ( m_clip != clip || m_mode != options.mode || options.restart )
     {
       if ( m_clip && std::isfinite( fadeSeconds ) && fadeSeconds > 0.F )
       {
         Transition transition;
         transition.duration = fadeSeconds;
         transition.source = *m_clip;
+        transition.sourceMode = m_mode;
+        transition.sourceSpeed = m_speed;
         transition.sourceTime = m_time;
         transition.previousSourceTime = m_time;
         // Interrupted fades start from the actual current blended pose.
@@ -211,20 +235,32 @@ public:
       m_time = 0.F;
       m_previousTime = 0.F;
     }
-    const auto dt = std::max( seconds, 0.F );
-    m_time += dt;
+    m_mode = options.mode;
+    m_speed = options.speed;
+    m_time += clipStep;
+    if ( m_mode == AnimationMode::Once )
+      m_time = std::min( m_time, skeleton.clips.at( clip ).duration );
     if ( m_transition )
     {
-      m_transition->sourceTime += dt;
+      m_transition->sourceTime += dt * m_transition->sourceSpeed;
+      if ( m_transition->sourceMode == AnimationMode::Once )
+        m_transition->sourceTime = std::min(
+            m_transition->sourceTime, skeleton.clips.at( m_transition->source ).duration );
       m_transition->elapsed += dt;
     }
+  }
+
+  [[nodiscard]] auto finished( const Skeleton& skeleton ) const -> bool
+  {
+    return m_clip && m_mode == AnimationMode::Once &&
+           m_time >= skeleton.clips.at( *m_clip ).duration;
   }
 
   [[nodiscard]] auto localPose( const Skeleton& skeleton, float alpha ) const
       -> std::vector<NodePose>
   {
     const auto time = std::lerp( m_previousTime, m_time, alpha );
-    auto target = sampleLocalPose( skeleton, m_clip, time );
+    auto target = sampleLocalPose( skeleton, m_clip, time, m_mode );
     if ( m_transition )
     {
       const auto elapsed = std::lerp( m_transition->previousElapsed,
@@ -237,7 +273,7 @@ public:
                                            m_transition->sourceTime, alpha );
         if ( m_transition->frozenSource.empty() )
           blendLocalPose( target, sampleLocalPose( skeleton, m_transition->source,
-                                                 sourceTime ), weight );
+                                                 sourceTime, m_transition->sourceMode ), weight );
         else
           blendLocalPose( target, m_transition->frozenSource, weight );
       }
@@ -255,6 +291,8 @@ private:
   struct Transition
   {
     std::size_t source{};
+    AnimationMode sourceMode{ AnimationMode::Loop };
+    float sourceSpeed{ 1.F };
     float sourceTime{};
     float previousSourceTime{};
     float elapsed{};
@@ -263,6 +301,8 @@ private:
     std::vector<NodePose> frozenSource;
   };
   std::optional<std::size_t> m_clip;
+  AnimationMode m_mode{ AnimationMode::Loop };
+  float m_speed{ 1.F };
   float m_time{};
   float m_previousTime{};
   std::optional<Transition> m_transition;

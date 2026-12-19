@@ -291,6 +291,57 @@ auto main() -> int
   playback.advance( rig, *jog, .05F, 0.F );
   check( playback.skin( rig, 1.F ) == engine::sampleSkin( rig, jog, .05F ),
          "Zero fade duration must switch clips directly" );
+  // A non-cyclic synthetic clip makes the last frame and playback rate observable.
+  engine::Skeleton timingRig;
+  timingRig.nodes.emplace_back();
+  timingRig.parentFirst.push_back( 0U );
+  timingRig.joints.emplace_back();
+  engine::AnimationClip timingClip;
+  timingClip.duration = 1.F;
+  engine::AnimationTrack timingTrack;
+  timingTrack.path = engine::TrackPath::Translation;
+  timingTrack.times = { 0.F, 1.F };
+  timingTrack.values = { glm::vec4{ 0.F }, glm::vec4{ 1.F, 0.F, 0.F, 0.F } };
+  timingClip.tracks.push_back( timingTrack );
+  timingRig.clips.push_back( timingClip );
+  timingRig.clips.push_back( timingClip );
+  engine::AnimationPlayback timing;
+  timing.advance( timingRig, 0U, .25F, 0.F, { .speed = 2.F } );
+  check( near( timing.localPose( timingRig, 1.F ).front().translation.x, .5F ),
+         "Playback speed must scale clip time" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .5F, 0.F, { .speed = .5F } );
+  check( near( timing.localPose( timingRig, 1.F ).front().translation.x, .75F ) &&
+             near( timing.localPose( timingRig, .5F ).front().translation.x, .625F ),
+         "Speed changes must preserve phase and presentation interpolation" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .25F, 0.F, { .speed = 2.F } );
+  check( near( timing.localPose( timingRig, 1.F ).front().translation.x, .25F ) &&
+             !timing.finished( timingRig ), "Loop must wrap without finishing" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .75F, 0.F, { .mode = engine::AnimationMode::Once } );
+  check( !timing.finished( timingRig ), "One-shot must not finish early" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .5F, 0.F, { .mode = engine::AnimationMode::Once } );
+  check( timing.finished( timingRig ) &&
+             near( timing.localPose( timingRig, 1.F ).front().translation.x, 1.F ),
+         "One-shot must hold its final keyframe, not wrap" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .5F, 0.F, { .mode = engine::AnimationMode::Once } );
+  check( timing.finished( timingRig ), "Repeated advance must not restart a one-shot" );
+  timing.snapshot();
+  timing.advance( timingRig, 0U, .25F, 0.F,
+                  { .mode = engine::AnimationMode::Once, .restart = true } );
+  check( !timing.finished( timingRig ) &&
+             near( timing.localPose( timingRig, 1.F ).front().translation.x, .25F ),
+         "Explicit restart must replay the same one-shot" );
+  timing.snapshot();
+  timing.advance( timingRig, 1U, .25F, .25F, { .speed = 0.F } );
+  check( near( timing.localPose( timingRig, 1.F ).front().translation.x, 0.F ),
+         "Fade duration must remain independent of paused clip time" );
+  actor.advanceAnimation( "Idle_Loop", rig.clips.at( *idle ).duration, 0.F,
+                          { .mode = engine::AnimationMode::Once } );
+  check( actor.animationFinished(), "GameObject must expose one-shot completion" );
   std::cout
       << "CPU models, indexed geometry, textures, animation and instance state passed\n";
   return EXIT_SUCCESS;

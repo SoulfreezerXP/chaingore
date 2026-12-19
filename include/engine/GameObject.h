@@ -260,14 +260,20 @@ public:
     markChanged( Change::Structure );
   }
   auto advanceAnimation( std::string_view name, float seconds,
-                         float fadeSeconds = .18F ) -> void
+                         float fadeSeconds = .18F,
+                         AnimationOptions options = {} ) -> void
   {
     if ( !m_model || !m_model->skeleton ) return;
     const auto& skeleton = *m_model->skeleton;
     const auto clip = skeleton.findClip( name );
     if ( !clip ) return;
     if ( !m_animation ) m_animation.emplace();
-    m_animation->advance( skeleton, *clip, seconds, fadeSeconds );
+    m_animation->advance( skeleton, *clip, seconds, fadeSeconds, options );
+  }
+  [[nodiscard]] auto animationFinished() const -> bool
+  {
+    return m_animation && m_model && m_model->skeleton &&
+           m_animation->finished( *m_model->skeleton );
   }
   // The intact local collider never becomes a scratch buffer for a query.
   // Empty intact shapes use the existing fine fragment geometry, if any.
