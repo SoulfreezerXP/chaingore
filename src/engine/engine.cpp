@@ -8,6 +8,14 @@
 
 namespace engine
 {
+  auto Engine::add( World& ) -> void
+  {
+  }
+
+  auto Engine::setActiveWorld( World& ) -> void
+  {
+  }
+
   auto Engine::run( GameInterface& game ) -> void
   {
     m_game = &game;

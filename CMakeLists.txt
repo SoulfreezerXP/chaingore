@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SOURCES
   src/main.cpp
   src/engine/engine.cpp
+  src/engine/world.cpp
+  src/engine/level.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -16,6 +18,8 @@ set(SOURCES
 )
 set(HEADERS
   include/engine/engine.h
+  include/engine/world.h
+  include/engine/level.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h

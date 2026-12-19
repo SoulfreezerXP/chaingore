@@ -6,10 +6,15 @@
 namespace engine
 {
   class GameInterface;
+  class World;
 
   class Engine
   {
   public:
+    auto add( World& world ) -> void;
+    auto setActiveWorld( World& world ) -> void;
+    auto activeWorld() -> World&;
+
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;
     auto setPaused( bool paused ) -> void;
