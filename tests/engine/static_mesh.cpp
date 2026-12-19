@@ -219,16 +219,14 @@ auto main() -> int
   check( chair->bounds.has_value() && engine::boxMesh().vertices.size() == 36 &&
              engine::quadMesh().vertices.size() == 6,
          "CPU model bounds and common procedural mesh generation" );
-  const auto player = loader.load(
-      "/chaingore-player", 98U,
-      engine::StaticModelFit::zUpXForward() );
+  const auto player = loader.load( "/chaingore-player", 98U );
   check( player && player->bounds, "Static player must import" );
   const auto& bounds = *player->bounds;
-  check( near( bounds.minimum.z, 0.F ) && near( bounds.maximum.z, 1.01373F ) &&
+  check( near( bounds.minimum.z, 0.F ) && near( bounds.maximum.z, 2.1F ) &&
              near( bounds.minimum.x, -bounds.maximum.x ) &&
              near( bounds.minimum.y, -bounds.maximum.y ) &&
-             bounds.maximum.x > .28F && bounds.maximum.y < .17F,
-         "Player must stand centered, at source scale, with arms across X" );
+             bounds.maximum.x > .58F && bounds.maximum.y < .35F,
+         "Player must stand centered at manifest height with arms across X" );
   const auto animated = loader.load( "/reference-player", 99U );
   check( animated && animated->skeleton && animated->meshes.size() == 2U,
          "Reference character must load with a skeleton" );

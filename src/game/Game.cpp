@@ -13,7 +13,6 @@
 #include <iostream>
 #include <memory>
 #include <numbers>
-#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -483,9 +482,8 @@ auto Game::reset() -> void
   auto& playerBody = createObject( playerId );
   playerBody.setSceneVisible( false );
   playerBody.setPosition( { -2, 0, 0 } );
-  const engine::CollisionShape bodyShape{ .offset = { 0, 0, .8F },
-                                          .halfExtent = { .24F, .24F, .76F } };
-  playerBody.setCollision( { bodyShape } );
+  playerBody.setCollision( { { .offset = { 0, 0, .8F },
+                               .halfExtent = { .24F, .24F, .76F } } } );
   engine::GameObject visual;
   visual.setId( playerVisualId );
   engine::GameObject tool;
@@ -500,10 +498,6 @@ auto Game::reset() -> void
   engine::GameObject character;
   character.setModel( m_models[ Model::ImportedPlayer ] );
   character.setRotation( { pi * .5F, 0, 0 } );
-  const auto& playerBounds = character.model()->bounds.value();
-  const float modelHeight = playerBounds.maximum.z - playerBounds.minimum.z;
-  const float bodyHeight = bodyShape.offset.z + bodyShape.halfExtent.z;
-  character.setScale( glm::vec3{ bodyHeight / modelHeight } );
   character.advanceAnimation( "Idle_Loop", 0.F );
   visual.attach( std::move( character ) );
   playerBody.attach( std::move( visual ) );
@@ -712,7 +706,6 @@ auto Game::loadAssets() -> bool
   {
     Model key;
     const char* directory;
-    std::optional<engine::StaticModelFit> fit{};
   };
   constexpr std::array packages{
       Package{ .key = Model::Tree, .directory = "tree" },
@@ -807,9 +800,7 @@ auto Game::loadAssets() -> bool
                .directory = "stool-fragment-0-5" },
       Package{ .key = Model::StoolFragment0_6,
                .directory = "stool-fragment-0-6" },
-      Package{ .key = Model::ImportedPlayer,
-               .directory = "chaingore-player",
-               .fit = engine::StaticModelFit::zUpXForward() },
+      Package{ .key = Model::ImportedPlayer, .directory = "chaingore-player" },
       Package{ .key = Model::ImportedSaw, .directory = "imported-saw" } };
   static_assert( packages.size() == static_cast<std::size_t>( Model::Count ) );
   engine::Model3DLoader loader{ m_textures };
@@ -818,8 +809,8 @@ auto Game::loadAssets() -> bool
   {
     const auto id = static_cast<std::size_t>( package.key );
     if ( m_models.at( id ) ) return false;
-    auto model = loader.load( std::string{ "/assets/models/" } + package.directory,
-                              id, package.fit );
+    auto model =
+        loader.load( std::string{ "/assets/models/" } + package.directory, id );
     if ( !model )
     {
       std::cerr << "Cannot load model package " << package.directory << '\n';
