@@ -2,13 +2,13 @@
   "geometry": "couch-fragment-2-0.glb",
   "materials": {
     "sofa-seat": {
-      "texture": "../../shared_textures/couch-seat-color.png",
-      "normalMap": "../../shared_textures/couch-seat-normal.png",
-      "contentSize": [
+      "primaryColorTexture": "../../shared_textures/couch-seat-color.png",
+      "primaryNormalTexture": "../../shared_textures/couch-seat-normal.png",
+      "textureContentSize": [
         144,
         61
       ],
-      "normalScale": 0.75
+      "primaryNormalScale": 0.75
     }
   }
 }

@@ -83,10 +83,10 @@ png(root / "shared_textures" / "wood.png", (50, 90, 120, 128))
 for name in ("chair", "table", "cabinet"):
     directory = root / "models" / name
     directory.mkdir(parents=True, exist_ok=True)
-    manifest = {"geometry": "quad", "texture": "../../shared_textures/wood.png"}
+    manifest = {"geometry": "quad", "primaryColorTexture": "../../shared_textures/wood.png"}
     if name == "cabinet":
         png(directory / "texture.png", (50, 90, 120, 255))
-        manifest["texture"] = "texture.png"
+        manifest["primaryColorTexture"] = "texture.png"
         manifest["axisCorrection"] = [-1, 0, 0, 0, 1, 0, 0, 0, 1]
     (directory / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
 

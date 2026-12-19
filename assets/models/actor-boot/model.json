@@ -2,13 +2,13 @@
   "geometry": "actor-boot.glb",
   "materials": {
     "cloth": {
-      "texture": "../../shared_textures/cloth-color.png",
-      "normalMap": "../../shared_textures/cloth-normal.png"
+      "primaryColorTexture": "../../shared_textures/cloth-color.png",
+      "primaryNormalTexture": "../../shared_textures/cloth-normal.png"
     },
     "metal": {
-      "texture": "../../shared_textures/metal-color.png",
-      "normalMap": "../../shared_textures/metal-normal.png",
-      "gloss": 0.32
+      "primaryColorTexture": "../../shared_textures/metal-color.png",
+      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "keyLightSpecularStrength": 0.32
     }
   }
 }

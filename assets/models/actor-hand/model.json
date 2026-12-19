@@ -2,8 +2,8 @@
   "geometry": "actor-hand.glb",
   "materials": {
     "skin": {
-      "texture": "../../shared_textures/skin-color.png",
-      "normalMap": "../../shared_textures/skin-normal.png"
+      "primaryColorTexture": "../../shared_textures/skin-color.png",
+      "primaryNormalTexture": "../../shared_textures/skin-normal.png"
     }
   }
 }

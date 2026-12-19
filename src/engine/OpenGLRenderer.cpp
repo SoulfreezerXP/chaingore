@@ -41,7 +41,7 @@ layout(location=3) in vec3 iPosition;
 layout(location=8) in mat4 iWorld;
 layout(location=4) in vec3 iScale;
 layout(location=5) in vec3 iRotation;
-layout(location=6) in vec4 iColor;
+layout(location=6) in vec4 iInstanceColor;
 layout(location=7) in vec4 aVertexColor;
 layout(location=12) in uint iStyle;
 layout(location=13) in uvec4 aJoints;
@@ -57,7 +57,7 @@ mat4 jointMatrix(uint joint){
 }
 flat out highp uvec2 vMaterial;
 // Resolve the common material payload per vertex, not per fragment.
-flat out vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
+flat out vec4 vLayers,vLighting,vBlend,vPrimaryColorRegion,vPrimaryNormalRegion,vBaseColorFactor,vWrapFade;
 uniform mat4 uViewProjection;
 // One RGBA32F texel per material field; integer addressing, no filtering.
 uniform highp sampler2D uMaterialTable;
@@ -70,7 +70,7 @@ out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUV;
 out vec4 vVertexColor;
-flat out vec4 vColor;
+flat out vec4 vInstanceColor;
 void main(){
   vec3 c=cos(iRotation),s=sin(iRotation);
   mat3 rz=mat3(c.x,s.x,0.,-s.x,c.x,0.,0.,0.,1.);
@@ -104,9 +104,9 @@ void main(){
   vLayers=materialField(row,0);
   vLighting=vec4(materialField(row,3).xyz,mapping.x);
   vBlend=materialField(row,4);
-  vColorRegion=materialField(row,5);
-  vNormalRegion=materialField(row,6);
-  vBaseColor=materialField(row,7);
+  vPrimaryColorRegion=materialField(row,5);
+  vPrimaryNormalRegion=materialField(row,6);
+  vBaseColorFactor=materialField(row,7);
   vWrapFade=vec4(materialField(row,8).xy,materialField(row,13).xy);
   float rate=mapping.z;
   if(mapping.y==1.){
@@ -120,7 +120,7 @@ void main(){
   }
   vec4 uv=materialField(row,2);
   vUV=uv.xy+vUV*uv.zw;
-  vColor=iColor;
+  vInstanceColor=iInstanceColor;
   vShadow=uLightMatrix*vec4(vWorld,1.);
   gl_Position=uViewProjection*vec4(vWorld,1.);
 })GLSL";
@@ -131,11 +131,11 @@ in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUV;
 in vec4 vVertexColor;
-flat in vec4 vColor;
+flat in vec4 vInstanceColor;
 flat in highp uvec2 vMaterial;
-flat in vec4 vLayers,vLighting,vBlend,vColorRegion,vNormalRegion,vBaseColor,vWrapFade;
-uniform sampler2DArray uAlbedo,uNormal,uSecondary,uSecondaryNormal,uBlendMask;
-uniform sampler2DArray uSideAlbedo,uSideNormal,uSideSecondary,uSideSecondaryNormal,uSideBlendMask;
+flat in vec4 vLayers,vLighting,vBlend,vPrimaryColorRegion,vPrimaryNormalRegion,vBaseColorFactor,vWrapFade;
+uniform sampler2DArray uPrimaryColorTexture,uPrimaryNormalTexture,uSecondaryColorTexture,uSecondaryNormalTexture,uBlendMaskTexture;
+uniform sampler2DArray uSidePrimaryColorTexture,uSidePrimaryNormalTexture,uSideSecondaryColorTexture,uSideSecondaryNormalTexture,uSideBlendMaskTexture;
 uniform bool uNormalEnabled;
 // One RGBA32F texel per material field; integer addressing, no filtering.
 uniform highp sampler2D uMaterialTable;
@@ -179,7 +179,7 @@ void main(){
   float vLayer=vLighting.w;
   if(vLayer==FLAME){
     vec2 p=vec2(vUV.x*2.-1.,vUV.y);
-    float t=vColor.a;
+    float t=vInstanceColor.a;
     // Advect two scales of continuous variation upward through the flame.
     vec2 q=vec2(p.x*3.5,p.y*5.-t*3.1);
     vec2 cell=floor(q),f=fract(q);
@@ -212,15 +212,15 @@ void main(){
     vec2 p=vUV*2.-1.;
     float r=length(p);
     float detail=.82+.18*sin(p.x*11.+sin(p.y*8.))*cos(p.y*9.);
-    float opacity=(1.-smoothstep(.15,1.,r))*detail*vColor.a;
+    float opacity=(1.-smoothstep(.15,1.,r))*detail*vInstanceColor.a;
     if(opacity<.012) discard;
-    outColor=vec4(vColor.rgb,opacity);
+    outColor=vec4(vInstanceColor.rgb,opacity);
     return;
   }
   if(vLayer==GLASS){
     float edge=1.-smoothstep(.005,.04,min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y)));
     float streak=1.-smoothstep(.01,.06,abs(vUV.x+vUV.y*.23-.62));
-    outColor=vec4(mix(vColor.rgb,vec3(.8,.94,1.),max(edge,streak*.4)),vColor.a+edge*.25);
+    outColor=vec4(mix(vInstanceColor.rgb,vec3(.8,.94,1.),max(edge,streak*.4)),vInstanceColor.a+edge*.25);
     return;
   }
   vec3 N=normalize(vNormal);
@@ -230,49 +230,49 @@ void main(){
   vec3 T=cross(dp2,N)*du1.x+cross(N,dp1)*du2.x;
   vec3 B=cross(dp2,N)*du1.y+cross(N,dp1)*du2.y;
   float inv=inversesqrt(max(max(dot(T,T),dot(B,B)),1.e-10));
-  vec4 texel=vLayers.x<0.?vec4(1.):samplePair(uAlbedo,uSideAlbedo,vColorRegion,vLayers.x,vUV,vWrapFade.xy);
-  vec3 bump=vLayers.y<0.?vec3(0.,0.,1.):samplePair(uNormal,uSideNormal,vNormalRegion,vLayers.y,vUV,vWrapFade.xy).rgb*2.-1.;
-  bump.xy*=vLighting.x;
+  vec4 texel=vLayers.x<0.?vec4(1.):samplePair(uPrimaryColorTexture,uSidePrimaryColorTexture,vPrimaryColorRegion,vLayers.x,vUV,vWrapFade.xy);
+  vec3 tangentSpaceNormal=vLayers.y<0.?vec3(0.,0.,1.):samplePair(uPrimaryNormalTexture,uSidePrimaryNormalTexture,vPrimaryNormalRegion,vLayers.y,vUV,vWrapFade.xy).rgb*2.-1.;
+  tangentSpaceNormal.xy*=vLighting.x;
   vec3 surfaceColor=pow(max(texel.rgb,vec3(0.)),vec3(2.2));
-  surfaceColor*=vVertexColor.rgb*vBaseColor.rgb;
-  texel.a*=vVertexColor.a*vBaseColor.a;
+  surfaceColor*=vVertexColor.rgb*vBaseColorFactor.rgb;
+  texel.a*=vVertexColor.a*vBaseColorFactor.a;
   if(vLayers.z==0.)texel.a=1.;
   if(vLayers.z==1.&&texel.a<vLayers.w)discard;
   float weight=0.;
 
   if(vLayer==TERRAIN&&geometricNormal.z>.95){
     // Fade the original courtyard into branching dirt tracks in world space.
-    vec4 maskMapping=materialField(vMaterial.x,12);
-    vec2 maskUV=(vWorld.xy+maskMapping.xy)/maskMapping.zw;
+    vec4 blendMaskMapping=materialField(vMaterial.x,12);
+    vec2 maskUV=(vWorld.xy+blendMaskMapping.xy)/blendMaskMapping.zw;
     vec2 world=vWorld.xy;
     float outer=smoothstep(vWrapFade.z,vWrapFade.w,max(abs(world.x),abs(world.y)));
     vec2 tracks=abs(world+1.5*sin(world.yx*.14));
     float edge=.26*sin(world.x*3.1)*cos(world.y*2.7);
     float path=1.-smoothstep(1.1,2.4,min(tracks.x,tracks.y)+edge);
-    weight=mix(samplePair(uBlendMask,uSideBlendMask,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
+    weight=mix(samplePair(uBlendMaskTexture,uSideBlendMaskTexture,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(1.)).r,path*.83,outer);
   }else if(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5){
     // World-aligned wall masks stay fixed when the destructible spans split.
-    vec4 maskMapping=materialField(vMaterial.x,12);
-    vec2 maskUV=(vec2(vUV.x,vWorld.z)+maskMapping.xy)/maskMapping.zw;
-    weight=samplePair(uBlendMask,uSideBlendMask,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(0.,1.)).r;
+    vec4 blendMaskMapping=materialField(vMaterial.x,12);
+    vec2 maskUV=(vec2(vUV.x,vWorld.z)+blendMaskMapping.xy)/blendMaskMapping.zw;
+    weight=samplePair(uBlendMaskTexture,uSideBlendMaskTexture,materialField(vMaterial.x,11),vBlend.z,maskUV,vec2(0.,1.)).r;
 
   }
   if((vLayer==TERRAIN&&geometricNormal.z>.95)||(vLayer==VERTICAL_BLEND&&abs(geometricNormal.z)<.5)){
-    vec3 otherColor=samplePair(uSecondary,uSideSecondary,materialField(vMaterial.x,9),vBlend.x,vUV,vWrapFade.xy).rgb;
-    vec3 otherNormal=samplePair(uSecondaryNormal,uSideSecondaryNormal,materialField(vMaterial.x,10),vBlend.y,vUV,vWrapFade.xy).rgb*2.-1.;
-    surfaceColor=mix(surfaceColor,pow(max(otherColor,vec3(0.)),vec3(2.2)),weight);
-    otherNormal.xy*=vBlend.w;
-    bump=normalize(mix(normalize(bump),normalize(otherNormal),weight));
+    vec3 secondaryColor=samplePair(uSecondaryColorTexture,uSideSecondaryColorTexture,materialField(vMaterial.x,9),vBlend.x,vUV,vWrapFade.xy).rgb;
+    vec3 secondaryTangentSpaceNormal=samplePair(uSecondaryNormalTexture,uSideSecondaryNormalTexture,materialField(vMaterial.x,10),vBlend.y,vUV,vWrapFade.xy).rgb*2.-1.;
+    surfaceColor=mix(surfaceColor,pow(max(secondaryColor,vec3(0.)),vec3(2.2)),weight);
+    secondaryTangentSpaceNormal.xy*=vBlend.w;
+    tangentSpaceNormal=normalize(mix(normalize(tangentSpaceNormal),normalize(secondaryTangentSpaceNormal),weight));
   }
 
-  if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*bump);
-  vec3 base=surfaceColor*pow(max(vColor.rgb,vec3(0.)),vec3(2.2));
+  if(uNormalEnabled && max(dot(T,T),dot(B,B))>1.e-10) N=normalize(mat3(T*inv,B*inv,N)*tangentSpaceNormal);
+  vec3 base=surfaceColor*pow(max(vInstanceColor.rgb,vec3(0.)),vec3(2.2));
   vec3 viewDir=normalize(uCamera-vWorld);
   vec3 key=normalize(vec3(-.6,-.4,1.));
   float shadow=visibility(geometricNormal,key);
   vec3 lit=base*(uAmbient+vec3(.68,.72,.83)*max(dot(N,key),0.)*shadow);
-  float gloss=vLighting.y;
-  lit+=vec3(gloss)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
+  float keyLightSpecularStrength=vLighting.y;
+  lit+=vec3(keyLightSpecularStrength)*pow(max(dot(N,normalize(key+viewDir)),0.),24.)*shadow;
   for(int i=0;i<uLightCount;i++){
     vec3 d=uLightPositions[i].xyz-vWorld;
     float radius=max(uLightPositions[i].w,.01);
@@ -286,7 +286,7 @@ void main(){
     float spec=pow(max(dot(N,normalize(L+viewDir)),0.),20.);
     lit+=(base*diffuse+spec*vLighting.z)*uLightColors[i].rgb*uLightColors[i].w*a*a;
   }
-  lit+=vColor.rgb*vColor.a;
+  lit+=vInstanceColor.rgb*vInstanceColor.a;
   float fog=smoothstep(12.,23.,distance(vWorld.xy,uCameraTarget.xy));
   lit=mix(lit,vec3(.09,.12,.17),fog*.25);
   if(vLayer==STAIN){
@@ -318,14 +318,14 @@ constexpr GLsizei shadowSize = 2048;
 constexpr auto depthSource = R"GLSL(#version 300 es
 precision highp float;
 precision highp sampler2DArray;
-uniform sampler2DArray uAlbedo,uSideAlbedo;
+uniform sampler2DArray uPrimaryColorTexture,uSidePrimaryColorTexture;
 uniform bool uMaskEnabled;
 in vec2 vUV;
 in vec4 vVertexColor;
 flat in highp uvec2 vMaterial;
-flat in vec4 vLayers,vColorRegion,vBaseColor,vWrapFade;
+flat in vec4 vLayers,vPrimaryColorRegion,vBaseColorFactor,vWrapFade;
 float opacityAt(highp sampler2DArray image){
-  vec4 region=vColorRegion;
+  vec4 region=vPrimaryColorRegion;
   if(region.z==1.&&region.w==1.){
     vec2 inset=.5/vec2(textureSize(image,0).xy);
     vec2 uv=mix(vUV,clamp(vUV,inset,1.-inset),vWrapFade.xy);
@@ -336,9 +336,9 @@ float opacityAt(highp sampler2DArray image){
 }
 void main(){
   if(!uMaskEnabled)return;
-  float opacity=vVertexColor.a*vBaseColor.a;
+  float opacity=vVertexColor.a*vBaseColorFactor.a;
   if(vLayers.x>=0.)
-    opacity*=(vMaterial.y==0u?opacityAt(uAlbedo):opacityAt(uSideAlbedo));
+    opacity*=(vMaterial.y==0u?opacityAt(uPrimaryColorTexture):opacityAt(uSidePrimaryColorTexture));
   if(opacity<vLayers.w)discard;
 }
 )GLSL";
@@ -495,9 +495,9 @@ auto OpenGLRenderer::initializeModel( ModelID id ) -> bool
 auto OpenGLRenderer::resolveMaterial( const Material& material )
     -> std::optional<MaterialBinding>
 {
-  const std::array references{ material.albedo, material.normalMap,
-                               material.secondary, material.secondaryNormal,
-                               material.mask };
+  const std::array references{ material.primaryColorTexture, material.primaryNormalTexture,
+                               material.secondaryColorTexture, material.secondaryNormalTexture,
+                               material.blendMaskTexture };
   std::array<TextureAtlas::Region, 5> textures{};
   for ( std::size_t i = 0; i < references.size(); ++i )
   {
@@ -513,21 +513,21 @@ auto OpenGLRenderer::resolveMaterial( const Material& material )
   return MaterialBinding{
       .style = { .layers = { layer( 0 ), layer( 1 ),
                              static_cast<float>( material.alphaMode ), material.alphaCutoff },
-                 .mapping = { static_cast<float>( material.technique ),
-                              static_cast<float>( material.projection ), material.frequency,
-                              material.side ? 1.F : 0.F },
-                 .uv = material.uv,
-                 .lighting = { material.normalScale, material.gloss, material.specular, 0 },
-                 .blend = { layer( 2 ), layer( 3 ), layer( 4 ), material.secondaryStrength },
-                 .colorRegion = textures.at( 0 ).region,
-                 .normalRegion = textures.at( 1 ).region,
-                 .baseColor = material.baseColor,
+                 .mapping = { static_cast<float>( material.renderTechnique ),
+                              static_cast<float>( material.textureProjection ), material.textureFrequency,
+                              material.sideMaterialId ? 1.F : 0.F },
+                 .uvTransform = material.uvTransform,
+                 .lighting = { material.primaryNormalScale, material.keyLightSpecularStrength, material.pointLightSpecularStrength, 0 },
+                 .blend = { layer( 2 ), layer( 3 ), layer( 4 ), material.secondaryNormalScale },
+                 .primaryColorRegion = textures.at( 0 ).region,
+                 .primaryNormalRegion = textures.at( 1 ).region,
+                 .baseColorFactor = material.baseColorFactor,
                  .wrap = { material.clampU ? 1.F : 0.F, material.clampV ? 1.F : 0.F, 0, 0 },
-                 .secondaryRegion = textures.at( 2 ).region,
+                 .secondaryColorRegion = textures.at( 2 ).region,
                  .secondaryNormalRegion = textures.at( 3 ).region,
-                 .maskRegion = textures.at( 4 ).region,
-                 .maskMapping = material.maskMapping,
-                 .fade = { material.blendFade, 0, 0 } },
+                 .blendMaskRegion = textures.at( 4 ).region,
+                 .blendMaskMapping = material.blendMaskMapping,
+                 .terrainBlendFade = { material.terrainBlendFade, 0, 0 } },
       .textures = textures };
 }
 
@@ -540,10 +540,10 @@ auto OpenGLRenderer::materialSlot( const Material& material )
   const auto primary = resolveMaterial( material );
   if ( !primary ) return {};
   std::optional<MaterialBinding> side;
-  if ( material.side )
+  if ( material.sideMaterialId )
   {
-    if ( *material.side >= m_surfaces.size() ) return {};
-    side = resolveMaterial( m_surfaces.at( *material.side ) );
+    if ( *material.sideMaterialId >= m_surfaces.size() ) return {};
+    side = resolveMaterial( m_surfaces.at( *material.sideMaterialId ) );
     if ( !side ) return {};
   }
   std::array<GLuint, 10> handles{};
@@ -895,9 +895,9 @@ auto OpenGLRenderer::initialize() -> bool
   m_lightColors = glGetUniformLocation( m_program, "uLightColors[0]" );
   m_lightCount = glGetUniformLocation( m_program, "uLightCount" );
   m_ambient = glGetUniformLocation( m_program, "uAmbient" );
-  constexpr std::array samplerNames{ "uAlbedo", "uNormal", "uShadow",
-      "uSecondary", "uSecondaryNormal", "uBlendMask", "uSideAlbedo",
-      "uSideNormal", "uSideSecondary", "uSideSecondaryNormal", "uSideBlendMask" };
+  constexpr std::array samplerNames{ "uPrimaryColorTexture", "uPrimaryNormalTexture", "uShadow",
+      "uSecondaryColorTexture", "uSecondaryNormalTexture", "uBlendMaskTexture", "uSidePrimaryColorTexture",
+      "uSidePrimaryNormalTexture", "uSideSecondaryColorTexture", "uSideSecondaryNormalTexture", "uSideBlendMaskTexture" };
   for ( std::size_t unit = 0; unit < samplerNames.size(); ++unit )
     glUniform1i( glGetUniformLocation( m_program, samplerNames.at( unit ) ),
                  static_cast<GLint>( unit ) );
@@ -953,8 +953,8 @@ auto OpenGLRenderer::initialize() -> bool
   glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
   m_maskEnabled = glGetUniformLocation( m_depthProgram, "uMaskEnabled" );
   glUniform1i( m_maskEnabled, 0 );
-  glUniform1i( glGetUniformLocation( m_depthProgram, "uAlbedo" ), 0 );
-  glUniform1i( glGetUniformLocation( m_depthProgram, "uSideAlbedo" ), 6 );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uPrimaryColorTexture" ), 0 );
+  glUniform1i( glGetUniformLocation( m_depthProgram, "uSidePrimaryColorTexture" ), 6 );
   glUseProgram( m_program );
   m_depthMatrix = glGetUniformLocation( m_depthProgram, "uViewProjection" );
   m_lightMatrix = glGetUniformLocation( m_program, "uLightMatrix" );

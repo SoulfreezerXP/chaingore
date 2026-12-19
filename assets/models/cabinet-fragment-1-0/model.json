@@ -2,13 +2,13 @@
   "geometry": "cabinet-fragment-1-0.glb",
   "materials": {
     "cabinet-front": {
-      "texture": "../../shared_textures/cabinet-front-color.png",
-      "normalMap": "../../shared_textures/cabinet-front-normal.png",
-      "contentSize": [
+      "primaryColorTexture": "../../shared_textures/cabinet-front-color.png",
+      "primaryNormalTexture": "../../shared_textures/cabinet-front-normal.png",
+      "textureContentSize": [
         256,
         512
       ],
-      "normalScale": 0.75
+      "primaryNormalScale": 0.75
     }
   }
 }

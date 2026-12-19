@@ -2,21 +2,21 @@
   "geometry": "bed.glb",
   "materials": {
     "bed-top": {
-      "texture": "../../shared_textures/bed-top-color.png",
-      "normalMap": "../../shared_textures/bed-top-normal.png",
-      "contentSize": [
+      "primaryColorTexture": "../../shared_textures/bed-top-color.png",
+      "primaryNormalTexture": "../../shared_textures/bed-top-normal.png",
+      "textureContentSize": [
         144,
         75
       ],
-      "normalScale": 0.75
+      "primaryNormalScale": 0.75
     },
     "cloth": {
-      "texture": "../../shared_textures/cloth-color.png",
-      "normalMap": "../../shared_textures/cloth-normal.png"
+      "primaryColorTexture": "../../shared_textures/cloth-color.png",
+      "primaryNormalTexture": "../../shared_textures/cloth-normal.png"
     },
     "wood": {
-      "texture": "../../shared_textures/wood-color.png",
-      "normalMap": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "../../shared_textures/wood-color.png",
+      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
     }
   }
 }

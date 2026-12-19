@@ -151,14 +151,14 @@ auto appendPrimitive( const cgltf_primitive& primitive, const glm::mat4& world,
     if ( skin && material.alphaMode == AlphaMode::Blend ) return false;
     const auto& pbr = mat->pbr_metallic_roughness;
     if ( mat->has_pbr_metallic_roughness )
-      material.baseColor = glm::make_vec4( pbr.base_color_factor );
+      material.baseColorFactor = glm::make_vec4( pbr.base_color_factor );
     if ( mat->normal_texture.texture )
-      material.normalScale = mat->normal_texture.scale;
-    if ( !imageResource( source, pbr.base_color_texture, material.albedo,
+      material.primaryNormalScale = mat->normal_texture.scale;
+    if ( !imageResource( source, pbr.base_color_texture, material.primaryColorTexture,
                          material ) ||
-         !imageResource( source, mat->normal_texture, material.normalMap,
+         !imageResource( source, mat->normal_texture, material.primaryNormalTexture,
                          material ) ||
-         ( !uvs && ( material.albedo || material.normalMap ) ) )
+         ( !uvs && ( material.primaryColorTexture || material.primaryNormalTexture ) ) )
     {
       std::cerr << "Expected PNG and TEXCOORD_0 without texture transforms: "
                 << source.path << '\n';

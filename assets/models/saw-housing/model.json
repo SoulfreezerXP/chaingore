@@ -2,14 +2,14 @@
   "geometry": "saw-housing.glb",
   "materials": {
     "housing": {
-      "texture": "../../shared_textures/housing-color.png",
-      "normalMap": "../../shared_textures/housing-normal.png",
-      "gloss": 0.32
+      "primaryColorTexture": "../../shared_textures/housing-color.png",
+      "primaryNormalTexture": "../../shared_textures/housing-normal.png",
+      "keyLightSpecularStrength": 0.32
     },
     "metal": {
-      "texture": "../../shared_textures/metal-color.png",
-      "normalMap": "../../shared_textures/metal-normal.png",
-      "gloss": 0.32
+      "primaryColorTexture": "../../shared_textures/metal-color.png",
+      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "keyLightSpecularStrength": 0.32
     }
   }
 }

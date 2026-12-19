@@ -48,37 +48,37 @@ auto loadMaterial( const nlohmann::json& definition,
                    Material& material ) -> bool
 {
   if ( !definition.is_object() ) return false;
-  for ( const auto* key : { "texture", "normalMap" } )
+  for ( const auto* key : { "primaryColorTexture", "primaryNormalTexture" } )
   {
     if ( !definition.contains( key ) ) continue;
     if ( !definition.at( key ).is_string() ) return false;
     auto texture = store.loadPNG(
         resolve( directory, definition.at( key ).get<std::string>() ) );
     if ( !texture ) return false;
-    if ( std::string_view{ key } == "texture" )
-      material.albedo = std::move( texture );
+    if ( std::string_view{ key } == "primaryColorTexture" )
+      material.primaryColorTexture = std::move( texture );
     else
-      material.normalMap = std::move( texture );
+      material.primaryNormalTexture = std::move( texture );
   }
-  for ( const auto* key : { "normalScale", "gloss", "specular" } )
+  for ( const auto* key : { "primaryNormalScale", "keyLightSpecularStrength", "pointLightSpecularStrength" } )
     if ( definition.contains( key ) && !definition.at( key ).is_number() )
       return false;
-  material.normalScale =
-      definition.value( "normalScale", material.normalScale );
-  material.gloss = definition.value( "gloss", material.gloss );
-  material.specular = definition.value( "specular", material.specular );
-  if ( definition.contains( "contentSize" ) )
+  material.primaryNormalScale =
+      definition.value( "primaryNormalScale", material.primaryNormalScale );
+  material.keyLightSpecularStrength = definition.value( "keyLightSpecularStrength", material.keyLightSpecularStrength );
+  material.pointLightSpecularStrength = definition.value( "pointLightSpecularStrength", material.pointLightSpecularStrength );
+  if ( definition.contains( "textureContentSize" ) )
   {
-    const auto& size = definition.at( "contentSize" );
-    if ( !material.albedo || !size.is_array() || size.size() != 2 ||
+    const auto& size = definition.at( "textureContentSize" );
+    if ( !material.primaryColorTexture || !size.is_array() || size.size() != 2 ||
          !size.at( 0 ).is_number_unsigned() ||
          !size.at( 1 ).is_number_unsigned() )
       return false;
-    const auto w = static_cast<float>( material.albedo->width() );
-    const auto h = static_cast<float>( material.albedo->height() );
+    const auto w = static_cast<float>( material.primaryColorTexture->width() );
+    const auto h = static_cast<float>( material.primaryColorTexture->height() );
     const auto x = size.at( 0 ).get<float>(), y = size.at( 1 ).get<float>();
     if ( x < 1 || y < 1 || x > w || y > h ) return false;
-    material.uv = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
+    material.uvTransform = { .5F / w, .5F / h, ( x - 1.F ) / w, ( y - 1.F ) / h };
   }
   if ( definition.contains( "alphaCutoff" ) )
   {

@@ -68,10 +68,10 @@ private:
   };
   struct Binding
   {
-    glm::vec4 layers{}, mapping{}, uv{}, lighting{}, blend{};
-    glm::vec4 colorRegion{}, normalRegion{}, baseColor{}, wrap{};
-    glm::vec4 secondaryRegion{}, secondaryNormalRegion{}, maskRegion{};
-    glm::vec4 maskMapping{}, fade{};
+    glm::vec4 layers{}, mapping{}, uvTransform{}, lighting{}, blend{};
+    glm::vec4 primaryColorRegion{}, primaryNormalRegion{}, baseColorFactor{}, wrap{};
+    glm::vec4 secondaryColorRegion{}, secondaryNormalRegion{}, blendMaskRegion{};
+    glm::vec4 blendMaskMapping{}, terrainBlendFade{};
   };
   static_assert( sizeof( Binding ) == 14U * sizeof( glm::vec4 ) );
   struct MaterialBinding

@@ -2,8 +2,8 @@
   "geometry": "stool-fragment-0-2.glb",
   "materials": {
     "wood": {
-      "texture": "../../shared_textures/wood-color.png",
-      "normalMap": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "../../shared_textures/wood-color.png",
+      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
     }
   }
 }

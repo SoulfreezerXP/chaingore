@@ -2,22 +2,22 @@
   "geometry": "cabinet.glb",
   "materials": {
     "cabinet-front": {
-      "texture": "../../shared_textures/cabinet-front-color.png",
-      "normalMap": "../../shared_textures/cabinet-front-normal.png",
-      "contentSize": [
+      "primaryColorTexture": "../../shared_textures/cabinet-front-color.png",
+      "primaryNormalTexture": "../../shared_textures/cabinet-front-normal.png",
+      "textureContentSize": [
         256,
         512
       ],
-      "normalScale": 0.75
+      "primaryNormalScale": 0.75
     },
     "metal": {
-      "texture": "../../shared_textures/metal-color.png",
-      "normalMap": "../../shared_textures/metal-normal.png",
-      "gloss": 0.32
+      "primaryColorTexture": "../../shared_textures/metal-color.png",
+      "primaryNormalTexture": "../../shared_textures/metal-normal.png",
+      "keyLightSpecularStrength": 0.32
     },
     "wood": {
-      "texture": "../../shared_textures/wood-color.png",
-      "normalMap": "../../shared_textures/wood-normal.png"
+      "primaryColorTexture": "../../shared_textures/wood-color.png",
+      "primaryNormalTexture": "../../shared_textures/wood-normal.png"
     }
   }
 }

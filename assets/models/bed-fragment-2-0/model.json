@@ -2,8 +2,8 @@
   "geometry": "bed-fragment-2-0.glb",
   "materials": {
     "cloth": {
-      "texture": "../../shared_textures/cloth-color.png",
-      "normalMap": "../../shared_textures/cloth-normal.png"
+      "primaryColorTexture": "../../shared_textures/cloth-color.png",
+      "primaryNormalTexture": "../../shared_textures/cloth-normal.png"
     }
   }
 }

@@ -23,14 +23,14 @@ enum class AlphaMode : std::uint8_t
   Mask,
   Blend
 };
-enum class Projection : std::uint8_t
+enum class TextureProjection : std::uint8_t
 {
   Mesh,
   World,
   Ground,
   Scaled
 };
-enum class Technique : std::uint8_t
+enum class RenderTechnique : std::uint8_t
 {
   Lit,
   Terrain,
@@ -42,26 +42,28 @@ enum class Technique : std::uint8_t
 };
 struct Material
 {
-  TextureRef albedo;
-  TextureRef normalMap;
-  glm::vec4 baseColor{ 1.0F };
+  TextureRef primaryColorTexture;
+  TextureRef primaryNormalTexture;
+  // RGBA multiplier of the primary color, before surface blending.
+  glm::vec4 baseColorFactor{ 1.0F };
   float alphaCutoff{ .5F };
-  glm::vec4 uv{ 0, 0, 1, 1 };
-  Projection projection{};
-  Technique technique{};
-  float frequency{ 1.F };
-  float gloss{ .075F };
-  float specular{ .12F };
-  std::optional<MaterialID> side;
-  TextureRef secondary;
-  TextureRef secondaryNormal;
-  TextureRef mask;
+  glm::vec4 uvTransform{ 0, 0, 1, 1 };
+  TextureProjection textureProjection{};
+  RenderTechnique renderTechnique{};
+  float textureFrequency{ 1.F };
+  // The current shader uses separate strengths for key and point lights.
+  float keyLightSpecularStrength{ .075F };
+  float pointLightSpecularStrength{ .12F };
+  std::optional<MaterialID> sideMaterialId;
+  TextureRef secondaryColorTexture;
+  TextureRef secondaryNormalTexture;
+  TextureRef blendMaskTexture;
   // Mapping parameters for the existing terrain/vertical blend techniques.
   // XY: offset in source coordinates; ZW: span. Fade is in world units.
-  glm::vec4 maskMapping{ 0, 0, 1, 1 };
-  glm::vec2 blendFade{ 0, 1 };
-  float secondaryStrength{ 1.F };
-  float normalScale{ 1.F };
+  glm::vec4 blendMaskMapping{ 0, 0, 1, 1 };
+  glm::vec2 terrainBlendFade{ 0, 1 };
+  float secondaryNormalScale{ 1.F };
+  float primaryNormalScale{ 1.F };
   bool clampU{};
   bool clampV{};
   AlphaMode alphaMode{ AlphaMode::Opaque };

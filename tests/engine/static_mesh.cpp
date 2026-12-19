@@ -75,12 +75,12 @@ auto main() -> int
          "Supplied normals must be preserved" );
   check( vertex.uv == glm::vec2{ .25F, .25F },
          "Existing UV convention must be preserved" );
-  check( near( complete.front().material.baseColor.r, .2F ),
+  check( near( complete.front().material.baseColorFactor.r, .2F ),
          "Base color factor must be preserved" );
 
   const auto material = engine::loadGLB( "/fixtures/material.glb", store );
   check( material.size() == 1 &&
-             near( material.front().material.baseColor.b, .6F ) &&
+             near( material.front().material.baseColorFactor.b, .6F ) &&
              !material.front().geometry.hasVertexColors,
          "Material-only color must load" );
   check( engine::loadGLB( "/fixtures/missing.glb", store ).empty(),
@@ -92,9 +92,9 @@ auto main() -> int
   const auto table = loader.load( "/fixtures/models/table", 1 );
   const auto cabinet = loader.load( "/fixtures/models/cabinet", 2 );
   check( chair && table && cabinet, "Model manifests must load" );
-  const auto shared = chair->meshes.front().material.albedo;
-  const auto local = cabinet->meshes.front().material.albedo;
-  check( shared && local && shared == table->meshes.front().material.albedo &&
+  const auto shared = chair->meshes.front().material.primaryColorTexture;
+  const auto local = cabinet->meshes.front().material.primaryColorTexture;
+  check( shared && local && shared == table->meshes.front().material.primaryColorTexture &&
              shared->id() != local->id() && store.get( shared->id() ) == shared &&
              store.get( local->id() ) == local,
          "Local and shared images must use one ID store" );
@@ -112,9 +112,9 @@ auto main() -> int
          "Both GLBs load via model manifests" );
   const auto& mesh = embedded->meshes.front();
   const auto& mat = mesh.material;
-  check( mat.albedo && mat.normalMap && mat.albedo->pixels() == shared->pixels() &&
-             mat.albedo != shared && mat.normalMap != local &&
-             mat.normalMap->pixels()[ 2 ] == 255 &&
+  check( mat.primaryColorTexture && mat.primaryNormalTexture && mat.primaryColorTexture->pixels() == shared->pixels() &&
+             mat.primaryColorTexture != shared && mat.primaryNormalTexture != local &&
+             mat.primaryNormalTexture->pixels()[ 2 ] == 255 &&
              mat.alphaMode == engine::AlphaMode::Mask &&
              near( mat.alphaCutoff, .35F ) && mesh.geometry.hasVertexColors,
          "Embedded PNG, external normal map, mask and color" );
