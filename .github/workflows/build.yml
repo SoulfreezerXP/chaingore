@@ -30,13 +30,15 @@ jobs:
           sudo apt-get install -y clang-tidy-22
       - name: Install Ninja
         run: sudo apt-get install -y ninja-build
-      - name: Compile and link
-        run: ./build.sh
+      - name: Configure CMake
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
       - name: Clang-Tidy
         run: |
           mapfile -t sources < <(jq -r '.[].file' build/compile_commands.json)
           read -r -a flags <<< "$(em++ --cflags)"
           clang-tidy-22 -p build "${flags[@]/#/--extra-arg=}" "${sources[@]}"
+      - name: Compile and link
+        run: cmake --build build --parallel
       - name: Package preview
         if: github.event_name != 'pull_request'
         run: |
