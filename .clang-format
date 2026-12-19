@@ -1,6 +1,6 @@
 BasedOnStyle: Google
 BreakBeforeBraces: Allman
-NamespaceIndentation: None
+NamespaceIndentation: All
 AccessModifierOffset: -2
 PointerAlignment: Left
 DerivePointerAlignment: false
