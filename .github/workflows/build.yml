@@ -28,10 +28,10 @@ jobs:
           chmod +x llvm.sh
           sudo ./llvm.sh 22
           sudo apt-get install -y clang-tidy-22
-      - name: Configure
-        run: emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Install Ninja
+        run: sudo apt-get install -y ninja-build
       - name: Clang-Tidy, compile and link
-        run: cmake --build build --parallel
+        run: ./build.sh
       - name: Package preview
         if: github.event_name != 'pull_request'
         run: |
