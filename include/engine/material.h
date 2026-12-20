@@ -23,9 +23,15 @@ namespace engine
     {
       std::shared_ptr< const Texture > m_colorTexture;
       std::shared_ptr< const Texture > m_normalTexture;
+      // Optional linear blend mask sampled at the model UV coordinates.
+      // Use the normalized red channel: 0 = no contribution, 1 = full contribution.
+      // A null mask has a value of 1 everywhere; no replacement texture is required.
       std::shared_ptr< const Texture > m_blendMaskTexture;
 
       float m_normalScale{ 1.0F };
+
+      // Global blend factor in [0, 1]. Effective blend = mask value * blend weight.
+      // Blend the accumulated lower layers toward this layer using that factor.
       float m_blendWeight{ 1.0F };
     };
 
