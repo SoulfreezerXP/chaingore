@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "engine/animation.h"
@@ -12,7 +13,7 @@ namespace engine
   struct ModelMesh
   {
     Mesh m_mesh;
-    Material m_material;
+    std::shared_ptr< const Material > m_material;
   };
 
   struct Model
