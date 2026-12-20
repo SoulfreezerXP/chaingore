@@ -1,5 +1,6 @@
 #include "engine/world.h"
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 
@@ -12,9 +13,9 @@ namespace engine
     m_levels.push_back( std::move( level ) );
   }
 
-  auto World::setActiveLevel( Level& level ) -> void
+  auto World::activateLevel( std::size_t index ) -> void
   {
-    m_activeLevel = &level;
+    m_activeLevel = m_levels.at( index ).get();
   }
 
   auto World::activeLevel() -> Level&

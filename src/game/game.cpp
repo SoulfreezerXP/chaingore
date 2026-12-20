@@ -20,6 +20,10 @@ namespace game
     // Level
     auto level = std::make_unique< engine::Level >();
 
+    // Camera
+
+    // Terrain
+
     // Player
     auto player = std::make_unique< Player >(
         engine.loadModel( "models/player.glb" ) );
@@ -28,14 +32,20 @@ namespace game
     m_player = player.get();
     level->add( std::move( player ) );
 
+    // House
+
+    // Tree
+
     // World
     auto world = std::make_unique< engine::World >();
-    world->setActiveLevel( *level );
     world->add( std::move( level ) );
 
     // Engine
-    engine.setActiveWorld( *world );
     engine.add( std::move( world ) );
+
+    // Activation
+    engine.activateWorld( 0 );
+    engine.activeWorld().activateLevel( 0 );
   }
 
   auto Game::update( double, engine::EventQueue& eventQueue ) -> void

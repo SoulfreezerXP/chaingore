@@ -1,6 +1,7 @@
 #include "engine/engine.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -20,9 +21,9 @@ namespace engine
     m_worlds.push_back( std::move( world ) );
   }
 
-  auto Engine::setActiveWorld( World& world ) -> void
+  auto Engine::activateWorld( std::size_t index ) -> void
   {
-    m_activeWorld = &world;
+    m_activeWorld = m_worlds.at( index ).get();
   }
 
   auto Engine::activeWorld() -> World&

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -17,7 +18,7 @@ namespace engine
   {
   public:
     auto add( std::unique_ptr< World > world ) -> void;
-    auto setActiveWorld( World& world ) -> void;
+    auto activateWorld( std::size_t index ) -> void;
     auto activeWorld() -> World&;
 
     auto loadModel( std::string_view path ) -> const Model&;

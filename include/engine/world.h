@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -11,7 +12,7 @@ namespace engine
   {
   public:
     auto add( std::unique_ptr< Level > level ) -> void;
-    auto setActiveLevel( Level& level ) -> void;
+    auto activateLevel( std::size_t index ) -> void;
     auto activeLevel() -> Level&;
 
   private:
