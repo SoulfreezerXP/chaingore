@@ -8,6 +8,8 @@ namespace game
 {
   class Player;
 
+  // Used across translation units, including main.cpp.
+  // NOLINTNEXTLINE(misc-use-internal-linkage)
   class Game final : public engine::GameInterface
   {
   public:
@@ -19,7 +21,9 @@ namespace game
 
   private:
     engine::Engine* m_engine{};
+
+    // Player
     Player* m_player{};
-    glm::vec2 m_movement{ 0.0F };
+    glm::vec2 m_playerMovement{ 0.0F };
   };
 }  // namespace game

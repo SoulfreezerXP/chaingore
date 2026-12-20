@@ -4,6 +4,7 @@
 
 #include "engine/engine.h"
 #include "engine/event_queue.h"
+#include "engine/renderer.h"
 #include "game/player.h"
 
 namespace game
@@ -25,29 +26,29 @@ namespace game
       }
       else if ( event.m_key == engine::Key::ReleaseAll )
       {
-        m_movement = glm::vec2{ 0.0F };
+        m_playerMovement = glm::vec2{ 0.0F };
       }
       else if ( event.m_key == engine::Key::Left )
       {
-        m_movement.x = pressed ? -1.0F : 0.0F;
+        m_playerMovement.x = pressed ? -1.0F : 0.0F;
       }
       else if ( event.m_key == engine::Key::Right )
       {
-        m_movement.x = pressed ? 1.0F : 0.0F;
+        m_playerMovement.x = pressed ? 1.0F : 0.0F;
       }
       else if ( event.m_key == engine::Key::Up )
       {
-        m_movement.y = pressed ? 1.0F : 0.0F;
+        m_playerMovement.y = pressed ? 1.0F : 0.0F;
       }
       else if ( event.m_key == engine::Key::Down )
       {
-        m_movement.y = pressed ? -1.0F : 0.0F;
+        m_playerMovement.y = pressed ? -1.0F : 0.0F;
       }
     }
 
     if ( m_player != nullptr )
     {
-      m_player->setWalkDirection( m_movement );
+      m_player->setWalkDirection( m_playerMovement );
     }
   }
 
@@ -58,7 +59,7 @@ namespace game
   auto Game::terminate() -> void
   {
     m_player = nullptr;
-    m_movement = glm::vec2{ 0.0F };
+    m_playerMovement = glm::vec2{ 0.0F };
     m_engine = nullptr;
   }
 }  // namespace game

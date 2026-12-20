@@ -2,6 +2,8 @@
 
 #include <glm/ext/vector_float2.hpp>
 
+#include "engine/renderer.h"
+
 namespace game
 {
   auto Player::setWalkSpeed( float speed ) -> void
