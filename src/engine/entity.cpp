@@ -1,6 +1,7 @@
 #include "engine/entity.h"
 
 #include <glm/ext/vector_float3.hpp>
+#include <stdexcept>
 #include <memory>
 #include <vector>
 
@@ -71,6 +72,50 @@ namespace engine
   auto Entity::setVisible( bool visible ) -> void
   {
     m_visible = visible;
+  }
+
+  auto Entity::velocity() const -> glm::vec3
+  {
+    return m_velocity;
+  }
+
+  auto Entity::acceleration() const -> glm::vec3
+  {
+    return m_acceleration;
+  }
+
+  auto Entity::angularVelocity() const -> glm::vec3
+  {
+    return m_angularVelocity;
+  }
+
+  auto Entity::mass() const -> float
+  {
+    return m_mass;
+  }
+
+  auto Entity::setVelocity( glm::vec3 velocity ) -> void
+  {
+    m_velocity = velocity;
+  }
+
+  auto Entity::setAcceleration( glm::vec3 acceleration ) -> void
+  {
+    m_acceleration = acceleration;
+  }
+
+  auto Entity::setAngularVelocity( glm::vec3 angularVelocity ) -> void
+  {
+    m_angularVelocity = angularVelocity;
+  }
+
+  auto Entity::setMass( float mass ) -> void
+  {
+    if ( !( mass >= 0.0F ) )
+    {
+      throw std::invalid_argument( "Mass must be non-negative" );
+    }
+    m_mass = mass;
   }
 
   Entity::~Entity()

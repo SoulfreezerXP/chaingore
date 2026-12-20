@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <memory>
 #include <numbers>
@@ -18,6 +19,7 @@
 #include "engine/model.h"
 #include "engine/model_entity.h"
 #include "engine/model_extender.h"
+#include "engine/renderer.h"
 #include "engine/shatter_destructible.h"
 #include "engine/skeletal_destructible.h"
 #include "engine/texture.h"
@@ -55,6 +57,7 @@ namespace game
 
     m_player = &addModel( m_playerModel, { 20.0F, 21.0F, 0.0F },
                           { 0.6F, 0.6F, 1.8F } );
+    m_player->setMass( 80.0F );
 
     addModel< engine::SkeletalDestructible >(
         m_enemyModel, { 35.0F, 24.0F, 0.0F }, { 0.6F, 0.6F, 1.8F } );
@@ -169,6 +172,7 @@ namespace game
     auto& trunk = addModel( m_trunkModel,
                             position + glm::vec3{ 0.0F, 0.0F, 0.5F },
                             { 3.0F, 3.0F, 5.5F } );
+    trunk.setMass( 150.0F );
     tree.addPart( stump );
     tree.addPart( trunk );
   }
@@ -186,6 +190,10 @@ namespace game
       else if ( event.m_key == engine::Key::ReleaseAll )
       {
         m_movement = glm::vec3{ 0.0F };
+      }
+      else if ( event.m_key == engine::Key::B && pressed )
+      {
+        m_inventoryVisible = !m_inventoryVisible;
       }
       else if ( event.m_key == engine::Key::Left )
       {
@@ -207,11 +215,11 @@ namespace game
 
     constexpr float walkSpeed = 4.0F;
     const auto length = glm::length( m_movement );
-    if ( m_player != nullptr && length > 0.0F )
+    if ( m_player != nullptr )
     {
-      // Collision-aware movement is not exposed by the engine yet.
-      m_player->setPosition( m_player->position() +
-          m_movement / length * walkSpeed * static_cast< float >( deltaTime ) );
+      // The engine will integrate velocity and resolve collisions.
+      m_player->setVelocity( length > 0.0F
+          ? m_movement / length * walkSpeed : glm::vec3{ 0.0F } );
     }
 
     // A destruction action needs an engine hit query before calling destroy().
@@ -221,6 +229,30 @@ namespace game
   auto Game::draw( engine::Renderer& renderer ) -> void
   {
     m_level.draw( renderer );
+    drawHud( renderer );
+  }
+
+  auto Game::drawHud( engine::Renderer& renderer ) const -> void
+  {
+    constexpr glm::vec4 panel{ 0.04F, 0.04F, 0.04F, 0.85F };
+    constexpr glm::vec4 white{ 1.0F };
+
+    renderer.pushRectangle( { 0.0F, 0.90F }, { 1.0F, 0.10F }, panel );
+    renderer.pushText( "Health", { 0.02F, 0.91F }, 0.025F, white );
+    renderer.pushRectangle( { 0.02F, 0.95F }, { 0.25F, 0.02F },
+                            { 0.2F, 0.2F, 0.2F, 1.0F } );
+    renderer.pushRectangle( { 0.02F, 0.95F }, { 0.25F * m_health, 0.02F },
+                            { 0.65F, 0.05F, 0.05F, 1.0F } );
+    renderer.pushText( "B: Backpack", { 0.78F, 0.94F }, 0.025F, white );
+
+    if ( m_inventoryVisible )
+    {
+      renderer.pushRectangle( { 0.65F, 0.15F }, { 0.32F, 0.60F }, panel );
+      renderer.pushText( "Backpack", { 0.67F, 0.17F }, 0.035F, white );
+      // Placeholder icon until the inventory assets are available.
+      renderer.pushSprite( m_inventoryIcon, { 0.67F, 0.23F },
+                           { 0.06F, 0.08F }, white );
+    }
   }
 
   auto Game::terminate() -> void
@@ -229,6 +261,8 @@ namespace game
     m_player = nullptr;
     m_entities.clear();
     m_movement = glm::vec3{ 0.0F };
+    m_inventoryVisible = false;
+    m_health = 1.0F;
     m_engine = nullptr;
   }
 }  // namespace game

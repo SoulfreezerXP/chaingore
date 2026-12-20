@@ -1,12 +1,16 @@
 #pragma once
 
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
+#include <string_view>
 
 namespace engine
 {
   class Light;
   class ParticleBatch;
   class Decal;
+  class Texture;
   struct Material;
   struct Model;
 
@@ -25,5 +29,20 @@ namespace engine
                             glm::vec3 rotation,
                             glm::vec3 dimensions,
                             const Material* materialOverride = nullptr ) -> void = 0;
+
+    // Screen-space submissions are composited after the 3D scene, in
+    // submission order, without camera transforms or depth testing.
+    // Position is the top-left corner; position and dimensions use normalized
+    // viewport coordinates (0..1 on each axis). Colors are linear RGBA.
+    // Textures must remain valid until the submitted frame is consumed.
+    virtual auto pushSprite( const Texture& texture, glm::vec2 position,
+                             glm::vec2 dimensions, glm::vec4 color ) -> void = 0;
+    virtual auto pushRectangle( glm::vec2 position, glm::vec2 dimensions,
+                                glm::vec4 color ) -> void = 0;
+
+    // Uses the default font; height is relative to viewport height.
+    // The renderer must copy text if it retains the submission.
+    virtual auto pushText( std::string_view text, glm::vec2 position,
+                           float height, glm::vec4 color ) -> void = 0;
   };
 }  // namespace engine

@@ -9,6 +9,7 @@
 #include "engine/level.h"
 #include "engine/model.h"
 #include "engine/model_entity.h"
+#include "engine/texture.h"
 #include "engine/world.h"
 
 namespace game
@@ -31,6 +32,7 @@ namespace game
     auto initializeTerrain() -> void;
     auto initializeHouse() -> void;
     auto addTree( glm::vec3 position ) -> void;
+    auto drawHud( engine::Renderer& renderer ) const -> void;
 
     engine::Engine* m_engine{};
     engine::World m_world;
@@ -58,5 +60,8 @@ namespace game
     std::vector< std::unique_ptr< engine::ModelEntity > > m_entities;
     engine::ModelEntity* m_player{};
     glm::vec3 m_movement{ 0.0F };
+    float m_health{ 1.0F };
+    bool m_inventoryVisible{ false };
+    engine::Texture m_inventoryIcon{ 1U, 1U, { 255, 255, 255, 255 } };
   };
 }  // namespace game
