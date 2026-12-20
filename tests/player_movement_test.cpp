@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
-#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -90,16 +89,12 @@ namespace
     level->add( std::move( player ) );
 
     constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
-    activeCamera->setOrthographicHeight( 16.0F );
-    activeCamera->setPosition( actor->position() + cameraOffset );
     const auto cameraRotation =
         glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } );
     activeCamera->setRotation( cameraRotation );
-    activeCamera->follow( *actor );
+    activeCamera->follow( *actor, cameraOffset );
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
 
-    if ( activeCamera->orthographicHeight() != 16.0F )
-      throw std::runtime_error( "Unexpected orthographic camera height" );
     world.add( std::move( level ) );
     world.activateLevel( 0 );
 
@@ -138,6 +133,14 @@ namespace
     camera.setRotation(
         glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } ) );
     camera.setProjection( projection );
+
+    const auto baseProjection = camera.projectionMatrix( 1.0F );
+    camera.zoom( 2.0F );
+    const auto zoomedProjection = camera.projectionMatrix( 1.0F );
+    expectNear( { zoomedProjection[ 0 ][ 0 ], zoomedProjection[ 1 ][ 1 ], 0.0F },
+                { 2.0F * baseProjection[ 0 ][ 0 ],
+                  2.0F * baseProjection[ 1 ][ 1 ], 0.0F } );
+    camera.zoom( 1.0F );
 
     const auto matrix = camera.projectionMatrix( 1.0F ) * camera.viewMatrix();
     const auto center = matrix * glm::vec4{ 0.0F, 0.0F, 0.0F, 1.0F };
@@ -224,6 +227,7 @@ auto main() -> int
     verifySubmission();
     verifyCameraProjection( engine::Projection::Orthographic );
     verifyCameraProjection( engine::Projection::Perspective );
+    verifyCameraProjection( engine::Projection::Telephoto );
     std::cout << "Fixed-tick movement and world draw submission verified.\n";
     return EXIT_SUCCESS;
   }

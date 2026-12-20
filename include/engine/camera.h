@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -10,23 +11,24 @@ namespace engine
 {
   class Renderer;
 
-  enum class Projection
+  enum class Projection : std::uint8_t
   {
     Orthographic,
-    Perspective
+    Perspective,
+    Telephoto
   };
 
   class Camera : public Entity
   {
   public:
     auto setProjection( Projection projection ) -> void;
-    auto setFieldOfView( float radians ) -> void;
-    auto setOrthographicHeight( float height ) -> void;
-    [[nodiscard]] auto orthographicHeight() const -> float;
+    // Absolute magnification relative to the selected projection's default.
+    auto zoom( float factor ) -> void;
 
-    // Keep the current world-space offset and rotation. The target must
-    // remain alive while followed; stop following before removing it.
-    auto follow( const Entity& target ) -> void;
+    // Immediately position the camera at target.position() + offset.
+    // Keep rotation independent of the target. The target must remain alive
+    // while followed; stop following before removing it.
+    auto follow( const Entity& target, glm::vec3 offset ) -> void;
     auto stopFollowing() -> void;
 
     // Right-handed view, +Z forward; rotation is yaw, pitch, roll (Y, X, Z).
@@ -42,8 +44,7 @@ namespace engine
 
   private:
     Projection m_projection{ Projection::Orthographic };
-    float m_fieldOfView{ 0.785398163F };
-    float m_orthographicHeight{ 16.0F };
+    float m_zoom{ 1.0F };
     const Entity* m_followTarget{};
     glm::vec3 m_followOffset{ 0.0F };
   };

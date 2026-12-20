@@ -25,12 +25,9 @@ namespace game
 
     // Camera
     auto camera = std::make_unique< engine::Camera >();
-    camera->setPosition( { 10.0F, 10.0F, 10.0F } );
     camera->setRotation(
         glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } ) );
     camera->setProjection( engine::Projection::Orthographic );
-    camera->setOrthographicHeight( 16.0F );
-    camera->setFieldOfView( glm::radians( 50.0F ) );
 
     // Terrain
     // TODO: Compose terrain from native geometry/materials with matching
@@ -46,7 +43,7 @@ namespace game
     level->add( std::move( player ) );
 
     // Camera tracking
-    camera->follow( *m_player );
+    camera->follow( *m_player, { 10.0F, 10.0F, 10.0F } );
     auto* activeCamera = camera.get();
     level->add( std::move( camera ) );
     level->setActiveCamera( *activeCamera );

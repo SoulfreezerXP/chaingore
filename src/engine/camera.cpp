@@ -8,7 +8,7 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
-#include <numbers>
+#include <glm/trigonometric.hpp>
 #include <stdexcept>
 
 #include "engine/entity.h"
@@ -32,35 +32,26 @@ namespace engine
     m_projection = projection;
   }
 
-  auto Camera::setFieldOfView( float radians ) -> void
+  auto Camera::zoom( float factor ) -> void
   {
-    if ( !( radians > 0.0F && radians < std::numbers::pi_v< float > ) )
-      throw std::invalid_argument( "Field of view must be between zero and pi" );
+    if ( !std::isfinite( factor ) || factor <= 0.0F )
+      throw std::invalid_argument( "Zoom must be positive and finite" );
 
-    m_fieldOfView = radians;
+    m_zoom = factor;
   }
 
-  auto Camera::setOrthographicHeight( float height ) -> void
-  {
-    if ( !std::isfinite( height ) || height <= 0.0F )
-      throw std::invalid_argument(
-          "Orthographic height must be positive and finite" );
-
-    m_orthographicHeight = height;
-  }
-
-  auto Camera::orthographicHeight() const -> float
-  {
-    return m_orthographicHeight;
-  }
-
-  auto Camera::follow( const Entity& target ) -> void
+  auto Camera::follow( const Entity& target, glm::vec3 offset ) -> void
   {
     if ( &target == this )
       throw std::invalid_argument( "A camera cannot follow itself" );
 
-    m_followOffset = position() - target.position();
+    if ( !std::isfinite( offset.x ) || !std::isfinite( offset.y ) ||
+         !std::isfinite( offset.z ) )
+      throw std::invalid_argument( "Follow offset must be finite" );
+
+    m_followOffset = offset;
     m_followTarget = &target;
+    setPosition( target.position() + offset );
   }
 
   auto Camera::stopFollowing() -> void
@@ -84,14 +75,21 @@ namespace engine
     constexpr float nearPlane = 0.1F;
     constexpr float farPlane = 1000.0F;
 
-    if ( m_projection == Projection::Perspective )
-      return glm::perspectiveRH_NO( m_fieldOfView, aspectRatio, nearPlane,
-                                    farPlane );
+    if ( m_projection == Projection::Orthographic )
+    {
+      constexpr float orthographicHeight = 16.0F;
+      const auto halfHeight = orthographicHeight * 0.5F / m_zoom;
+      const auto halfWidth = halfHeight * aspectRatio;
+      return glm::orthoRH_NO( -halfWidth, halfWidth, -halfHeight, halfHeight,
+                             nearPlane, farPlane );
+    }
 
-    const auto halfHeight = m_orthographicHeight * 0.5F;
-    const auto halfWidth = halfHeight * aspectRatio;
-    return glm::orthoRH_NO( -halfWidth, halfWidth, -halfHeight, halfHeight,
-                            nearPlane, farPlane );
+    const auto baseFieldOfView = glm::radians(
+        m_projection == Projection::Telephoto ? 25.0F : 50.0F );
+    const auto fieldOfView =
+        2.0F * std::atan( std::tan( baseFieldOfView * 0.5F ) / m_zoom );
+    return glm::perspectiveRH_NO( fieldOfView, aspectRatio, nearPlane,
+                                  farPlane );
   }
 
   auto Camera::screenToGroundDirection( glm::vec2 direction ) const -> glm::vec2
