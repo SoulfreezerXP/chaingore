@@ -3,7 +3,6 @@
 #include <glm/ext/vector_float3.hpp>
 
 #include "engine/game_interface.h"
-#include "engine/level.h"
 
 namespace engine
 {
@@ -23,7 +22,6 @@ namespace game
 
   private:
     engine::Engine* m_engine{};
-    engine::Level m_level;
     engine::ModelEntity* m_player{};
     glm::vec3 m_movement{ 0.0F };
   };

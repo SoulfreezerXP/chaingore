@@ -54,14 +54,10 @@ namespace game
       m_player->setPosition( m_player->position() +
           m_movement / length * walkSpeed * static_cast< float >( deltaTime ) );
     }
-
-    // A destruction action needs an engine hit query before calling destroy().
-    m_level.update( deltaTime );
   }
 
-  auto Game::draw( engine::Renderer& renderer ) -> void
+  auto Game::draw( engine::Renderer& ) -> void
   {
-    m_level.draw( renderer );
   }
 
   auto Game::terminate() -> void
