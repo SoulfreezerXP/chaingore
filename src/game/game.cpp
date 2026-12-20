@@ -1,22 +1,78 @@
 #include "game/game.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <random>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "engine/camera.h"
 #include "engine/engine.h"
 #include "engine/event_queue.h"
 #include "engine/level.h"
+#include "engine/material.h"
 #include "engine/model_creator.h"
 #include "engine/model_entity.h"
 #include "engine/renderer.h"
+#include "engine/texture.h"
 #include "engine/world.h"
 #include "game/player.h"
 
 namespace game
 {
+  namespace
+  {
+    // Experimental soil patches. Keep the mask borders at zero so any
+    // two variants meet on grass.
+    auto createTerrainMask( std::string id, std::mt19937& random )
+        -> std::shared_ptr< const engine::Texture >
+    {
+      constexpr std::uint32_t size{ 512 };
+      std::uniform_real_distribution< float > center{ 0.23F, 0.77F };
+      std::uniform_real_distribution< float > radius{ 0.10F, 0.21F };
+      std::array< glm::vec3, 5 > patches{};
+      for ( auto& patch : patches )
+        patch = { center( random ), center( random ), radius( random ) };
+
+      std::vector< std::uint8_t > pixels(
+          static_cast< std::size_t >( size ) * size * 4U, 255U );
+      for ( std::uint32_t y = 0; y < size; ++y )
+      {
+        for ( std::uint32_t x = 0; x < size; ++x )
+        {
+          const auto u = ( static_cast< float >( x ) + 0.5F ) / size;
+          const auto v = ( static_cast< float >( y ) + 0.5F ) / size;
+          float blend{};
+          for ( const auto& patch : patches )
+          {
+            const auto dx = u - patch.x;
+            const auto dy = v - patch.y;
+            const auto distance = std::sqrt( dx * dx + dy * dy );
+            const auto weight = std::clamp(
+                ( patch.z - distance ) / ( patch.z * 0.25F ), 0.0F, 1.0F );
+            blend = std::max( blend, weight * weight * ( 3.0F - 2.0F * weight ) );
+          }
+
+          const auto value = static_cast< std::uint8_t >( blend * 255.0F );
+          const auto offset =
+              ( static_cast< std::size_t >( y ) * size + x ) * 4U;
+          pixels[ offset ] = value;
+          pixels[ offset + 1U ] = value;
+          pixels[ offset + 2U ] = value;
+        }
+      }
+      return std::make_shared< const engine::Texture >(
+          std::move( id ), size, size, std::move( pixels ) );
+    }
+  }  // namespace
+
   auto Game::initialize( engine::Engine& engine ) -> void
   {
     // Level
@@ -27,11 +83,29 @@ namespace game
     camera->setProjection( engine::Projection::Orthographic );
 
     // Terrain
-    constexpr int tileCount{ 100 };
-    constexpr glm::vec3 tileDimensions{ 1.0F, 0.1F, 1.0F };
+    constexpr int tileCount{ 10 };
+    constexpr glm::vec3 tileDimensions{ 32.0F, 0.1F, 32.0F };
     const auto terrainMaterial = engine.loadMaterial( "terrain" );
     const auto tileModel = engine.createModel(
         "terrain_tile", engine::ModelShape::Box, tileDimensions, terrainMaterial );
+
+    // One unpainted variant and four reusable painted materials.
+    // Share all surface textures; only the blend masks differ.
+    std::mt19937 random{ 42U };
+    std::array< std::shared_ptr< const engine::Material >, 5 > variants{};
+    for ( std::size_t i = 1; i < variants.size(); ++i )
+    {
+      const auto suffix = std::to_string( i );
+      auto material = std::make_shared< engine::Material >(
+          "terrain_variant_" + suffix, *terrainMaterial );
+      auto& soil = material->m_layers.at( 1 );
+      soil.m_blendMaskTexture = createTerrainMask(
+          "terrain_soil_mask_" + suffix, random );
+      soil.m_blendWeight = 1.0F;
+      variants[ i ] = std::move( material );
+    }
+    std::uniform_int_distribution< std::size_t > chooseVariant{
+        0, variants.size() - 1 };
 
     for ( int z = 0; z < tileCount; ++z )
     {
@@ -41,6 +115,7 @@ namespace game
         tile->setPosition( { ( static_cast< float >( x ) + 0.5F ) * tileDimensions.x,
                              -tileDimensions.y * 0.5F,
                              ( static_cast< float >( z ) + 0.5F ) * tileDimensions.z } );
+        tile->setMaterialOverride( variants[ chooseVariant( random ) ] );
         level->add( std::move( tile ) );
       }
     }

@@ -16,10 +16,10 @@
       "colorTexture": "/textures/grass-color.png",
       "normalTexture": "/textures/grass-normal.png",
       "surfaceUvScale": [
-        1,
-        1
+        32,
+        32
       ],
-      "surfaceWrap": "clampToEdge",
+      "surfaceWrap": "repeat",
       "normalScale": 1,
       "blendMaskTexture": null,
       "blendMaskUvScale": [
@@ -33,10 +33,10 @@
       "colorTexture": "/textures/soil-color.png",
       "normalTexture": "/textures/soil-normal.png",
       "surfaceUvScale": [
-        1,
-        1
+        32,
+        32
       ],
-      "surfaceWrap": "clampToEdge",
+      "surfaceWrap": "repeat",
       "normalScale": 1,
       "blendMaskTexture": null,
       "blendMaskUvScale": [

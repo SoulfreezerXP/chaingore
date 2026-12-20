@@ -97,19 +97,23 @@ Actual player_triposr/model.json:
 the overlay. Both have shared 512 x 512 color and normal maps. Both masks
 are initially null. Grass has blendWeight 1 and soil has blendWeight 0.
 
-Target tile size: 1 x 1 metre on the XZ plane, with UVs spanning 0..1 on
-the top face. The current surface texture density is 512 texels/metre
-in each direction. Keep color and normal maps aligned and preserve the
-physical scale of the texture motif. Other geometries must use appropriate
-UVs; pixel resolution alone does not determine the physical scale.
-The initial 100 x 100 metre terrain consists of 10,000 instances of one
-shared box model, 1 x 0.1 x 1 metres, spanning X and Z from 0 to 100.
-The top surface is at Y = 0. No texture copies are made per unpainted tile.
-Mask resolution is independent of surface texture resolution.
+Experimental terrain: 10 x 10 instances of one shared 32 x 0.1 x 32
+metre box model, spanning X and Z from 0 to 320. Top surface at Y = 0.
+The top-face mesh UVs span 0..1. Both surface layers use UV scale
+[32, 32] and repeat, retaining 512 texels/metre in both directions.
+Blend masks use [1, 1] and clampToEdge, yielding 16 texels/metre.
+
+Game initialization creates four reusable 512 x 512 RGBA8 soil masks
+(4 MiB total CPU pixel data), and randomly selects one of their material
+overrides or the unpainted base material per tile using a fixed seed.
+The masks fade to zero before the tile borders. All variants share the
+same color and normal maps. The 32 metre size and patch generation are
+experimental, not a final terrain design.
 
 Source and licensing notes: `textures/TERRAIN_CREDITS.md`.
-Terrain placement is implemented. Painting, GPU rendering and collision
-response remain pending.
+Placement and experimental mask assignment are implemented. GPU
+rendering, cross-tile painting, streaming and collision response remain
+pending.
 
 ## Layout and references
 

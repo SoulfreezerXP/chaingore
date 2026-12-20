@@ -54,8 +54,8 @@ namespace
         throw std::runtime_error( "Missing terrain surface texture" );
       verifySurfaceTexture( *layer.m_colorTexture );
       verifySurfaceTexture( *layer.m_normalTexture );
-      if ( layer.m_surfaceUvScale != glm::vec2{ 1.0F } ||
-           layer.m_surfaceWrap != engine::TextureWrap::ClampToEdge ||
+      if ( layer.m_surfaceUvScale != glm::vec2{ 32.0F } ||
+           layer.m_surfaceWrap != engine::TextureWrap::Repeat ||
            layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
            layer.m_blendMaskWrap != engine::TextureWrap::ClampToEdge )
         throw std::runtime_error( "Unexpected terrain sampling" );
