@@ -33,15 +33,14 @@ namespace game
     const auto tileModel = engine.createModel(
         "terrain_tile", engine::ModelShape::Box, tileDimensions, terrainMaterial );
 
-    constexpr float origin = -static_cast< float >( tileCount ) * 0.5F;
     for ( int z = 0; z < tileCount; ++z )
     {
       for ( int x = 0; x < tileCount; ++x )
       {
         auto tile = std::make_unique< engine::ModelEntity >( tileModel );
-        tile->setPosition( { origin + static_cast< float >( x ) + 0.5F,
+        tile->setPosition( { ( static_cast< float >( x ) + 0.5F ) * tileDimensions.x,
                              -tileDimensions.y * 0.5F,
-                             origin + static_cast< float >( z ) + 0.5F } );
+                             ( static_cast< float >( z ) + 0.5F ) * tileDimensions.z } );
         level->add( std::move( tile ) );
       }
     }
@@ -49,6 +48,9 @@ namespace game
     // Player
     auto player =
         std::make_shared< Player >( engine.loadModel( "player_ext" ) );
+    player->setPosition( { static_cast< float >( tileCount ) * tileDimensions.x * 0.5F,
+                           0.0F,
+                           static_cast< float >( tileCount ) * tileDimensions.z * 0.5F } );
     player->setWalkSpeed( 4.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
