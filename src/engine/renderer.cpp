@@ -16,4 +16,8 @@ namespace engine
   auto Renderer::pushParticles( const ParticleBatch& ) -> void
   {
   }
+
+  auto Renderer::pushDecal( const Decal& ) -> void
+  {
+  }
 }  // namespace engine

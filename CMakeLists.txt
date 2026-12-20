@@ -26,6 +26,7 @@ set(SOURCES
   src/engine/light.cpp
   src/engine/particle_emitter.cpp
   src/engine/decal_emitter.cpp
+  src/engine/decal.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -41,6 +42,7 @@ set(HEADERS
   include/engine/light.h
   include/engine/particle_emitter.h
   include/engine/decal_emitter.h
+  include/engine/decal.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h

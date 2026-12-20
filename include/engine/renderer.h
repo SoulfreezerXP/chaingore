@@ -6,6 +6,7 @@ namespace engine
 {
   class Light;
   class ParticleBatch;
+  class Decal;
 
   class Renderer
   {
@@ -14,5 +15,6 @@ namespace engine
                   glm::vec3 dimensions, glm::vec3 color ) -> void;
     auto pushLight( const Light& light ) -> void;
     auto pushParticles( const ParticleBatch& particleBatch ) -> void;
+    auto pushDecal( const Decal& decal ) -> void;
   };
 }  // namespace engine
