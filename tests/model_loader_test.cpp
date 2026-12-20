@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
@@ -60,6 +61,31 @@ namespace
     if ( base.m_blendMaskTexture || overlay.m_blendMaskTexture ||
          base.m_blendWeight != 1.0F || overlay.m_blendWeight != 0.0F )
       throw std::runtime_error( "Unexpected initial terrain blend state" );
+  }
+
+  auto verifyMaterialSampling() -> void
+  {
+    engine::ModelLoader loader{ "material_sampling_test" };
+    engine::Material material{ "sampling" };
+    auto& layer = material.m_layers.emplace_back();
+    if ( layer.m_uvScale != glm::vec2{ 1.0F } ||
+         layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
+         layer.m_textureWrap != engine::TextureWrap::ClampToEdge ||
+         layer.m_blendMaskWrap != engine::TextureWrap::ClampToEdge )
+      throw std::runtime_error( "Unexpected sampling defaults" );
+
+    layer.m_uvScale = { 10.0F, 2.0F };
+    layer.m_textureWrap = engine::TextureWrap::Repeat;
+    layer.m_blendMaskUvScale = { 1.0F, 3.0F };
+    loader.saveMaterial( material );
+    const auto loaded = loader.loadMaterial( "sampling" );
+    const auto& actual = loaded->m_layers.at( 0 );
+    if ( actual.m_uvScale != layer.m_uvScale ||
+         actual.m_textureWrap != layer.m_textureWrap ||
+         actual.m_blendMaskUvScale != layer.m_blendMaskUvScale ||
+         actual.m_blendMaskWrap != layer.m_blendMaskWrap )
+      throw std::runtime_error( "Material sampling round trip failed" );
+    loader.saveMaterial( *loaded );
   }
 
   auto verifyCreatedBox() -> void
@@ -143,6 +169,7 @@ auto main() -> int
     verifyGeometry( generated );
     verifyCreatedBox();
     verifyTerrainMaterial( loader );
+    verifyMaterialSampling();
     std::cout << "Both native reference players loaded successfully.\n";
     return EXIT_SUCCESS;
   }

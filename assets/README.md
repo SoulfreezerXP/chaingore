@@ -103,7 +103,7 @@ in each direction. Keep color and normal maps aligned and preserve the
 physical scale of the texture motif. Other geometries must use appropriate
 UVs; pixel resolution alone does not determine the physical scale.
 The initial 100 x 100 metre terrain consists of 10,000 instances of one
-shared box model, 1 x 0.1 x 1 metres, centred around the world origin.
+shared box model, 1 x 0.1 x 1 metres, spanning X and Z from 0 to 100.
 The top surface is at Y = 0. No texture copies are made per unpainted tile.
 Mask resolution is independent of surface texture resolution.
 
@@ -203,6 +203,13 @@ Example materials/skin/material.json:
 Alpha modes: 0 opaque, 1 mask, 2 blend. Each layers entry is a
 Material::Layer. Texture references can be null. All images decode to RGBA8;
 suffixes are naming conventions only. Sharing is optional.
+Optional layer sampling fields: `uvScale` (two positive finite floats,
+default [1, 1]) and `textureWrap` (`clampToEdge` by default, or `repeat`)
+apply to both color and normal textures. `blendMaskUvScale` and
+`blendMaskWrap` have the same defaults and apply independently to the
+linear blend mask. Multiply original mesh UVs by the appropriate scale
+before sampling. Missing fields preserve the original UV mapping.
+These fields describe renderer behavior; GPU sampling is not implemented.
 
 Binary version 1 uses explicit little-endian uint32 and IEEE754 float32;
 never C++ object memory. All streams start with four ASCII magic bytes

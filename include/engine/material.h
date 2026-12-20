@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <memory>
 #include <string>
@@ -17,16 +18,30 @@ namespace engine
     Blend
   };
 
+  enum class TextureWrap : std::uint8_t
+  {
+    ClampToEdge,
+    Repeat
+  };
+
   struct Material
   {
     struct Layer
     {
       std::shared_ptr< const Texture > m_colorTexture;
       std::shared_ptr< const Texture > m_normalTexture;
-      // Optional linear blend mask sampled at the model UV coordinates.
+      // Optional linear blend mask sampled at independently scaled UVs.
       // Use the normalized red channel: 0 = no contribution, 1 = full contribution.
       // A null mask has a value of 1 everywhere; no replacement texture is required.
       std::shared_ptr< const Texture > m_blendMaskTexture;
+
+      // Color and normal textures share the same UV transform and wrapping.
+      glm::vec2 m_uvScale{ 1.0F };
+      TextureWrap m_textureWrap{ TextureWrap::ClampToEdge };
+
+      // The mask has independent UVs and wrapping; sample it linearly.
+      glm::vec2 m_blendMaskUvScale{ 1.0F };
+      TextureWrap m_blendMaskWrap{ TextureWrap::ClampToEdge };
 
       float m_normalScale{ 1.0F };
 

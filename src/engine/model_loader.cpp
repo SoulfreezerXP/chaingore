@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <glm/ext/vector_float2.hpp>
 #include <initializer_list>
 #include <ios>
 #include <istream>
@@ -419,6 +420,47 @@ namespace engine
       return nullptr;
     }
 
+    auto readUvScale( const Json& item, const char* field ) -> glm::vec2
+    {
+      if ( !item.contains( field ) )
+        return glm::vec2{ 1.0F };
+
+      const auto& value = item.at( field );
+      if ( !value.is_array() || value.size() != 2 )
+        throw std::runtime_error( "Invalid UV scale" );
+      const auto scale = value.get< std::array< float, 2 > >();
+      if ( !std::isfinite( scale[ 0 ] ) || !std::isfinite( scale[ 1 ] ) ||
+           scale[ 0 ] <= 0.0F || scale[ 1 ] <= 0.0F )
+        throw std::runtime_error( "Invalid UV scale" );
+      return { scale[ 0 ], scale[ 1 ] };
+    }
+
+    auto readTextureWrap( const Json& item, const char* field ) -> TextureWrap
+    {
+      const auto value = item.value( field, std::string{ "clampToEdge" } );
+      if ( value == "clampToEdge" )
+        return TextureWrap::ClampToEdge;
+      if ( value == "repeat" )
+        return TextureWrap::Repeat;
+      throw std::runtime_error( "Invalid texture wrap: " + value );
+    }
+
+    auto writeTextureSampling( Json& item, const char* scaleField,
+                               const char* wrapField, glm::vec2 scale,
+                               TextureWrap wrap ) -> void
+    {
+      if ( !std::isfinite( scale.x ) || !std::isfinite( scale.y ) ||
+           scale.x <= 0.0F || scale.y <= 0.0F )
+        throw std::runtime_error( "Invalid UV scale" );
+      // Omit defaults to preserve the version 1 manifests and old assets.
+      if ( scale != glm::vec2{ 1.0F } )
+        item[ scaleField ] = { scale.x, scale.y };
+      if ( wrap == TextureWrap::Repeat )
+        item[ wrapField ] = "repeat";
+      else if ( wrap != TextureWrap::ClampToEdge )
+        throw std::runtime_error( "Invalid texture wrap" );
+    }
+
     auto materialJson( const Material& material ) -> Json
     {
       Json layers = Json::array();
@@ -431,6 +473,11 @@ namespace engine
                 textureReference( layer.m_blendMaskTexture ) },
               { "normalScale", layer.m_normalScale },
               { "blendWeight", layer.m_blendWeight } } );
+        auto& item = layers.back();
+        writeTextureSampling( item, "uvScale", "textureWrap", layer.m_uvScale,
+                              layer.m_textureWrap );
+        writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
+                              layer.m_blendMaskUvScale, layer.m_blendMaskWrap );
       }
       return { { "version", 1 },
                { "id", material.id() },
@@ -561,6 +608,10 @@ namespace engine
       layer.m_colorTexture = loadReference( "colorTexture" );
       layer.m_normalTexture = loadReference( "normalTexture" );
       layer.m_blendMaskTexture = loadReference( "blendMaskTexture" );
+      layer.m_uvScale = readUvScale( item, "uvScale" );
+      layer.m_textureWrap = readTextureWrap( item, "textureWrap" );
+      layer.m_blendMaskUvScale = readUvScale( item, "blendMaskUvScale" );
+      layer.m_blendMaskWrap = readTextureWrap( item, "blendMaskWrap" );
       layer.m_normalScale = item.at( "normalScale" ).get< float >();
       layer.m_blendWeight = item.at( "blendWeight" ).get< float >();
     }
@@ -575,8 +626,26 @@ namespace engine
     const auto path = folder / "material.json";
     const auto json = materialJson( material );
     const auto exists = std::filesystem::exists( path );
-    if ( exists && readJson( path ) != json )
-      throw std::runtime_error( "Material ID conflict: " + key );
+    if ( exists )
+    {
+      auto existing = readJson( path );
+      for ( auto& item : existing.at( "layers" ) )
+      {
+        const auto scale = readUvScale( item, "uvScale" );
+        const auto wrap = readTextureWrap( item, "textureWrap" );
+        const auto maskScale = readUvScale( item, "blendMaskUvScale" );
+        const auto maskWrap = readTextureWrap( item, "blendMaskWrap" );
+        item.erase( "uvScale" );
+        item.erase( "textureWrap" );
+        item.erase( "blendMaskUvScale" );
+        item.erase( "blendMaskWrap" );
+        writeTextureSampling( item, "uvScale", "textureWrap", scale, wrap );
+        writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
+                              maskScale, maskWrap );
+      }
+      if ( existing != json )
+        throw std::runtime_error( "Material ID conflict: " + key );
+    }
     for ( const auto& layer : material.m_layers )
     {
       for ( const auto& texture : { layer.m_colorTexture, layer.m_normalTexture,
