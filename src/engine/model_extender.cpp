@@ -4,13 +4,15 @@
 #include <glm/ext/vector_float3.hpp>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 #include "engine/model.h"
 
 namespace engine
 {
-  auto ModelExtender::extend( const Model& model, glm::vec3 step,
-                              std::uint32_t count ) -> Model
+  auto ModelExtender::extend( std::string id, const Model& model,
+                               glm::vec3 step, std::uint32_t count ) -> Model
   {
     if ( count == 0 || !model.m_bones.empty() ||
          !model.m_animations.empty() )
@@ -18,7 +20,7 @@ namespace engine
       throw std::invalid_argument( "Expected a static model and a positive count" );
     }
 
-    Model result;
+    Model result{ std::move( id ) };
     result.m_meshes.reserve( model.m_meshes.size() );
 
     for ( const auto& source : model.m_meshes )

@@ -1,50 +1,35 @@
 #include "engine/model_loader.h"
 
-#include <cmath>
 #include <filesystem>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
-#include "engine/glb_loader.h"
 #include "engine/model.h"
 
 namespace engine
 {
-  auto ModelLoader::load( std::string_view directory ) -> Model
+  ModelLoader::ModelLoader( std::filesystem::path rootDirectory )
+      : m_rootDirectory{ std::move( rootDirectory ) }
   {
-    const std::filesystem::path folder{ directory };
-    std::ifstream input{ folder / "model.json" };
-    const auto manifest = nlohmann::json::parse( input );
-    const auto geometry = manifest.at( "geometry" ).get< std::string >();
-    const auto sizeMultiplier = manifest.value( "sizeMultiplier", 1.0F );
-    const auto upVector = manifest.value( "upVector", std::string{ "Y" } );
+  }
 
-    if ( !std::isfinite( sizeMultiplier ) || sizeMultiplier <= 0.0F ||
-         ( upVector != "Y" && upVector != "Z" ) )
-    {
-      throw std::runtime_error( "Invalid model import settings: " +
-                                std::string{ directory } );
-    }
+  auto ModelLoader::load( std::string_view id ) const -> Model
+  {
+    const auto manifest = m_rootDirectory / "models" / id / "model.json";
+    // TODO: Read native model data and resolve shared materials and textures
+    // by their IDs within the same asset root.
+    throw std::runtime_error( "Native model loading not implemented: " +
+                              manifest.generic_string() );
+  }
 
-    auto model = GlbLoader::load( ( folder / geometry ).generic_string() );
-
-    // TODO: Apply the manifest's axis and unit conversion once, consistently
-    // to mesh positions, normals, bone transforms, inverse bind matrices,
-    // animation translation tracks and model-local collision shapes.
-    // The entity's instance dimensions remain independent.
-    // TODO: Apply named/default material overrides over imported GLB values.
-    // Resolve external PNGs relative to this package, decode embedded images
-    // and preserve imported values for omitted properties.
-    if ( sizeMultiplier != 1.0F || upVector != "Z" ||
-         manifest.contains( "defaultMaterial" ) ||
-         manifest.contains( "materials" ) )
-    {
-      throw std::runtime_error( "Model import conversion/overrides not implemented: " +
-                                std::string{ directory } );
-    }
-    return model;
+  auto ModelLoader::save( const Model& model ) const -> void
+  {
+    const auto manifest = m_rootDirectory / "models" / model.id() / "model.json";
+    // TODO: Write native model data, material references and PNG textures.
+    // The native geometry format and shared-resource write policy are open.
+    throw std::runtime_error( "Native model saving not implemented: " +
+                              manifest.generic_string() );
   }
 }  // namespace engine

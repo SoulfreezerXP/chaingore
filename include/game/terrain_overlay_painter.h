@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 
 namespace engine
 {
@@ -17,7 +18,7 @@ namespace game
   public:
     // Paints one tile with a local blend mask. Use the previously returned
     // material for subsequent layers to preserve existing overlays.
-    static auto paint( engine::ModelEntity& tile,
+    static auto paint( std::string id, engine::ModelEntity& tile,
                        const engine::Material& material,
                        std::size_t layerIndex,
                        std::shared_ptr< const engine::Texture > blendMask )

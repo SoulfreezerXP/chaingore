@@ -26,7 +26,7 @@ namespace game
 
     // Player
     auto player = std::make_unique< Player >(
-        engine.loadModel( "assets/models/player" ) );
+        engine.loadModel( "player" ) );
     player->setWalkSpeed( 4.0F );
     player->setMass( 80.0F );
     m_player = player.get();

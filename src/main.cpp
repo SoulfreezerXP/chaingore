@@ -5,7 +5,7 @@
 
 auto main() -> int
 {
-  static engine::Engine engine;
+  static engine::Engine engine{ "assets" };
   static game::Game game;
   engine.run( game );
   return EXIT_SUCCESS;

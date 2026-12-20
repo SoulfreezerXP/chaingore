@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -9,12 +10,16 @@
 #include "engine/event_queue.h"
 #include "engine/game_interface.h"
 #include "engine/model.h"
-#include "engine/model_loader.h"
 #include "engine/platform/platform.h"
 #include "engine/world.h"
 
 namespace engine
 {
+  Engine::Engine( std::filesystem::path assetRoot )
+      : m_modelLoader{ std::move( assetRoot ) }
+  {
+  }
+
   auto Engine::add( std::unique_ptr< World > world ) -> void
   {
     m_worlds.push_back( std::move( world ) );
@@ -30,9 +35,9 @@ namespace engine
     return *m_activeWorld;
   }
 
-  auto Engine::loadModel( std::string_view path ) -> const Model&
+  auto Engine::loadModel( std::string_view id ) -> const Model&
   {
-    auto model = std::make_unique< Model >( ModelLoader::load( path ) );
+    auto model = std::make_unique< Model >( m_modelLoader.load( id ) );
     m_models.push_back( std::move( model ) );
     return *m_models.back();
   }

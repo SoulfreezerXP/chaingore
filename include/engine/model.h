@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "engine/animation.h"
@@ -19,6 +20,10 @@ namespace engine
 
   struct Model
   {
+    explicit Model( std::string id );
+    [[nodiscard]] auto id() const -> const std::string&;
+
+    const std::string m_id;
     std::vector< ModelMesh > m_meshes;
     std::vector< Bone > m_bones;
     std::vector< Animation > m_animations;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "engine/event_queue.h"
 #include "engine/input_processor.h"
 #include "engine/model.h"
+#include "engine/model_loader.h"
 #include "engine/world.h"
 
 namespace engine
@@ -17,11 +19,13 @@ namespace engine
   class Engine
   {
   public:
+    explicit Engine( std::filesystem::path assetRoot );
+
     auto add( std::unique_ptr< World > world ) -> void;
     auto activateWorld( std::size_t index ) -> void;
     auto activeWorld() -> World&;
 
-    auto loadModel( std::string_view path ) -> const Model&;
+    auto loadModel( std::string_view id ) -> const Model&;
 
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;
@@ -32,6 +36,7 @@ namespace engine
     auto loop( double time ) -> bool;
     auto shutdown() -> void;
 
+    ModelLoader m_modelLoader;
     std::vector< std::unique_ptr< Model > > m_models;
     std::vector< std::unique_ptr< World > > m_worlds;
     World* m_activeWorld{};

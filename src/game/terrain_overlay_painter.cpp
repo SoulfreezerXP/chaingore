@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "engine/material.h"
@@ -11,7 +12,8 @@
 namespace game
 {
   auto TerrainOverlayPainter::paint(
-      engine::ModelEntity& tile, const engine::Material& material,
+      std::string id, engine::ModelEntity& tile,
+      const engine::Material& material,
       std::size_t layerIndex,
       std::shared_ptr< const engine::Texture > blendMask )
       -> std::shared_ptr< const engine::Material >
@@ -21,7 +23,7 @@ namespace game
       throw std::invalid_argument( "Expected a local blend mask" );
     }
 
-    auto paintedMaterial = std::make_shared< engine::Material >( material );
+    auto paintedMaterial = std::make_shared< engine::Material >( std::move( id ), material );
     auto& layer = paintedMaterial->m_layers.at( layerIndex );
     layer.m_blendMaskTexture = std::move( blendMask );
     layer.m_blendWeight = 1.0F;
