@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "player",
+  "modelMeshes": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/player_material_0/",
+      "boneIndex": 65
+    },
+    {
+      "mesh": "meshes/mesh_1.bin",
+      "material": "/materials/player_material_1/",
+      "boneIndex": 65
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "collisionShapes": []
+}
