@@ -8,6 +8,8 @@
 
 namespace engine
 {
+  class Renderer;
+
   class World
   {
   public:
@@ -15,6 +17,7 @@ namespace engine
     auto activateLevel( std::size_t index ) -> void;
     auto activeLevel() -> Level&;
     auto update( double deltaTime ) -> void;
+    auto draw( Renderer& renderer ) const -> void;
 
   private:
     std::vector< std::unique_ptr< Level > > m_levels;

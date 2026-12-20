@@ -7,8 +7,6 @@
 #include <glm/geometric.hpp>
 #include <stdexcept>
 
-#include "engine/renderer.h"
-
 namespace game
 {
   auto Player::setWalkSpeed( float speed ) -> void
@@ -36,8 +34,14 @@ namespace game
 
   auto Player::update( double deltaTime ) -> void
   {
-    if ( !( deltaTime > 0.0 ) || mass() == 0.0F )
+    if ( !( deltaTime > 0.0 ) )
       return;
+
+    if ( mass() == 0.0F )
+    {
+      ModelEntity::update( deltaTime );
+      return;
+    }
 
     const auto dt = static_cast< float >( deltaTime );
     const auto currentVelocity = velocity();
@@ -70,18 +74,12 @@ namespace game
     setAcceleration( currentAcceleration );
 
     // TODO: Add gravity, collision response and grounded jumping.
-    // TODO: Smoothly turn toward movement; select idle/walk clips and playback
-    // speed, then advance ModelEntity animation once per tick, independent of
-    // rendering. Exact integration for constant acceleration over this fixed
-    // tick.
+    // Exact integration for constant acceleration over this fixed tick.
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
     setVelocity( currentVelocity + currentAcceleration * dt );
-  }
 
-  auto Player::draw( engine::Renderer& ) const -> void
-  {
-    // TODO: Delegate model submission to ModelEntity; no gameplay or playback
-    // logic here.
+    // TODO: Smoothly turn toward movement and select animation clip/speed.
+    ModelEntity::update( deltaTime );
   }
 }  // namespace game

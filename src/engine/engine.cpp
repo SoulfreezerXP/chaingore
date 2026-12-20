@@ -124,9 +124,16 @@ namespace engine
       return false;
     }
 
-    // TODO: Render independently of ticks with alpha = m_accumulator /
-    // tickTime.
+    // TODO: Call draw with the concrete renderer and frame interpolation alpha.
     return true;
+  }
+
+  auto Engine::draw( Renderer& renderer ) -> void
+  {
+    if ( m_activeWorld != nullptr )
+      m_activeWorld->draw( renderer );
+
+    m_game->draw( renderer );
   }
 
   auto Engine::shutdown() -> void

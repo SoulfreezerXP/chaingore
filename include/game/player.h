@@ -17,7 +17,6 @@ namespace game
     auto setWalkDirection( glm::vec2 direction ) -> void;
 
     auto update( double deltaTime ) -> void override;
-    auto draw( engine::Renderer& renderer ) const -> void override;
 
   private:
     float m_walkSpeed{ 0.0F };

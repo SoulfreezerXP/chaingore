@@ -15,6 +15,7 @@
 namespace engine
 {
   class GameInterface;
+  class Renderer;
 
   class Engine
   {
@@ -35,6 +36,7 @@ namespace engine
     friend class Platform;
 
     auto loop( double time ) -> bool;
+    auto draw( Renderer& renderer ) -> void;
     auto shutdown() -> void;
 
     ModelLoader m_modelLoader;

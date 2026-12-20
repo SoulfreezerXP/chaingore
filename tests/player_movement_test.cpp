@@ -1,25 +1,105 @@
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
+#include "engine/camera.h"
 #include "engine/level.h"
 #include "engine/model.h"
+#include "engine/renderer.h"
 #include "engine/world.h"
 #include "game/player.h"
 
 namespace
 {
+  class SubmissionRecorder final : public engine::Renderer
+  {
+  public:
+    auto pushBox( glm::vec3, glm::vec3, glm::vec3, glm::vec3 ) -> void override
+    {
+      ++m_boxes;
+    }
+
+    auto pushLight( const engine::Light& ) -> void override {}
+    auto pushParticles( const engine::ParticleBatch& ) -> void override {}
+    auto pushDecal( const engine::Decal& ) -> void override {}
+
+    auto pushModel( const engine::Model& model, glm::vec3 position,
+                    glm::vec3, glm::vec3, const engine::Material* )
+        -> void override
+    {
+      ++m_models;
+      m_model = &model;
+      m_position = position;
+    }
+
+    auto pushSprite( const engine::Texture&, glm::vec2, glm::vec2,
+                     glm::vec4 ) -> void override {}
+    auto pushRectangle( glm::vec2, glm::vec2, glm::vec4 ) -> void override {}
+    auto pushText( std::string_view, glm::vec2, float, glm::vec4 )
+        -> void override {}
+
+    [[nodiscard]] auto boxes() const -> std::size_t { return m_boxes; }
+    [[nodiscard]] auto models() const -> std::size_t { return m_models; }
+    [[nodiscard]] auto model() const -> const engine::Model* { return m_model; }
+    [[nodiscard]] auto position() const -> glm::vec3 { return m_position; }
+
+  private:
+    std::size_t m_boxes{};
+    std::size_t m_models{};
+    const engine::Model* m_model{};
+    glm::vec3 m_position{ 0.0F };
+  };
+
   auto expectNear( glm::vec3 actual, glm::vec3 expected ) -> void
   {
     if ( !( glm::length( actual - expected ) < 0.0001F ) )
       throw std::runtime_error( "Unexpected integrated movement" );
+  }
+
+  auto verifySubmission() -> void
+  {
+    const engine::Model model{ "submission_fixture" };
+    engine::World world;
+    auto level = std::make_unique< engine::Level >();
+    auto camera = std::make_unique< engine::Camera >();
+    auto* activeCamera = camera.get();
+    level->add( std::move( camera ) );
+    level->setActiveCamera( *activeCamera );
+
+    if ( level->activeCamera() != activeCamera )
+      throw std::runtime_error( "Active camera was not retained" );
+
+    auto player = std::make_unique< game::Player >( model );
+    auto* actor = player.get();
+    actor->setPosition( { 1.0F, 2.0F, 3.0F } );
+    level->add( std::move( player ) );
+    world.add( std::move( level ) );
+    world.activateLevel( 0 );
+
+    SubmissionRecorder renderer;
+    world.draw( renderer );
+
+    if ( renderer.models() != 1 || renderer.model() != &model ||
+         renderer.boxes() != 0 )
+      throw std::runtime_error( "Unexpected world draw submission" );
+
+    expectNear( renderer.position(), actor->position() );
+
+    actor->setVisible( false );
+    world.draw( renderer );
+
+    if ( renderer.models() != 1 )
+      throw std::runtime_error( "Invisible player submitted for drawing" );
   }
 
   auto verifyMovement() -> void
@@ -74,7 +154,8 @@ auto main() -> int
   try
   {
     verifyMovement();
-    std::cout << "Fixed-tick player movement verified.\n";
+    verifySubmission();
+    std::cout << "Fixed-tick movement and world draw submission verified.\n";
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& error )

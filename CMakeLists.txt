@@ -156,6 +156,8 @@ add_executable(movement_tests
   src/engine/model.cpp
   src/engine/level.cpp
   src/engine/world.cpp
+  src/engine/camera.cpp
+  src/engine/renderer.cpp
 )
 target_include_directories(movement_tests PRIVATE include)
 target_link_libraries(movement_tests PRIVATE glm::glm)

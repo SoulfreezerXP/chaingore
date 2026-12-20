@@ -15,10 +15,12 @@ namespace engine
   public:
     auto add( std::unique_ptr< Entity > entity ) -> void;
     auto setActiveCamera( Camera& camera ) -> void;
+    [[nodiscard]] auto activeCamera() const -> const Camera*;
     auto update( double deltaTime ) -> void;
     auto draw( Renderer& renderer ) const -> void;
 
   private:
     std::vector< std::unique_ptr< Entity > > m_entities;
+    Camera* m_activeCamera{};
   };
 }  // namespace engine

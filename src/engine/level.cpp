@@ -1,8 +1,11 @@
 #include "engine/level.h"
 
+#include <algorithm>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
+#include "engine/camera.h"
 #include "engine/entity.h"
 
 namespace engine
@@ -12,10 +15,23 @@ namespace engine
     m_entities.push_back( std::move( entity ) );
   }
 
-  auto Level::setActiveCamera( Camera& ) -> void
+  auto Level::setActiveCamera( Camera& camera ) -> void
   {
-    // TODO: Track the active camera without leaving dangling references on
-    // removal.
+    const auto belongsToLevel = std::ranges::any_of(
+        m_entities, [&camera]( const auto& entity )
+        {
+          return entity.get() == &camera;
+        } );
+
+    if ( !belongsToLevel )
+      throw std::invalid_argument( "Active camera must belong to the level" );
+
+    m_activeCamera = &camera;
+  }
+
+  auto Level::activeCamera() const -> const Camera*
+  {
+    return m_activeCamera;
   }
 
   auto Level::update( double deltaTime ) -> void
@@ -23,9 +39,11 @@ namespace engine
     for ( const auto& entity : m_entities ) entity->update( deltaTime );
   }
 
-  auto Level::draw( Renderer& ) const -> void
+  auto Level::draw( Renderer& renderer ) const -> void
   {
-    // TODO: Submit visible entities and the active camera; culling must not
-    // discard tick history.
+    // TODO: Supply the active camera's view to the rendering backend.
+    for ( const auto& entity : m_entities )
+      if ( entity->isVisible() && entity.get() != m_activeCamera )
+        entity->draw( renderer );
   }
 }  // namespace engine

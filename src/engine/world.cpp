@@ -24,6 +24,12 @@ namespace engine
       m_activeLevel->update( deltaTime );
   }
 
+  auto World::draw( Renderer& renderer ) const -> void
+  {
+    if ( m_activeLevel != nullptr )
+      m_activeLevel->draw( renderer );
+  }
+
   auto World::activeLevel() -> Level&
   {
     return *m_activeLevel;

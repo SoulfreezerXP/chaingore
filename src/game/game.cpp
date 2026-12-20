@@ -79,7 +79,7 @@ namespace game
     }
 
     // Player
-    // TODO: Map screen-relative input to the camera's XZ ground plane.
+    // World-relative input until the camera view is configured.
     m_player->setWalkDirection( m_playerMovement );
   }
 
