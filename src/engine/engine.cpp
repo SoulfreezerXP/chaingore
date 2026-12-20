@@ -3,14 +3,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
-#include <stdexcept>
-#include <string>
 #include <string_view>
 #include <utility>
 
 #include "engine/event_queue.h"
 #include "engine/game_interface.h"
 #include "engine/model.h"
+#include "engine/model_loader.h"
 #include "engine/platform/platform.h"
 #include "engine/world.h"
 
@@ -33,8 +32,9 @@ namespace engine
 
   auto Engine::loadModel( std::string_view path ) -> const Model&
   {
-    throw std::runtime_error( "Model loading not implemented: " +
-                              std::string{ path } );
+    auto model = std::make_unique< Model >( ModelLoader::load( path ) );
+    m_models.push_back( std::move( model ) );
+    return *m_models.back();
   }
 
   auto Engine::run( GameInterface& game ) -> void

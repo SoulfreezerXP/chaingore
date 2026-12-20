@@ -1,0 +1,11 @@
+{
+  "geometry": "model.glb",
+  "sizeMultiplier": 1.0,
+  "upVector": "Y",
+  "_comment": [
+    "sizeMultiplier converts asset units to model units; it is independent of Entity dimensions and instance scale.",
+    "upVector can be Y (standard glTF) or Z; the engine uses Z-up.",
+    "Textures are embedded in this GLB. Optional model-local PNG overrides use defaultMaterial.layers or materials.<GLB material name>.layers with colorTexture, normalTexture and blendMaskTexture.",
+    "Explicit manifest properties take precedence over GLB properties; omitted properties retain the imported values."
+  ]
+}
