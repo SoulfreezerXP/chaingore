@@ -7,6 +7,8 @@
 #include <glm/geometric.hpp>
 #include <stdexcept>
 
+#include "engine/model_entity.h"
+
 namespace game
 {
   auto Player::setWalkSpeed( float speed ) -> void

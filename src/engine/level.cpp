@@ -18,7 +18,7 @@ namespace engine
   auto Level::setActiveCamera( Camera& camera ) -> void
   {
     const auto belongsToLevel = std::ranges::any_of(
-        m_entities, [&camera]( const auto& entity )
+        m_entities, [&camera]( const auto& entity ) -> bool
         {
           return entity.get() == &camera;
         } );
