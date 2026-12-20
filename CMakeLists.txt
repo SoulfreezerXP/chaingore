@@ -39,6 +39,7 @@ set(SOURCES
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/game/game.cpp
+  src/game/terrain_overlay_painter.cpp
 )
 set(HEADERS
   include/engine/engine.h
@@ -64,6 +65,7 @@ set(HEADERS
   include/engine/game_interface.h
   include/engine/platform/platform.h
   include/game/game.h
+  include/game/terrain_overlay_painter.h
 )
 
 add_executable(game ${SOURCES} ${HEADERS})
