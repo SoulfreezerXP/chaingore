@@ -49,6 +49,59 @@ namespace engine
       return std::string{ id };
     }
 
+    // Leading slash denotes the asset root, never the host filesystem root.
+    auto resolveReference( const Path& root, const Path& folder, std::string_view reference )
+        -> Path
+    {
+      if ( reference.empty() || reference.find_first_of( "\\:" ) != std::string_view::npos ||
+           reference.find( "//" ) != std::string_view::npos )
+      {
+        throw std::invalid_argument( "Invalid asset reference: " + std::string{ reference } );
+      }
+      const auto rooted = reference.front() == '/';
+      const Path relative{ std::string{ rooted ? reference.substr( 1 ) : reference } };
+      if ( relative.empty() || relative.is_absolute() )
+      {
+        throw std::invalid_argument( "Invalid asset reference: " + std::string{ reference } );
+      }
+      for ( const auto& component : relative )
+      {
+        if ( component == ".." || component == "." )
+        {
+          throw std::invalid_argument( "Invalid asset reference: " + std::string{ reference } );
+        }
+      }
+      return ( rooted ? root : folder ) / relative;
+    }
+
+    auto sharedMaterialId( const Path& root, const Path& folder, const std::string& reference )
+        -> std::string
+    {
+      if ( reference.empty() || reference.back() != '/' )
+      {
+        throw std::invalid_argument( "Material reference must name a directory: " + reference );
+      }
+      const auto path = resolveReference( root, folder, reference ).parent_path();
+      const auto id = checkedId( path.filename().string() );
+      if ( path != root / "materials" / id )
+      {
+        throw std::invalid_argument( "Material must be under /materials/: " + reference );
+      }
+      return id;
+    }
+
+    auto sharedTextureId( const Path& root, const Path& folder, const std::string& reference )
+        -> std::string
+    {
+      const auto path = resolveReference( root, folder, reference );
+      const auto id = checkedId( path.stem().string() );
+      if ( path != root / "textures" / ( id + ".png" ) )
+      {
+        throw std::invalid_argument( "Texture must be under /textures/: " + reference );
+      }
+      return id;
+    }
+
     auto readJson( const Path& path ) -> Json
     {
       std::ifstream input{ path };
@@ -392,11 +445,11 @@ namespace engine
       return animations;
     }
 
-    auto textureId( const std::shared_ptr< const Texture >& texture ) -> Json
+    auto textureReference( const std::shared_ptr< const Texture >& texture ) -> Json
     {
       if ( texture )
       {
-        return checkedId( texture->id() );
+        return "/textures/" + checkedId( texture->id() ) + ".png";
       }
       return nullptr;
     }
@@ -407,9 +460,9 @@ namespace engine
       for ( const auto& layer : material.m_layers )
       {
         layers.push_back( {
-            { "colorTexture", textureId( layer.m_colorTexture ) },
-            { "normalTexture", textureId( layer.m_normalTexture ) },
-            { "blendMaskTexture", textureId( layer.m_blendMaskTexture ) },
+            { "colorTexture", textureReference( layer.m_colorTexture ) },
+            { "normalTexture", textureReference( layer.m_normalTexture ) },
+            { "blendMaskTexture", textureReference( layer.m_blendMaskTexture ) },
             { "normalScale", layer.m_normalScale },
             { "blendWeight", layer.m_blendWeight } } );
       }
@@ -517,7 +570,8 @@ namespace engine
     {
       return material;
     }
-    const auto json = readJson( m_rootDirectory / "materials" / key / "material.json" );
+    const auto folder = m_rootDirectory / "materials" / key;
+    const auto json = readJson( folder / "material.json" );
     checkManifest( json, key );
     auto material = std::make_shared< Material >( key );
     const auto color = json.at( "color" ).get< std::array< float, 4 > >();
@@ -534,11 +588,12 @@ namespace engine
     for ( const auto& item : json.at( "layers" ) )
     {
       auto& layer = material->m_layers.emplace_back();
-      const auto loadReference = [ this, &item ]( const char* field )
+      const auto loadReference = [ this, &item, &folder ]( const char* field )
           -> std::shared_ptr< const Texture >
       {
         const auto& reference = item.at( field );
-        return reference.is_null() ? nullptr : loadTexture( reference.get< std::string >() );
+        return reference.is_null() ? nullptr : loadTexture( sharedTextureId(
+            m_rootDirectory, folder, reference.get< std::string >() ) );
       };
       layer.m_colorTexture = loadReference( "colorTexture" );
       layer.m_normalTexture = loadReference( "normalTexture" );
@@ -586,24 +641,27 @@ namespace engine
     const auto json = readJson( folder / "model.json" );
     checkManifest( json, key );
     Model model{ key };
-    if ( json.at( "bones" ).get< bool >() )
+    if ( !json.at( "bones" ).is_null() )
     {
-      model.m_bones = loadBones( folder / "bones.bin" );
+      model.m_bones = loadBones( resolveReference( m_rootDirectory, folder,
+          json.at( "bones" ).get< std::string >() ) );
     }
-    if ( json.at( "animations" ).get< bool >() )
+    if ( !json.at( "animations" ).is_null() )
     {
-      model.m_animations = loadAnimations( folder / "animations.bin", model.m_bones.size() );
+      model.m_animations = loadAnimations( resolveReference( m_rootDirectory, folder,
+          json.at( "animations" ).get< std::string >() ), model.m_bones.size() );
     }
-    for ( const auto& item : json.at( "meshes" ) )
+    for ( const auto& item : json.at( "modelMeshes" ) )
     {
       auto& mesh = model.m_meshes.emplace_back();
-      const auto name = checkedId( item.at( "geometry" ).get< std::string >() );
-      mesh.m_mesh = loadMesh( folder / "meshes" / ( name + ".bin" ) );
+      mesh.m_mesh = loadMesh( resolveReference( m_rootDirectory, folder,
+          item.at( "mesh" ).get< std::string >() ) );
       if ( !item.at( "material" ).is_null() )
       {
-        mesh.m_material = loadMaterial( item.at( "material" ).get< std::string >() );
+        mesh.m_material = loadMaterial( sharedMaterialId( m_rootDirectory, folder,
+            item.at( "material" ).get< std::string >() ) );
       }
-      mesh.m_boneIndex = item.at( "bone" ).get< std::int32_t >();
+      mesh.m_boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
       if ( mesh.m_boneIndex < -1 || ( mesh.m_boneIndex >= 0 &&
            static_cast< std::size_t >( mesh.m_boneIndex ) >= model.m_bones.size() ) )
       {
@@ -658,10 +716,10 @@ namespace engine
       Json material = nullptr;
       if ( mesh.m_material )
       {
-        material = mesh.m_material->id();
+        material = "/materials/" + checkedId( mesh.m_material->id() ) + "/";
       }
-      meshes.push_back( { { "geometry", name }, { "material", material },
-                          { "bone", mesh.m_boneIndex } } );
+      meshes.push_back( { { "mesh", "meshes/" + name + ".bin" }, { "material", material },
+                          { "boneIndex", mesh.m_boneIndex } } );
     }
     if ( !model.m_bones.empty() )
     {
@@ -679,9 +737,9 @@ namespace engine
           { "rotation", { shape.m_rotation.x, shape.m_rotation.y, shape.m_rotation.z } } } );
     }
     writeJson( folder / "model.json",
-               { { "version", 1 }, { "id", key }, { "meshes", meshes },
-                 { "bones", !model.m_bones.empty() },
-                 { "animations", !model.m_animations.empty() },
+               { { "version", 1 }, { "id", key }, { "modelMeshes", meshes },
+                 { "bones", model.m_bones.empty() ? Json( nullptr ) : Json( "bones.bin" ) },
+                 { "animations", model.m_animations.empty() ? Json( nullptr ) : Json( "animations.bin" ) },
                  { "collisionShapes", collisions } } );
   }
 }  // namespace engine

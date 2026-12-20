@@ -1,21 +1,97 @@
 # ChainGore native assets — version 1
 
-All references are case-sensitive IDs, not absolute paths. IDs contain 1–128
-ASCII letters, digits, underscores or hyphens; unique per resource type.
 The asset root is passed to ModelLoader. Coordinate system: Z up, metres,
 right-handed. UVs and PNG row order use top-left origin.
 
-- models/<id>/model.json: version, id, meshes (geometry ID, material ID or
-  null, bone index or -1), bones/animations presence flags, collisionShapes
-  (offset, halfExtent, rotation). Geometry is models/<id>/meshes/<geometry>.bin.
-- materials/<id>/material.json: version, id, color RGBA, alphaMode
-  (0 opaque, 1 mask, 2 blend), alphaCutoff, specularStrength, roughness,
-  layers (colorTexture, normalTexture, blendMaskTexture IDs or null,
-  normalScale, blendWeight).
-- textures/<id>.png: all images, RGBA8 when decoded. No embedded or local
-  texture files. Suggested suffixes: _color, _normal, _mask. References
-  determine semantic usage, not suffixes. Independent AI assets may have
-  independent materials/textures; sharing is optional.
+## Layout and references
+
+```text
+assets/
+├── models/player/
+│   ├── model.json
+│   ├── meshes/mesh_0.bin
+│   ├── meshes/mesh_1.bin
+│   ├── bones.bin       (optional)
+│   └── animations.bin  (optional)
+├── materials/
+│   ├── skin/material.json
+│   └── clothes/material.json
+└── textures/
+    ├── skin_color.png
+    └── skin_normal.png
+```
+
+All manifest references are paths. A leading slash means the virtual
+asset root, not the operating system root. Without a leading slash,
+a reference is relative to the directory containing the manifest.
+Use forward slashes; dot and parent components are forbidden.
+A directory reference ends with a slash; a file reference names the file.
+Null represents an absent reference. IDs remain case-sensitive identifiers
+(1–128 ASCII letters, digits, underscores or hyphens), unique per resource
+type, not a second manifest reference mechanism.
+
+The current native layout stores all shared materials in /materials/
+and all textures in /textures/. No embedded or model-local textures.
+Models own their meshes, bones and animations. A material directory
+contains material.json; a texture is one PNG file. The loader's public
+ID-based entry points continue to select resources from these directories.
+
+Example model.json (illustrative, not a generated asset):
+
+```json
+{
+  "id": "player",
+  "version": 1,
+  "modelMeshes": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/skin/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_1.bin",
+      "material": "/materials/clothes/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "collisionShapes": []
+}
+```
+
+Each modelMeshes entry is a C++ ModelMesh: one Mesh binary, one Material
+reference (or null), and one bone index (-1 means no associated bone).
+Bones and animations are file paths (e.g. "bones.bin", "animations.bin")
+or null. Collision shapes are inline objects with offset, halfExtent and
+rotation arrays.
+
+Example materials/skin/material.json:
+
+```json
+{
+  "id": "skin",
+  "version": 1,
+  "color": [1.0, 1.0, 1.0, 1.0],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.5,
+  "layers": [
+    {
+      "colorTexture": "/textures/skin_color.png",
+      "normalTexture": "/textures/skin_normal.png",
+      "blendMaskTexture": null,
+      "normalScale": 1.0,
+      "blendWeight": 1.0
+    }
+  ]
+}
+```
+
+Alpha modes: 0 opaque, 1 mask, 2 blend. Each layers entry is a
+MaterialLayer. Texture references can be null. All images decode to RGBA8;
+suffixes are naming conventions only. Sharing is optional.
 
 Binary version 1 uses explicit little-endian uint32 and IEEE754 float32;
 never C++ object memory. All streams start with four ASCII magic bytes
