@@ -1,0 +1,74 @@
+#include "engine/model_extender.h"
+
+#include <cstdint>
+#include <glm/ext/vector_float3.hpp>
+#include <limits>
+#include <stdexcept>
+
+#include "engine/model.h"
+
+namespace engine
+{
+  auto ModelExtender::extend( const Model& model, glm::vec3 step,
+                              std::uint32_t count ) -> Model
+  {
+    if ( count == 0 || !model.m_bones.empty() ||
+         !model.m_animations.empty() )
+    {
+      throw std::invalid_argument( "Expected a static model and a positive count" );
+    }
+
+    Model result;
+    result.m_meshes.reserve( model.m_meshes.size() );
+
+    for ( const auto& source : model.m_meshes )
+    {
+      auto& target = result.m_meshes.emplace_back();
+      target.m_material = source.m_material;
+
+      const auto& vertices = source.m_mesh.m_vertices;
+      const auto& indices = source.m_mesh.m_indices;
+
+      if ( vertices.size() >
+               std::numeric_limits< std::uint32_t >::max() / count ||
+           indices.size() > target.m_mesh.m_indices.max_size() / count )
+      {
+        throw std::length_error( "Extended mesh is too large" );
+      }
+
+      for ( const auto index : indices )
+      {
+        if ( index >= vertices.size() )
+        {
+          throw std::invalid_argument( "Invalid source mesh index" );
+        }
+      }
+
+      target.m_mesh.m_vertices.reserve( vertices.size() * count );
+      target.m_mesh.m_indices.reserve( indices.size() * count );
+
+      for ( std::uint32_t i = 0; i < count; ++i )
+      {
+        const auto translation = step * static_cast< float >( i );
+        const auto indexOffset =
+            static_cast< std::uint32_t >( target.m_mesh.m_vertices.size() );
+
+        for ( auto vertex : vertices )
+        {
+          // Preserve the original UVs, normals and colors.
+          vertex.m_position += translation;
+          target.m_mesh.m_vertices.push_back( vertex );
+        }
+
+        for ( const auto index : indices )
+        {
+          target.m_mesh.m_indices.push_back( indexOffset + index );
+        }
+      }
+    }
+
+    // Collision and visibility shapes must follow the same translations
+    // when they become part of the model.
+    return result;
+  }
+}  // namespace engine

@@ -34,6 +34,7 @@ set(SOURCES
   src/engine/bone.cpp
   src/engine/animation.cpp
   src/engine/model.cpp
+  src/engine/model_extender.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -57,6 +58,7 @@ set(HEADERS
   include/engine/bone.h
   include/engine/animation.h
   include/engine/model.h
+  include/engine/model_extender.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h
