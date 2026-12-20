@@ -101,6 +101,7 @@ target_include_directories(game PRIVATE include)
 target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
+  -fexceptions
   -Wall -Wextra -Wpedantic -Werror
   -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Wcast-align
   -Wnon-virtual-dtor -Woverloaded-virtual -Wformat=2 -Wundef
@@ -112,6 +113,7 @@ target_compile_options(game PRIVATE
 )
 target_compile_definitions(game PRIVATE $<$<CONFIG:Release>:NDEBUG>)
 target_link_options(game PRIVATE
+  -fexceptions
   --use-port=libpng
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
@@ -139,6 +141,7 @@ get_target_property(GAME_COMPILE_OPTIONS game COMPILE_OPTIONS)
 target_compile_options(asset_tests PRIVATE ${GAME_COMPILE_OPTIONS})
 set_target_properties(asset_tests PROPERTIES SUFFIX ".js")
 target_link_options(asset_tests PRIVATE
+  -fexceptions
   --use-port=libpng
   -sENVIRONMENT=node
   -sNODERAWFS=1
