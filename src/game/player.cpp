@@ -14,18 +14,16 @@ namespace game
   auto Player::setWalkSpeed( float speed ) -> void
   {
     if ( !std::isfinite( speed ) || speed < 0.0F )
-    {
       throw std::invalid_argument( "Walk speed must be finite and non-negative" );
-    }
+
     m_walkSpeed = speed;
   }
 
   auto Player::setWalkAcceleration( float acceleration ) -> void
   {
     if ( !std::isfinite( acceleration ) || acceleration < 0.0F )
-    {
       throw std::invalid_argument( "Walk acceleration must be finite and non-negative" );
-    }
+
     m_walkAcceleration = acceleration;
   }
 
@@ -37,26 +35,27 @@ namespace game
   auto Player::update( double deltaTime ) -> void
   {
     if ( !( deltaTime > 0.0 ) || mass() == 0.0F )
-    {
       return;
-    }
+
     const auto dt = static_cast< float >( deltaTime );
     const auto currentVelocity = velocity();
+
     auto direction = m_walkDirection;
     const auto directionLength = glm::length( direction );
+
     if ( directionLength > 1.0F )
-    {
       direction /= directionLength;
-    }
 
     // Walking controls XZ only. The vertical velocity and acceleration are
     // independent of movement input, ready for gravity and jumping.
     const glm::vec2 horizontalVelocity{ currentVelocity.x, currentVelocity.z };
     const glm::vec2 targetVelocity{ direction.x * m_walkSpeed,
                                    -direction.y * m_walkSpeed };
+
     const auto difference = targetVelocity - horizontalVelocity;
     const auto distance = glm::length( difference );
     glm::vec2 walkAcceleration{ 0.0F };
+
     if ( distance > 0.0F )
     {
       const auto rate = std::min( m_walkAcceleration, distance / dt );

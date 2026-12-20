@@ -56,6 +56,7 @@ namespace engine
     m_paused = false;
     m_previousTime = -1.0;
     m_accumulator = 0.0;
+
     try
     {
       m_game->initialize( *this );
@@ -65,11 +66,13 @@ namespace engine
       shutdown();
       throw;
     }
+
     if ( m_terminationRequested )
     {
       shutdown();
       return;
     }
+
     Platform::run( *this, m_inputQueue );
   }
 
@@ -82,6 +85,7 @@ namespace engine
   {
     m_paused = paused;
     m_previousTime = -1.0;
+
     if ( paused )
     {
       m_inputQueue.push( { .m_key = Key::ReleaseAll } );
@@ -91,17 +95,17 @@ namespace engine
   auto Engine::loop( double time ) -> bool
   {
     if ( m_paused && !m_terminationRequested )
-    {
       return true;
-    }
 
     constexpr double tickTime = 1000.0 / 50.0;
     constexpr double maxFrameTime = 100.0;
+
     if ( m_previousTime >= 0.0 )
     {
       const auto elapsed = std::max( time - m_previousTime, 0.0 );
       m_accumulator += std::min( elapsed, maxFrameTime );
     }
+
     m_previousTime = time;
 
     while ( m_accumulator >= tickTime && !m_terminationRequested )
@@ -109,12 +113,13 @@ namespace engine
       // TODO: Preserve the previous simulation state before each tick, even without rendering.
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
+
       const auto deltaTime = tickTime / 1000.0;
       m_game->update( deltaTime, m_eventQueue );
+
       if ( !m_terminationRequested && m_activeWorld != nullptr )
-      {
         m_activeWorld->update( deltaTime );
-      }
+
       m_accumulator -= tickTime;
     }
 
@@ -135,9 +140,11 @@ namespace engine
       m_game->terminate();
       m_game = nullptr;
     }
+
     m_activeWorld = nullptr;
     m_worlds.clear();
     m_models.clear();
+
     Platform::terminate();
   }
 }  // namespace engine

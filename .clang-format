@@ -15,3 +15,7 @@ SpacesInParensOptions:
 AllowShortFunctionsOnASingleLine: None
 AllowShortLambdasOnASingleLine: None
 AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+RemoveBracesLLVM: true
+InsertBraces: false
+MaxEmptyLinesToKeep: 1

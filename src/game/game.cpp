@@ -56,9 +56,11 @@ namespace game
   auto Game::update( double, engine::EventQueue& eventQueue ) -> void
   {
     engine::Event event{};
+
     while ( eventQueue.pop( event ) )
     {
       const bool pressed = event.m_action == engine::KeyAction::Pressed;
+
       if ( event.m_key == engine::Key::Escape && pressed )
       {
         m_engine->terminate();
