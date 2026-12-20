@@ -13,6 +13,7 @@
 
 namespace engine
 {
+  // Native model space follows glTF: right-handed, Y up, metres.
   struct Model
   {
     struct Part

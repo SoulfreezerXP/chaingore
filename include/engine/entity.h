@@ -23,6 +23,7 @@ namespace engine
     auto operator=( Entity&& ) -> Entity& = delete;
 
     [[nodiscard]] auto id() const -> EntityId;
+    // Right-handed glTF coordinates: +Y up, XZ ground plane; lengths in metres.
     [[nodiscard]] auto position() const -> glm::vec3;
     [[nodiscard]] auto rotation() const -> glm::vec3;
     [[nodiscard]] auto dimensions() const -> glm::vec3;
