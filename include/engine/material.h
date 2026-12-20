@@ -1,11 +1,29 @@
 #pragma once
 
 #include <glm/ext/vector_float4.hpp>
+#include <vector>
+
+#include "engine/material_layer.h"
 
 namespace engine
 {
+  enum class AlphaMode
+  {
+    Opaque,
+    Mask,
+    Blend
+  };
+
   struct Material
   {
     glm::vec4 m_color{ 1.0F };
+
+    std::vector< MaterialLayer > m_layers;
+
+    AlphaMode m_alphaMode{ AlphaMode::Opaque };
+    float m_alphaCutoff{ 0.5F };
+
+    float m_specularStrength{ 0.1F };
+    float m_roughness{ 0.5F };
   };
 }  // namespace engine
