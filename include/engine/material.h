@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <glm/ext/vector_float4.hpp>
 #include <vector>
 
@@ -7,7 +8,7 @@
 
 namespace engine
 {
-  enum class AlphaMode
+  enum class AlphaMode : std::uint8_t
   {
     Opaque,
     Mask,
