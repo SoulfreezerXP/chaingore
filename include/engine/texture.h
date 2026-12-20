@@ -12,9 +12,9 @@ namespace engine
     Texture( std::uint32_t width, std::uint32_t height,
              std::vector< std::uint8_t > pixels );
 
-    auto width() const -> std::uint32_t;
-    auto height() const -> std::uint32_t;
-    auto pixels() const -> const std::vector< std::uint8_t >&;
+    [[nodiscard]] auto width() const -> std::uint32_t;
+    [[nodiscard]] auto height() const -> std::uint32_t;
+    [[nodiscard]] auto pixels() const -> const std::vector< std::uint8_t >&;
 
   private:
     std::uint32_t m_width;
