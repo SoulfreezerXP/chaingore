@@ -8,7 +8,9 @@ right-handed. UVs and PNG row order use top-left origin.
 The checked-in player is the actual output of the asset compiler at
 SoulfreezerXP/chaingore_asset_generation@785efee2c1c955aaf9301fd11f04e25894390368,
 using the original Quaternius Universal Animation Library Standard GLB.
-See models/player/LICENSE.txt (CC0). It has two native ModelMesh entries,
+The manifest array was subsequently renamed to parts (compiler revision
+a4bf5edace037fbeb95881ca0a1a8091735eb7a4); binary output is unchanged.
+See models/player/LICENSE.txt (CC0). It has two native Model::Part entries,
 67 bone/node records and 43 animations. The source has no image textures;
 both materials use constant colors. Collision shapes are not authored yet.
 
@@ -33,7 +35,7 @@ Actual models/player/model.json:
 {
   "version": 1,
   "id": "player",
-  "modelMeshes": [
+  "parts": [
     {
       "mesh": "meshes/mesh_0.bin",
       "material": "/materials/player_material_0/",
@@ -122,7 +124,7 @@ Example model.json (illustrative, not a generated asset):
 {
   "id": "player",
   "version": 1,
-  "modelMeshes": [
+  "parts": [
     {
       "mesh": "meshes/mesh_0.bin",
       "material": "/materials/skin/",
@@ -140,7 +142,7 @@ Example model.json (illustrative, not a generated asset):
 }
 ```
 
-Each modelMeshes entry is a C++ ModelMesh: one Mesh binary, one Material
+Each parts entry is a C++ Model::Part: one Mesh binary, one Material
 reference (or null), and one bone index (-1 means no associated bone).
 Bones and animations are file paths (e.g. "bones.bin", "animations.bin")
 or null. Collision shapes are inline objects with offset, halfExtent and
@@ -170,7 +172,7 @@ Example materials/skin/material.json:
 ```
 
 Alpha modes: 0 opaque, 1 mask, 2 blend. Each layers entry is a
-MaterialLayer. Texture references can be null. All images decode to RGBA8;
+Material::Layer. Texture references can be null. All images decode to RGBA8;
 suffixes are naming conventions only. Sharing is optional.
 
 Binary version 1 uses explicit little-endian uint32 and IEEE754 float32;

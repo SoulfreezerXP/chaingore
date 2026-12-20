@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "player",
-  "modelMeshes": [
+  "parts": [
     {
       "mesh": "meshes/mesh_0.bin",
       "material": "/materials/player_material_0/",

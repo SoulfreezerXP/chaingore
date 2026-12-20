@@ -13,15 +13,15 @@
 
 namespace engine
 {
-  struct ModelMesh
-  {
-    Mesh m_mesh;
-    std::shared_ptr< const Material > m_material;
-    std::int32_t m_boneIndex{ -1 };
-  };
-
   struct Model
   {
+    struct Part
+    {
+      Mesh m_mesh;
+      std::shared_ptr< const Material > m_material;
+      std::int32_t m_boneIndex{ -1 };
+    };
+
     explicit Model( std::string id );
     [[nodiscard]] auto id() const -> const std::string&;
 
@@ -32,7 +32,7 @@ namespace engine
 
     // Public data payload; identity is private and cannot be assigned.
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-    std::vector< ModelMesh > m_meshes;
+    std::vector< Part > m_parts;
     std::vector< Bone > m_bones;
     std::vector< Animation > m_animations;
     std::vector< CollisionShape > m_collisionShapes;

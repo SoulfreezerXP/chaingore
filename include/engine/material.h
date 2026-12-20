@@ -2,13 +2,14 @@
 
 #include <cstdint>
 #include <glm/ext/vector_float4.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 
-#include "engine/material_layer.h"
-
 namespace engine
 {
+  class Texture;
+
   enum class AlphaMode : std::uint8_t
   {
     Opaque,
@@ -18,6 +19,16 @@ namespace engine
 
   struct Material
   {
+    struct Layer
+    {
+      std::shared_ptr< const Texture > m_colorTexture;
+      std::shared_ptr< const Texture > m_normalTexture;
+      std::shared_ptr< const Texture > m_blendMaskTexture;
+
+      float m_normalScale{ 1.0F };
+      float m_blendWeight{ 1.0F };
+    };
+
     explicit Material( std::string id );
     Material( std::string id, const Material& source );
     [[nodiscard]] auto id() const -> const std::string&;
@@ -31,7 +42,7 @@ namespace engine
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
     glm::vec4 m_color{ 1.0F };
 
-    std::vector< MaterialLayer > m_layers;
+    std::vector< Layer > m_layers;
 
     AlphaMode m_alphaMode{ AlphaMode::Opaque };
     float m_alphaCutoff{ 0.5F };

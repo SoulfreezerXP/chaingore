@@ -40,7 +40,6 @@ set(SOURCES
   src/engine/model_entity.cpp
   src/engine/mesh.cpp
   src/engine/material.cpp
-  src/engine/material_layer.cpp
   src/engine/texture.cpp
   src/engine/bone.cpp
   src/engine/animation.cpp
@@ -75,7 +74,6 @@ set(HEADERS
   include/engine/model_entity.h
   include/engine/mesh.h
   include/engine/material.h
-  include/engine/material_layer.h
   include/engine/texture.h
   include/engine/bone.h
   include/engine/animation.h

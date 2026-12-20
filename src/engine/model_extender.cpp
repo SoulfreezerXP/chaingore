@@ -21,11 +21,11 @@ namespace engine
     }
 
     Model result{ std::move( id ) };
-    result.m_meshes.reserve( model.m_meshes.size() );
+    result.m_parts.reserve( model.m_parts.size() );
 
-    for ( const auto& source : model.m_meshes )
+    for ( const auto& source : model.m_parts )
     {
-      auto& target = result.m_meshes.emplace_back();
+      auto& target = result.m_parts.emplace_back();
       target.m_material = source.m_material;
 
       const auto& vertices = source.m_mesh.m_vertices;

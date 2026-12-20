@@ -26,7 +26,6 @@
 #include "engine/bone.h"
 #include "engine/collision_shape.h"
 #include "engine/material.h"
-#include "engine/material_layer.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
 #include "engine/texture.h"
@@ -651,23 +650,23 @@ namespace engine
       model.m_animations = loadAnimations( resolveReference( m_rootDirectory, folder,
           json.at( "animations" ).get< std::string >() ), model.m_bones.size() );
     }
-    for ( const auto& item : json.at( "modelMeshes" ) )
+    for ( const auto& item : json.at( "parts" ) )
     {
-      auto& mesh = model.m_meshes.emplace_back();
-      mesh.m_mesh = loadMesh( resolveReference( m_rootDirectory, folder,
+      auto& part = model.m_parts.emplace_back();
+      part.m_mesh = loadMesh( resolveReference( m_rootDirectory, folder,
           item.at( "mesh" ).get< std::string >() ) );
       if ( !item.at( "material" ).is_null() )
       {
-        mesh.m_material = loadMaterial( sharedMaterialId( m_rootDirectory, folder,
+        part.m_material = loadMaterial( sharedMaterialId( m_rootDirectory, folder,
             item.at( "material" ).get< std::string >() ) );
       }
-      mesh.m_boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
-      if ( mesh.m_boneIndex < -1 || ( mesh.m_boneIndex >= 0 &&
-           static_cast< std::size_t >( mesh.m_boneIndex ) >= model.m_bones.size() ) )
+      part.m_boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
+      if ( part.m_boneIndex < -1 || ( part.m_boneIndex >= 0 &&
+           static_cast< std::size_t >( part.m_boneIndex ) >= model.m_bones.size() ) )
       {
-        throw std::runtime_error( "Invalid mesh bone index" );
+        throw std::runtime_error( "Invalid part bone index" );
       }
-      for ( const auto& vertex : mesh.m_mesh.m_vertices )
+      for ( const auto& vertex : part.m_part.m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
         {
@@ -699,27 +698,27 @@ namespace engine
     {
       throw std::runtime_error( "Model ID already exists: " + key );
     }
-    Json meshes = Json::array();
+    Json parts = Json::array();
     Json collisions = Json::array();
-    for ( const auto& mesh : model.m_meshes )
+    for ( const auto& part : model.m_parts )
     {
-      if ( mesh.m_material )
+      if ( part.m_material )
       {
-        saveMaterial( *mesh.m_material );
+        saveMaterial( *part.m_material );
       }
     }
     std::filesystem::create_directories( folder / "meshes" );
-    for ( const auto& mesh : model.m_meshes )
+    for ( const auto& part : model.m_parts )
     {
-      const auto name = "mesh_" + std::to_string( meshes.size() );
-      saveMesh( folder / "meshes" / ( name + ".bin" ), mesh.m_mesh );
+      const auto name = "mesh_" + std::to_string( parts.size() );
+      saveMesh( folder / "meshes" / ( name + ".bin" ), part.m_mesh );
       Json material = nullptr;
-      if ( mesh.m_material )
+      if ( part.m_material )
       {
-        material = "/materials/" + checkedId( mesh.m_material->id() ) + "/";
+        material = "/materials/" + checkedId( part.m_material->id() ) + "/";
       }
-      meshes.push_back( { { "mesh", "meshes/" + name + ".bin" }, { "material", material },
-                          { "boneIndex", mesh.m_boneIndex } } );
+      parts.push_back( { { "mesh", "meshes/" + name + ".bin" }, { "material", material },
+                          { "boneIndex", part.m_boneIndex } } );
     }
     if ( !model.m_bones.empty() )
     {
@@ -737,7 +736,7 @@ namespace engine
           { "rotation", { shape.m_rotation.x, shape.m_rotation.y, shape.m_rotation.z } } } );
     }
     writeJson( folder / "model.json",
-               { { "version", 1 }, { "id", key }, { "modelMeshes", meshes },
+               { { "version", 1 }, { "id", key }, { "parts", parts },
                  { "bones", model.m_bones.empty() ? Json( nullptr ) : Json( "bones.bin" ) },
                  { "animations", model.m_animations.empty() ? Json( nullptr ) : Json( "animations.bin" ) },
                  { "collisionShapes", collisions } } );
