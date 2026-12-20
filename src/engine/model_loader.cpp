@@ -469,7 +469,7 @@ namespace engine
       return { { "version", 1 }, { "id", material.id() },
                { "color", { material.m_color.x, material.m_color.y,
                             material.m_color.z, material.m_color.w } },
-               { "layers", layers },
+               { "materialLayers", layers },
                { "alphaMode", static_cast< unsigned >( material.m_alphaMode ) },
                { "alphaCutoff", material.m_alphaCutoff },
                { "specularStrength", material.m_specularStrength },
@@ -585,7 +585,7 @@ namespace engine
     material->m_alphaCutoff = json.at( "alphaCutoff" ).get< float >();
     material->m_specularStrength = json.at( "specularStrength" ).get< float >();
     material->m_roughness = json.at( "roughness" ).get< float >();
-    for ( const auto& item : json.at( "layers" ) )
+    for ( const auto& item : json.at( "materialLayers" ) )
     {
       auto& layer = material->m_layers.emplace_back();
       const auto loadReference = [ this, &item, &folder ]( const char* field )

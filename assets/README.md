@@ -8,6 +8,9 @@ right-handed. UVs and PNG row order use top-left origin.
 The checked-in player is the actual output of the asset compiler at
 SoulfreezerXP/chaingore_asset_generation@785efee2c1c955aaf9301fd11f04e25894390368,
 using the original Quaternius Universal Animation Library Standard GLB.
+The material array key was subsequently renamed from layers to
+materialLayers (compiler revision 4d1ce25974540adaa32d25c4e154bb45defd2184);
+all binary output is unchanged.
 See models/player/LICENSE.txt (CC0). It has two native ModelMesh entries,
 67 bone/node records and 43 animations. The source has no image textures;
 both materials use constant colors. Collision shapes are not authored yet.
@@ -67,7 +70,7 @@ Actual materials/player_material_0/material.json:
   "alphaCutoff": 0.5,
   "specularStrength": 0.1,
   "roughness": 0.5,
-  "layers": [
+  "materialLayers": [
     {
       "colorTexture": null,
       "normalTexture": null,
@@ -157,7 +160,7 @@ Example materials/skin/material.json:
   "alphaCutoff": 0.5,
   "specularStrength": 0.1,
   "roughness": 0.5,
-  "layers": [
+  "materialLayers": [
     {
       "colorTexture": "/textures/skin_color.png",
       "normalTexture": "/textures/skin_normal.png",
@@ -169,7 +172,7 @@ Example materials/skin/material.json:
 }
 ```
 
-Alpha modes: 0 opaque, 1 mask, 2 blend. Each layers entry is a
+Alpha modes: 0 opaque, 1 mask, 2 blend. Each materialLayers entry is a
 MaterialLayer. Texture references can be null. All images decode to RGBA8;
 suffixes are naming conventions only. Sharing is optional.
 
