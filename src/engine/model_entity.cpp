@@ -19,14 +19,13 @@ namespace engine
 
   auto ModelEntity::update( double ) -> void
   {
-    // TODO: Decide per-instance animation playback and pose state ownership.
-    // Shared Model data stays immutable; renderer handles visual presentation.
+    // TODO: Advance clip time, sample keyframes and blend clip transitions at fixed ticks.
+    // Keep previous/current local bone poses for presentation; shared Model data stays immutable.
   }
 
   auto ModelEntity::draw( Renderer& renderer ) const -> void
   {
-    // TODO: Extend submission with stable instance identity and pose information
-    // so the renderer can interpolate and instance compatible models.
+    // TODO: Submit both tick transforms/poses; the renderer interpolates them for display.
     renderer.pushModel( *m_model, position(), rotation(), dimensions(),
                         m_materialOverride.get() );
   }

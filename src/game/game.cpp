@@ -86,6 +86,7 @@ namespace game
     }
 
     // Player
+    // TODO: Map screen-relative input to the camera's XZ ground plane.
     m_player->setWalkDirection( m_playerMovement );
   }
 

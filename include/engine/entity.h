@@ -51,6 +51,8 @@ namespace engine
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;
 
+    // TODO: Provide previous/current tick transforms independently of visibility.
+    // Prefer compact entity-owned history; storage design remains open. Reset on spawn/teleport.
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( Renderer& renderer ) const -> void = 0;
 

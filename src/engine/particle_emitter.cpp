@@ -10,7 +10,6 @@ namespace engine
 
   auto ParticleEmitter::draw( Renderer& ) const -> void
   {
-    // TODO: Submit particle batches with stable identities for interpolation
-    // and instancing; particle simulation must not depend on frame rate.
+    // TODO: Submit live particle batches with previous/current tick states for instancing.
   }
 }  // namespace engine

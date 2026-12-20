@@ -14,8 +14,7 @@ namespace engine
 
   auto Level::setActiveCamera( Camera& ) -> void
   {
-    // TODO: Track the level's active camera for view and visibility selection.
-    // Define lifetime/ownership so camera removal cannot leave a dangling reference.
+    // TODO: Track the active camera without leaving dangling references on removal.
   }
 
   auto Level::update( double deltaTime ) -> void
@@ -28,7 +27,6 @@ namespace engine
 
   auto Level::draw( Renderer& ) const -> void
   {
-    // TODO: Submit visible entities and the active camera; keep GPU work in Renderer.
-    // Preserve stable instance identity and distinguish culling from removal.
+    // TODO: Submit visible entities and the active camera; culling must not discard tick history.
   }
 }  // namespace engine

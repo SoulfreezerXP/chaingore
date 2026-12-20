@@ -68,8 +68,9 @@ namespace game
     currentAcceleration.z = walkAcceleration.y;
     setAcceleration( currentAcceleration );
 
-    // TODO: Add collision response, gravity and grounded jump control without
-    // changing the separation between walking intent and fixed-tick physics.
+    // TODO: Add gravity, collision response and grounded jumping.
+    // TODO: Smoothly turn toward movement; select idle/walk clips and playback speed,
+    // then advance ModelEntity animation once per tick, independent of rendering.
     // Exact integration for constant acceleration over this fixed tick.
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
@@ -78,7 +79,6 @@ namespace game
 
   auto Player::draw( engine::Renderer& ) const -> void
   {
-    // TODO: Submit the player model through ModelEntity and expose animation
-    // state for rendering; keep movement and gameplay out of this draw method.
+    // TODO: Delegate model submission to ModelEntity; no gameplay or playback logic here.
   }
 }  // namespace game
