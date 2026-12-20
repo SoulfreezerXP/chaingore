@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh_0.bin",
-      "material": null,
+      "material": "/materials/player_triposr_material_default/",
       "boneIndex": -1
     }
   ],

@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "engine/mesh.h"
 #include "engine/model.h"
 
 namespace engine
@@ -25,15 +26,14 @@ namespace engine
 
     for ( const auto& source : model.m_parts )
     {
-      auto& target = result.m_parts.emplace_back();
-      target.m_material = source.m_material;
+      auto& target = result.m_parts.emplace_back( Mesh{}, source.material() );
 
-      const auto& vertices = source.m_mesh.m_vertices;
-      const auto& indices = source.m_mesh.m_indices;
+      const auto& vertices = source.mesh().m_vertices;
+      const auto& indices = source.mesh().m_indices;
 
       if ( vertices.size() >
                std::numeric_limits< std::uint32_t >::max() / count ||
-           indices.size() > target.m_mesh.m_indices.max_size() / count )
+           indices.size() > target.mesh().m_indices.max_size() / count )
       {
         throw std::length_error( "Extended mesh is too large" );
       }
@@ -46,25 +46,25 @@ namespace engine
         }
       }
 
-      target.m_mesh.m_vertices.reserve( vertices.size() * count );
-      target.m_mesh.m_indices.reserve( indices.size() * count );
+      target.mesh().m_vertices.reserve( vertices.size() * count );
+      target.mesh().m_indices.reserve( indices.size() * count );
 
       for ( std::uint32_t i = 0; i < count; ++i )
       {
         const auto translation = step * static_cast< float >( i );
         const auto indexOffset =
-            static_cast< std::uint32_t >( target.m_mesh.m_vertices.size() );
+            static_cast< std::uint32_t >( target.mesh().m_vertices.size() );
 
         for ( auto vertex : vertices )
         {
           // Preserve the original UVs, normals and colors.
           vertex.m_position += translation;
-          target.m_mesh.m_vertices.push_back( vertex );
+          target.mesh().m_vertices.push_back( vertex );
         }
 
         for ( const auto index : indices )
         {
-          target.m_mesh.m_indices.push_back( indexOffset + index );
+          target.mesh().m_indices.push_back( indexOffset + index );
         }
       }
     }

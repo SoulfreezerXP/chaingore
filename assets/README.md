@@ -7,7 +7,9 @@ right-handed (glTF convention: +Y up, +Z model front; XZ ground plane). UVs and 
 
 Both models were freshly compiled from unchanged source GLBs using
 SoulfreezerXP/chaingore_asset_generation@ce79e37c63801cb01bd30f508db6fbc12ad3d173.
-No GLB is needed at runtime.
+The TripoSR material reference was subsequently migrated to the mandatory
+material contract (compiler revision 1ad5aa23f07020532b304e46eb778894b2f08f21);
+its mesh binary is unchanged. No GLB is needed at runtime.
 
 ```text
 assets/
@@ -23,7 +25,8 @@ assets/
 │   └── meshes/mesh_0.bin
 ├── materials/
 │   ├── player_ext_material_0/material.json
-│   └── player_ext_material_1/material.json
+│   ├── player_ext_material_1/material.json
+│   └── player_triposr_material_default/material.json
 └── textures/  (empty)
 ```
 
@@ -34,7 +37,8 @@ assets/
   (Git blob 14a3b3d875415d002cc3f76fde84451a8bb4d5eb);
   explicit sourceUp Z, default scale 1.0 and normals smooth.
   1 part, 23,185 vertices with vertex colors and generated normals.
-  No explicit source material, textures, rig or animations.
+  No explicit source material, textures, rig or animations. A neutral
+  white material is supplied at import; vertex colors are preserved.
   No automatic height normalization or pivot adjustment.
 
 The import verified mesh lengths and indices, unit normals, XYZ bounds,
@@ -77,7 +81,7 @@ Actual player_triposr/model.json:
   "parts": [
     {
       "mesh": "meshes/mesh_0.bin",
-      "material": null,
+      "material": "/materials/player_triposr_material_default/",
       "boneIndex": -1
     }
   ],
@@ -110,13 +114,16 @@ asset root, not the operating system root. Without a leading slash,
 a reference is relative to the directory containing the manifest.
 Use forward slashes; dot and parent components are forbidden.
 A directory reference ends with a slash; a file reference names the file.
-Null represents an absent reference. IDs remain case-sensitive identifiers
+Null represents an absent optional reference; a part material is mandatory. IDs remain case-sensitive identifiers
 (1–128 ASCII letters, digits, underscores or hyphens), unique per resource
 type, not a second manifest reference mechanism.
 
 The current native layout stores all shared materials in /materials/
 and all textures in /textures/. No embedded or model-local textures.
-Models own their meshes, bones and animations. A material directory
+Models own their meshes, bones and animations. Every part requires a
+material, even without textures. The compiler emits a white RGBA
+(1, 1, 1, 1) default material with one untextured layer when the source
+primitive has no explicit material. No runtime fallback. A material directory
 contains material.json; a texture is one PNG file. The loader's public
 ID-based entry points continue to select resources from these directories.
 
@@ -145,7 +152,7 @@ Example model.json (illustrative, not a generated asset):
 ```
 
 Each parts entry is a C++ Model::Part: one Mesh binary, one Material
-reference (or null), and one bone index (-1 means no associated bone).
+reference (required), and one bone index (-1 means no associated bone).
 Bones and animations are file paths (e.g. "bones.bin", "animations.bin")
 or null. Collision shapes are inline objects with offset, halfExtent and
 rotation arrays.

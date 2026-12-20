@@ -652,21 +652,23 @@ namespace engine
     }
     for ( const auto& item : json.at( "parts" ) )
     {
-      auto& part = model.m_parts.emplace_back();
-      part.m_mesh = loadMesh( resolveReference( m_rootDirectory, folder,
-          item.at( "mesh" ).get< std::string >() ) );
-      if ( !item.at( "material" ).is_null() )
+      if ( item.at( "material" ).is_null() )
       {
-        part.m_material = loadMaterial( sharedMaterialId( m_rootDirectory, folder,
-            item.at( "material" ).get< std::string >() ) );
+        throw std::runtime_error( "Model part requires a material: " + key );
       }
-      part.m_boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
-      if ( part.m_boneIndex < -1 || ( part.m_boneIndex >= 0 &&
-           static_cast< std::size_t >( part.m_boneIndex ) >= model.m_bones.size() ) )
+      auto mesh = loadMesh( resolveReference( m_rootDirectory, folder,
+          item.at( "mesh" ).get< std::string >() ) );
+      auto material = loadMaterial( sharedMaterialId( m_rootDirectory, folder,
+          item.at( "material" ).get< std::string >() ) );
+      const auto boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
+      const auto& part = model.m_parts.emplace_back(
+          std::move( mesh ), std::move( material ), boneIndex );
+      if ( part.boneIndex() < -1 || ( part.boneIndex() >= 0 &&
+           static_cast< std::size_t >( part.boneIndex() ) >= model.m_bones.size() ) )
       {
         throw std::runtime_error( "Invalid part bone index" );
       }
-      for ( const auto& vertex : part.m_mesh.m_vertices )
+      for ( const auto& vertex : part.mesh().m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
         {
@@ -702,23 +704,20 @@ namespace engine
     Json collisions = Json::array();
     for ( const auto& part : model.m_parts )
     {
-      if ( part.m_material )
+      if ( !part.material() )
       {
-        saveMaterial( *part.m_material );
+        throw std::runtime_error( "Model part requires a material: " + key );
       }
+      saveMaterial( *part.material() );
     }
     std::filesystem::create_directories( folder / "meshes" );
     for ( const auto& part : model.m_parts )
     {
       const auto name = "mesh_" + std::to_string( parts.size() );
-      saveMesh( folder / "meshes" / ( name + ".bin" ), part.m_mesh );
-      Json material = nullptr;
-      if ( part.m_material )
-      {
-        material = "/materials/" + checkedId( part.m_material->id() ) + "/";
-      }
+      saveMesh( folder / "meshes" / ( name + ".bin" ), part.mesh() );
+      const auto material = "/materials/" + checkedId( part.material()->id() ) + "/";
       parts.push_back( { { "mesh", "meshes/" + name + ".bin" }, { "material", material },
-                          { "boneIndex", part.m_boneIndex } } );
+                          { "boneIndex", part.boneIndex() } } );
     }
     if ( !model.m_bones.empty() )
     {

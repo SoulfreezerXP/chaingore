@@ -16,11 +16,21 @@ namespace engine
   // Native model space follows glTF: right-handed, Y up, metres.
   struct Model
   {
-    struct Part
+    class Part
     {
+    public:
+      Part( Mesh mesh, std::shared_ptr< const Material > material,
+            std::int32_t boneIndex = -1 );
+
+      [[nodiscard]] auto mesh() -> Mesh&;
+      [[nodiscard]] auto mesh() const -> const Mesh&;
+      [[nodiscard]] auto material() const -> const std::shared_ptr< const Material >&;
+      [[nodiscard]] auto boneIndex() const -> std::int32_t;
+
+    private:
       Mesh m_mesh;
       std::shared_ptr< const Material > m_material;
-      std::int32_t m_boneIndex{ -1 };
+      std::int32_t m_boneIndex;
     };
 
     explicit Model( std::string id );
