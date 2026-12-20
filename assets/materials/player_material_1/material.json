@@ -11,7 +11,7 @@
   "alphaCutoff": 0.5,
   "specularStrength": 0.1,
   "roughness": 0.5,
-  "materialLayers": [
+  "layers": [
     {
       "colorTexture": null,
       "normalTexture": null,
