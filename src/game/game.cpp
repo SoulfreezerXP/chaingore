@@ -2,7 +2,6 @@
 
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <glm/trigonometric.hpp>
 #include <memory>
 #include <utility>
 
@@ -25,8 +24,6 @@ namespace game
 
     // Camera
     auto camera = std::make_unique< engine::Camera >();
-    camera->setRotation(
-        glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } ) );
     camera->setProjection( engine::Projection::Orthographic );
 
     // Terrain

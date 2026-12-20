@@ -9,6 +9,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <limits>
 #include <stdexcept>
 
 #include "engine/entity.h"
@@ -46,12 +47,21 @@ namespace engine
       throw std::invalid_argument( "A camera cannot follow itself" );
 
     if ( !std::isfinite( offset.x ) || !std::isfinite( offset.y ) ||
-         !std::isfinite( offset.z ) )
-      throw std::invalid_argument( "Follow offset must be finite" );
+         !std::isfinite( offset.z ) || offset == glm::vec3{ 0.0F } )
+      throw std::invalid_argument( "Follow offset must be finite and nonzero" );
 
     m_followOffset = offset;
     m_followTarget = &target;
     setPosition( target.position() + offset );
+
+    // Keep the entity's debug orientation consistent with the optical view.
+    const auto direction = -offset;
+    setRotation( {
+        std::atan2( -direction.y, std::hypot( direction.x, direction.z ) ),
+        offset.x == 0.0F && offset.z == 0.0F
+            ? 0.0F
+            : std::atan2( direction.x, direction.z ),
+        0.0F } );
   }
 
   auto Camera::stopFollowing() -> void
@@ -61,8 +71,19 @@ namespace engine
 
   auto Camera::viewMatrix() const -> glm::mat4
   {
-    const auto orientation = cameraRotation( rotation() );
     const auto eye = position();
+
+    if ( m_followTarget != nullptr )
+    {
+      // World up is Y. For a vertical view use Z to avoid parallel vectors.
+      const glm::vec3 up =
+          m_followOffset.x == 0.0F && m_followOffset.z == 0.0F
+              ? glm::vec3{ 0.0F, 0.0F, std::copysign( 1.0F, m_followOffset.y ) }
+              : glm::vec3{ 0.0F, 1.0F, 0.0F };
+      return glm::lookAtRH( eye, m_followTarget->position(), up );
+    }
+
+    const auto orientation = cameraRotation( rotation() );
     return glm::lookAtRH( eye, eye + glm::vec3{ orientation[ 2 ] },
                           glm::vec3{ orientation[ 1 ] } );
   }
@@ -94,16 +115,16 @@ namespace engine
 
   auto Camera::screenToGroundDirection( glm::vec2 direction ) const -> glm::vec2
   {
-    const auto orientation = cameraRotation( rotation() );
-    const glm::vec3 right = -glm::vec3{ orientation[ 0 ] };
-    const glm::vec3 up{ orientation[ 1 ] };
+    const auto view = viewMatrix();
+    const glm::vec3 right{ view[ 0 ][ 0 ], view[ 1 ][ 0 ], view[ 2 ][ 0 ] };
+    const glm::vec3 up{ view[ 0 ][ 1 ], view[ 1 ][ 1 ], view[ 2 ][ 1 ] };
 
     // Invert the projected XZ basis. At the view center, perspective and
     // orthographic projection differ only by a uniform screen scale.
     const auto determinant = right.x * up.z - right.z * up.x;
     glm::vec2 ground{};
 
-    if ( std::abs( determinant ) > 0.000001F )
+    if ( std::abs( determinant ) > std::numeric_limits< float >::epsilon() )
     {
       ground = { ( up.z * direction.x - right.z * direction.y ) / determinant,
                  ( right.x * direction.y - up.x * direction.x ) / determinant };
@@ -111,7 +132,8 @@ namespace engine
     else
     {
       // A horizontal view cannot project forward motion onto screen Y.
-      const glm::vec3 forward{ orientation[ 2 ] };
+      const glm::vec3 forward{ -view[ 0 ][ 2 ], -view[ 1 ][ 2 ],
+                               -view[ 2 ][ 2 ] };
       ground = { right.x * direction.x + forward.x * direction.y,
                  right.z * direction.x + forward.z * direction.y };
     }

@@ -6,7 +6,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
-#include <glm/trigonometric.hpp>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -89,10 +89,8 @@ namespace
     level->add( std::move( player ) );
 
     constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
-    const auto cameraRotation =
-        glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } );
-    activeCamera->setRotation( cameraRotation );
     activeCamera->follow( *actor, cameraOffset );
+    const auto cameraRotation = activeCamera->rotation();
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
 
     world.add( std::move( level ) );
@@ -103,6 +101,10 @@ namespace
     world.update( 0.02 );
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
     expectNear( activeCamera->rotation(), cameraRotation );
+    const auto actorPosition = actor->position();
+    const auto viewPosition = activeCamera->viewMatrix() *
+                              glm::vec4{ actorPosition, 1.0F };
+    expectNear( { viewPosition.x, viewPosition.y, 0.0F }, {} );
 
     // Following is independent of the entity attachment mechanism.
     actor->setVisible( false );
@@ -126,13 +128,14 @@ namespace
       throw std::runtime_error( "Invisible player submitted for drawing" );
   }
 
-  auto verifyCameraProjection( engine::Projection projection ) -> void
+  auto verifyCameraProjection( engine::Projection projection, glm::vec3 offset )
+      -> void
   {
+    const engine::Model model{ "camera_fixture" };
+    game::Player target{ model };
     engine::Camera camera;
-    camera.setPosition( { 10.0F, 10.0F, 10.0F } );
-    camera.setRotation(
-        glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } ) );
     camera.setProjection( projection );
+    camera.follow( target, offset );
 
     const auto baseProjection = camera.projectionMatrix( 1.0F );
     camera.zoom( 2.0F );
@@ -225,9 +228,14 @@ auto main() -> int
   {
     verifyMovement();
     verifySubmission();
-    verifyCameraProjection( engine::Projection::Orthographic );
-    verifyCameraProjection( engine::Projection::Perspective );
-    verifyCameraProjection( engine::Projection::Telephoto );
+    for ( const auto projection : { engine::Projection::Orthographic,
+                                     engine::Projection::Perspective,
+                                     engine::Projection::Telephoto } )
+    {
+      verifyCameraProjection( projection, { 10.0F, 10.0F, 10.0F } );
+      verifyCameraProjection( projection, { -6.0F, 12.0F, 8.0F } );
+      verifyCameraProjection( projection, { 0.0F, 15.0F, 0.0F } );
+    }
     std::cout << "Fixed-tick movement and world draw submission verified.\n";
     return EXIT_SUCCESS;
   }

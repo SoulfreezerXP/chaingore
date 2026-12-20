@@ -25,9 +25,9 @@ namespace engine
     // Absolute magnification relative to the selected projection's default.
     auto zoom( float factor ) -> void;
 
-    // Immediately position the camera at target.position() + offset.
-    // Keep rotation independent of the target. The target must remain alive
-    // while followed; stop following before removing it.
+    // Immediately position the camera at target.position() + offset and
+    // look at the target. Its rotation does not affect the camera.
+    // The target must remain alive while followed.
     auto follow( const Entity& target, glm::vec3 offset ) -> void;
     auto stopFollowing() -> void;
 
