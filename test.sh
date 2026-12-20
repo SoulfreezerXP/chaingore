@@ -1,2 +1,5 @@
 #!/usr/bin/env bash
-# No automated tests yet.
+set -e
+
+source "${EMSDK:-/opt/emsdk}/emsdk_env.sh"
+node build/asset_tests.js

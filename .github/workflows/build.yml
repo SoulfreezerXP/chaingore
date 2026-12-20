@@ -46,7 +46,7 @@ jobs:
           <script>location.replace("./$preview/" + location.search + location.hash)</script>
           <a href="./$preview/">Play ChainGore</a>
           EOF
-          cp build/index.html build/index.js build/index.wasm "dist/$preview/"
+          cp build/index.html build/index.js build/index.wasm build/index.data "dist/$preview/"
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:

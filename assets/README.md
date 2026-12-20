@@ -3,6 +3,90 @@
 The asset root is passed to ModelLoader. Coordinate system: Y up, metres,
 right-handed (glTF convention: +Y up, +Z model front; XZ ground plane). UVs and PNG row order use top-left origin.
 
+## Generated reference players
+
+Both models were freshly compiled from unchanged source GLBs using
+SoulfreezerXP/chaingore_asset_generation@ce79e37c63801cb01bd30f508db6fbc12ad3d173.
+No GLB is needed at runtime.
+
+```text
+assets/
+├── models/player_ext/
+│   ├── model.json
+│   ├── meshes/mesh_0.bin
+│   ├── meshes/mesh_1.bin
+│   ├── bones.bin
+│   ├── animations.bin
+│   └── LICENSE.txt
+├── models/player_triposr/
+│   ├── model.json
+│   └── meshes/mesh_0.bin
+├── materials/
+│   ├── player_ext_material_0/material.json
+│   └── player_ext_material_1/material.json
+└── textures/  (empty)
+```
+
+- player_ext: Quaternius Universal Animation Library Standard (CC0,
+  see LICENSE.txt); default sourceUp Y, scale 1.0, normals smooth
+  (existing normals preserved); 2 parts, 67 bone/node records, 43 animations.
+- player_triposr: existing library/models/imported-player/source.glb
+  (Git blob 14a3b3d875415d002cc3f76fde84451a8bb4d5eb);
+  explicit sourceUp Z, default scale 1.0 and normals smooth.
+  1 part, 23,185 vertices with vertex colors and generated normals.
+  No explicit source material, textures, rig or animations.
+  No automatic height normalization or pivot adjustment.
+
+The import verified mesh lengths and indices, unit normals, XYZ bounds,
+material references, and bone/animation counts. The automated C++ test
+loads both models. Visual orientation, rendering and animation playback
+are separate future checks. The external model has a Y extent of about
+1.829 m in its T-pose; the TripoSR source has a Y extent of about 0.938 m
+after axis correction at scale 1.0.
+
+Actual player_ext/model.json:
+
+```json
+{
+  "version": 1,
+  "id": "player_ext",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/player_ext_material_0/",
+      "boneIndex": 65
+    },
+    {
+      "mesh": "meshes/mesh_1.bin",
+      "material": "/materials/player_ext_material_1/",
+      "boneIndex": 65
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "collisionShapes": []
+}
+```
+
+Actual player_triposr/model.json:
+
+```json
+{
+  "version": 1,
+  "id": "player_triposr",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": null,
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "collisionShapes": []
+}
+```
+
 ## Layout and references
 
 ```text
