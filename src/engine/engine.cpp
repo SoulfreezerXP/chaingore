@@ -3,13 +3,18 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
 #include "engine/event_queue.h"
 #include "engine/game_interface.h"
+#include "engine/material.h"
 #include "engine/model.h"
+#include "engine/model_creator.h"
 #include "engine/platform/platform.h"
 #include "engine/world.h"
 
@@ -41,6 +46,22 @@ namespace engine
       if ( existing->id() == id )
         return *existing;
     auto model = std::make_unique< Model >( m_modelLoader.load( id ) );
+    m_models.push_back( std::move( model ) );
+    return *m_models.back();
+  }
+
+  auto Engine::createModel( std::string_view id, ModelShape shape,
+                            glm::vec3 dimensions,
+                            std::shared_ptr< const Material > material )
+      -> const Model&
+  {
+    for ( const auto& existing : m_models )
+      if ( existing->id() == id )
+        throw std::invalid_argument( "Model ID already exists" );
+
+    auto model = std::make_unique< Model >(
+        ModelCreator::create( std::string{ id }, shape, dimensions,
+                              std::move( material ) ) );
     m_models.push_back( std::move( model ) );
     return *m_models.back();
   }

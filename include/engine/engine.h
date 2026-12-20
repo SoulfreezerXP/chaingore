@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -9,12 +10,14 @@
 #include "engine/event_queue.h"
 #include "engine/input_processor.h"
 #include "engine/model.h"
+#include "engine/model_creator.h"
 #include "engine/model_loader.h"
 #include "engine/world.h"
 
 namespace engine
 {
   class GameInterface;
+  struct Material;
   class Renderer;
 
   class Engine
@@ -27,6 +30,9 @@ namespace engine
     auto activeWorld() -> World&;
 
     auto loadModel( std::string_view id ) -> const Model&;
+    auto createModel( std::string_view id, ModelShape shape,
+                      glm::vec3 dimensions,
+                      std::shared_ptr< const Material > material ) -> const Model&;
 
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;

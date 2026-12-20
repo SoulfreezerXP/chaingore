@@ -52,6 +52,7 @@ set(SOURCES
   src/engine/contour_destructible.cpp
   src/engine/skeletal_destructible.cpp
   src/engine/shatter_destructible.cpp
+  src/engine/model_creator.cpp
   src/engine/model_extender.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
@@ -86,6 +87,7 @@ set(HEADERS
   include/engine/contour_destructible.h
   include/engine/skeletal_destructible.h
   include/engine/shatter_destructible.h
+  include/engine/model_creator.h
   include/engine/model_extender.h
   include/engine/event_queue.h
   include/engine/input_processor.h
@@ -130,6 +132,7 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
 
 add_executable(asset_tests
   tests/model_loader_test.cpp
+  src/engine/model_creator.cpp
   src/engine/model_loader.cpp
   src/engine/model.cpp
   src/engine/material.cpp

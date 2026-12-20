@@ -132,7 +132,7 @@ namespace
       -> void
   {
     const engine::Model model{ "camera_fixture" };
-    game::Player target{ model };
+    const game::Player target{ model };
     engine::Camera camera;
     camera.setProjection( projection );
     camera.follow( target, offset );

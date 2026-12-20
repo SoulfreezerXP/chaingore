@@ -1,16 +1,21 @@
 #include "engine/model_loader.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
+#include "engine/collision_shape.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
+#include "engine/model_creator.h"
 
 namespace
 {
@@ -26,6 +31,41 @@ namespace
         if ( !( std::abs( lengthSquared - 1.0F ) < 0.001F ) )
           throw std::runtime_error( "Invalid vertex normal in " + model.id() );
       }
+    }
+  }
+
+  auto verifyCreatedBox() -> void
+  {
+    const auto material = std::make_shared< const engine::Material >( "test" );
+    constexpr glm::vec3 dimensions{ 10.0F, 2.0F, 6.0F };
+    const auto box = engine::ModelCreator::create(
+        "box", engine::ModelShape::Box, dimensions, material );
+    verifyGeometry( box );
+
+    const auto& part = box.m_parts.at( 0 );
+    const auto& mesh = part.mesh();
+    if ( box.m_parts.size() != 1 || part.material() != material ||
+         mesh.m_vertices.size() != 24 || mesh.m_indices.size() != 36 ||
+         box.m_collisionShapes.size() != 1 ||
+         box.m_collisionShapes.front().m_halfExtent != dimensions * 0.5F ||
+         box.m_collisionShapes.front().m_offset != glm::vec3{ 0.0F } )
+      throw std::runtime_error( "Unexpected generated box" );
+
+    for ( const auto& vertex : mesh.m_vertices )
+      if ( std::abs( vertex.m_position.x ) != dimensions.x * 0.5F ||
+           std::abs( vertex.m_position.y ) != dimensions.y * 0.5F ||
+           std::abs( vertex.m_position.z ) != dimensions.z * 0.5F )
+        throw std::runtime_error( "Box vertex outside expected bounds" );
+
+    for ( std::size_t i = 0; i < mesh.m_indices.size(); i += 3 )
+    {
+      const auto& a = mesh.m_vertices.at( mesh.m_indices[ i ] );
+      const auto& b = mesh.m_vertices.at( mesh.m_indices[ i + 1 ] );
+      const auto& c = mesh.m_vertices.at( mesh.m_indices[ i + 2 ] );
+      if ( glm::dot( glm::cross( b.m_position - a.m_position,
+                                c.m_position - a.m_position ),
+                     a.m_normal ) <= 0.0F )
+        throw std::runtime_error( "Incorrect box winding" );
     }
   }
 }  // namespace
@@ -73,6 +113,7 @@ auto main() -> int
       throw std::runtime_error( "Part accepted a null material" );
     verifyGeometry( external );
     verifyGeometry( generated );
+    verifyCreatedBox();
     std::cout << "Both native reference players loaded successfully.\n";
     return EXIT_SUCCESS;
   }
