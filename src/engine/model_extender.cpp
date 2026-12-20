@@ -67,8 +67,27 @@ namespace engine
       }
     }
 
-    // Collision and visibility shapes must follow the same translations
-    // when they become part of the model.
+    if ( model.m_collisionShapes.size() >
+         result.m_collisionShapes.max_size() / count )
+    {
+      throw std::length_error( "Extended collision geometry is too large" );
+    }
+
+    result.m_collisionShapes.reserve( model.m_collisionShapes.size() * count );
+    if ( !model.m_collisionShapes.empty() )
+    {
+      for ( std::uint32_t i = 0; i < count; ++i )
+      {
+        const auto translation = step * static_cast< float >( i );
+        for ( auto shape : model.m_collisionShapes )
+        {
+          shape.m_offset += translation;
+          result.m_collisionShapes.push_back( shape );
+        }
+      }
+    }
+
+    // Future destruction fragments must follow the same translations.
     return result;
   }
 }  // namespace engine
