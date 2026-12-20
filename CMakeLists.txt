@@ -19,6 +19,12 @@ FetchContent_Declare(nlohmann_json
   SYSTEM)
 FetchContent_MakeAvailable(glm nlohmann_json)
 
+find_program(EMBUILDER NAMES embuilder REQUIRED)
+execute_process(
+  COMMAND "${EMBUILDER}" build libpng
+  COMMAND_ERROR_IS_FATAL ANY
+)
+
 set(SOURCES
   src/main.cpp
   src/engine/engine.cpp
@@ -97,7 +103,6 @@ target_include_directories(game PRIVATE include)
 target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
-  --use-port=libpng
   -Wall -Wextra -Wpedantic -Werror
   -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Wcast-align
   -Wnon-virtual-dtor -Woverloaded-virtual -Wformat=2 -Wundef

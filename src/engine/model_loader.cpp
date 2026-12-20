@@ -1,6 +1,5 @@
 #include "engine/model_loader.h"
 
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -14,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <ostream>
 #include <png.h>
 #include <stdexcept>
