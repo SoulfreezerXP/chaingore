@@ -38,6 +38,9 @@ set(SOURCES
   src/engine/collision_shape.cpp
   src/engine/destructible.cpp
   src/engine/compound_destructible.cpp
+  src/engine/contour_destructible.cpp
+  src/engine/skeletal_destructible.cpp
+  src/engine/shatter_destructible.cpp
   src/engine/model_extender.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
@@ -67,6 +70,9 @@ set(HEADERS
   include/engine/collision_shape.h
   include/engine/destructible.h
   include/engine/compound_destructible.h
+  include/engine/contour_destructible.h
+  include/engine/skeletal_destructible.h
+  include/engine/shatter_destructible.h
   include/engine/model_extender.h
   include/engine/event_queue.h
   include/engine/input_processor.h

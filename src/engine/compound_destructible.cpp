@@ -15,10 +15,11 @@ namespace engine
 
   auto CompoundDestructible::addPart( ModelEntity& part ) -> void
   {
-    if ( &part != this &&
+    if ( !m_destroyed && &part != this &&
          std::ranges::find( m_parts, &part ) == m_parts.end() )
     {
       m_parts.push_back( &part );
+      part.setVisible( false );
     }
   }
 
@@ -26,5 +27,23 @@ namespace engine
       -> const std::vector< ModelEntity* >&
   {
     return m_parts;
+  }
+
+  auto CompoundDestructible::destroy( const CollisionShape& ) -> bool
+  {
+    if ( m_destroyed || !isVisible() || m_parts.empty() )
+    {
+      return false;
+    }
+
+    m_destroyed = true;
+    setVisible( false );
+
+    for ( auto* part : m_parts )
+    {
+      part->setVisible( true );
+    }
+
+    return true;
   }
 }  // namespace engine

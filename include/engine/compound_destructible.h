@@ -14,16 +14,17 @@ namespace engine
 
     [[nodiscard]] auto destructionType() const -> DestructionType final;
 
-    // Prepared replacement entities may themselves be destructible.
-    // The caller owns them and keeps them inactive until needed.
-    // Adding a part does not attach or register it in the world.
+    // Parts are caller-owned, independent entities at prepared world transforms.
+    // They must outlive this object and be registered in the level separately.
     auto addPart( ModelEntity& part ) -> void;
     [[nodiscard]] auto parts() const
         -> const std::vector< ModelEntity* >&;
 
-    // destroy() remains abstract until replacement behavior is defined.
+    // The caller has already confirmed a hit. Reveals all prepared parts.
+    auto destroy( const CollisionShape& worldArea ) -> bool override;
 
   private:
     std::vector< ModelEntity* > m_parts;
+    bool m_destroyed{ false };
   };
 }  // namespace engine

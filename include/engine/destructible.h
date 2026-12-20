@@ -17,7 +17,7 @@ namespace engine
   class Destructible
   {
   public:
-    virtual ~Destructible();
+    virtual ~Destructible() = 0;
 
     [[nodiscard]] virtual auto destructionType() const
         -> DestructionType = 0;

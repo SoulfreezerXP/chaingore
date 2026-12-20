@@ -1,0 +1,11 @@
+#include "engine/skeletal_destructible.h"
+
+#include "engine/destructible.h"
+
+namespace engine
+{
+  auto SkeletalDestructible::destructionType() const -> DestructionType
+  {
+    return DestructionType::Skeletal;
+  }
+}  // namespace engine
