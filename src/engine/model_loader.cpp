@@ -666,7 +666,7 @@ namespace engine
       {
         throw std::runtime_error( "Invalid part bone index" );
       }
-      for ( const auto& vertex : part.m_part.m_vertices )
+      for ( const auto& vertex : part.m_mesh.m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
         {
