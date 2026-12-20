@@ -108,7 +108,12 @@ namespace engine
     {
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
-      m_game->update( tickTime / 1000.0, m_eventQueue );
+      const auto deltaTime = tickTime / 1000.0;
+      m_game->update( deltaTime, m_eventQueue );
+      if ( !m_terminationRequested && m_activeWorld != nullptr )
+      {
+        m_activeWorld->update( deltaTime );
+      }
       m_accumulator -= tickTime;
     }
 

@@ -14,6 +14,7 @@ namespace engine
     auto add( std::unique_ptr< Level > level ) -> void;
     auto activateLevel( std::size_t index ) -> void;
     auto activeLevel() -> Level&;
+    auto update( double deltaTime ) -> void;
 
   private:
     std::vector< std::unique_ptr< Level > > m_levels;

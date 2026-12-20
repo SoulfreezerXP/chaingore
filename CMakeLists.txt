@@ -147,3 +147,21 @@ target_link_options(asset_tests PRIVATE
   -sNODERAWFS=1
   -sALLOW_MEMORY_GROWTH=1
 )
+
+add_executable(movement_tests
+  tests/player_movement_test.cpp
+  src/game/player.cpp
+  src/engine/entity.cpp
+  src/engine/model_entity.cpp
+  src/engine/model.cpp
+  src/engine/level.cpp
+  src/engine/world.cpp
+)
+target_include_directories(movement_tests PRIVATE include)
+target_link_libraries(movement_tests PRIVATE glm::glm)
+target_compile_options(movement_tests PRIVATE ${GAME_COMPILE_OPTIONS})
+set_target_properties(movement_tests PROPERTIES SUFFIX ".js")
+target_link_options(movement_tests PRIVATE
+  -fexceptions
+  -sENVIRONMENT=node
+)

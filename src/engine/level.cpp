@@ -16,8 +16,12 @@ namespace engine
   {
   }
 
-  auto Level::update( double ) -> void
+  auto Level::update( double deltaTime ) -> void
   {
+    for ( const auto& entity : m_entities )
+    {
+      entity->update( deltaTime );
+    }
   }
 
   auto Level::draw( Renderer& ) const -> void

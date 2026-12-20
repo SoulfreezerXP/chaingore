@@ -12,6 +12,8 @@ namespace game
     using ModelEntity::ModelEntity;
 
     auto setWalkSpeed( float speed ) -> void;
+    auto setWalkAcceleration( float acceleration ) -> void;
+    // Horizontal input: +X right, second component forward (-Z).
     auto setWalkDirection( glm::vec2 direction ) -> void;
 
     auto update( double deltaTime ) -> void override;
@@ -19,6 +21,7 @@ namespace game
 
   private:
     float m_walkSpeed{ 0.0F };
+    float m_walkAcceleration{ 0.0F };
     glm::vec2 m_walkDirection{ 0.0F };
   };
 }  // namespace game

@@ -18,6 +18,14 @@ namespace engine
     m_activeLevel = m_levels.at( index ).get();
   }
 
+  auto World::update( double deltaTime ) -> void
+  {
+    if ( m_activeLevel != nullptr )
+    {
+      m_activeLevel->update( deltaTime );
+    }
+  }
+
   auto World::activeLevel() -> Level&
   {
     return *m_activeLevel;
