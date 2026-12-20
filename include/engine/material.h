@@ -30,20 +30,17 @@ namespace engine
     {
       std::shared_ptr< const Texture > m_colorTexture;
       std::shared_ptr< const Texture > m_normalTexture;
-      // Optional linear blend mask sampled at independently scaled UVs.
-      // Use the normalized red channel: 0 = no contribution, 1 = full contribution.
-      // A null mask has a value of 1 everywhere; no replacement texture is required.
+      // Both surface textures sample mesh UVs * surface UV scale.
+      glm::vec2 m_surfaceUvScale{ 1.0F };
+      TextureWrap m_surfaceWrap{ TextureWrap::ClampToEdge };
+      float m_normalScale{ 1.0F };
+
+      // Sample the optional mask linearly at mesh UVs * blend mask UV scale.
+      // Red channel: 0 = no contribution, 1 = full contribution.
+      // A null mask has a value of 1 everywhere.
       std::shared_ptr< const Texture > m_blendMaskTexture;
-
-      // Color and normal textures share the same UV transform and wrapping.
-      glm::vec2 m_uvScale{ 1.0F };
-      TextureWrap m_textureWrap{ TextureWrap::ClampToEdge };
-
-      // The mask has independent UVs and wrapping; sample it linearly.
       glm::vec2 m_blendMaskUvScale{ 1.0F };
       TextureWrap m_blendMaskWrap{ TextureWrap::ClampToEdge };
-
-      float m_normalScale{ 1.0F };
 
       // Global blend factor in [0, 1]. Effective blend = mask value * blend weight.
       // Blend the accumulated lower layers toward this layer using that factor.

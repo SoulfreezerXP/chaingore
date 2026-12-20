@@ -452,12 +452,12 @@ namespace engine
       if ( !std::isfinite( scale.x ) || !std::isfinite( scale.y ) ||
            scale.x <= 0.0F || scale.y <= 0.0F )
         throw std::runtime_error( "Invalid UV scale" );
-      // Omit defaults to preserve the version 1 manifests and old assets.
-      if ( scale != glm::vec2{ 1.0F } )
-        item[ scaleField ] = { scale.x, scale.y };
+      item[ scaleField ] = { scale.x, scale.y };
       if ( wrap == TextureWrap::Repeat )
         item[ wrapField ] = "repeat";
-      else if ( wrap != TextureWrap::ClampToEdge )
+      else if ( wrap == TextureWrap::ClampToEdge )
+        item[ wrapField ] = "clampToEdge";
+      else
         throw std::runtime_error( "Invalid texture wrap" );
     }
 
@@ -474,8 +474,8 @@ namespace engine
               { "normalScale", layer.m_normalScale },
               { "blendWeight", layer.m_blendWeight } } );
         auto& item = layers.back();
-        writeTextureSampling( item, "uvScale", "textureWrap", layer.m_uvScale,
-                              layer.m_textureWrap );
+        writeTextureSampling( item, "surfaceUvScale", "surfaceWrap",
+                              layer.m_surfaceUvScale, layer.m_surfaceWrap );
         writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
                               layer.m_blendMaskUvScale, layer.m_blendMaskWrap );
       }
@@ -608,8 +608,8 @@ namespace engine
       layer.m_colorTexture = loadReference( "colorTexture" );
       layer.m_normalTexture = loadReference( "normalTexture" );
       layer.m_blendMaskTexture = loadReference( "blendMaskTexture" );
-      layer.m_uvScale = readUvScale( item, "uvScale" );
-      layer.m_textureWrap = readTextureWrap( item, "textureWrap" );
+      layer.m_surfaceUvScale = readUvScale( item, "surfaceUvScale" );
+      layer.m_surfaceWrap = readTextureWrap( item, "surfaceWrap" );
       layer.m_blendMaskUvScale = readUvScale( item, "blendMaskUvScale" );
       layer.m_blendMaskWrap = readTextureWrap( item, "blendMaskWrap" );
       layer.m_normalScale = item.at( "normalScale" ).get< float >();
@@ -631,15 +631,12 @@ namespace engine
       auto existing = readJson( path );
       for ( auto& item : existing.at( "layers" ) )
       {
-        const auto scale = readUvScale( item, "uvScale" );
-        const auto wrap = readTextureWrap( item, "textureWrap" );
+        const auto scale = readUvScale( item, "surfaceUvScale" );
+        const auto wrap = readTextureWrap( item, "surfaceWrap" );
         const auto maskScale = readUvScale( item, "blendMaskUvScale" );
         const auto maskWrap = readTextureWrap( item, "blendMaskWrap" );
-        item.erase( "uvScale" );
-        item.erase( "textureWrap" );
-        item.erase( "blendMaskUvScale" );
-        item.erase( "blendMaskWrap" );
-        writeTextureSampling( item, "uvScale", "textureWrap", scale, wrap );
+        writeTextureSampling( item, "surfaceUvScale", "surfaceWrap", scale,
+                              wrap );
         writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
                               maskScale, maskWrap );
       }

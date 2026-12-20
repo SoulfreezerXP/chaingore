@@ -54,6 +54,11 @@ namespace
         throw std::runtime_error( "Missing terrain surface texture" );
       verifySurfaceTexture( *layer.m_colorTexture );
       verifySurfaceTexture( *layer.m_normalTexture );
+      if ( layer.m_surfaceUvScale != glm::vec2{ 1.0F } ||
+           layer.m_surfaceWrap != engine::TextureWrap::ClampToEdge ||
+           layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
+           layer.m_blendMaskWrap != engine::TextureWrap::ClampToEdge )
+        throw std::runtime_error( "Unexpected terrain sampling" );
     }
 
     const auto& base = material->m_layers.front();
@@ -68,20 +73,21 @@ namespace
     engine::ModelLoader loader{ "material_sampling_test" };
     engine::Material material{ "sampling" };
     auto& layer = material.m_layers.emplace_back();
-    if ( layer.m_uvScale != glm::vec2{ 1.0F } ||
+    if ( layer.m_surfaceUvScale != glm::vec2{ 1.0F } ||
          layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
-         layer.m_textureWrap != engine::TextureWrap::ClampToEdge ||
+         layer.m_surfaceWrap != engine::TextureWrap::ClampToEdge ||
          layer.m_blendMaskWrap != engine::TextureWrap::ClampToEdge )
       throw std::runtime_error( "Unexpected sampling defaults" );
 
-    layer.m_uvScale = { 10.0F, 2.0F };
-    layer.m_textureWrap = engine::TextureWrap::Repeat;
+    layer.m_surfaceUvScale = { 10.0F, 2.0F };
+    layer.m_surfaceWrap = engine::TextureWrap::Repeat;
     layer.m_blendMaskUvScale = { 1.0F, 3.0F };
+    layer.m_blendMaskWrap = engine::TextureWrap::Repeat;
     loader.saveMaterial( material );
     const auto loaded = loader.loadMaterial( "sampling" );
     const auto& actual = loaded->m_layers.at( 0 );
-    if ( actual.m_uvScale != layer.m_uvScale ||
-         actual.m_textureWrap != layer.m_textureWrap ||
+    if ( actual.m_surfaceUvScale != layer.m_surfaceUvScale ||
+         actual.m_surfaceWrap != layer.m_surfaceWrap ||
          actual.m_blendMaskUvScale != layer.m_blendMaskUvScale ||
          actual.m_blendMaskWrap != layer.m_blendMaskWrap )
       throw std::runtime_error( "Material sampling round trip failed" );

@@ -15,8 +15,18 @@
     {
       "colorTexture": null,
       "normalTexture": null,
-      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "clampToEdge",
       "normalScale": 1,
+      "blendMaskTexture": null,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
       "blendWeight": 1
     }
   ]

@@ -192,8 +192,12 @@ Example materials/skin/material.json:
     {
       "colorTexture": "/textures/skin_color.png",
       "normalTexture": "/textures/skin_normal.png",
-      "blendMaskTexture": null,
+      "surfaceUvScale": [1.0, 1.0],
+      "surfaceWrap": "clampToEdge",
       "normalScale": 1.0,
+      "blendMaskTexture": null,
+      "blendMaskUvScale": [1.0, 1.0],
+      "blendMaskWrap": "clampToEdge",
       "blendWeight": 1.0
     }
   ]
@@ -203,12 +207,13 @@ Example materials/skin/material.json:
 Alpha modes: 0 opaque, 1 mask, 2 blend. Each layers entry is a
 Material::Layer. Texture references can be null. All images decode to RGBA8;
 suffixes are naming conventions only. Sharing is optional.
-Optional layer sampling fields: `uvScale` (two positive finite floats,
-default [1, 1]) and `textureWrap` (`clampToEdge` by default, or `repeat`)
+Layer sampling fields: `surfaceUvScale` (two positive finite floats,
+default [1, 1]) and `surfaceWrap` (`clampToEdge` by default, or `repeat`)
 apply to both color and normal textures. `blendMaskUvScale` and
 `blendMaskWrap` have the same defaults and apply independently to the
 linear blend mask. Multiply original mesh UVs by the appropriate scale
-before sampling. Missing fields preserve the original UV mapping.
+before sampling. The writer emits all four fields explicitly. The loader
+accepts missing fields in older manifests using the stated defaults.
 These fields describe renderer behavior; GPU sampling is not implemented.
 
 Binary version 1 uses explicit little-endian uint32 and IEEE754 float32;

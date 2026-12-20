@@ -15,15 +15,35 @@
     {
       "colorTexture": "/textures/grass-color.png",
       "normalTexture": "/textures/grass-normal.png",
-      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "clampToEdge",
       "normalScale": 1,
+      "blendMaskTexture": null,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
       "blendWeight": 1
     },
     {
       "colorTexture": "/textures/soil-color.png",
       "normalTexture": "/textures/soil-normal.png",
-      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "clampToEdge",
       "normalScale": 1,
+      "blendMaskTexture": null,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
       "blendWeight": 0
     }
   ]
