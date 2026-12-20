@@ -59,7 +59,6 @@ set(SOURCES
   src/engine/platform/platform_web.cpp
   src/game/game.cpp
   src/game/player.cpp
-  src/game/terrain_overlay_painter.cpp
 )
 set(HEADERS
   include/engine/engine.h
@@ -95,7 +94,6 @@ set(HEADERS
   include/engine/platform/platform.h
   include/game/game.h
   include/game/player.h
-  include/game/terrain_overlay_painter.h
 )
 
 add_executable(game ${SOURCES} ${HEADERS})
@@ -132,10 +130,6 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
 
 add_executable(asset_tests
   tests/model_loader_test.cpp
-  src/engine/entity.cpp
-  src/engine/model_entity.cpp
-  src/engine/renderer.cpp
-  src/game/terrain_overlay_painter.cpp
   src/engine/model_creator.cpp
   src/engine/model_loader.cpp
   src/engine/model.cpp
