@@ -1,9 +1,12 @@
 #pragma once
 
+#include <memory>
+
 #include "engine/entity.h"
 
 namespace engine
 {
+  struct Material;
   struct Model;
   class Renderer;
 
@@ -12,10 +15,15 @@ namespace engine
   public:
     explicit ModelEntity( const Model& model );
 
+    // Replaces the material of every mesh for this entity only.
+    // Pass nullptr to restore the model's original materials.
+    auto setMaterialOverride( std::shared_ptr< const Material > material ) -> void;
+
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
     const Model* m_model;
+    std::shared_ptr< const Material > m_materialOverride;
   };
 }  // namespace engine
