@@ -11,11 +11,11 @@
 #include <memory>
 #include <stdexcept>
 
-#include "engine/collision_shape.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
 #include "engine/model_creator.h"
+#include "engine/texture.h"
 
 namespace
 {
@@ -32,6 +32,37 @@ namespace
           throw std::runtime_error( "Invalid vertex normal in " + model.id() );
       }
     }
+  }
+
+  auto verifySurfaceTexture( const engine::Texture& texture ) -> void
+  {
+    if ( texture.width() != 512 || texture.height() != 512 )
+      throw std::runtime_error( "Unexpected terrain surface texture size" );
+  }
+
+  auto verifyTerrainMaterial( engine::ModelLoader& loader ) -> void
+  {
+    const auto material = loader.loadMaterial( "terrain" );
+    if ( material->m_layers.size() != 2 ||
+         material != loader.loadMaterial( "terrain" ) )
+      throw std::runtime_error( "Unexpected terrain material sharing" );
+
+    for ( const auto& layer : material->m_layers )
+    {
+      if ( !layer.m_colorTexture || !layer.m_normalTexture )
+        throw std::runtime_error( "Missing terrain surface texture" );
+      verifySurfaceTexture( *layer.m_colorTexture );
+      verifySurfaceTexture( *layer.m_normalTexture );
+    }
+
+    const auto& base = material->m_layers.front();
+    const auto& overlay = material->m_layers.back();
+    const auto& mask = overlay.m_blendMaskTexture;
+    if ( base.m_blendMaskTexture || !mask ||
+         mask->width() != 1 || mask->height() != 1 ||
+         mask->pixels().at( 0 ) != 0 || mask->pixels().at( 1 ) != 0 ||
+         mask->pixels().at( 2 ) != 0 || mask->pixels().at( 3 ) != 255 )
+      throw std::runtime_error( "Unexpected initial terrain blend mask" );
   }
 
   auto verifyCreatedBox() -> void
@@ -114,6 +145,7 @@ auto main() -> int
     verifyGeometry( external );
     verifyGeometry( generated );
     verifyCreatedBox();
+    verifyTerrainMaterial( loader );
     std::cout << "Both native reference players loaded successfully.\n";
     return EXIT_SUCCESS;
   }
