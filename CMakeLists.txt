@@ -17,14 +17,7 @@ FetchContent_Declare(nlohmann_json
   URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SYSTEM)
-FetchContent_Declare(cgltf
-  URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-  SOURCE_SUBDIR unused)
-FetchContent_MakeAvailable(glm nlohmann_json cgltf)
-
-add_library(cgltf_impl STATIC src/thirdparty/cgltf_impl.cpp)
-target_include_directories(cgltf_impl SYSTEM PUBLIC "${cgltf_SOURCE_DIR}")
+FetchContent_MakeAvailable(glm nlohmann_json)
 
 set(SOURCES
   src/main.cpp
@@ -47,7 +40,6 @@ set(SOURCES
   src/engine/animation.cpp
   src/engine/model.cpp
   src/engine/model_loader.cpp
-  src/engine/glb_loader.cpp
   src/engine/collision_shape.cpp
   src/engine/destructible.cpp
   src/engine/compound_destructible.cpp
@@ -83,7 +75,6 @@ set(HEADERS
   include/engine/animation.h
   include/engine/model.h
   include/engine/model_loader.h
-  include/engine/glb_loader.h
   include/engine/collision_shape.h
   include/engine/destructible.h
   include/engine/compound_destructible.h
@@ -103,9 +94,10 @@ set(HEADERS
 
 add_executable(game ${SOURCES} ${HEADERS})
 target_include_directories(game PRIVATE include)
-target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json cgltf_impl)
+target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(game PRIVATE
+  --use-port=libpng
   -Wall -Wextra -Wpedantic -Werror
   -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Wcast-align
   -Wnon-virtual-dtor -Woverloaded-virtual -Wformat=2 -Wundef
@@ -117,14 +109,15 @@ target_compile_options(game PRIVATE
 )
 target_compile_definitions(game PRIVATE $<$<CONFIG:Release>:NDEBUG>)
 target_link_options(game PRIVATE
+  --use-port=libpng
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets/models@/assets/models\""
+  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
 )
+file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
 set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/player/model.json"
-  "${CMAKE_CURRENT_SOURCE_DIR}/assets/models/player/model.glb"
+  ${RUNTIME_ASSETS}
 )

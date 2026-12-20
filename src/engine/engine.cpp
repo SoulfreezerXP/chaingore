@@ -37,6 +37,13 @@ namespace engine
 
   auto Engine::loadModel( std::string_view id ) -> const Model&
   {
+    for ( const auto& existing : m_models )
+    {
+      if ( existing->id() == id )
+      {
+        return *existing;
+      }
+    }
     auto model = std::make_unique< Model >( m_modelLoader.load( id ) );
     m_models.push_back( std::move( model ) );
     return *m_models.back();

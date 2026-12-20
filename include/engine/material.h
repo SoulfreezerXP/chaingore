@@ -22,7 +22,13 @@ namespace engine
     Material( std::string id, const Material& source );
     [[nodiscard]] auto id() const -> const std::string&;
 
-    const std::string m_id;
+    Material( const Material& ) = default;
+    Material( Material&& ) noexcept = default;
+    auto operator=( const Material& ) -> Material& = delete;
+    auto operator=( Material&& ) -> Material& = delete;
+
+    // Public data payload; identity is private and cannot be assigned.
+    // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
     glm::vec4 m_color{ 1.0F };
 
     std::vector< MaterialLayer > m_layers;
@@ -32,5 +38,9 @@ namespace engine
 
     float m_specularStrength{ 0.1F };
     float m_roughness{ 0.5F };
+    // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  private:
+    std::string m_id;
   };
 }  // namespace engine
