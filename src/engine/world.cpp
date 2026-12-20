@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 #include "engine/level.h"
@@ -15,23 +16,25 @@ namespace engine
 
   auto World::activateLevel( std::size_t index ) -> void
   {
-    m_activeLevel = m_levels.at( index ).get();
+    if ( index >= m_levels.size() )
+      throw std::out_of_range( "Invalid level index" );
+    m_activeLevelIndex = index;
   }
 
   auto World::update( double deltaTime ) -> void
   {
-    if ( m_activeLevel != nullptr )
-      m_activeLevel->update( deltaTime );
+    if ( m_activeLevelIndex )
+      activeLevel().update( deltaTime );
   }
 
   auto World::draw( Renderer& renderer ) const -> void
   {
-    if ( m_activeLevel != nullptr )
-      m_activeLevel->draw( renderer );
+    if ( m_activeLevelIndex )
+      m_levels.at( *m_activeLevelIndex )->draw( renderer );
   }
 
   auto World::activeLevel() -> Level&
   {
-    return *m_activeLevel;
+    return *m_levels.at( m_activeLevelIndex.value() );
   }
 }  // namespace engine

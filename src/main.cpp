@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <memory>
 
 #include "engine/engine.h"
 #include "game/game.h"
@@ -10,8 +11,7 @@ auto main() -> int
   try
   {
     static engine::Engine engine{ "assets" };
-    static game::Game game;
-    engine.run( game );
+    engine.run( std::make_unique< game::Game >() );
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& error )

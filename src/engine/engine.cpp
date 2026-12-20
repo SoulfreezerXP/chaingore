@@ -25,6 +25,8 @@ namespace engine
   {
   }
 
+  Engine::~Engine() = default;
+
   auto Engine::add( std::unique_ptr< World > world ) -> void
   {
     m_worlds.push_back( std::move( world ) );
@@ -32,12 +34,14 @@ namespace engine
 
   auto Engine::activateWorld( std::size_t index ) -> void
   {
-    m_activeWorld = m_worlds.at( index ).get();
+    if ( index >= m_worlds.size() )
+      throw std::out_of_range( "Invalid world index" );
+    m_activeWorldIndex = index;
   }
 
   auto Engine::activeWorld() -> World&
   {
-    return *m_activeWorld;
+    return *m_worlds.at( m_activeWorldIndex.value() );
   }
 
   auto Engine::loadMaterial( std::string_view id )
@@ -46,35 +50,37 @@ namespace engine
     return m_modelLoader.loadMaterial( id );
   }
 
-  auto Engine::loadModel( std::string_view id ) -> const Model&
+  auto Engine::loadModel( std::string_view id ) -> std::shared_ptr< const Model >
   {
     for ( const auto& existing : m_models )
       if ( existing->id() == id )
-        return *existing;
-    auto model = std::make_unique< Model >( m_modelLoader.load( id ) );
-    m_models.push_back( std::move( model ) );
-    return *m_models.back();
+        return existing;
+    auto model = std::make_shared< const Model >( m_modelLoader.load( id ) );
+    m_models.push_back( model );
+    return model;
   }
 
   auto Engine::createModel( std::string_view id, ModelShape shape,
                             glm::vec3 dimensions,
                             std::shared_ptr< const Material > material )
-      -> const Model&
+      -> std::shared_ptr< const Model >
   {
     for ( const auto& existing : m_models )
       if ( existing->id() == id )
         throw std::invalid_argument( "Model ID already exists" );
 
-    auto model = std::make_unique< Model >(
+    auto model = std::make_shared< const Model >(
         ModelCreator::create( std::string{ id }, shape, dimensions,
                               std::move( material ) ) );
-    m_models.push_back( std::move( model ) );
-    return *m_models.back();
+    m_models.push_back( model );
+    return model;
   }
 
-  auto Engine::run( GameInterface& game ) -> void
+  auto Engine::run( std::unique_ptr< GameInterface > game ) -> void
   {
-    m_game = &game;
+    if ( !game )
+      throw std::invalid_argument( "Game is required" );
+    m_game = std::move( game );
     m_terminationRequested = false;
     m_paused = false;
     m_previousTime = -1.0;
@@ -137,10 +143,10 @@ namespace engine
       m_eventQueue.swapQueues();
 
       const auto deltaTime = tickTime / 1000.0;
-      m_game->update( deltaTime, m_eventQueue );
+      m_game->update( *this, deltaTime, m_eventQueue );
 
-      if ( !m_terminationRequested && m_activeWorld != nullptr )
-        m_activeWorld->update( deltaTime );
+      if ( !m_terminationRequested && m_activeWorldIndex )
+        activeWorld().update( deltaTime );
 
       m_accumulator -= tickTime;
     }
@@ -157,8 +163,8 @@ namespace engine
 
   auto Engine::draw( Renderer& renderer ) -> void
   {
-    if ( m_activeWorld != nullptr )
-      m_activeWorld->draw( renderer );
+    if ( m_activeWorldIndex )
+      activeWorld().draw( renderer );
 
     m_game->draw( renderer );
   }
@@ -168,10 +174,10 @@ namespace engine
     if ( m_game != nullptr )
     {
       m_game->terminate();
-      m_game = nullptr;
+      m_game.reset();
     }
 
-    m_activeWorld = nullptr;
+    m_activeWorldIndex.reset();
     m_worlds.clear();
     m_models.clear();
 

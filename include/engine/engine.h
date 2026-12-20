@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -24,6 +25,7 @@ namespace engine
   {
   public:
     explicit Engine( std::filesystem::path assetRoot );
+    ~Engine();
 
     auto add( std::unique_ptr< World > world ) -> void;
     auto activateWorld( std::size_t index ) -> void;
@@ -31,12 +33,13 @@ namespace engine
 
     auto loadMaterial( std::string_view id )
         -> std::shared_ptr< const Material >;
-    auto loadModel( std::string_view id ) -> const Model&;
+    auto loadModel( std::string_view id ) -> std::shared_ptr< const Model >;
     auto createModel( std::string_view id, ModelShape shape,
                       glm::vec3 dimensions,
-                      std::shared_ptr< const Material > material ) -> const Model&;
+                      std::shared_ptr< const Material > material )
+        -> std::shared_ptr< const Model >;
 
-    auto run( GameInterface& game ) -> void;
+    auto run( std::unique_ptr< GameInterface > game ) -> void;
     auto terminate() -> void;
     auto setPaused( bool paused ) -> void;
 
@@ -48,10 +51,10 @@ namespace engine
     auto shutdown() -> void;
 
     ModelLoader m_modelLoader;
-    std::vector< std::unique_ptr< Model > > m_models;
+    std::vector< std::shared_ptr< const Model > > m_models;
     std::vector< std::unique_ptr< World > > m_worlds;
-    World* m_activeWorld{};
-    GameInterface* m_game{};
+    std::optional< std::size_t > m_activeWorldIndex;
+    std::unique_ptr< GameInterface > m_game;
     InputQueue m_inputQueue;
     InputProcessor m_inputProcessor;
     EventQueue m_eventQueue;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/ext/vector_float2.hpp>
+#include <memory>
 
 #include "engine/game_interface.h"
 
@@ -14,16 +15,15 @@ namespace game
   {
   public:
     auto initialize( engine::Engine& engine ) -> void override;
-    auto update( double deltaTime, engine::EventQueue& eventQueue )
+    auto update( engine::Engine& engine, double deltaTime,
+                 engine::EventQueue& eventQueue )
         -> void override;
     auto draw( engine::Renderer& renderer ) -> void override;
     auto terminate() -> void override;
 
   private:
-    engine::Engine* m_engine{};
-
     // Player
-    Player* m_player{};
+    std::weak_ptr< Player > m_player;
     glm::vec2 m_playerMovement{ 0.0F };
   };
 }  // namespace game

@@ -10,6 +10,7 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 
 #include "engine/entity.h"
@@ -41,9 +42,12 @@ namespace engine
     m_zoom = factor;
   }
 
-  auto Camera::follow( const Entity& target, glm::vec3 offset ) -> void
+  auto Camera::follow( const std::shared_ptr< const Entity >& target,
+                       glm::vec3 offset ) -> void
   {
-    if ( &target == this )
+    if ( !target )
+      throw std::invalid_argument( "Follow target is required" );
+    if ( target.get() == this )
       throw std::invalid_argument( "A camera cannot follow itself" );
 
     if ( !std::isfinite( offset.x ) || !std::isfinite( offset.y ) ||
@@ -51,8 +55,8 @@ namespace engine
       throw std::invalid_argument( "Follow offset must be finite and nonzero" );
 
     m_followOffset = offset;
-    m_followTarget = &target;
-    setPosition( target.position() + offset );
+    m_followTarget = target;
+    setPosition( target->position() + offset );
 
     // Keep the entity's debug orientation consistent with the optical view.
     const auto direction = -offset;
@@ -66,21 +70,21 @@ namespace engine
 
   auto Camera::stopFollowing() -> void
   {
-    m_followTarget = nullptr;
+    m_followTarget.reset();
   }
 
   auto Camera::viewMatrix() const -> glm::mat4
   {
     const auto eye = position();
 
-    if ( m_followTarget != nullptr )
+    if ( const auto target = m_followTarget.lock() )
     {
       // World up is Y. For a vertical view use Z to avoid parallel vectors.
       const glm::vec3 up =
           m_followOffset.x == 0.0F && m_followOffset.z == 0.0F
               ? glm::vec3{ 0.0F, 0.0F, std::copysign( 1.0F, m_followOffset.y ) }
               : glm::vec3{ 0.0F, 1.0F, 0.0F };
-      return glm::lookAtRH( eye, m_followTarget->position(), up );
+      return glm::lookAtRH( eye, target->position(), up );
     }
 
     const auto orientation = cameraRotation( rotation() );
@@ -148,8 +152,8 @@ namespace engine
 
   auto Camera::update( double ) -> void
   {
-    if ( m_followTarget != nullptr )
-      setPosition( m_followTarget->position() + m_followOffset );
+    if ( const auto target = m_followTarget.lock() )
+      setPosition( target->position() + m_followOffset );
   }
 
   auto Camera::draw( Renderer& renderer ) const -> void

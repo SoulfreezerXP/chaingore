@@ -1,14 +1,18 @@
 #include "engine/model_entity.h"
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 #include "engine/renderer.h"
 
 namespace engine
 {
-  ModelEntity::ModelEntity( const Model& model ) : m_model{ &model }
+  ModelEntity::ModelEntity( std::shared_ptr< const Model > model )
+      : m_model{ std::move( model ) }
   {
+    if ( !m_model )
+      throw std::invalid_argument( "Model entity requires a model" );
   }
 
   auto ModelEntity::setMaterialOverride(

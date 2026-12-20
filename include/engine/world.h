@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "engine/level.h"
@@ -21,6 +22,6 @@ namespace engine
 
   private:
     std::vector< std::unique_ptr< Level > > m_levels;
-    Level* m_activeLevel{};
+    std::optional< std::size_t > m_activeLevelIndex;
   };
 }  // namespace engine

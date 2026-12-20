@@ -69,27 +69,25 @@ namespace
 
   auto verifySubmission() -> void
   {
-    const engine::Model model{ "submission_fixture" };
+    const auto model = std::make_shared< const engine::Model >( "submission_fixture" );
     engine::World world;
     auto level = std::make_unique< engine::Level >();
-    auto camera = std::make_unique< engine::Camera >();
-    auto* activeCamera = camera.get();
-    level->add( std::move( camera ) );
-    level->setActiveCamera( *activeCamera );
+    auto activeCamera = std::make_shared< engine::Camera >();
+    level->add( activeCamera );
+    level->setActiveCamera( activeCamera );
 
     if ( level->activeCamera() != activeCamera )
       throw std::runtime_error( "Active camera was not retained" );
 
-    auto player = std::make_unique< game::Player >( model );
-    auto* actor = player.get();
+    auto actor = std::make_shared< game::Player >( model );
     actor->setPosition( { 1.0F, 2.0F, 3.0F } );
     actor->setMass( 80.0F );
     actor->setWalkSpeed( 4.0F );
     actor->setWalkAcceleration( 20.0F );
-    level->add( std::move( player ) );
+    level->add( actor );
 
     constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
-    activeCamera->follow( *actor, cameraOffset );
+    activeCamera->follow( actor, cameraOffset );
     const auto cameraRotation = activeCamera->rotation();
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
 
@@ -115,7 +113,7 @@ namespace
     SubmissionRecorder renderer;
     world.draw( renderer );
 
-    if ( renderer.models() != 1 || renderer.model() != &model ||
+    if ( renderer.models() != 1 || renderer.model() != model.get() ||
          renderer.boxes() != 0 )
       throw std::runtime_error( "Unexpected world draw submission" );
 
@@ -131,8 +129,8 @@ namespace
   auto verifyCameraProjection( engine::Projection projection, glm::vec3 offset )
       -> void
   {
-    const engine::Model model{ "camera_fixture" };
-    const game::Player target{ model };
+    const auto model = std::make_shared< const engine::Model >( "camera_fixture" );
+    const auto target = std::make_shared< const game::Player >( model );
     engine::Camera camera;
     camera.setProjection( projection );
     camera.follow( target, offset );
@@ -175,18 +173,33 @@ namespace
     }
   }
 
+  auto verifyExpiredFollowTarget() -> void
+  {
+    const auto model = std::make_shared< const engine::Model >( "expired_target" );
+    engine::Camera camera;
+    {
+      const auto target = std::make_shared< game::Player >( model );
+      camera.follow( target, { 10.0F, 10.0F, 10.0F } );
+    }
+    const auto position = camera.position();
+    camera.update( 0.02 );
+    expectNear( camera.position(), position );
+    const auto view = camera.viewMatrix();
+    const auto eye = view * glm::vec4{ position, 1.0F };
+    expectNear( { eye.x, eye.y, eye.z }, {} );
+  }
+
   auto verifyMovement() -> void
   {
     constexpr double dt = 0.02;
-    const engine::Model model{ "movement_fixture" };
+    const auto model = std::make_shared< const engine::Model >( "movement_fixture" );
     engine::World world;
     auto level = std::make_unique< engine::Level >();
-    auto player = std::make_unique< game::Player >( model );
-    player->setMass( 80.0F );
-    player->setWalkSpeed( 4.0F );
-    player->setWalkAcceleration( 20.0F );
-    auto* actor = player.get();
-    level->add( std::move( player ) );
+    auto actor = std::make_shared< game::Player >( model );
+    actor->setMass( 80.0F );
+    actor->setWalkSpeed( 4.0F );
+    actor->setWalkAcceleration( 20.0F );
+    level->add( actor );
     world.add( std::move( level ) );
     world.activateLevel( 0 );
 
@@ -228,6 +241,7 @@ auto main() -> int
   {
     verifyMovement();
     verifySubmission();
+    verifyExpiredFollowTarget();
     for ( const auto projection : { engine::Projection::Orthographic,
                                      engine::Projection::Perspective,
                                      engine::Projection::Telephoto } )
