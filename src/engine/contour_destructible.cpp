@@ -8,4 +8,9 @@ namespace engine
   {
     return DestructionType::Contour;
   }
+
+  auto ContourDestructible::destroy( const CollisionShape& ) -> bool
+  {
+    return false;
+  }
 }  // namespace engine

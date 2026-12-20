@@ -11,7 +11,8 @@ namespace engine
     Contour,
     Compound,
     Skeletal,
-    Shatter
+    Shatter,
+    Component
   };
 
   class Destructible

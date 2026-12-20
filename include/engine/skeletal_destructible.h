@@ -12,6 +12,7 @@ namespace engine
 
     [[nodiscard]] auto destructionType() const -> DestructionType final;
 
-    // destroy() remains abstract until skeletal destruction is defined.
+    // Destruction is not implemented yet.
+    auto destroy( const CollisionShape& worldArea ) -> bool override;
   };
 }  // namespace engine

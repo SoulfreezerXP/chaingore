@@ -8,4 +8,9 @@ namespace engine
   {
     return DestructionType::Skeletal;
   }
+
+  auto SkeletalDestructible::destroy( const CollisionShape& ) -> bool
+  {
+    return false;
+  }
 }  // namespace engine

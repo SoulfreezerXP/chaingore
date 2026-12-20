@@ -45,8 +45,8 @@ namespace game
     engine::Model m_shortWallModel;
     engine::Model m_roofModel;
     engine::Model m_sofaModel;
-    engine::Model m_sofaSeatModel;
-    engine::Model m_sofaBackModel;
+    engine::Model m_vaseModel;
+    engine::Model m_enemyModel;
     engine::Model m_tableModel;
     engine::Model m_cabinetModel;
     engine::Model m_bedModel;
