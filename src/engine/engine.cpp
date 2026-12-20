@@ -41,7 +41,9 @@ namespace engine
 
   auto Engine::activeWorld() -> World&
   {
-    return *m_worlds.at( m_activeWorldIndex.value() );
+    if ( !m_activeWorldIndex )
+      throw std::logic_error( "No active world" );
+    return *m_worlds.at( *m_activeWorldIndex );
   }
 
   auto Engine::loadMaterial( std::string_view id )

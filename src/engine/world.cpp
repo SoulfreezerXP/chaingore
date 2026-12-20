@@ -35,6 +35,8 @@ namespace engine
 
   auto World::activeLevel() -> Level&
   {
-    return *m_levels.at( m_activeLevelIndex.value() );
+    if ( !m_activeLevelIndex )
+      throw std::logic_error( "No active level" );
+    return *m_levels.at( *m_activeLevelIndex );
   }
 }  // namespace engine
