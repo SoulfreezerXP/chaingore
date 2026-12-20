@@ -20,4 +20,9 @@ namespace engine
   auto Renderer::pushDecal( const Decal& ) -> void
   {
   }
+
+  auto Renderer::pushModel( const Model3D&, glm::vec3, glm::vec3,
+                            glm::vec3 ) -> void
+  {
+  }
 }  // namespace engine
