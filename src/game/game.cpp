@@ -12,6 +12,9 @@ namespace game
   auto Game::initialize( engine::Engine& engine ) -> void
   {
     m_engine = &engine;
+
+    // Player
+    // TODO: Create the player once model loading and ownership are agreed.
   }
 
   auto Game::update( double, engine::EventQueue& eventQueue ) -> void
@@ -46,6 +49,7 @@ namespace game
       }
     }
 
+    // Player
     if ( m_player != nullptr )
     {
       m_player->setWalkDirection( m_playerMovement );
@@ -58,8 +62,10 @@ namespace game
 
   auto Game::terminate() -> void
   {
+    // Player
     m_player = nullptr;
     m_playerMovement = glm::vec2{ 0.0F };
+
     m_engine = nullptr;
   }
 }  // namespace game
