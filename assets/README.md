@@ -42,4 +42,4 @@ output before publishing. Animation playback/skinning/rendering are not
 implemented by this storage contract.
 
 External GLB import belongs in the asset-generation repository, not the
-runtime. The legacy player GLB is not a native asset until converted.
+runtime. Only native runtime assets belong here. Original GLBs belong in the authoring workspace.
