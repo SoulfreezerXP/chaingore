@@ -1,35 +1,232 @@
 #include "game/game.h"
 
+#include <cstdint>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
+#include <memory>
+#include <numbers>
+#include <utility>
+#include <vector>
+
+#include "engine/compound_destructible.h"
 #include "engine/engine.h"
 #include "engine/event_queue.h"
-#include "engine/game_interface.h"
+#include "engine/material.h"
+#include "engine/material_layer.h"
+#include "engine/model.h"
+#include "engine/model_entity.h"
+#include "engine/model_extender.h"
+#include "engine/texture.h"
+#include "game/terrain_overlay_painter.h"
 
 namespace game
 {
+  template< typename T >
+  auto Game::addModel( const engine::Model& model, glm::vec3 position,
+                       glm::vec3 dimensions, glm::vec3 rotation ) -> T&
+  {
+    auto entity = std::make_unique< T >( model );
+    entity->setPosition( position );
+    entity->setDimensions( dimensions );
+    entity->setRotation( rotation );
+    auto& result = *entity;
+    m_entities.push_back( std::move( entity ) );
+    m_level.add( result );
+    return result;
+  }
+
   auto Game::initialize( engine::Engine& engine ) -> void
   {
     m_engine = &engine;
+    m_engine->add( m_world );
+    m_engine->setActiveWorld( m_world );
+    m_world.add( m_level );
+    m_world.setActiveLevel( m_level );
+
+    initializeTerrain();
+    initializeHouse();
+    addTree( { 18.0F, 29.0F, 0.0F } );
+    addTree( { 40.0F, 34.0F, 0.0F } );
+    addTree( { 42.0F, 25.0F, 0.0F } );
+
+    m_player = &addModel( m_playerModel, { 20.0F, 21.0F, 0.0F },
+                          { 0.6F, 0.6F, 1.8F } );
+
+    m_camera.setPosition( m_player->position() +
+                          glm::vec3{ 0.0F, -10.0F, 12.0F } );
+    m_player->attachChild( m_camera );
+    m_level.add( m_camera );
+    m_level.setActiveCamera( m_camera );
   }
 
-  auto Game::update( double, engine::EventQueue& eventQueue ) -> void
+  auto Game::initializeTerrain() -> void
   {
-    engine::Event event{};
-    while ( eventQueue.pop( event ) )
+    constexpr int tileCount = 100;
+    constexpr float tileSize = 2.0F;
+
+    // Temporary solid-color textures; the ground mesh is still an asset slot.
+    const auto grass = std::make_shared< const engine::Texture >(
+        1U, 1U, std::vector< std::uint8_t >{ 75, 96, 51, 255 } );
+    const auto asphalt = std::make_shared< const engine::Texture >(
+        1U, 1U, std::vector< std::uint8_t >{ 65, 65, 65, 255 } );
+    const auto roadMask = std::make_shared< const engine::Texture >(
+        1U, 1U, std::vector< std::uint8_t >{ 255, 255, 255, 255 } );
+
+    auto material = std::make_shared< engine::Material >();
+    engine::MaterialLayer grassLayer;
+    grassLayer.m_colorTexture = grass;
+    engine::MaterialLayer asphaltLayer;
+    asphaltLayer.m_colorTexture = asphalt;
+    asphaltLayer.m_blendWeight = 0.0F;
+    material->m_layers = { grassLayer, asphaltLayer };
+    m_groundModel.m_meshes = { { .m_mesh = {}, .m_material = material } };
+
+    for ( int y = 0; y < tileCount; ++y )
     {
-      if ( event.m_key == engine::Key::Escape &&
-           event.m_action == engine::KeyAction::Pressed )
+      for ( int x = 0; x < tileCount; ++x )
       {
-        m_engine->terminate();
+        auto& tile = addModel(
+            m_groundModel,
+            { ( static_cast< float >( x ) + 0.5F ) * tileSize,
+              ( static_cast< float >( y ) + 0.5F ) * tileSize, 0.0F },
+            { tileSize, tileSize, 0.1F } );
+
+        if ( y == 10 || y == 11 )
+        {
+          TerrainOverlayPainter::paint( tile, *material, 1U, roadMask );
+        }
       }
     }
   }
 
-  auto Game::draw( engine::Renderer& ) -> void
+  auto Game::initializeHouse() -> void
   {
+    constexpr float quarterTurn = std::numbers::pi_v< float > / 2.0F;
+
+    // Wall segments are authored along X, with a one-meter repeat interval.
+    m_longWallModel = engine::ModelExtender::extend(
+        m_wallSegmentModel, { 1.0F, 0.0F, 0.0F }, 8U );
+    m_shortWallModel = engine::ModelExtender::extend(
+        m_wallSegmentModel, { 1.0F, 0.0F, 0.0F }, 3U );
+
+    auto& house = addModel( m_floorModel, { 30.0F, 32.0F, 0.0F },
+                            { 8.0F, 8.0F, 0.2F } );
+
+    // ContourDestructible is not instantiable yet.
+    auto& backWall = addModel( m_longWallModel, { 26.5F, 36.0F, 1.5F },
+                               { 8.0F, 0.2F, 3.0F } );
+    auto& leftWall = addModel( m_longWallModel, { 26.0F, 28.5F, 1.5F },
+                               { 8.0F, 0.2F, 3.0F },
+                               { 0.0F, 0.0F, quarterTurn } );
+    auto& rightWall = addModel( m_longWallModel, { 34.0F, 28.5F, 1.5F },
+                                { 8.0F, 0.2F, 3.0F },
+                                { 0.0F, 0.0F, quarterTurn } );
+    auto& frontLeft = addModel( m_shortWallModel, { 26.5F, 28.0F, 1.5F },
+                                { 3.0F, 0.2F, 3.0F } );
+    auto& frontRight = addModel( m_shortWallModel, { 31.5F, 28.0F, 1.5F },
+                                 { 3.0F, 0.2F, 3.0F } );
+    house.attachChild( backWall );
+    house.attachChild( leftWall );
+    house.attachChild( rightWall );
+    house.attachChild( frontLeft );
+    house.attachChild( frontRight );
+
+    auto& roof = addModel( m_roofModel, { 30.0F, 32.0F, 3.2F },
+                           { 8.4F, 8.4F, 0.4F } );
+    house.attachChild( roof );
+
+    auto& sofa = addModel< engine::CompoundDestructible >(
+        m_sofaModel, { 28.0F, 34.0F, 0.0F }, { 2.2F, 0.9F, 1.0F } );
+    auto& seat = addModel( m_sofaSeatModel, { 28.0F, 34.0F, 0.0F },
+                           { 2.2F, 0.9F, 0.45F } );
+    auto& back = addModel( m_sofaBackModel, { 28.0F, 34.4F, 0.45F },
+                           { 2.2F, 0.2F, 0.55F } );
+    sofa.addPart( seat );
+    sofa.addPart( back );
+    house.attachChild( sofa );
+    house.attachChild( seat );
+    house.attachChild( back );
+
+    auto& table = addModel( m_tableModel, { 30.0F, 33.0F, 0.0F },
+                            { 1.4F, 0.8F, 0.75F } );
+    auto& cabinet = addModel( m_cabinetModel, { 33.0F, 35.0F, 0.0F },
+                              { 1.2F, 0.5F, 2.0F } );
+    auto& bed = addModel( m_bedModel, { 32.5F, 30.5F, 0.0F },
+                          { 1.6F, 2.0F, 0.6F } );
+    house.attachChild( table );
+    house.attachChild( cabinet );
+    house.attachChild( bed );
+  }
+
+  auto Game::addTree( glm::vec3 position ) -> void
+  {
+    auto& tree = addModel< engine::CompoundDestructible >(
+        m_treeModel, position, { 3.0F, 3.0F, 6.0F } );
+    auto& stump = addModel( m_stumpModel, position,
+                            { 0.6F, 0.6F, 0.5F } );
+    auto& trunk = addModel( m_trunkModel,
+                            position + glm::vec3{ 0.0F, 0.0F, 0.5F },
+                            { 3.0F, 3.0F, 5.5F } );
+    tree.addPart( stump );
+    tree.addPart( trunk );
+  }
+
+  auto Game::update( double deltaTime, engine::EventQueue& eventQueue ) -> void
+  {
+    engine::Event event{};
+    while ( eventQueue.pop( event ) )
+    {
+      const bool pressed = event.m_action == engine::KeyAction::Pressed;
+      if ( event.m_key == engine::Key::Escape && pressed )
+      {
+        m_engine->terminate();
+      }
+      else if ( event.m_key == engine::Key::ReleaseAll )
+      {
+        m_movement = glm::vec3{ 0.0F };
+      }
+      else if ( event.m_key == engine::Key::Left )
+      {
+        m_movement.x = pressed ? -1.0F : 0.0F;
+      }
+      else if ( event.m_key == engine::Key::Right )
+      {
+        m_movement.x = pressed ? 1.0F : 0.0F;
+      }
+      else if ( event.m_key == engine::Key::Up )
+      {
+        m_movement.y = pressed ? 1.0F : 0.0F;
+      }
+      else if ( event.m_key == engine::Key::Down )
+      {
+        m_movement.y = pressed ? -1.0F : 0.0F;
+      }
+    }
+
+    constexpr float walkSpeed = 4.0F;
+    const auto length = glm::length( m_movement );
+    if ( m_player != nullptr && length > 0.0F )
+    {
+      // Collision-aware movement is not exposed by the engine yet.
+      m_player->setPosition( m_player->position() +
+          m_movement / length * walkSpeed * static_cast< float >( deltaTime ) );
+    }
+
+    // A destruction action needs an engine hit query before calling destroy().
+    m_level.update( deltaTime );
+  }
+
+  auto Game::draw( engine::Renderer& renderer ) -> void
+  {
+    m_level.draw( renderer );
   }
 
   auto Game::terminate() -> void
   {
+    m_camera.detachFromParent();
+    m_player = nullptr;
+    m_entities.clear();
+    m_movement = glm::vec3{ 0.0F };
     m_engine = nullptr;
   }
 }  // namespace game
