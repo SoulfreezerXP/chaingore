@@ -1,19 +1,26 @@
 #pragma once
 
+#include <memory>
+#include <string_view>
+#include <vector>
+
 #include "engine/event_queue.h"
 #include "engine/input_processor.h"
+#include "engine/model.h"
+#include "engine/world.h"
 
 namespace engine
 {
   class GameInterface;
-  class World;
 
   class Engine
   {
   public:
-    auto add( World& world ) -> void;
+    auto add( std::unique_ptr< World > world ) -> void;
     auto setActiveWorld( World& world ) -> void;
     auto activeWorld() -> World&;
+
+    auto loadModel( std::string_view path ) -> const Model&;
 
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;
@@ -24,6 +31,9 @@ namespace engine
     auto loop( double time ) -> bool;
     auto shutdown() -> void;
 
+    std::vector< std::unique_ptr< Model > > m_models;
+    std::vector< std::unique_ptr< World > > m_worlds;
+    World* m_activeWorld{};
     GameInterface* m_game{};
     InputQueue m_inputQueue;
     InputProcessor m_inputProcessor;

@@ -1,10 +1,14 @@
 #include "game/game.h"
 
 #include <glm/ext/vector_float2.hpp>
+#include <memory>
+#include <utility>
 
 #include "engine/engine.h"
 #include "engine/event_queue.h"
+#include "engine/level.h"
 #include "engine/renderer.h"
+#include "engine/world.h"
 #include "game/player.h"
 
 namespace game
@@ -13,8 +17,23 @@ namespace game
   {
     m_engine = &engine;
 
+    // World and Level
+    auto world = std::make_unique< engine::World >();
+    auto level = std::make_unique< engine::Level >();
+    auto& activeWorld = *world;
+    auto& activeLevel = *level;
+    engine.add( std::move( world ) );
+    engine.setActiveWorld( activeWorld );
+    activeWorld.add( std::move( level ) );
+    activeWorld.setActiveLevel( activeLevel );
+
     // Player
-    // TODO: Create the player once model loading and ownership are agreed.
+    auto player = std::make_unique< Player >(
+        engine.loadModel( "models/player.glb" ) );
+    player->setWalkSpeed( 4.0F );
+    player->setMass( 80.0F );
+    m_player = player.get();
+    activeLevel.add( std::move( player ) );
   }
 
   auto Game::update( double, engine::EventQueue& eventQueue ) -> void
@@ -50,10 +69,7 @@ namespace game
     }
 
     // Player
-    if ( m_player != nullptr )
-    {
-      m_player->setWalkDirection( m_playerMovement );
-    }
+    m_player->setWalkDirection( m_playerMovement );
   }
 
   auto Game::draw( engine::Renderer& ) -> void

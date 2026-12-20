@@ -1,19 +1,39 @@
 #include "engine/engine.h"
 
 #include <algorithm>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include "engine/event_queue.h"
 #include "engine/game_interface.h"
+#include "engine/model.h"
 #include "engine/platform/platform.h"
+#include "engine/world.h"
 
 namespace engine
 {
-  auto Engine::add( World& ) -> void
+  auto Engine::add( std::unique_ptr< World > world ) -> void
   {
+    m_worlds.push_back( std::move( world ) );
   }
 
-  auto Engine::setActiveWorld( World& ) -> void
+  auto Engine::setActiveWorld( World& world ) -> void
   {
+    m_activeWorld = &world;
+  }
+
+  auto Engine::activeWorld() -> World&
+  {
+    return *m_activeWorld;
+  }
+
+  auto Engine::loadModel( std::string_view path ) -> const Model&
+  {
+    throw std::runtime_error( "Model loading not implemented: " +
+                              std::string{ path } );
   }
 
   auto Engine::run( GameInterface& game ) -> void
@@ -23,7 +43,15 @@ namespace engine
     m_paused = false;
     m_previousTime = -1.0;
     m_accumulator = 0.0;
-    m_game->initialize( *this );
+    try
+    {
+      m_game->initialize( *this );
+    }
+    catch ( ... )
+    {
+      shutdown();
+      throw;
+    }
     if ( m_terminationRequested )
     {
       shutdown();
@@ -87,6 +115,9 @@ namespace engine
       m_game->terminate();
       m_game = nullptr;
     }
+    m_activeWorld = nullptr;
+    m_worlds.clear();
+    m_models.clear();
     Platform::terminate();
   }
 }  // namespace engine
