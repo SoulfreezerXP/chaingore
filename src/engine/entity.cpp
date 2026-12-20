@@ -122,6 +122,11 @@ namespace engine
       for ( auto* child : *m_children ) child->m_parent = nullptr;
   }
 
+  auto Entity::parent() const -> const Entity*
+  {
+    return m_parent;
+  }
+
   auto Entity::attachChild( Entity& child ) -> void
   {
     if ( child.m_parent == this )

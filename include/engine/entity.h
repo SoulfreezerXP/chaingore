@@ -57,6 +57,9 @@ namespace engine
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( Renderer& renderer ) const -> void = 0;
 
+  protected:
+    [[nodiscard]] auto parent() const -> const Entity*;
+
   private:
     const EntityId m_id;
     glm::vec3 m_position{ 0.0F };

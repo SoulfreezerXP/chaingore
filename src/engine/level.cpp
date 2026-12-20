@@ -36,7 +36,13 @@ namespace engine
 
   auto Level::update( double deltaTime ) -> void
   {
-    for ( const auto& entity : m_entities ) entity->update( deltaTime );
+    for ( const auto& entity : m_entities )
+      if ( entity.get() != m_activeCamera )
+        entity->update( deltaTime );
+
+    // Follow the updated target, regardless of entity insertion order.
+    if ( m_activeCamera != nullptr )
+      m_activeCamera->update( deltaTime );
   }
 
   auto Level::draw( Renderer& renderer ) const -> void

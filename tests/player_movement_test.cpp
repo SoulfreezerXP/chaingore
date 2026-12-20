@@ -82,9 +82,24 @@ namespace
     auto player = std::make_unique< game::Player >( model );
     auto* actor = player.get();
     actor->setPosition( { 1.0F, 2.0F, 3.0F } );
+    actor->setMass( 80.0F );
+    actor->setWalkSpeed( 4.0F );
+    actor->setWalkAcceleration( 20.0F );
     level->add( std::move( player ) );
+
+    constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
+    activeCamera->setOrthographicHeight( 16.0F );
+    activeCamera->track( *actor, cameraOffset );
+    expectNear( activeCamera->position(), actor->position() + cameraOffset );
+
+    if ( activeCamera->orthographicHeight() != 16.0F )
+      throw std::runtime_error( "Unexpected orthographic camera height" );
     world.add( std::move( level ) );
     world.activateLevel( 0 );
+
+    actor->setWalkDirection( { 1.0F, 0.0F } );
+    world.update( 0.02 );
+    expectNear( activeCamera->position(), actor->position() + cameraOffset );
 
     SubmissionRecorder renderer;
     world.draw( renderer );

@@ -1,9 +1,12 @@
 #include "game/game.h"
 
 #include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
 #include <memory>
 #include <utility>
 
+#include "engine/camera.h"
 #include "engine/engine.h"
 #include "engine/event_queue.h"
 #include "engine/level.h"
@@ -13,6 +16,30 @@
 
 namespace game
 {
+  namespace
+  {
+    constexpr glm::vec3 isoCameraOffset{ 10.0F, 10.0F, 10.0F };
+
+    auto isoWalkDirection( glm::vec2 direction ) -> glm::vec2
+    {
+      const auto forward = glm::normalize( -isoCameraOffset );
+      const auto groundForward =
+          glm::normalize( glm::vec3{ forward.x, 0.0F, forward.z } );
+      const auto right =
+          glm::cross( groundForward, glm::vec3{ 0.0F, 1.0F, 0.0F } );
+
+      // Undo the orthographic view's ground-plane foreshortening.
+      const auto worldDirection =
+          right * direction.x + groundForward * ( direction.y / -forward.y );
+      const auto length = glm::length( worldDirection );
+
+      if ( length > 0.0F )
+        return { worldDirection.x / length, -worldDirection.z / length };
+
+      return {};
+    }
+  }  // namespace
+
   auto Game::initialize( engine::Engine& engine ) -> void
   {
     m_engine = &engine;
@@ -21,8 +48,8 @@ namespace game
     auto level = std::make_unique< engine::Level >();
 
     // Camera
-    // TODO: Configure the level camera for the isometric view and player
-    // tracking.
+    auto camera = std::make_unique< engine::Camera >();
+    camera->setOrthographicHeight( 16.0F );
 
     // Terrain
     // TODO: Compose terrain from native geometry/materials with matching
@@ -36,6 +63,12 @@ namespace game
     player->setMass( 80.0F );
     m_player = player.get();
     level->add( std::move( player ) );
+
+    // Camera tracking
+    camera->track( *m_player, isoCameraOffset );
+    auto* activeCamera = camera.get();
+    level->add( std::move( camera ) );
+    level->setActiveCamera( *activeCamera );
 
     // House
     // TODO: Compose reusable wall/house parts with matching destruction
@@ -79,8 +112,7 @@ namespace game
     }
 
     // Player
-    // World-relative input until the camera view is configured.
-    m_player->setWalkDirection( m_playerMovement );
+    m_player->setWalkDirection( isoWalkDirection( m_playerMovement ) );
   }
 
   auto Game::draw( engine::Renderer& ) -> void
