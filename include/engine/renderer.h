@@ -18,8 +18,12 @@ namespace engine
   // fixed ticks; never advance animation or physics here.
   // TODO: Vertex/fragment shading, GPU skinning, layered materials, lighting
   // and correct alpha blending.
-  // TODO: Pack small textures into atlas subregions of 2D array layers;
-  // minimize texture bindings.
+  // TODO: Manage 2D texture arrays in multiple size buckets (e.g. 32, 64,
+  // 128, 256, 512), balancing GPU memory use and texture bindings.
+  // Repeat textures occupy full layers in the best-fitting array; preserve
+  // their UV repetition. Pack suitable clamp textures (sprites, UI, glyphs,
+  // material textures) into atlas subregions with correct edge filtering.
+  // Allocate array capacity on demand within hardware and memory limits.
   // TODO: Instance compatible geometry/material batches to minimize draw calls
   // while respecting transparent order.
   // TODO: Cache GPU resources, avoid redundant uploads and release unused
