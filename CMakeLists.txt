@@ -47,6 +47,7 @@ set(SOURCES
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/game/game.cpp
+  src/game/player.cpp
   src/game/terrain_overlay_painter.cpp
 )
 set(HEADERS
@@ -81,6 +82,7 @@ set(HEADERS
   include/engine/game_interface.h
   include/engine/platform/platform.h
   include/game/game.h
+  include/game/player.h
   include/game/terrain_overlay_painter.h
 )
 

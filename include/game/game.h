@@ -1,16 +1,13 @@
 #pragma once
 
-#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float2.hpp>
 
 #include "engine/game_interface.h"
 
-namespace engine
-{
-  class ModelEntity;
-}
-
 namespace game
 {
+  class Player;
+
   class Game final : public engine::GameInterface
   {
   public:
@@ -22,7 +19,7 @@ namespace game
 
   private:
     engine::Engine* m_engine{};
-    engine::ModelEntity* m_player{};
-    glm::vec3 m_movement{ 0.0F };
+    Player* m_player{};
+    glm::vec2 m_movement{ 0.0F };
   };
 }  // namespace game
