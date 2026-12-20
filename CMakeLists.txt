@@ -31,6 +31,7 @@ set(SOURCES
   src/engine/mesh.cpp
   src/engine/material.cpp
   src/engine/material_layer.cpp
+  src/engine/texture.cpp
   src/engine/bone.cpp
   src/engine/animation.cpp
   src/engine/model.cpp
@@ -56,6 +57,7 @@ set(HEADERS
   include/engine/mesh.h
   include/engine/material.h
   include/engine/material_layer.h
+  include/engine/texture.h
   include/engine/bone.h
   include/engine/animation.h
   include/engine/model.h
