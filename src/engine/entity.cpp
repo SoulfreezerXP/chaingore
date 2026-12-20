@@ -1,5 +1,6 @@
 #include "engine/entity.h"
 
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <vector>
 
