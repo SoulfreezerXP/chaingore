@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 
 #include "engine/entity.h"
@@ -8,22 +10,41 @@ namespace engine
 {
   class Renderer;
 
+  enum class Projection
+  {
+    Orthographic,
+    Perspective
+  };
+
   class Camera : public Entity
   {
   public:
-    // Vertical extent of the orthographic view in world metres.
+    auto setProjection( Projection projection ) -> void;
+    auto setFieldOfView( float radians ) -> void;
     auto setOrthographicHeight( float height ) -> void;
     [[nodiscard]] auto orthographicHeight() const -> float;
 
-    // Follow the target at a fixed world-space offset, looking toward it.
-    // Rotation uses radians, +Z forward, yaw about Y and pitch about X.
-    auto track( Entity& target, glm::vec3 offset ) -> void;
+    // Keep the current world-space offset and rotation. The target must
+    // remain alive while followed; stop following before removing it.
+    auto follow( const Entity& target ) -> void;
+    auto stopFollowing() -> void;
+
+    // Right-handed view, +Z forward; rotation is yaw, pitch, roll (Y, X, Z).
+    [[nodiscard]] auto viewMatrix() const -> glm::mat4;
+    [[nodiscard]] auto projectionMatrix( float aspectRatio ) const -> glm::mat4;
+
+    // Screen direction at the view center to ground direction (world X, -Z).
+    [[nodiscard]] auto screenToGroundDirection( glm::vec2 direction ) const
+        -> glm::vec2;
 
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
-    float m_orthographicHeight{ 1.0F };
-    glm::vec3 m_trackingOffset{ 0.0F };
+    Projection m_projection{ Projection::Orthographic };
+    float m_fieldOfView{ 0.785398163F };
+    float m_orthographicHeight{ 16.0F };
+    const Entity* m_followTarget{};
+    glm::vec3 m_followOffset{ 0.0F };
   };
 }  // namespace engine

@@ -1,7 +1,14 @@
 #include "engine/camera.h"
 
+#include <algorithm>
 #include <cmath>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/matrix_transform.hpp>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
+#include <numbers>
 #include <stdexcept>
 
 #include "engine/entity.h"
@@ -9,6 +16,30 @@
 
 namespace engine
 {
+  namespace
+  {
+    auto cameraRotation( glm::vec3 rotation ) -> glm::mat4
+    {
+      auto matrix = glm::rotate( glm::mat4{ 1.0F }, rotation.y,
+                                 glm::vec3{ 0.0F, 1.0F, 0.0F } );
+      matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
+      return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
+    }
+  }  // namespace
+
+  auto Camera::setProjection( Projection projection ) -> void
+  {
+    m_projection = projection;
+  }
+
+  auto Camera::setFieldOfView( float radians ) -> void
+  {
+    if ( !( radians > 0.0F && radians < std::numbers::pi_v< float > ) )
+      throw std::invalid_argument( "Field of view must be between zero and pi" );
+
+    m_fieldOfView = radians;
+  }
+
   auto Camera::setOrthographicHeight( float height ) -> void
   {
     if ( !std::isfinite( height ) || height <= 0.0F )
@@ -23,30 +54,82 @@ namespace engine
     return m_orthographicHeight;
   }
 
-  auto Camera::track( Entity& target, glm::vec3 offset ) -> void
+  auto Camera::follow( const Entity& target ) -> void
   {
-    if ( !std::isfinite( offset.x ) || !std::isfinite( offset.y ) ||
-         !std::isfinite( offset.z ) || offset == glm::vec3{ 0.0F } )
-      throw std::invalid_argument( "Tracking offset must be finite and nonzero" );
+    if ( &target == this )
+      throw std::invalid_argument( "A camera cannot follow itself" );
 
-    target.attachChild( *this );
-    if ( parent() != &target )
-      throw std::invalid_argument( "Invalid camera tracking target" );
+    m_followOffset = position() - target.position();
+    m_followTarget = &target;
+  }
 
-    m_trackingOffset = offset;
-    setPosition( target.position() + offset );
+  auto Camera::stopFollowing() -> void
+  {
+    m_followTarget = nullptr;
+  }
 
-    const auto direction = -offset;
-    const auto pitch =
-        std::atan2( -direction.y, std::hypot( direction.x, direction.z ) );
-    const auto yaw = std::atan2( direction.x, direction.z );
-    setRotation( { pitch, yaw, 0.0F } );
+  auto Camera::viewMatrix() const -> glm::mat4
+  {
+    const auto orientation = cameraRotation( rotation() );
+    const auto eye = position();
+    return glm::lookAtRH( eye, eye + glm::vec3{ orientation[ 2 ] },
+                          glm::vec3{ orientation[ 1 ] } );
+  }
+
+  auto Camera::projectionMatrix( float aspectRatio ) const -> glm::mat4
+  {
+    if ( !std::isfinite( aspectRatio ) || aspectRatio <= 0.0F )
+      throw std::invalid_argument( "Aspect ratio must be positive and finite" );
+
+    constexpr float nearPlane = 0.1F;
+    constexpr float farPlane = 1000.0F;
+
+    if ( m_projection == Projection::Perspective )
+      return glm::perspectiveRH_NO( m_fieldOfView, aspectRatio, nearPlane,
+                                    farPlane );
+
+    const auto halfHeight = m_orthographicHeight * 0.5F;
+    const auto halfWidth = halfHeight * aspectRatio;
+    return glm::orthoRH_NO( -halfWidth, halfWidth, -halfHeight, halfHeight,
+                            nearPlane, farPlane );
+  }
+
+  auto Camera::screenToGroundDirection( glm::vec2 direction ) const -> glm::vec2
+  {
+    const auto orientation = cameraRotation( rotation() );
+    const glm::vec3 right = -glm::vec3{ orientation[ 0 ] };
+    const glm::vec3 up{ orientation[ 1 ] };
+
+    // Invert the projected XZ basis. At the view center, perspective and
+    // orthographic projection differ only by a uniform screen scale.
+    const auto determinant = right.x * up.z - right.z * up.x;
+    glm::vec2 ground{};
+
+    if ( std::abs( determinant ) > 0.000001F )
+    {
+      ground = { ( up.z * direction.x - right.z * direction.y ) / determinant,
+                 ( right.x * direction.y - up.x * direction.x ) / determinant };
+    }
+    else
+    {
+      // A horizontal view cannot project forward motion onto screen Y.
+      const glm::vec3 forward{ orientation[ 2 ] };
+      ground = { right.x * direction.x + forward.x * direction.y,
+                 right.z * direction.x + forward.z * direction.y };
+    }
+
+    const auto length = glm::length( ground );
+    if ( length > 0.0F )
+      return glm::vec2{ ground.x, -ground.y } / length *
+             std::min( glm::length( direction ), 1.0F );
+
+    return {};
   }
 
   auto Camera::update( double ) -> void
   {
-    if ( const auto* target = parent(); target != nullptr )
-      setPosition( target->position() + m_trackingOffset );
+    if ( m_followTarget != nullptr )
+      setPosition( m_followTarget->position() + m_followOffset );
   }
 
   auto Camera::draw( Renderer& renderer ) const -> void

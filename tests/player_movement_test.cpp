@@ -2,10 +2,12 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -89,7 +91,11 @@ namespace
 
     constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
     activeCamera->setOrthographicHeight( 16.0F );
-    activeCamera->track( *actor, cameraOffset );
+    activeCamera->setPosition( actor->position() + cameraOffset );
+    const auto cameraRotation =
+        glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } );
+    activeCamera->setRotation( cameraRotation );
+    activeCamera->follow( *actor );
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
 
     if ( activeCamera->orthographicHeight() != 16.0F )
@@ -98,8 +104,16 @@ namespace
     world.activateLevel( 0 );
 
     actor->setWalkDirection( { 1.0F, 0.0F } );
+    actor->setRotation( { 0.0F, 1.0F, 0.0F } );
     world.update( 0.02 );
     expectNear( activeCamera->position(), actor->position() + cameraOffset );
+    expectNear( activeCamera->rotation(), cameraRotation );
+
+    // Following is independent of the entity attachment mechanism.
+    actor->setVisible( false );
+    if ( !activeCamera->isVisible() )
+      throw std::runtime_error( "Following inherited target visibility" );
+    actor->setVisible( true );
 
     SubmissionRecorder renderer;
     world.draw( renderer );
@@ -115,6 +129,44 @@ namespace
 
     if ( renderer.models() != 1 )
       throw std::runtime_error( "Invisible player submitted for drawing" );
+  }
+
+  auto verifyCameraProjection( engine::Projection projection ) -> void
+  {
+    engine::Camera camera;
+    camera.setPosition( { 10.0F, 10.0F, 10.0F } );
+    camera.setRotation(
+        glm::radians( glm::vec3{ 35.26439F, -135.0F, 0.0F } ) );
+    camera.setProjection( projection );
+
+    const auto matrix = camera.projectionMatrix( 1.0F ) * camera.viewMatrix();
+    const auto center = matrix * glm::vec4{ 0.0F, 0.0F, 0.0F, 1.0F };
+    expectNear( { center.x / center.w, center.y / center.w, 0.0F }, {} );
+
+    for ( int y = -1; y <= 1; ++y )
+    {
+      for ( int x = -1; x <= 1; ++x )
+      {
+        const glm::vec2 input{ static_cast< float >( x ),
+                               static_cast< float >( y ) };
+        const auto ground = camera.screenToGroundDirection( input );
+
+        if ( x == 0 && y == 0 )
+        {
+          expectNear( { ground.x, 0.0F, ground.y }, {} );
+          continue;
+        }
+
+        const auto clip = matrix * glm::vec4{ ground.x, 0.0F, -ground.y, 1.0F };
+        const glm::vec2 screen{ clip.x / clip.w, clip.y / clip.w };
+        const auto actual = glm::normalize( screen );
+        const auto expected = glm::normalize( input );
+        expectNear( { actual.x, actual.y, 0.0F },
+                    { expected.x, expected.y, 0.0F } );
+        expectNear( { glm::length( ground ), 0.0F, 0.0F },
+                    { 1.0F, 0.0F, 0.0F } );
+      }
+    }
   }
 
   auto verifyMovement() -> void
@@ -170,6 +222,8 @@ auto main() -> int
   {
     verifyMovement();
     verifySubmission();
+    verifyCameraProjection( engine::Projection::Orthographic );
+    verifyCameraProjection( engine::Projection::Perspective );
     std::cout << "Fixed-tick movement and world draw submission verified.\n";
     return EXIT_SUCCESS;
   }
