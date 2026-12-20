@@ -12,9 +12,7 @@ namespace engine
   auto ShatterDestructible::destroy( const CollisionShape& ) -> bool
   {
     if ( m_destroyed || !isVisible() )
-    {
       return false;
-    }
 
     // TODO: Spawn fragments with matching collision and physical motion;
     // hiding the original is only the initial destruction state.

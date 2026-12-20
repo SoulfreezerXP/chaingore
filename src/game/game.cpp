@@ -21,14 +21,16 @@ namespace game
     auto level = std::make_unique< engine::Level >();
 
     // Camera
-    // TODO: Configure the level camera for the isometric view and player tracking.
+    // TODO: Configure the level camera for the isometric view and player
+    // tracking.
 
     // Terrain
-    // TODO: Compose terrain from native geometry/materials with matching collision.
+    // TODO: Compose terrain from native geometry/materials with matching
+    // collision.
 
     // Player
-    auto player = std::make_unique< Player >(
-        engine.loadModel( "player_ext" ) );
+    auto player =
+        std::make_unique< Player >( engine.loadModel( "player_ext" ) );
     player->setWalkSpeed( 4.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
@@ -36,7 +38,8 @@ namespace game
     level->add( std::move( player ) );
 
     // House
-    // TODO: Compose reusable wall/house parts with matching destruction geometry.
+    // TODO: Compose reusable wall/house parts with matching destruction
+    // geometry.
 
     // Tree
     // TODO: Add reusable tree models and their intended destruction behavior.
@@ -62,29 +65,17 @@ namespace game
       const bool pressed = event.m_action == engine::KeyAction::Pressed;
 
       if ( event.m_key == engine::Key::Escape && pressed )
-      {
         m_engine->terminate();
-      }
       else if ( event.m_key == engine::Key::ReleaseAll )
-      {
         m_playerMovement = glm::vec2{ 0.0F };
-      }
       else if ( event.m_key == engine::Key::Left )
-      {
         m_playerMovement.x = pressed ? -1.0F : 0.0F;
-      }
       else if ( event.m_key == engine::Key::Right )
-      {
         m_playerMovement.x = pressed ? 1.0F : 0.0F;
-      }
       else if ( event.m_key == engine::Key::Up )
-      {
         m_playerMovement.y = pressed ? 1.0F : 0.0F;
-      }
       else if ( event.m_key == engine::Key::Down )
-      {
         m_playerMovement.y = pressed ? -1.0F : 0.0F;
-      }
     }
 
     // Player
@@ -94,7 +85,8 @@ namespace game
 
   auto Game::draw( engine::Renderer& ) -> void
   {
-    // TODO: Submit game-specific UI/overlays; world rendering stays in the engine.
+    // TODO: Submit game-specific UI/overlays; world rendering stays in the
+    // engine.
   }
 
   auto Game::terminate() -> void

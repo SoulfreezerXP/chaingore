@@ -9,8 +9,8 @@
 
 namespace engine
 {
-  Texture::Texture( std::string id, std::uint32_t width,
-                    std::uint32_t height, std::vector< std::uint8_t > pixels )
+  Texture::Texture( std::string id, std::uint32_t width, std::uint32_t height,
+                    std::vector< std::uint8_t > pixels )
       : m_id{ std::move( id ) },
         m_width{ width },
         m_height{ height },
@@ -19,11 +19,11 @@ namespace engine
     constexpr std::size_t bytesPerPixel{ 4 };
     const auto pixelCount = static_cast< std::uint64_t >( width ) * height;
 
-    if ( width == 0 || height == 0 ||
-         m_pixels.size() % bytesPerPixel != 0 ||
+    if ( width == 0 || height == 0 || m_pixels.size() % bytesPerPixel != 0 ||
          m_pixels.size() / bytesPerPixel != pixelCount )
     {
-      throw std::invalid_argument( "Invalid RGBA8 texture dimensions or pixel data" );
+      throw std::invalid_argument(
+          "Invalid RGBA8 texture dimensions or pixel data" );
     }
   }
 

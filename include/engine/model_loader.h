@@ -29,7 +29,9 @@ namespace engine
 
   private:
     std::filesystem::path m_rootDirectory;
-    std::unordered_map< std::string, std::weak_ptr< const Material > > m_materials;
-    std::unordered_map< std::string, std::weak_ptr< const Texture > > m_textures;
+    std::unordered_map< std::string, std::weak_ptr< const Material > >
+        m_materials;
+    std::unordered_map< std::string, std::weak_ptr< const Texture > >
+        m_textures;
   };
 }  // namespace engine

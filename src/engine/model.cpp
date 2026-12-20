@@ -18,9 +18,7 @@ namespace engine
         m_boneIndex{ boneIndex }
   {
     if ( !m_material )
-    {
       throw std::invalid_argument( "Model part requires a material" );
-    }
   }
 
   auto Model::Part::mesh() -> Mesh&

@@ -13,12 +13,12 @@
 namespace engine
 {
   auto ModelExtender::extend( std::string id, const Model& model,
-                               glm::vec3 step, std::uint32_t count ) -> Model
+                              glm::vec3 step, std::uint32_t count ) -> Model
   {
-    if ( count == 0 || !model.m_bones.empty() ||
-         !model.m_animations.empty() )
+    if ( count == 0 || !model.m_bones.empty() || !model.m_animations.empty() )
     {
-      throw std::invalid_argument( "Expected a static model and a positive count" );
+      throw std::invalid_argument(
+          "Expected a static model and a positive count" );
     }
 
     Model result{ std::move( id ) };
@@ -39,12 +39,8 @@ namespace engine
       }
 
       for ( const auto index : indices )
-      {
         if ( index >= vertices.size() )
-        {
           throw std::invalid_argument( "Invalid source mesh index" );
-        }
-      }
 
       target.mesh().m_vertices.reserve( vertices.size() * count );
       target.mesh().m_indices.reserve( indices.size() * count );
@@ -63,9 +59,7 @@ namespace engine
         }
 
         for ( const auto index : indices )
-        {
           target.mesh().m_indices.push_back( indexOffset + index );
-        }
       }
     }
 

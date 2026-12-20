@@ -23,8 +23,7 @@ namespace engine
     }
   }
 
-  auto CompoundDestructible::parts() const
-      -> const std::vector< ModelEntity* >&
+  auto CompoundDestructible::parts() const -> const std::vector< ModelEntity* >&
   {
     return m_parts;
   }
@@ -32,19 +31,14 @@ namespace engine
   auto CompoundDestructible::destroy( const CollisionShape& ) -> bool
   {
     if ( m_destroyed || !isVisible() || m_parts.empty() )
-    {
       return false;
-    }
 
     // TODO: Activate replacement parts' collision and physical behavior along
     // with visibility; their lifetime must remain explicit.
     m_destroyed = true;
     setVisible( false );
 
-    for ( auto* part : m_parts )
-    {
-      part->setVisible( true );
-    }
+    for ( auto* part : m_parts ) part->setVisible( true );
 
     return true;
   }

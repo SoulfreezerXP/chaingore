@@ -15,7 +15,6 @@ namespace engine
   auto Camera::draw( Renderer& renderer ) const -> void
   {
     // TODO: Replace the placeholder box with optional debug visualization.
-    renderer.pushBox( position(), rotation(), dimensions(),
-                      glm::vec3{ 1.0F } );
+    renderer.pushBox( position(), rotation(), dimensions(), glm::vec3{ 1.0F } );
   }
 }  // namespace engine

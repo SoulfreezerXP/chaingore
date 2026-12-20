@@ -73,9 +73,7 @@ namespace engine
 
       m_realKeyStates[ event.m_key ] = event.m_action;
       if ( hasKeyState( m_virtualKeyStates, event.m_key, event.m_action ) )
-      {
         continue;
-      }
 
       if ( event.m_action == KeyAction::Pressed &&
            hasKeyState( m_realKeyStates, *other, KeyAction::Pressed ) )

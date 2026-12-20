@@ -18,7 +18,8 @@ namespace engine
 
   auto Light::update( double ) -> void
   {
-    // TODO: Update dynamic light behavior when needed, independently of shading.
+    // TODO: Update dynamic light behavior when needed, independently of
+    // shading.
   }
 
   auto Light::draw( Renderer& renderer ) const -> void

@@ -14,11 +14,16 @@ namespace engine
   struct Material;
   struct Model;
 
-  // TODO: Interpolate camera, entity transforms and skeletal poses between fixed ticks; never advance animation or physics here.
-  // TODO: Vertex/fragment shading, GPU skinning, layered materials, lighting and correct alpha blending.
-  // TODO: Pack small textures into atlas subregions of 2D array layers; minimize texture bindings.
-  // TODO: Instance compatible geometry/material batches to minimize draw calls while respecting transparent order.
-  // TODO: Cache GPU resources, avoid redundant uploads and release unused resources safely.
+  // TODO: Interpolate camera, entity transforms and skeletal poses between
+  // fixed ticks; never advance animation or physics here.
+  // TODO: Vertex/fragment shading, GPU skinning, layered materials, lighting
+  // and correct alpha blending.
+  // TODO: Pack small textures into atlas subregions of 2D array layers;
+  // minimize texture bindings.
+  // TODO: Instance compatible geometry/material batches to minimize draw calls
+  // while respecting transparent order.
+  // TODO: Cache GPU resources, avoid redundant uploads and release unused
+  // resources safely.
   class Renderer
   {
   public:
@@ -27,13 +32,15 @@ namespace engine
     virtual auto pushBox( glm::vec3 position, glm::vec3 rotation,
                           glm::vec3 dimensions, glm::vec3 color ) -> void = 0;
     virtual auto pushLight( const Light& light ) -> void = 0;
-    virtual auto pushParticles( const ParticleBatch& particleBatch ) -> void = 0;
+    virtual auto pushParticles( const ParticleBatch& particleBatch )
+        -> void = 0;
     virtual auto pushDecal( const Decal& decal ) -> void = 0;
-    // A non-null override replaces the material of every mesh in this submission.
+    // A non-null override replaces the material of every mesh in this
+    // submission.
     virtual auto pushModel( const Model& model, glm::vec3 position,
-                            glm::vec3 rotation,
-                            glm::vec3 dimensions,
-                            const Material* materialOverride = nullptr ) -> void = 0;
+                            glm::vec3 rotation, glm::vec3 dimensions,
+                            const Material* materialOverride = nullptr )
+        -> void = 0;
 
     // Screen-space submissions are composited after the 3D scene, in
     // submission order, without camera transforms or depth testing.
@@ -41,7 +48,8 @@ namespace engine
     // viewport coordinates (0..1 on each axis). Colors are linear RGBA.
     // Textures must remain valid until the submitted frame is consumed.
     virtual auto pushSprite( const Texture& texture, glm::vec2 position,
-                             glm::vec2 dimensions, glm::vec4 color ) -> void = 0;
+                             glm::vec2 dimensions, glm::vec4 color )
+        -> void = 0;
     virtual auto pushRectangle( glm::vec2 position, glm::vec2 dimensions,
                                 glm::vec4 color ) -> void = 0;
 

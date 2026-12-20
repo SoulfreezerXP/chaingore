@@ -38,12 +38,8 @@ namespace engine
   auto Engine::loadModel( std::string_view id ) -> const Model&
   {
     for ( const auto& existing : m_models )
-    {
       if ( existing->id() == id )
-      {
         return *existing;
-      }
-    }
     auto model = std::make_unique< Model >( m_modelLoader.load( id ) );
     m_models.push_back( std::move( model ) );
     return *m_models.back();
@@ -87,9 +83,7 @@ namespace engine
     m_previousTime = -1.0;
 
     if ( paused )
-    {
       m_inputQueue.push( { .m_key = Key::ReleaseAll } );
-    }
   }
 
   auto Engine::loop( double time ) -> bool
@@ -110,7 +104,8 @@ namespace engine
 
     while ( m_accumulator >= tickTime && !m_terminationRequested )
     {
-      // TODO: Preserve the previous simulation state before each tick, even without rendering.
+      // TODO: Preserve the previous simulation state before each tick, even
+      // without rendering.
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
 
@@ -129,7 +124,8 @@ namespace engine
       return false;
     }
 
-    // TODO: Render independently of ticks with alpha = m_accumulator / tickTime.
+    // TODO: Render independently of ticks with alpha = m_accumulator /
+    // tickTime.
     return true;
   }
 

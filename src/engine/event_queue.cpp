@@ -12,9 +12,7 @@ namespace engine
   auto EventQueue::pop( Event& event ) -> bool
   {
     if ( m_current.empty() )
-    {
       return false;
-    }
     event = m_current.front();
     m_current.pop();
     return true;

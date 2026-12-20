@@ -17,9 +17,11 @@ namespace engine
 
     // Replaces the material of every mesh for this entity only.
     // Pass nullptr to restore the model's original materials.
-    auto setMaterialOverride( std::shared_ptr< const Material > material ) -> void;
+    auto setMaterialOverride( std::shared_ptr< const Material > material )
+        -> void;
 
-    // TODO: Per-instance playback controls (clip, speed, loop, crossfade duration).
+    // TODO: Per-instance playback controls (clip, speed, loop, crossfade
+    // duration).
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 

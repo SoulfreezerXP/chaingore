@@ -7,8 +7,18 @@
 
 namespace engine
 {
-  enum class AnimationPath : std::uint8_t { Translation, Rotation, Scale };
-  enum class AnimationInterpolation : std::uint8_t { Linear, Step, CubicSpline };
+  enum class AnimationPath : std::uint8_t
+  {
+    Translation,
+    Rotation,
+    Scale
+  };
+  enum class AnimationInterpolation : std::uint8_t
+  {
+    Linear,
+    Step,
+    CubicSpline
+  };
 
   struct AnimationTrack
   {

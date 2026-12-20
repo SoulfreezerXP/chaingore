@@ -20,8 +20,7 @@ namespace engine
   public:
     virtual ~Destructible() = 0;
 
-    [[nodiscard]] virtual auto destructionType() const
-        -> DestructionType = 0;
+    [[nodiscard]] virtual auto destructionType() const -> DestructionType = 0;
 
     // The box center (m_offset) and rotation are in world coordinates.
     // Returns true if the object's destruction state changed.

@@ -14,19 +14,18 @@ namespace engine
 
   auto Level::setActiveCamera( Camera& ) -> void
   {
-    // TODO: Track the active camera without leaving dangling references on removal.
+    // TODO: Track the active camera without leaving dangling references on
+    // removal.
   }
 
   auto Level::update( double deltaTime ) -> void
   {
-    for ( const auto& entity : m_entities )
-    {
-      entity->update( deltaTime );
-    }
+    for ( const auto& entity : m_entities ) entity->update( deltaTime );
   }
 
   auto Level::draw( Renderer& ) const -> void
   {
-    // TODO: Submit visible entities and the active camera; culling must not discard tick history.
+    // TODO: Submit visible entities and the active camera; culling must not
+    // discard tick history.
   }
 }  // namespace engine

@@ -24,7 +24,8 @@ namespace engine
 
       [[nodiscard]] auto mesh() -> Mesh&;
       [[nodiscard]] auto mesh() const -> const Mesh&;
-      [[nodiscard]] auto material() const -> const std::shared_ptr< const Material >&;
+      [[nodiscard]] auto material() const
+          -> const std::shared_ptr< const Material >&;
       [[nodiscard]] auto boneIndex() const -> std::int32_t;
 
     private:

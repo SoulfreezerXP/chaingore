@@ -1,8 +1,8 @@
 #include "engine/entity.h"
 
 #include <glm/ext/vector_float3.hpp>
-#include <stdexcept>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace engine
@@ -46,9 +46,7 @@ namespace engine
           entity = entity->m_parent )
     {
       if ( !entity->m_visible )
-      {
         return false;
-      }
     }
 
     return true;
@@ -112,9 +110,7 @@ namespace engine
   auto Entity::setMass( float mass ) -> void
   {
     if ( !( mass >= 0.0F ) )
-    {
       throw std::invalid_argument( "Mass must be non-negative" );
-    }
     m_mass = mass;
   }
 
@@ -123,34 +119,23 @@ namespace engine
     detachFromParent();
 
     if ( m_children )
-    {
-      for ( auto* child : *m_children )
-      {
-        child->m_parent = nullptr;
-      }
-    }
+      for ( auto* child : *m_children ) child->m_parent = nullptr;
   }
 
   auto Entity::attachChild( Entity& child ) -> void
   {
     if ( child.m_parent == this )
-    {
       return;
-    }
 
     for ( const auto* ancestor = this; ancestor != nullptr;
           ancestor = ancestor->m_parent )
     {
       if ( ancestor == &child )
-      {
         return;
-      }
     }
 
     if ( !m_children )
-    {
       m_children = std::make_unique< std::vector< Entity* > >();
-    }
     m_children->push_back( &child );
 
     child.detachFromParent();
@@ -160,24 +145,18 @@ namespace engine
   auto Entity::detachChild( Entity& child ) -> void
   {
     if ( child.m_parent != this )
-    {
       return;
-    }
 
     std::erase( *m_children, &child );
     child.m_parent = nullptr;
 
     if ( m_children->empty() )
-    {
       m_children.reset();
-    }
   }
 
   auto Entity::detachFromParent() -> void
   {
     if ( m_parent != nullptr )
-    {
       m_parent->detachChild( *this );
-    }
   }
 }  // namespace engine

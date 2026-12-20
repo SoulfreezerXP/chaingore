@@ -19,13 +19,15 @@ namespace engine
 
   auto ModelEntity::update( double ) -> void
   {
-    // TODO: Advance clip time, sample keyframes and blend clip transitions at fixed ticks.
-    // Keep previous/current local bone poses for presentation; shared Model data stays immutable.
+    // TODO: Advance clip time, sample keyframes and blend clip transitions at
+    // fixed ticks. Keep previous/current local bone poses for presentation;
+    // shared Model data stays immutable.
   }
 
   auto ModelEntity::draw( Renderer& renderer ) const -> void
   {
-    // TODO: Submit both tick transforms/poses; the renderer interpolates them for display.
+    // TODO: Submit both tick transforms/poses; the renderer interpolates them
+    // for display.
     renderer.pushModel( *m_model, position(), rotation(), dimensions(),
                         m_materialOverride.get() );
   }

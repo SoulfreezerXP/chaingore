@@ -10,6 +10,7 @@ namespace engine
 
   auto ParticleEmitter::draw( Renderer& ) const -> void
   {
-    // TODO: Submit live particle batches with previous/current tick states for instancing.
+    // TODO: Submit live particle batches with previous/current tick states for
+    // instancing.
   }
 }  // namespace engine

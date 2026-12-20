@@ -30,6 +30,7 @@ namespace engine
     auto run( GameInterface& game ) -> void;
     auto terminate() -> void;
     auto setPaused( bool paused ) -> void;
+
   private:
     friend class Platform;
 

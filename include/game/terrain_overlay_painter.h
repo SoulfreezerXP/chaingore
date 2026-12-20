@@ -19,8 +19,7 @@ namespace game
     // Paints one tile with a local blend mask. Use the previously returned
     // material for subsequent layers to preserve existing overlays.
     static auto paint( std::string id, engine::ModelEntity& tile,
-                       const engine::Material& material,
-                       std::size_t layerIndex,
+                       const engine::Material& material, std::size_t layerIndex,
                        std::shared_ptr< const engine::Texture > blendMask )
         -> std::shared_ptr< const engine::Material >;
 

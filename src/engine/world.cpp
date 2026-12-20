@@ -21,9 +21,7 @@ namespace engine
   auto World::update( double deltaTime ) -> void
   {
     if ( m_activeLevel != nullptr )
-    {
       m_activeLevel->update( deltaTime );
-    }
   }
 
   auto World::activeLevel() -> Level&

@@ -14,7 +14,8 @@ namespace game
   auto Player::setWalkSpeed( float speed ) -> void
   {
     if ( !std::isfinite( speed ) || speed < 0.0F )
-      throw std::invalid_argument( "Walk speed must be finite and non-negative" );
+      throw std::invalid_argument(
+          "Walk speed must be finite and non-negative" );
 
     m_walkSpeed = speed;
   }
@@ -22,7 +23,8 @@ namespace game
   auto Player::setWalkAcceleration( float acceleration ) -> void
   {
     if ( !std::isfinite( acceleration ) || acceleration < 0.0F )
-      throw std::invalid_argument( "Walk acceleration must be finite and non-negative" );
+      throw std::invalid_argument(
+          "Walk acceleration must be finite and non-negative" );
 
     m_walkAcceleration = acceleration;
   }
@@ -50,7 +52,7 @@ namespace game
     // independent of movement input, ready for gravity and jumping.
     const glm::vec2 horizontalVelocity{ currentVelocity.x, currentVelocity.z };
     const glm::vec2 targetVelocity{ direction.x * m_walkSpeed,
-                                   -direction.y * m_walkSpeed };
+                                    -direction.y * m_walkSpeed };
 
     const auto difference = targetVelocity - horizontalVelocity;
     const auto distance = glm::length( difference );
@@ -68,9 +70,10 @@ namespace game
     setAcceleration( currentAcceleration );
 
     // TODO: Add gravity, collision response and grounded jumping.
-    // TODO: Smoothly turn toward movement; select idle/walk clips and playback speed,
-    // then advance ModelEntity animation once per tick, independent of rendering.
-    // Exact integration for constant acceleration over this fixed tick.
+    // TODO: Smoothly turn toward movement; select idle/walk clips and playback
+    // speed, then advance ModelEntity animation once per tick, independent of
+    // rendering. Exact integration for constant acceleration over this fixed
+    // tick.
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
     setVelocity( currentVelocity + currentAcceleration * dt );
@@ -78,6 +81,7 @@ namespace game
 
   auto Player::draw( engine::Renderer& ) const -> void
   {
-    // TODO: Delegate model submission to ModelEntity; no gameplay or playback logic here.
+    // TODO: Delegate model submission to ModelEntity; no gameplay or playback
+    // logic here.
   }
 }  // namespace game
