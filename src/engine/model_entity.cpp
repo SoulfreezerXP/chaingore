@@ -4,7 +4,7 @@
 
 namespace engine
 {
-  ModelEntity::ModelEntity( const Model3D& model ) : m_model{ &model }
+  ModelEntity::ModelEntity( const Model& model ) : m_model{ &model }
   {
   }
 

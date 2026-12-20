@@ -28,6 +28,11 @@ set(SOURCES
   src/engine/decal_emitter.cpp
   src/engine/decal.cpp
   src/engine/model_entity.cpp
+  src/engine/mesh.cpp
+  src/engine/material.cpp
+  src/engine/bone.cpp
+  src/engine/animation.cpp
+  src/engine/model.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -45,6 +50,11 @@ set(HEADERS
   include/engine/decal_emitter.h
   include/engine/decal.h
   include/engine/model_entity.h
+  include/engine/mesh.h
+  include/engine/material.h
+  include/engine/bone.h
+  include/engine/animation.h
+  include/engine/model.h
   include/engine/event_queue.h
   include/engine/input_processor.h
   include/engine/game_interface.h

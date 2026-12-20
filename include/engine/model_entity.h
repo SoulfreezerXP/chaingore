@@ -4,18 +4,18 @@
 
 namespace engine
 {
-  class Model3D;
+  struct Model;
   class Renderer;
 
   class ModelEntity : public Entity
   {
   public:
-    explicit ModelEntity( const Model3D& model );
+    explicit ModelEntity( const Model& model );
 
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
-    const Model3D* m_model;
+    const Model* m_model;
   };
 }  // namespace engine
