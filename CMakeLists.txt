@@ -132,6 +132,10 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
 
 add_executable(asset_tests
   tests/model_loader_test.cpp
+  src/engine/entity.cpp
+  src/engine/model_entity.cpp
+  src/engine/renderer.cpp
+  src/game/terrain_overlay_painter.cpp
   src/engine/model_creator.cpp
   src/engine/model_loader.cpp
   src/engine/model.cpp

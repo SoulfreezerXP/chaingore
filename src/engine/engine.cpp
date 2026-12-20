@@ -40,6 +40,12 @@ namespace engine
     return *m_activeWorld;
   }
 
+  auto Engine::loadMaterial( std::string_view id )
+      -> std::shared_ptr< const Material >
+  {
+    return m_modelLoader.loadMaterial( id );
+  }
+
   auto Engine::loadModel( std::string_view id ) -> const Model&
   {
     for ( const auto& existing : m_models )

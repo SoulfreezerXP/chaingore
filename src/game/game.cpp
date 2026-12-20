@@ -9,6 +9,8 @@
 #include "engine/engine.h"
 #include "engine/event_queue.h"
 #include "engine/level.h"
+#include "engine/model_creator.h"
+#include "engine/model_entity.h"
 #include "engine/renderer.h"
 #include "engine/world.h"
 #include "game/player.h"
@@ -27,8 +29,24 @@ namespace game
     camera->setProjection( engine::Projection::Orthographic );
 
     // Terrain
-    // TODO: Compose terrain from native geometry/materials with matching
-    // collision.
+    constexpr int tileCount{ 100 };
+    constexpr glm::vec3 tileDimensions{ 1.0F, 0.1F, 1.0F };
+    const auto terrainMaterial = engine.loadMaterial( "terrain" );
+    const auto& tileModel = engine.createModel(
+        "terrain_tile", engine::ModelShape::Box, tileDimensions, terrainMaterial );
+
+    constexpr float origin = -static_cast< float >( tileCount ) * 0.5F;
+    for ( int z = 0; z < tileCount; ++z )
+    {
+      for ( int x = 0; x < tileCount; ++x )
+      {
+        auto tile = std::make_unique< engine::ModelEntity >( tileModel );
+        tile->setPosition( { origin + static_cast< float >( x ) + 0.5F,
+                             -tileDimensions.y * 0.5F,
+                             origin + static_cast< float >( z ) + 0.5F } );
+        level->add( std::move( tile ) );
+      }
+    }
 
     // Player
     auto player =

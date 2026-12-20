@@ -94,21 +94,24 @@ Actual player_triposr/model.json:
 ## Terrain material and texture density
 
 `materials/terrain/material.json` uses grass as the base layer and soil as
-the overlay. Both have shared 512 x 512 color and normal maps. The overlay
-starts with a shared 1 x 1 opaque black blend mask. Individual painted
-tiles will use their own mask through the existing material override.
+the overlay. Both have shared 512 x 512 color and normal maps. Both masks
+are initially null. Grass has blendWeight 1 and soil has blendWeight 0.
+The painter creates local 512 x 512 masks only for painted tiles and sets
+the painted layer's blendWeight to 1. The source material remains shared.
 
 Target tile size: 1 x 1 metre on the XZ plane, with UVs spanning 0..1 on
 the top face. The current surface texture density is 512 texels/metre
 in each direction. Keep color and normal maps aligned and preserve the
 physical scale of the texture motif. Other geometries must use appropriate
 UVs; pixel resolution alone does not determine the physical scale.
-The initial 100 x 100 metre terrain is planned as 10,000 instances of one
-shared tile model, not 10,000 texture copies. Mask resolution is independent
-of surface texture resolution.
+The initial 100 x 100 metre terrain consists of 10,000 instances of one
+shared box model, 1 x 0.1 x 1 metres, centred around the world origin.
+The top surface is at Y = 0. No texture copies are made per unpainted tile.
+Mask resolution is independent of surface texture resolution.
 
 Source and licensing notes: `textures/TERRAIN_CREDITS.md`.
-Terrain placement, painting and rendering are not yet implemented.
+Terrain placement and local mask assignment are implemented. Terrain-wide
+paintmap processing, GPU rendering and collision response remain pending.
 
 ## Layout and references
 

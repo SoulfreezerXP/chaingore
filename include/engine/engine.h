@@ -29,6 +29,8 @@ namespace engine
     auto activateWorld( std::size_t index ) -> void;
     auto activeWorld() -> World&;
 
+    auto loadMaterial( std::string_view id )
+        -> std::shared_ptr< const Material >;
     auto loadModel( std::string_view id ) -> const Model&;
     auto createModel( std::string_view id, ModelShape shape,
                       glm::vec3 dimensions,

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <glm/ext/vector_float3.hpp>
@@ -10,12 +11,15 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 #include "engine/material.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
 #include "engine/model_creator.h"
+#include "engine/model_entity.h"
 #include "engine/texture.h"
+#include "game/terrain_overlay_painter.h"
 
 namespace
 {
@@ -57,12 +61,27 @@ namespace
 
     const auto& base = material->m_layers.front();
     const auto& overlay = material->m_layers.back();
-    const auto& mask = overlay.m_blendMaskTexture;
-    if ( base.m_blendMaskTexture || !mask ||
-         mask->width() != 1 || mask->height() != 1 ||
-         mask->pixels().at( 0 ) != 0 || mask->pixels().at( 1 ) != 0 ||
-         mask->pixels().at( 2 ) != 0 || mask->pixels().at( 3 ) != 255 )
-      throw std::runtime_error( "Unexpected initial terrain blend mask" );
+    if ( base.m_blendMaskTexture || overlay.m_blendMaskTexture ||
+         base.m_blendWeight != 1.0F || overlay.m_blendWeight != 0.0F )
+      throw std::runtime_error( "Unexpected initial terrain blend state" );
+
+    const auto model = engine::ModelCreator::create(
+        "terrain_tile_test", engine::ModelShape::Box,
+        { 1.0F, 0.1F, 1.0F }, material );
+    engine::ModelEntity tile{ model };
+    std::vector< std::uint8_t > pixels( 512 * 512, 0 );
+    pixels.at( 1 ) = 128;
+    const auto painted = game::TerrainOverlayPainter::paint(
+        "painted_tile_test", tile, *material, 1, pixels );
+    const auto& paintedLayer = painted->m_layers.at( 1 );
+    const auto& mask = paintedLayer.m_blendMaskTexture;
+    if ( !mask || mask->width() != 512 || mask->height() != 512 ||
+         mask->pixels().at( 0 ) != 0 || mask->pixels().at( 4 ) != 128 ||
+         mask->pixels().at( 7 ) != 255 || paintedLayer.m_blendWeight != 1.0F ||
+         paintedLayer.m_colorTexture != overlay.m_colorTexture ||
+         paintedLayer.m_normalTexture != overlay.m_normalTexture ||
+         overlay.m_blendMaskTexture || overlay.m_blendWeight != 0.0F )
+      throw std::runtime_error( "Unexpected painted terrain material" );
   }
 
   auto verifyCreatedBox() -> void

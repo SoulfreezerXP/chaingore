@@ -22,9 +22,9 @@
     {
       "colorTexture": "/textures/soil-color.png",
       "normalTexture": "/textures/soil-normal.png",
-      "blendMaskTexture": "/textures/blend-black.png",
+      "blendMaskTexture": null,
       "normalScale": 1,
-      "blendWeight": 1
+      "blendWeight": 0
     }
   ]
 }
