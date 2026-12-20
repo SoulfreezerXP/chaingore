@@ -20,12 +20,6 @@ namespace game
     // World and Level
     auto world = std::make_unique< engine::World >();
     auto level = std::make_unique< engine::Level >();
-    auto& activeWorld = *world;
-    auto& activeLevel = *level;
-    engine.add( std::move( world ) );
-    engine.setActiveWorld( activeWorld );
-    activeWorld.add( std::move( level ) );
-    activeWorld.setActiveLevel( activeLevel );
 
     // Player
     auto player = std::make_unique< Player >(
@@ -33,7 +27,14 @@ namespace game
     player->setWalkSpeed( 4.0F );
     player->setMass( 80.0F );
     m_player = player.get();
-    activeLevel.add( std::move( player ) );
+    level->add( std::move( player ) );
+
+    // Register and activate
+    world->setActiveLevel( *level );
+    world->add( std::move( level ) );
+
+    engine.setActiveWorld( *world );
+    engine.add( std::move( world ) );
   }
 
   auto Game::update( double, engine::EventQueue& eventQueue ) -> void
