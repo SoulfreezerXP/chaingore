@@ -114,6 +114,8 @@ namespace engine
       {
         m_activeWorld->update( deltaTime );
       }
+      // TODO: Publish fixed-tick presentation snapshots to the renderer so
+      // interpolation also works when several simulation ticks precede one frame.
       m_accumulator -= tickTime;
     }
 
@@ -123,6 +125,8 @@ namespace engine
       return false;
     }
 
+    // TODO: Submit and render once per display frame, independently of ticks,
+    // with interpolation alpha = m_accumulator / tickTime.
     return true;
   }
 

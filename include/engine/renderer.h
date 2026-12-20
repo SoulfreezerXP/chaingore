@@ -14,6 +14,33 @@ namespace engine
   struct Material;
   struct Model;
 
+  // TODO: Implement the rendering backend without coupling simulation to GPU state.
+  // Keep the following requirements in the renderer design:
+  //
+  // Frame interpolation: retain previous/current fixed-tick presentation snapshots;
+  // interpolate transforms (linear position/scale, shortest-path rotation) using
+  // the engine's frame alpha. Never advance simulation during rendering.
+  // Use stable instance IDs (EntityId plus sub-instance identity where needed),
+  // not object addresses. Define tick boundaries, initialize new instances from
+  // their current state, reset history on teleports/world switches, and retire
+  // removed instances from history. Culling is not an entity removal.
+  //
+  // Animation: support skeletal skinning, interpolated poses and smooth clip
+  // crossfades. Decide ownership of playback/blending before implementation:
+  // gameplay-relevant animation state must not depend on rendering; the renderer
+  // handles presentation interpolation and GPU skinning.
+  //
+  // Shading: vertex colors, material colors, texture layers, normal maps, masks,
+  // lighting and alpha modes (opaque, mask, blend); preserve transparent ordering.
+  //
+  // Texture atlas: pack small images into subregions of 2D array texture layers
+  // (sampler2DArray), with region UVs/layer indices, padding and safe mipmaps.
+  // Reduce texture bindings by batching compatible formats and sampling states.
+  //
+  // Instancing and GPU cache: group compatible mesh/material/pass submissions;
+  // reuse resident vertex/index buffers, textures and material data. Upload only
+  // new/changed resources, release unused GPU resources safely, and measure draw
+  // calls, bindings, uploads and memory. Keep CPU asset preloading a separate task.
   class Renderer
   {
   public:

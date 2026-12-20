@@ -11,6 +11,8 @@ namespace engine
 
   auto ComponentDestructible::destroy( const CollisionShape& ) -> bool
   {
+    // TODO: Identify and detach hit components; keep visible geometry and
+    // collision shapes consistent while unaffected components survive.
     return false;
   }
 }  // namespace engine

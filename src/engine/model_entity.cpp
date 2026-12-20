@@ -19,10 +19,14 @@ namespace engine
 
   auto ModelEntity::update( double ) -> void
   {
+    // TODO: Decide per-instance animation playback and pose state ownership.
+    // Shared Model data stays immutable; renderer handles visual presentation.
   }
 
   auto ModelEntity::draw( Renderer& renderer ) const -> void
   {
+    // TODO: Extend submission with stable instance identity and pose information
+    // so the renderer can interpolate and instance compatible models.
     renderer.pushModel( *m_model, position(), rotation(), dimensions(),
                         m_materialOverride.get() );
   }

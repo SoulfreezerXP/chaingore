@@ -21,8 +21,10 @@ namespace game
     auto level = std::make_unique< engine::Level >();
 
     // Camera
+    // TODO: Configure the level camera for the isometric view and player tracking.
 
     // Terrain
+    // TODO: Compose terrain from native geometry/materials with matching collision.
 
     // Player
     auto player = std::make_unique< Player >(
@@ -34,8 +36,10 @@ namespace game
     level->add( std::move( player ) );
 
     // House
+    // TODO: Compose reusable wall/house parts with matching destruction geometry.
 
     // Tree
+    // TODO: Add reusable tree models and their intended destruction behavior.
 
     // World
     auto world = std::make_unique< engine::World >();
@@ -87,6 +91,7 @@ namespace game
 
   auto Game::draw( engine::Renderer& ) -> void
   {
+    // TODO: Submit game-specific UI/overlays; world rendering stays in the engine.
   }
 
   auto Game::terminate() -> void

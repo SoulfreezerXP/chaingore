@@ -36,6 +36,8 @@ namespace engine
       return false;
     }
 
+    // TODO: Activate replacement parts' collision and physical behavior along
+    // with visibility; their lifetime must remain explicit.
     m_destroyed = true;
     setVisible( false );
 

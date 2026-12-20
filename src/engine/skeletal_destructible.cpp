@@ -11,6 +11,8 @@ namespace engine
 
   auto SkeletalDestructible::destroy( const CollisionShape& ) -> bool
   {
+    // TODO: Resolve the hit to skeletal parts, detach affected geometry and
+    // collision, and preserve the surviving skeleton's animation.
     return false;
   }
 }  // namespace engine

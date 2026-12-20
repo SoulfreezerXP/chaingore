@@ -28,6 +28,8 @@ namespace game
     layer.m_blendMaskTexture = std::move( blendMask );
     layer.m_blendWeight = 1.0F;
 
+    // TODO: Define mask generation and GPU invalidation for local painting.
+    // Shared source materials/textures must remain unchanged.
     tile.setMaterialOverride( paintedMaterial );
     return paintedMaterial;
   }

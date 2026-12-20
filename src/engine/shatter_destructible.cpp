@@ -16,6 +16,8 @@ namespace engine
       return false;
     }
 
+    // TODO: Spawn fragments with matching collision and physical motion;
+    // hiding the original is only the initial destruction state.
     m_destroyed = true;
     setVisible( false );
     return true;
