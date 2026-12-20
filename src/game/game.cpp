@@ -17,8 +17,7 @@ namespace game
   {
     m_engine = &engine;
 
-    // World and Level
-    auto world = std::make_unique< engine::World >();
+    // Level
     auto level = std::make_unique< engine::Level >();
 
     // Player
@@ -29,10 +28,12 @@ namespace game
     m_player = player.get();
     level->add( std::move( player ) );
 
-    // Register and activate
+    // World
+    auto world = std::make_unique< engine::World >();
     world->setActiveLevel( *level );
     world->add( std::move( level ) );
 
+    // Engine
     engine.setActiveWorld( *world );
     engine.add( std::move( world ) );
   }
