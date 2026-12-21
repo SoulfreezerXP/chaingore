@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "tree_material_0",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.8,
+  "layers": [
+    {
+      "colorTexture": "/textures/tree_image_0_color.png",
+      "normalTexture": "/textures/tree_image_1_normal.png",
+      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "repeat",
+      "normalScale": 1,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

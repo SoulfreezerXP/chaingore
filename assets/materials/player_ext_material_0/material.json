@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "player_ext_material_0",
+  "color": [
+    0.7990983128547668,
+    0.40197819471359253,
+    0.042311523109674454,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.5,
+  "layers": [
+    {
+      "colorTexture": null,
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 1.0,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

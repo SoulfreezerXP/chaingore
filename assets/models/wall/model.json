@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "wall",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/wall_material_0/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "collisionShapes": []
+}

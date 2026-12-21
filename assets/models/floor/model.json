@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "floor",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/floor_material_0/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "collisionShapes": []
+}
