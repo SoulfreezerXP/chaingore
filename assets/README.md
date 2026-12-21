@@ -115,6 +115,20 @@ Placement and experimental mask assignment are implemented. GPU
 rendering, cross-tile painting, streaming and collision response remain
 pending.
 
+## Experimental farmhouse
+
+The house is assembled from generated box models in the game layer, with
+independent wall, floor, roof and chimney entities. The 12 x 12 metre layout
+is based on the previous farmhouse on develop (7cc7cc3). Existing PNGs
+from that revision's assets/shared_textures are reused unchanged, including
+the two original roof panels and masonry for the chimney. Wall materials
+share the same textures; each wall span sets its own surface UV scale.
+The wall repeat density assumes one texture period per metre as a first
+visual test. Box end faces use the same material scale.
+
+Roof visibility, gable infills, furniture/tree imports, smoke, collision
+response and destruction are not implemented by this scene.
+
 ## Layout and references
 
 ```text

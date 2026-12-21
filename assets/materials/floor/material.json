@@ -1,0 +1,33 @@
+{
+  "id": "floor",
+  "version": 1,
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.8,
+  "layers": [
+    {
+      "colorTexture": "/textures/floor-color.png",
+      "normalTexture": "/textures/floor-normal.png",
+      "surfaceUvScale": [
+        12,
+        12
+      ],
+      "surfaceWrap": "repeat",
+      "normalScale": 1,
+      "blendMaskTexture": null,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

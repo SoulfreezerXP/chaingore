@@ -71,6 +71,72 @@ namespace game
       return std::make_shared< const engine::Texture >(
           std::move( id ), size, size, std::move( pixels ) );
     }
+
+    auto addHouse( engine::Engine& engine, engine::Level& level,
+                   glm::vec3 center ) -> void
+    {
+      const auto wallMaterial = engine.loadMaterial( "wall" );
+
+      // All house pieces are ordinary, independent model entities.
+      const auto addPiece = [ & ]( const std::string& id, glm::vec3 position,
+                                    glm::vec3 size, glm::vec3 rotation,
+                                    const std::shared_ptr< const engine::Material >&
+                                        material ) -> void
+      {
+        const auto model = engine.createModel(
+            id, engine::ModelShape::Box, size, material );
+        auto entity = std::make_shared< engine::ModelEntity >( model );
+        entity->setPosition( center + position );
+        entity->setRotation( rotation );
+        level.add( std::move( entity ) );
+      };
+
+      constexpr float wallHeight{ 2.8F };
+      constexpr float wallThickness{ 0.34F };
+      const auto addWall = [ & ]( const std::string& id, float length,
+                                   glm::vec3 position, float angle ) -> void
+      {
+        auto material = std::make_shared< engine::Material >(
+            id + "_material", *wallMaterial );
+        material->m_layers.at( 0 ).m_surfaceUvScale = { length, wallHeight };
+        addPiece( id, position, { length, wallHeight, wallThickness },
+                  { 0.0F, angle, 0.0F }, material );
+      };
+
+      addPiece( "house_floor", { 0.0F, 0.015F, 0.0F },
+                { 12.0F, 0.03F, 12.0F }, glm::vec3{ 0.0F },
+                engine.loadMaterial( "floor" ) );
+
+      constexpr float quarterTurn{ 1.57079632679F };
+      // Exterior walls with a two-metre entrance on the south side.
+      addWall( "house_wall_west", 12.0F, { -6.0F, 1.4F, 0.0F }, quarterTurn );
+      addWall( "house_wall_east", 12.0F, { 6.0F, 1.4F, 0.0F }, quarterTurn );
+      addWall( "house_wall_north", 12.0F, { 0.0F, 1.4F, 6.0F }, 0.0F );
+      addWall( "house_wall_south_left", 5.0F, { -3.5F, 1.4F, -6.0F }, 0.0F );
+      addWall( "house_wall_south_right", 5.0F, { 3.5F, 1.4F, -6.0F }, 0.0F );
+
+      // Interior partitions with door openings.
+      addWall( "house_partition_left", 4.0F, { -4.0F, 1.4F, 0.0F }, 0.0F );
+      addWall( "house_partition_right", 6.0F, { 3.0F, 1.4F, 0.0F }, 0.0F );
+      addWall( "house_partition_front", 2.0F, { 0.0F, 1.4F, 1.0F },
+               quarterTurn );
+      addWall( "house_partition_back", 2.0F, { 0.0F, 1.4F, 5.0F },
+               quarterTurn );
+
+      // Separate pitched roof panels; gable infills and roof visibility
+      // are intentionally deferred.
+      addPiece( "house_roof_front", { 0.0F, 3.95F, -3.1F },
+                { 12.7F, 0.20F, 6.65F }, { -0.37F, 0.0F, 0.0F },
+                engine.loadMaterial( "roof_front" ) );
+      addPiece( "house_roof_back", { 0.0F, 3.95F, 3.1F },
+                { 12.7F, 0.20F, 6.65F }, { 0.37F, 0.0F, 0.0F },
+                engine.loadMaterial( "roof_back" ) );
+
+      // Independent chimney entity for a future smoke emitter.
+      addPiece( "house_chimney", { 3.0F, 4.81F, 2.0F },
+                { 0.88F, 2.5F, 0.90F }, glm::vec3{ 0.0F },
+                engine.loadMaterial( "chimney" ) );
+    }
   }  // namespace
 
   auto Game::initialize( engine::Engine& engine ) -> void
@@ -137,11 +203,11 @@ namespace game
     level->setActiveCamera( camera );
 
     // House
-    // TODO: Compose reusable wall/house parts with matching destruction
-    // geometry.
+    addHouse( engine, *level, { 169.0F, 0.0F, 160.0F } );
 
-    // Tree
-    // TODO: Add reusable tree models and their intended destruction behavior.
+    // Furniture and trees
+    // TODO: Import bed, couch, cabinet, table, stool and tree using the
+    // external asset compiler before placing them here.
 
     // World
     auto world = std::make_unique< engine::World >();
