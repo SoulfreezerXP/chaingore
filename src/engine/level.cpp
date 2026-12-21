@@ -1,6 +1,7 @@
 #include "engine/level.h"
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 #include "engine/entity.h"
@@ -9,6 +10,9 @@ namespace engine
 {
   auto Level::add( std::unique_ptr< Entity > entity ) -> void
   {
+    if ( !entity )
+      throw std::invalid_argument( "Level requires a non-null entity" );
+
     m_entities.push_back( std::move( entity ) );
   }
 

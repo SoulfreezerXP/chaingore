@@ -1,6 +1,6 @@
 #include "engine/event_queue.h"
 
-#include <cassert>
+#include <stdexcept>
 
 namespace engine
 {
@@ -22,7 +22,8 @@ namespace engine
 
   auto EventQueue::swapQueues() -> void
   {
-    assert( m_current.empty() );
+    if ( !m_current.empty() )
+      throw std::logic_error( "Current event queue must be empty before swapping" );
 
     m_current.swap( m_pending );
   }

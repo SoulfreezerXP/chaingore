@@ -30,10 +30,18 @@ namespace engine
   auto World::draw( Renderer& renderer ) const -> void
   {
     if ( m_activeLevelIndex )
-      m_levels.at( *m_activeLevelIndex ).draw( renderer );
+      activeLevel().draw( renderer );
   }
 
   auto World::activeLevel() -> Level&
+  {
+    if ( !m_activeLevelIndex )
+      throw std::logic_error( "No active level" );
+
+    return m_levels.at( *m_activeLevelIndex );
+  }
+
+  auto World::activeLevel() const -> const Level&
   {
     if ( !m_activeLevelIndex )
       throw std::logic_error( "No active level" );

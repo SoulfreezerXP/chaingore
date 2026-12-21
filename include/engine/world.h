@@ -16,6 +16,7 @@ namespace engine
     auto add( Level level ) -> void;
     auto activateLevel( std::size_t index ) -> void;
     auto activeLevel() -> Level&;
+    auto activeLevel() const -> const Level&;
     auto update( double deltaTime ) -> void;
     auto draw( Renderer& renderer ) const -> void;
 

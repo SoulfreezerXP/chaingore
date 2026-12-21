@@ -421,7 +421,8 @@ namespace game
     m_world.update( deltaTime );
   }
 
-  auto Game::draw( engine::Engine&, engine::Renderer& renderer ) -> void
+  auto Game::draw( const engine::Engine&, engine::Renderer& renderer ) const
+      -> void
   {
     m_world.draw( renderer );
   }

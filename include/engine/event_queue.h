@@ -45,6 +45,7 @@ namespace engine
   public:
     auto push( Event event ) -> void;
     auto pop( Event& event ) -> bool;
+    // The current queue must be fully consumed before swapping.
     auto swapQueues() -> void;
 
   private:
