@@ -33,6 +33,15 @@ namespace engine
   public:
     virtual ~Renderer();
 
+    // Called once before each fixed simulation tick. Prepare submissions.
+    virtual auto beginTick() -> void = 0;
+    // Called after the tick's draw submissions. Finalize them for rendering.
+    virtual auto endTick() -> void = 0;
+    // Render the last completed submissions at the given interpolation
+    // factor (0 = previous tick, 1 = current tick). May be called repeatedly
+    // between ticks or before the first tick. Do not advance simulation.
+    virtual auto render( double alpha ) -> void = 0;
+
     virtual auto pushBox( glm::vec3 position, glm::vec3 rotation,
                           glm::vec3 dimensions, glm::vec3 color ) -> void = 0;
     virtual auto pushLight( const Light& light ) -> void = 0;

@@ -16,6 +16,7 @@
 #include "engine/model.h"
 #include "engine/model_creator.h"
 #include "engine/platform/platform.h"
+#include "engine/renderer.h"
 #include "engine/world.h"
 
 namespace engine
@@ -78,11 +79,13 @@ namespace engine
     return model;
   }
 
-  auto Engine::run( std::unique_ptr< GameInterface > game ) -> void
+  auto Engine::run( std::unique_ptr< GameInterface > game,
+                    std::unique_ptr< Renderer > renderer ) -> void
   {
     if ( !game )
       throw std::invalid_argument( "Game is required" );
     m_game = std::move( game );
+    m_renderer = std::move( renderer );
     m_terminationRequested = false;
     m_paused = false;
     m_previousTime = -1.0;
@@ -144,11 +147,18 @@ namespace engine
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
 
+      if ( m_renderer )
+        m_renderer->beginTick();
+
       const auto deltaTime = tickTime / 1000.0;
       m_game->update( *this, deltaTime, m_eventQueue );
 
-      if ( !m_terminationRequested && m_activeWorldIndex )
-        activeWorld().update( deltaTime );
+      if ( m_renderer )
+      {
+        if ( !m_terminationRequested )
+          m_game->draw( *this, *m_renderer );
+        m_renderer->endTick();
+      }
 
       m_accumulator -= tickTime;
     }
@@ -159,20 +169,16 @@ namespace engine
       return false;
     }
 
-    // TODO: Call draw with the concrete renderer and frame interpolation alpha.
+    if ( m_renderer )
+      m_renderer->render( m_accumulator / tickTime );
+
     return true;
-  }
-
-  auto Engine::draw( Renderer& renderer ) -> void
-  {
-    if ( m_activeWorldIndex )
-      activeWorld().draw( renderer );
-
-    m_game->draw( renderer );
   }
 
   auto Engine::shutdown() -> void
   {
+    m_renderer.reset();
+
     if ( m_game != nullptr )
     {
       m_game->terminate();

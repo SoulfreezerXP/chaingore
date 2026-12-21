@@ -39,7 +39,9 @@ namespace engine
                       std::shared_ptr< const Material > material )
         -> std::shared_ptr< const Model >;
 
-    auto run( std::unique_ptr< GameInterface > game ) -> void;
+    // A null renderer permits simulation-only execution.
+    auto run( std::unique_ptr< GameInterface > game,
+              std::unique_ptr< Renderer > renderer ) -> void;
     auto terminate() -> void;
     auto setPaused( bool paused ) -> void;
 
@@ -47,7 +49,6 @@ namespace engine
     friend class Platform;
 
     auto loop( double time ) -> bool;
-    auto draw( Renderer& renderer ) -> void;
     auto shutdown() -> void;
 
     ModelLoader m_modelLoader;
@@ -55,6 +56,7 @@ namespace engine
     std::vector< std::unique_ptr< World > > m_worlds;
     std::optional< std::size_t > m_activeWorldIndex;
     std::unique_ptr< GameInterface > m_game;
+    std::unique_ptr< Renderer > m_renderer;
     InputQueue m_inputQueue;
     InputProcessor m_inputProcessor;
     EventQueue m_eventQueue;

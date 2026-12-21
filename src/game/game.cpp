@@ -275,7 +275,7 @@ namespace game
     engine.activateWorld( 0 );
   }
 
-  auto Game::update( engine::Engine& engine, double,
+  auto Game::update( engine::Engine& engine, double deltaTime,
                      engine::EventQueue& eventQueue ) -> void
   {
     engine::Event event{};
@@ -285,7 +285,10 @@ namespace game
       const bool pressed = event.m_action == engine::KeyAction::Pressed;
 
       if ( event.m_key == engine::Key::Escape && pressed )
+      {
         engine.terminate();
+        return;
+      }
       else if ( event.m_key == engine::Key::ReleaseAll )
         m_playerMovement = glm::vec2{ 0.0F };
       else if ( event.m_key == engine::Key::Left )
@@ -306,12 +309,15 @@ namespace game
         player->setWalkDirection(
             camera->screenToGroundDirection( m_playerMovement ) );
     }
+
+    engine.activeWorld().update( deltaTime );
   }
 
-  auto Game::draw( engine::Renderer& ) -> void
+  auto Game::draw( engine::Engine& engine, engine::Renderer& renderer ) -> void
   {
-    // TODO: Submit game-specific UI/overlays; world rendering stays in the
-    // engine.
+    engine.activeWorld().draw( renderer );
+
+    // TODO: Submit game-specific UI/overlays.
   }
 
   auto Game::terminate() -> void

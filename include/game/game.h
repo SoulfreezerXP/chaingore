@@ -18,7 +18,8 @@ namespace game
     auto update( engine::Engine& engine, double deltaTime,
                  engine::EventQueue& eventQueue )
         -> void override;
-    auto draw( engine::Renderer& renderer ) -> void override;
+    auto draw( engine::Engine& engine, engine::Renderer& renderer )
+        -> void override;
     auto terminate() -> void override;
 
   private:

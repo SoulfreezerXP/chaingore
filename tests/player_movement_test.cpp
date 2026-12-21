@@ -25,6 +25,10 @@ namespace
   class SubmissionRecorder final : public engine::Renderer
   {
   public:
+    auto beginTick() -> void override {}
+    auto endTick() -> void override {}
+    auto render( double ) -> void override {}
+
     auto pushBox( glm::vec3, glm::vec3, glm::vec3, glm::vec3 ) -> void override
     {
       ++m_boxes;
