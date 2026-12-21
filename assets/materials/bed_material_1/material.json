@@ -13,11 +13,11 @@
   "roughness": 1,
   "layers": [
     {
-      "colorTexture": null,
-      "normalTexture": null,
+      "colorTexture": "/textures/bed-top-color.png",
+      "normalTexture": "/textures/bed-top-normal.png",
       "blendMaskTexture": null,
-      "normalScale": 1.0,
-      "blendWeight": 1.0
+      "normalScale": 0.75,
+      "blendWeight": 1
     }
   ]
 }

@@ -13,11 +13,11 @@
   "roughness": 1,
   "layers": [
     {
-      "colorTexture": null,
-      "normalTexture": null,
+      "colorTexture": "/textures/couch-arm-side-color.png",
+      "normalTexture": "/textures/couch-arm-side-normal.png",
       "blendMaskTexture": null,
-      "normalScale": 1.0,
-      "blendWeight": 1.0
+      "normalScale": 0.75,
+      "blendWeight": 1
     }
   ]
 }

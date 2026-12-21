@@ -13,11 +13,11 @@
   "roughness": 1,
   "layers": [
     {
-      "colorTexture": null,
-      "normalTexture": null,
+      "colorTexture": "/textures/wood-color.png",
+      "normalTexture": "/textures/wood-normal.png",
       "blendMaskTexture": null,
-      "normalScale": 1.0,
-      "blendWeight": 1.0
+      "normalScale": 1,
+      "blendWeight": 1
     }
   ]
 }

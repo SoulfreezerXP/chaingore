@@ -10,14 +10,14 @@
   "alphaMode": 0,
   "alphaCutoff": 0.5,
   "specularStrength": 0.1,
-  "roughness": 1.0,
+  "roughness": 1,
   "layers": [
     {
-      "colorTexture": null,
-      "normalTexture": null,
+      "colorTexture": "/textures/bark-color.png",
+      "normalTexture": "/textures/bark-normal.png",
       "blendMaskTexture": null,
-      "normalScale": 1.0,
-      "blendWeight": 1.0
+      "normalScale": 1,
+      "blendWeight": 1
     }
   ]
 }
