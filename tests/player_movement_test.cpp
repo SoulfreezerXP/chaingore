@@ -26,6 +26,7 @@
 #include "engine/renderer.h"
 #include "engine/spatial_bounds.h"
 #include "engine/spatial_grid.h"
+#include "engine/trigger_event.h"
 #include "engine/world.h"
 #include "game/player.h"
 
@@ -95,6 +96,90 @@ namespace
   private:
     int m_updates{};
   };
+
+  class TriggerProbe final : public engine::Entity
+  {
+  public:
+    auto sendOnUpdate( engine::Entity& target, engine::TriggerReason reason )
+        -> void
+    {
+      m_updateTarget = &target;
+      m_reason = reason;
+      setUpdateMode( engine::UpdateMode::Always );
+    }
+
+    auto replyTo( engine::Entity& target ) -> void
+    {
+      m_replyTarget = &target;
+    }
+
+    auto update( double ) -> void override
+    {
+      if ( auto* target = std::exchange( m_updateTarget, nullptr ) )
+        trigger( *target, m_reason );
+    }
+
+    auto draw( engine::Renderer& ) const -> void override {}
+
+    auto onTrigger( const std::vector< engine::TriggerEvent >& events )
+        -> void override
+    {
+      ++m_calls;
+      m_events = events;
+      if ( auto* target = std::exchange( m_replyTarget, nullptr ) )
+        trigger( *target, engine::TriggerReason::Signal );
+    }
+
+    [[nodiscard]] auto calls() const -> int { return m_calls; }
+    [[nodiscard]] auto events() const
+        -> const std::vector< engine::TriggerEvent >&
+    {
+      return m_events;
+    }
+
+  private:
+    engine::Entity* m_updateTarget{};
+    engine::Entity* m_replyTarget{};
+    engine::TriggerReason m_reason{ engine::TriggerReason::Signal };
+    int m_calls{};
+    std::vector< engine::TriggerEvent > m_events;
+  };
+
+  auto verifyTriggerQueue() -> void
+  {
+    engine::Level level;
+    auto receiver = std::make_shared< TriggerProbe >();
+    auto contact = std::make_shared< TriggerProbe >();
+    auto mage = std::make_shared< TriggerProbe >();
+    receiver->setVisible( false );
+    level.add( receiver );
+    level.add( contact );
+    level.add( mage );
+
+    contact->sendOnUpdate( *receiver, engine::TriggerReason::Contact );
+    mage->sendOnUpdate( *receiver, engine::TriggerReason::Signal );
+    receiver->replyTo( *contact );
+
+    level.update( 0.02 );
+    const auto& events = receiver->events();
+    if ( receiver->calls() != 1 || events.size() != 2 ||
+         events[ 0 ].m_source != contact.get() ||
+         events[ 0 ].m_reason != engine::TriggerReason::Contact ||
+         events[ 1 ].m_source != mage.get() ||
+         events[ 1 ].m_reason != engine::TriggerReason::Signal ||
+         contact->calls() != 0 || mage->calls() != 0 )
+      throw std::runtime_error( "Trigger batch or tick isolation failed" );
+
+    level.update( 0.02 );
+    if ( receiver->calls() != 1 || contact->calls() != 1 ||
+         contact->events().size() != 1 ||
+         contact->events().front().m_source != receiver.get() )
+      throw std::runtime_error( "Deferred trigger was not delivered next tick" );
+
+    level.update( 0.02 );
+    if ( receiver->calls() != 1 || contact->calls() != 1 || mage->calls() != 0 )
+      throw std::runtime_error( "Trigger was delivered more than once" );
+  }
 
   auto verifySpatialGrid() -> void
   {
@@ -411,6 +496,7 @@ auto main() -> int
   try
   {
     verifyMovement();
+    verifyTriggerQueue();
     verifySpatialGrid();
     verifyCollisionSweep();
     verifyRegistry();

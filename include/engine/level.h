@@ -7,6 +7,8 @@
 #include "engine/collision_handler.h"
 #include "engine/entity.h"
 #include "engine/spatial_grid.h"
+#include "engine/trigger_event.h"
+#include "engine/trigger_queue.h"
 
 namespace engine
 {
@@ -29,6 +31,8 @@ namespace engine
     // Set to the actual viewport aspect ratio before culling.
     auto setAspectRatio( float aspectRatio ) -> void;
     [[nodiscard]] auto collisionHandler() const -> const CollisionHandler&;
+    auto trigger( const Entity& source, Entity& target, TriggerReason reason )
+        -> void;
     auto update( double deltaTime ) -> void;
     auto draw( Renderer& renderer ) const -> void;
 
@@ -46,6 +50,7 @@ namespace engine
     SpatialGrid m_entityRegistry;
     CollisionHandler m_collisionHandler{ m_entityRegistry };
     SpatialGrid m_lightRegistry;
+    TriggerQueue m_triggerQueue;
     std::map< EntityId, Entity* > m_alwaysUpdate;
     float m_aspectRatio{ 1.0F };
   };

@@ -18,6 +18,7 @@
 #include "engine/entity.h"
 #include "engine/light.h"
 #include "engine/spatial_bounds.h"
+#include "engine/trigger_event.h"
 
 namespace engine
 {
@@ -200,6 +201,15 @@ namespace engine
     return entities;
   }
 
+  auto Level::trigger( const Entity& source, Entity& target,
+                       TriggerReason reason ) -> void
+  {
+    if ( source.m_level != this || target.m_level != this )
+      throw std::invalid_argument( "Trigger entities must belong to this level" );
+
+    m_triggerQueue.push( source, target, reason );
+  }
+
   auto Level::update( double deltaTime ) -> void
   {
     const auto entities = collectUpdateEntities();
@@ -209,6 +219,9 @@ namespace engine
     // Follow the updated target, regardless of entity insertion order.
     if ( const auto camera = m_activeCamera.lock() )
       camera->update( deltaTime );
+
+    // All updates are complete. Events emitted by callbacks wait one tick.
+    m_triggerQueue.dispatch();
   }
 
   auto Level::draw( Renderer& renderer ) const -> void

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "engine/spatial_bounds.h"
+#include "engine/trigger_event.h"
 
 namespace engine
 {
@@ -70,6 +71,11 @@ namespace engine
     // open. Reset on spawn/teleport.
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( Renderer& renderer ) const -> void = 0;
+
+    // Queue a signal or contact for another entity in this level.
+    auto trigger( Entity& target, TriggerReason reason ) const -> void;
+    // Called at most once per tick with all pending events for this entity.
+    virtual auto onTrigger( const std::vector< TriggerEvent >& events ) -> void;
 
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
