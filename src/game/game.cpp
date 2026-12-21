@@ -91,7 +91,7 @@ namespace game
 
     // One unpainted variant and four reusable painted materials.
     // Share all surface textures; only the blend masks differ.
-    std::mt19937 random{ 42U };
+    std::mt19937 random{ std::random_device{}() };
     std::array< std::shared_ptr< const engine::Material >, 5 > variants{};
     for ( std::size_t i = 1; i < variants.size(); ++i )
     {

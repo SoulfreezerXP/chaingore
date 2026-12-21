@@ -105,7 +105,7 @@ Blend masks use [1, 1] and clampToEdge, yielding 16 texels/metre.
 
 Game initialization creates four reusable 512 x 512 RGBA8 soil masks
 (4 MiB total CPU pixel data), and randomly selects one of their material
-overrides or the unpainted base material per tile using a fixed seed.
+overrides or the unpainted base material per tile at startup.
 The masks fade to zero before the tile borders. All variants share the
 same color and normal maps. The 32 metre size and patch generation are
 experimental, not a final terrain design.
