@@ -1,6 +1,5 @@
 #include "engine/engine.h"
 
-#include <cstddef>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -17,7 +16,6 @@
 #include "engine/model_creator.h"
 #include "engine/platform/platform.h"
 #include "engine/renderer.h"
-#include "engine/world.h"
 
 namespace engine
 {
@@ -27,25 +25,6 @@ namespace engine
   }
 
   Engine::~Engine() = default;
-
-  auto Engine::add( std::unique_ptr< World > world ) -> void
-  {
-    m_worlds.push_back( std::move( world ) );
-  }
-
-  auto Engine::activateWorld( std::size_t index ) -> void
-  {
-    if ( index >= m_worlds.size() )
-      throw std::out_of_range( "Invalid world index" );
-    m_activeWorldIndex = index;
-  }
-
-  auto Engine::activeWorld() -> World&
-  {
-    if ( !m_activeWorldIndex )
-      throw std::logic_error( "No active world" );
-    return *m_worlds.at( *m_activeWorldIndex );
-  }
 
   auto Engine::viewportDimensions() const -> glm::vec2
   {
@@ -190,8 +169,6 @@ namespace engine
       m_game.reset();
     }
 
-    m_activeWorldIndex.reset();
-    m_worlds.clear();
     m_models.clear();
 
     Platform::terminate();

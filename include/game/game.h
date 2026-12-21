@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "engine/game_interface.h"
+#include "engine/world.h"
 
 namespace game
 {
@@ -23,6 +24,8 @@ namespace game
     auto terminate() -> void override;
 
   private:
+    engine::World m_world;
+
     // Player
     std::weak_ptr< Player > m_player;
     glm::vec2 m_playerMovement{ 0.0F };

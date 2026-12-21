@@ -264,15 +264,8 @@ namespace game
     }
 
     // World
-    auto world = std::make_unique< engine::World >();
-    world->add( std::move( level ) );
-    world->activateLevel( 0 );
-
-    // Engine
-    engine.add( std::move( world ) );
-
-    // Activation
-    engine.activateWorld( 0 );
+    m_world.add( std::move( level ) );
+    m_world.activateLevel( 0 );
   }
 
   auto Game::update( engine::Engine& engine, double deltaTime,
@@ -304,20 +297,18 @@ namespace game
     // Player
     if ( const auto player = m_player.lock() )
     {
-      const auto camera = engine.activeWorld().activeLevel().activeCamera();
+      const auto camera = m_world.activeLevel().activeCamera();
       if ( camera )
         player->setWalkDirection(
             camera->screenToGroundDirection( m_playerMovement ) );
     }
 
-    engine.activeWorld().update( deltaTime );
+    m_world.update( deltaTime );
   }
 
-  auto Game::draw( engine::Engine& engine, engine::Renderer& renderer ) -> void
+  auto Game::draw( engine::Engine&, engine::Renderer& renderer ) -> void
   {
-    engine.activeWorld().draw( renderer );
-
-    // TODO: Submit game-specific UI/overlays.
+    m_world.draw( renderer );
   }
 
   auto Game::terminate() -> void

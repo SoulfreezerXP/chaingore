@@ -1,11 +1,9 @@
 #pragma once
 
-#include <cstddef>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -14,7 +12,6 @@
 #include "engine/model.h"
 #include "engine/model_creator.h"
 #include "engine/model_loader.h"
-#include "engine/world.h"
 
 namespace engine
 {
@@ -27,10 +24,6 @@ namespace engine
   public:
     explicit Engine( std::filesystem::path assetRoot );
     ~Engine();
-
-    auto add( std::unique_ptr< World > world ) -> void;
-    auto activateWorld( std::size_t index ) -> void;
-    auto activeWorld() -> World&;
 
     // Logical viewport size; zero if the drawing area is unavailable.
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2;
@@ -57,8 +50,6 @@ namespace engine
 
     ModelLoader m_modelLoader;
     std::vector< std::shared_ptr< const Model > > m_models;
-    std::vector< std::unique_ptr< World > > m_worlds;
-    std::optional< std::size_t > m_activeWorldIndex;
     std::unique_ptr< GameInterface > m_game;
     std::unique_ptr< Renderer > m_renderer;
     InputQueue m_inputQueue;
