@@ -492,15 +492,23 @@ void main()
     };
 
     const auto label = "FPS " + std::to_string( std::lround( m_metrics.m_fps ) ) +
-                       "  TPS " + std::to_string( std::lround( m_metrics.m_tps ) ) +
-                       "  TICK " + milliseconds( m_metrics.m_tickMs ) + " MS" +
-                       "  RENDER " + milliseconds( m_metrics.m_renderMs ) + " MS";
+                       "\nTPS " + std::to_string( std::lround( m_metrics.m_tps ) ) +
+                       "\nTICK " + milliseconds( m_metrics.m_tickMs ) + " MS" +
+                       "\nRENDER " + milliseconds( m_metrics.m_renderMs ) + " MS";
     std::vector< Vertex > vertices;
     float x = 8.0F;
+    float y = 8.0F;
     constexpr float pixel = 2.0F;
 
     for ( const char ch : label )
     {
+      if ( ch == '\n' )
+      {
+        x = 8.0F;
+        y += 7.0F * pixel;
+        continue;
+      }
+
       std::string_view glyph;
 
       if ( ch >= '0' && ch <= '9' )
@@ -540,7 +548,7 @@ void main()
         const float left = ( x + static_cast< float >( i % 3 ) * pixel ) *
                                2.0F / static_cast< float >( width ) - 1.0F;
         const auto row = i / 3;
-        const float top = 1.0F - ( 8.0F + static_cast< float >( row ) * pixel ) *
+        const float top = 1.0F - ( y + static_cast< float >( row ) * pixel ) *
                                     2.0F / static_cast< float >( height );
         const float right = left + pixel * 2.0F / static_cast< float >( width );
         const float bottom = top - pixel * 2.0F / static_cast< float >( height );
