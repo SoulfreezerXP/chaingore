@@ -33,6 +33,7 @@ namespace
     auto endTick() -> void override {}
     auto render( double ) -> void override {}
 
+    auto pushCamera( const engine::Camera& ) -> void override {}
     auto pushBox( glm::vec3, glm::vec3, glm::vec3, glm::vec3 ) -> void override
     {
       ++m_boxes;

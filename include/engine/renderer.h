@@ -7,6 +7,7 @@
 
 namespace engine
 {
+  class Camera;
   class Light;
   class ParticleBatch;
   class Decal;
@@ -42,6 +43,7 @@ namespace engine
     // between ticks or before the first tick. Do not advance simulation.
     virtual auto render( double alpha ) -> void = 0;
 
+    virtual auto pushCamera( const Camera& camera ) -> void = 0;
     virtual auto pushBox( glm::vec3 position, glm::vec3 rotation,
                           glm::vec3 dimensions, glm::vec3 color ) -> void = 0;
     virtual auto pushLight( const Light& light ) -> void = 0;
