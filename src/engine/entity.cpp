@@ -12,6 +12,7 @@ namespace engine
     auto nextEntityId() -> EntityId
     {
       static EntityId nextId{ 1 };
+
       return nextId++;
     }
   }  // namespace
@@ -111,6 +112,7 @@ namespace engine
   {
     if ( !( mass >= 0.0F ) )
       throw std::invalid_argument( "Mass must be non-negative" );
+
     m_mass = mass;
   }
 
@@ -141,6 +143,7 @@ namespace engine
 
     if ( !m_children )
       m_children = std::make_unique< std::vector< Entity* > >();
+
     m_children->push_back( &child );
 
     child.detachFromParent();

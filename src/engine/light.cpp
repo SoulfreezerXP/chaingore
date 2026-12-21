@@ -27,6 +27,7 @@ namespace engine
   {
     if ( !std::isfinite( radius ) || radius < 0.0F )
       throw std::invalid_argument( "Light radius must be finite and non-negative" );
+
     m_radius = radius;
   }
 
@@ -39,6 +40,7 @@ namespace engine
   auto Light::draw( Renderer& renderer ) const -> void
   {
     renderer.pushLight( *this );
+
     // TODO: Keep the light's box only as optional debug visualization.
     renderer.pushBox( position(), rotation(), dimensions(), m_color );
   }

@@ -17,6 +17,7 @@ namespace engine
   {
     if ( index >= m_levels.size() )
       throw std::out_of_range( "Invalid level index" );
+
     m_activeLevelIndex = index;
   }
 
@@ -36,6 +37,7 @@ namespace engine
   {
     if ( !m_activeLevelIndex )
       throw std::logic_error( "No active level" );
+
     return m_levels.at( *m_activeLevelIndex );
   }
 }  // namespace engine

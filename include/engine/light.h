@@ -13,6 +13,7 @@ namespace engine
   public:
     [[nodiscard]] auto color() const -> glm::vec3;
     auto setColor( glm::vec3 color ) -> void;
+
     [[nodiscard]] auto radius() const -> float;
     auto setRadius( float radius ) -> void;
 

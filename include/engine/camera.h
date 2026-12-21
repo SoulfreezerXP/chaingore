@@ -22,6 +22,7 @@ namespace engine
   {
   public:
     auto setProjection( Projection projection ) -> void;
+
     // Absolute magnification relative to the selected projection's default.
     auto zoom( float factor ) -> void;
 
@@ -45,6 +46,7 @@ namespace engine
   private:
     Projection m_projection{ Projection::Orthographic };
     float m_zoom{ 1.0F };
+
     const Entity* m_followTarget{};
     glm::vec3 m_followOffset{ 0.0F };
   };

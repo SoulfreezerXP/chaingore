@@ -52,9 +52,11 @@ namespace engine
                                   ? KeyAction::Pressed
                                   : KeyAction::Released } );
           }
+
           return true;
         }
       }
+
       return false;
     }
 
@@ -62,12 +64,14 @@ namespace engine
                        void* data ) -> bool
     {
       static_cast< Engine* >( data )->setPaused( event->hidden );
+
       return false;
     }
 
     auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
     {
       static_cast< InputQueue* >( data )->push( { .m_key = Key::ReleaseAll } );
+
       return false;
     }
   }  // namespace
@@ -76,6 +80,7 @@ namespace engine
   {
     double width{};
     double height{};
+
     if ( emscripten_get_element_css_size( "#canvas", &width, &height ) !=
              EMSCRIPTEN_RESULT_SUCCESS ||
          !std::isfinite( width ) || !std::isfinite( height ) ||
@@ -104,12 +109,15 @@ namespace engine
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
                                   false, onBlur );
     emscripten_set_visibilitychange_callback( &engine, false, onVisibility );
+
     EmscriptenVisibilityChangeEvent visibility{};
+
     if ( emscripten_get_visibility_status( &visibility ) ==
          EMSCRIPTEN_RESULT_SUCCESS )
     {
       engine.setPaused( visibility.hidden );
     }
+
     engine.m_currentTime = time();
     emscripten_request_animation_frame_loop( onFrame, &engine );
   }

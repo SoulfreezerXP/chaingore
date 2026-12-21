@@ -13,6 +13,7 @@ namespace engine
     Rotation,
     Scale
   };
+
   enum class AnimationInterpolation : std::uint8_t
   {
     Linear,
@@ -25,7 +26,9 @@ namespace engine
     std::uint32_t m_bone{};
     AnimationPath m_path{};
     AnimationInterpolation m_interpolation{};
+
     std::vector< float > m_times;
+
     // XYZ for translation/scale, XYZW for rotation. Cubic: in/value/out.
     std::vector< std::array< float, 4 > > m_values;
   };

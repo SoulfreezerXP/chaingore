@@ -35,6 +35,7 @@ namespace engine
       mesh.m_vertices.push_back( Vertex{ .m_position = center - u + v,
                                          .m_normal = normal,
                                          .m_uv = { 0.0F, 0.0F } } );
+
       mesh.m_indices.insert( mesh.m_indices.end(),
                              { first, first + 1U, first + 2U,
                                first, first + 2U, first + 3U } );
@@ -57,6 +58,7 @@ namespace engine
     const glm::vec3 x{ half.x, 0.0F, 0.0F };
     const glm::vec3 y{ 0.0F, half.y, 0.0F };
     const glm::vec3 z{ 0.0F, 0.0F, half.z };
+
     Mesh mesh;
     mesh.m_vertices.reserve( 24 );
     mesh.m_indices.reserve( 36 );
@@ -71,6 +73,7 @@ namespace engine
     Model model{ std::move( id ) };
     model.m_parts.emplace_back( std::move( mesh ), std::move( material ) );
     model.m_collisionShapes.push_back( CollisionShape{ .m_halfExtent = half } );
+
     return model;
   }
 }  // namespace engine

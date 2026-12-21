@@ -49,6 +49,7 @@ namespace game
     if ( mass() == 0.0F )
     {
       ModelEntity::update( deltaTime );
+
       return;
     }
 
@@ -80,6 +81,7 @@ namespace game
     auto currentAcceleration = acceleration();
     currentAcceleration.x = walkAcceleration.x;
     currentAcceleration.z = walkAcceleration.y;
+
     setAcceleration( currentAcceleration );
 
     // TODO: Add gravity, collision response and grounded jumping.

@@ -48,6 +48,7 @@ namespace engine
       {
         throw std::invalid_argument( "Invalid asset ID: " + std::string{ id } );
       }
+
       return std::string{ id };
     }
 
@@ -62,14 +63,17 @@ namespace engine
         throw std::invalid_argument( "Invalid asset reference: " +
                                      std::string{ reference } );
       }
+
       const auto rooted = reference.front() == '/';
       const Path relative{
           std::string{ rooted ? reference.substr( 1 ) : reference } };
+
       if ( relative.empty() || relative.is_absolute() )
       {
         throw std::invalid_argument( "Invalid asset reference: " +
                                      std::string{ reference } );
       }
+
       for ( const auto& component : relative )
       {
         if ( component == ".." || component == "." )
@@ -78,6 +82,7 @@ namespace engine
                                        std::string{ reference } );
         }
       }
+
       return ( rooted ? root : folder ) / relative;
     }
 
@@ -89,14 +94,17 @@ namespace engine
         throw std::invalid_argument(
             "Material reference must name a directory: " + reference );
       }
+
       const auto path =
           resolveReference( root, folder, reference ).parent_path();
       const auto id = checkedId( path.filename().string() );
+
       if ( path != root / "materials" / id )
       {
         throw std::invalid_argument( "Material must be under /materials/: " +
                                      reference );
       }
+
       return id;
     }
 
@@ -105,19 +113,23 @@ namespace engine
     {
       const auto path = resolveReference( root, folder, reference );
       const auto id = checkedId( path.stem().string() );
+
       if ( path != root / "textures" / ( id + ".png" ) )
       {
         throw std::invalid_argument( "Texture must be under /textures/: " +
                                      reference );
       }
+
       return id;
     }
 
     auto readJson( const Path& path ) -> Json
     {
       std::ifstream input{ path };
+
       if ( !input )
         throw std::runtime_error( "Cannot read " + path.generic_string() );
+
       return Json::parse( input );
     }
 
@@ -126,6 +138,7 @@ namespace engine
       std::ofstream output{ path };
       output << value.dump( 2 ) << '\n';
       output.close();
+
       if ( !output )
         throw std::runtime_error( "Cannot write " + path.generic_string() );
     }
@@ -145,13 +158,17 @@ namespace engine
     auto readU32( std::istream& in ) -> std::uint32_t
     {
       std::uint32_t value{};
+
       for ( unsigned shift = 0; shift < 32; shift += 8 )
       {
         const auto byte = in.get();
+
         if ( byte == std::istream::traits_type::eof() )
           throw std::runtime_error( "Truncated native asset" );
+
         value |= static_cast< std::uint32_t >( byte ) << shift;
       }
+
       return value;
     }
 
@@ -159,14 +176,17 @@ namespace engine
     {
       if ( !std::isfinite( value ) )
         throw std::runtime_error( "Non-finite asset value" );
+
       writeU32( out, std::bit_cast< std::uint32_t >( value ) );
     }
 
     auto readFloat( std::istream& in ) -> float
     {
       const auto value = std::bit_cast< float >( readU32( in ) );
+
       if ( !std::isfinite( value ) )
         throw std::runtime_error( "Non-finite asset value" );
+
       return value;
     }
 
@@ -174,14 +194,17 @@ namespace engine
     {
       if ( count > std::numeric_limits< std::uint32_t >::max() )
         throw std::length_error( "Asset exceeds binary format limits" );
+
       writeU32( out, static_cast< std::uint32_t >( count ) );
     }
 
     auto readCount( std::istream& in, std::uint32_t limit ) -> std::uint32_t
     {
       const auto count = readU32( in );
+
       if ( count > limit )
         throw std::length_error( "Native asset count exceeds limit" );
+
       return count;
     }
 
@@ -196,7 +219,9 @@ namespace engine
     auto readArray( std::istream& in ) -> std::array< float, N >
     {
       std::array< float, N > values{};
+
       for ( auto& value : values ) value = readFloat( in );
+
       return values;
     }
 
@@ -209,32 +234,39 @@ namespace engine
     auto readString( std::istream& in ) -> std::string
     {
       std::string value( readCount( in, 65536 ), '\0' );
+
       if ( !in.read( value.data(),
                      static_cast< std::streamsize >( value.size() ) ) )
       {
         throw std::runtime_error( "Truncated asset string" );
       }
+
       return value;
     }
 
     auto openRead( const Path& path, std::uint32_t magic ) -> std::ifstream
     {
       std::ifstream in{ path, std::ios::binary };
+
       if ( !in || readU32( in ) != magic || readU32( in ) != 1 )
       {
         throw std::runtime_error( "Invalid binary asset: " +
                                   path.generic_string() );
       }
+
       return in;
     }
 
     auto openWrite( const Path& path, std::uint32_t magic ) -> std::ofstream
     {
       std::ofstream out{ path, std::ios::binary };
+
       if ( !out )
         throw std::runtime_error( "Cannot write " + path.generic_string() );
+
       writeU32( out, magic );
       writeU32( out, 1 );
+
       return out;
     }
 
@@ -247,6 +279,7 @@ namespace engine
     auto finishWrite( std::ofstream& out ) -> void
     {
       out.close();
+
       if ( !out )
         throw std::runtime_error( "Binary asset write failed" );
     }
@@ -260,6 +293,7 @@ namespace engine
       auto out = openWrite( path, meshMagic );
       writeCount( out, mesh.m_vertices.size() );
       writeCount( out, mesh.m_indices.size() );
+
       for ( const auto& v : mesh.m_vertices )
       {
         for ( auto x :
@@ -269,15 +303,19 @@ namespace engine
         {
           writeFloat( out, x );
         }
+
         for ( auto joint : v.m_joints ) writeU32( out, joint );
         writeArray( out, v.m_weights );
       }
+
       for ( auto i : mesh.m_indices )
       {
         if ( i >= mesh.m_vertices.size() )
           throw std::runtime_error( "Invalid mesh index" );
+
         writeU32( out, i );
       }
+
       finishWrite( out );
     }
 
@@ -286,15 +324,18 @@ namespace engine
       auto in = openRead( path, meshMagic );
       const auto vertexCount = readCount( in, 10000000 );
       const auto indexCount = readCount( in, 30000000 );
+
       if ( std::filesystem::file_size( path ) !=
                16ULL + 80ULL * vertexCount + 4ULL * indexCount ||
            indexCount % 3 != 0 )
       {
         throw std::runtime_error( "Invalid mesh binary size or topology" );
       }
+
       Mesh mesh;
       mesh.m_vertices.resize( vertexCount );
       mesh.m_indices.resize( indexCount );
+
       for ( auto& v : mesh.m_vertices )
       {
         v.m_position = { readFloat( in ), readFloat( in ), readFloat( in ) };
@@ -305,13 +346,16 @@ namespace engine
         for ( auto& joint : v.m_joints ) joint = readU32( in );
         v.m_weights = readArray< 4 >( in );
       }
+
       for ( auto& i : mesh.m_indices )
       {
         i = readU32( in );
         if ( i >= vertexCount )
           throw std::runtime_error( "Invalid mesh index" );
       }
+
       finishRead( in );
+
       return mesh;
     }
 
@@ -319,6 +363,7 @@ namespace engine
     {
       auto out = openWrite( path, boneMagic );
       writeCount( out, bones.size() );
+
       for ( const auto& bone : bones )
       {
         writeString( out, bone.m_name );
@@ -328,6 +373,7 @@ namespace engine
         writeArray( out, bone.m_scale );
         writeArray( out, bone.m_inverseBind );
       }
+
       finishWrite( out );
     }
 
@@ -335,22 +381,27 @@ namespace engine
     {
       auto in = openRead( path, boneMagic );
       std::vector< Bone > bones( readCount( in, 65536 ) );
+
       for ( auto& bone : bones )
       {
         bone.m_name = readString( in );
         bone.m_parent = std::bit_cast< std::int32_t >( readU32( in ) );
+
         if ( bone.m_parent < -1 ||
              ( bone.m_parent >= 0 &&
                static_cast< std::size_t >( bone.m_parent ) >= bones.size() ) )
         {
           throw std::runtime_error( "Invalid bone parent" );
         }
+
         bone.m_translation = readArray< 3 >( in );
         bone.m_rotation = readArray< 4 >( in );
         bone.m_scale = readArray< 3 >( in );
         bone.m_inverseBind = readArray< 16 >( in );
       }
+
       finishRead( in );
+
       return bones;
     }
 
@@ -359,10 +410,12 @@ namespace engine
     {
       auto out = openWrite( path, animationMagic );
       writeCount( out, animations.size() );
+
       for ( const auto& animation : animations )
       {
         writeString( out, animation.m_name );
         writeCount( out, animation.m_tracks.size() );
+
         for ( const auto& track : animation.m_tracks )
         {
           writeU32( out, track.m_bone );
@@ -375,6 +428,7 @@ namespace engine
           for ( const auto& value : track.m_values ) writeArray( out, value );
         }
       }
+
       finishWrite( out );
     }
 
@@ -383,32 +437,40 @@ namespace engine
     {
       auto in = openRead( path, animationMagic );
       std::vector< Animation > animations( readCount( in, 4096 ) );
+
       for ( auto& animation : animations )
       {
         animation.m_name = readString( in );
         animation.m_tracks.resize( readCount( in, 65536 ) );
+
         for ( auto& track : animation.m_tracks )
         {
           track.m_bone = readU32( in );
           const auto channel = readU32( in );
           const auto interpolation = readU32( in );
+
           if ( track.m_bone >= boneCount || channel > 2 || interpolation > 2 )
             throw std::runtime_error( "Invalid animation channel" );
+
           track.m_path = static_cast< AnimationPath >( channel );
           track.m_interpolation =
               static_cast< AnimationInterpolation >( interpolation );
           track.m_times.resize( readCount( in, 1000000 ) );
           for ( auto& time : track.m_times ) time = readFloat( in );
           track.m_values.resize( readCount( in, 3000000 ) );
+
           if ( track.m_values.size() !=
                track.m_times.size() * ( interpolation == 2 ? 3U : 1U ) )
           {
             throw std::runtime_error( "Invalid animation sample count" );
           }
+
           for ( auto& value : track.m_values ) value = readArray< 4 >( in );
         }
       }
+
       finishRead( in );
+
       return animations;
     }
 
@@ -417,6 +479,7 @@ namespace engine
     {
       if ( texture )
         return "/textures/" + checkedId( texture->id() ) + ".png";
+
       return nullptr;
     }
 
@@ -426,22 +489,27 @@ namespace engine
         return glm::vec2{ 1.0F };
 
       const auto& value = item.at( field );
+
       if ( !value.is_array() || value.size() != 2 )
         throw std::runtime_error( "Invalid UV scale" );
+
       const auto scale = value.get< std::array< float, 2 > >();
       if ( !std::isfinite( scale[ 0 ] ) || !std::isfinite( scale[ 1 ] ) ||
            scale[ 0 ] <= 0.0F || scale[ 1 ] <= 0.0F )
         throw std::runtime_error( "Invalid UV scale" );
+
       return { scale[ 0 ], scale[ 1 ] };
     }
 
     auto readTextureWrap( const Json& item, const char* field ) -> TextureWrap
     {
       const auto value = item.value( field, std::string{ "clampToEdge" } );
+
       if ( value == "clampToEdge" )
         return TextureWrap::ClampToEdge;
       if ( value == "repeat" )
         return TextureWrap::Repeat;
+
       throw std::runtime_error( "Invalid texture wrap: " + value );
     }
 
@@ -452,6 +520,7 @@ namespace engine
       if ( !std::isfinite( scale.x ) || !std::isfinite( scale.y ) ||
            scale.x <= 0.0F || scale.y <= 0.0F )
         throw std::runtime_error( "Invalid UV scale" );
+
       item[ scaleField ] = { scale.x, scale.y };
       if ( wrap == TextureWrap::Repeat )
         item[ wrapField ] = "repeat";
@@ -464,6 +533,7 @@ namespace engine
     auto materialJson( const Material& material ) -> Json
     {
       Json layers = Json::array();
+
       for ( const auto& layer : material.m_layers )
       {
         layers.push_back(
@@ -479,6 +549,7 @@ namespace engine
         writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
                               layer.m_blendMaskUvScale, layer.m_blendMaskWrap );
       }
+
       return { { "version", 1 },
                { "id", material.id() },
                { "color",
@@ -496,16 +567,20 @@ namespace engine
       png_image image{};
       image.version = PNG_IMAGE_VERSION;
       const auto name = path.string();
+
       if ( png_image_begin_read_from_file( &image, name.c_str() ) == 0 )
         throw std::runtime_error( "Cannot read PNG: " + name );
+
       image.format = PNG_FORMAT_RGBA;
       const auto width = image.width;
       const auto height = image.height;
+
       if ( width == 0 || height == 0 || width > 16384 || height > 16384 )
       {
         png_image_free( &image );
         throw std::runtime_error( "Invalid PNG dimensions: " + name );
       }
+
       std::vector< std::uint8_t > pixels;
       try
       {
@@ -521,7 +596,9 @@ namespace engine
         png_image_free( &image );
         throw;
       }
+
       png_image_free( &image );
+
       return Texture{ id, width, height, std::move( pixels ) };
     }
   }  // namespace
@@ -535,11 +612,14 @@ namespace engine
       -> std::shared_ptr< const Texture >
   {
     const auto key = checkedId( id );
+
     if ( auto texture = m_textures[ key ].lock() )
       return texture;
+
     auto texture = std::make_shared< Texture >(
         readPng( m_rootDirectory / "textures" / ( key + ".png" ), key ) );
     m_textures[ key ] = texture;
+
     return texture;
   }
 
@@ -548,6 +628,7 @@ namespace engine
     const auto key = checkedId( texture.id() );
     const auto folder = m_rootDirectory / "textures";
     const auto path = folder / ( key + ".png" );
+
     if ( std::filesystem::exists( path ) )
     {
       const auto existing = readPng( path, key );
@@ -557,9 +638,12 @@ namespace engine
       {
         throw std::runtime_error( "Texture ID conflict: " + key );
       }
+
       return;
     }
+
     std::filesystem::create_directories( folder );
+
     png_image image{};
     image.version = PNG_IMAGE_VERSION;
     image.width = texture.width();
@@ -569,6 +653,7 @@ namespace engine
     const auto result = png_image_write_to_file(
         &image, name.c_str(), 0, texture.pixels().data(), 0, nullptr );
     png_image_free( &image );
+
     if ( result == 0 )
       throw std::runtime_error( "Cannot write PNG: " + name );
   }
@@ -577,21 +662,27 @@ namespace engine
       -> std::shared_ptr< const Material >
   {
     const auto key = checkedId( id );
+
     if ( auto material = m_materials[ key ].lock() )
       return material;
+
     const auto folder = m_rootDirectory / "materials" / key;
     const auto json = readJson( folder / "material.json" );
     checkManifest( json, key );
+
     auto material = std::make_shared< Material >( key );
     const auto color = json.at( "color" ).get< std::array< float, 4 > >();
     material->m_color = { color[ 0 ], color[ 1 ], color[ 2 ], color[ 3 ] };
     const auto alpha = json.at( "alphaMode" ).get< unsigned >();
+
     if ( alpha > 2 )
       throw std::runtime_error( "Invalid alpha mode: " + key );
+
     material->m_alphaMode = static_cast< AlphaMode >( alpha );
     material->m_alphaCutoff = json.at( "alphaCutoff" ).get< float >();
     material->m_specularStrength = json.at( "specularStrength" ).get< float >();
     material->m_roughness = json.at( "roughness" ).get< float >();
+
     for ( const auto& item : json.at( "layers" ) )
     {
       auto& layer = material->m_layers.emplace_back();
@@ -605,6 +696,7 @@ namespace engine
                                          m_rootDirectory, folder,
                                          reference.get< std::string >() ) );
       };
+
       layer.m_colorTexture = loadReference( "colorTexture" );
       layer.m_normalTexture = loadReference( "normalTexture" );
       layer.m_blendMaskTexture = loadReference( "blendMaskTexture" );
@@ -615,7 +707,9 @@ namespace engine
       layer.m_normalScale = item.at( "normalScale" ).get< float >();
       layer.m_blendWeight = item.at( "blendWeight" ).get< float >();
     }
+
     m_materials[ key ] = material;
+
     return material;
   }
 
@@ -626,6 +720,7 @@ namespace engine
     const auto path = folder / "material.json";
     const auto json = materialJson( material );
     const auto exists = std::filesystem::exists( path );
+
     if ( exists )
     {
       auto existing = readJson( path );
@@ -640,9 +735,11 @@ namespace engine
         writeTextureSampling( item, "blendMaskUvScale", "blendMaskWrap",
                               maskScale, maskWrap );
       }
+
       if ( existing != json )
         throw std::runtime_error( "Material ID conflict: " + key );
     }
+
     for ( const auto& layer : material.m_layers )
     {
       for ( const auto& texture : { layer.m_colorTexture, layer.m_normalTexture,
@@ -652,6 +749,7 @@ namespace engine
           saveTexture( *texture );
       }
     }
+
     if ( !exists )
     {
       std::filesystem::create_directories( folder );
@@ -665,12 +763,15 @@ namespace engine
     const auto folder = m_rootDirectory / "models" / key;
     const auto json = readJson( folder / "model.json" );
     checkManifest( json, key );
+
     Model model{ key };
+
     if ( !json.at( "bones" ).is_null() )
     {
       model.m_bones = loadBones( resolveReference(
           m_rootDirectory, folder, json.at( "bones" ).get< std::string >() ) );
     }
+
     if ( !json.at( "animations" ).is_null() )
     {
       model.m_animations = loadAnimations(
@@ -678,10 +779,12 @@ namespace engine
                             json.at( "animations" ).get< std::string >() ),
           model.m_bones.size() );
     }
+
     for ( const auto& item : json.at( "parts" ) )
     {
       if ( item.at( "material" ).is_null() )
         throw std::runtime_error( "Model part requires a material: " + key );
+
       auto mesh = loadMesh( resolveReference(
           m_rootDirectory, folder, item.at( "mesh" ).get< std::string >() ) );
       auto material = loadMaterial(
@@ -690,6 +793,7 @@ namespace engine
       const auto boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
       const auto& part = model.m_parts.emplace_back(
           std::move( mesh ), std::move( material ), boneIndex );
+
       if ( part.boneIndex() < -1 ||
            ( part.boneIndex() >= 0 &&
              static_cast< std::size_t >( part.boneIndex() ) >=
@@ -697,6 +801,7 @@ namespace engine
       {
         throw std::runtime_error( "Invalid part bone index" );
       }
+
       for ( const auto& vertex : part.mesh().m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
@@ -709,6 +814,7 @@ namespace engine
         }
       }
     }
+
     for ( const auto& item : json.at( "collisionShapes" ) )
     {
       auto& shape = model.m_collisionShapes.emplace_back();
@@ -721,6 +827,7 @@ namespace engine
       shape.m_halfExtent = { extent[ 0 ], extent[ 1 ], extent[ 2 ] };
       shape.m_rotation = { rotation[ 0 ], rotation[ 1 ], rotation[ 2 ] };
     }
+
     return model;
   }
 
@@ -728,17 +835,23 @@ namespace engine
   {
     const auto key = checkedId( model.id() );
     const auto folder = m_rootDirectory / "models" / key;
+
     if ( std::filesystem::exists( folder / "model.json" ) )
       throw std::runtime_error( "Model ID already exists: " + key );
+
     Json parts = Json::array();
     Json collisions = Json::array();
+
     for ( const auto& part : model.m_parts )
     {
       if ( !part.material() )
         throw std::runtime_error( "Model part requires a material: " + key );
+
       saveMaterial( *part.material() );
     }
+
     std::filesystem::create_directories( folder / "meshes" );
+
     for ( const auto& part : model.m_parts )
     {
       const auto name = "mesh_" + std::to_string( parts.size() );
@@ -749,10 +862,12 @@ namespace engine
                          { "material", material },
                          { "boneIndex", part.boneIndex() } } );
     }
+
     if ( !model.m_bones.empty() )
       saveBones( folder / "bones.bin", model.m_bones );
     if ( !model.m_animations.empty() )
       saveAnimations( folder / "animations.bin", model.m_animations );
+
     for ( const auto& shape : model.m_collisionShapes )
     {
       collisions.push_back(
@@ -765,6 +880,7 @@ namespace engine
               { shape.m_rotation.x, shape.m_rotation.y,
                 shape.m_rotation.z } } } );
     }
+
     writeJson( folder / "model.json",
                { { "version", 1 },
                  { "id", key },

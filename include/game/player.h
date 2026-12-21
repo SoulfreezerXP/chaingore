@@ -19,6 +19,7 @@ namespace game
 
     auto setWalkSpeed( float speed ) -> void;
     auto setWalkAcceleration( float acceleration ) -> void;
+
     // Horizontal input: +X right, second component forward (-Z).
     auto setWalkDirection( glm::vec2 direction ) -> void;
 

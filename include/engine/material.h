@@ -30,6 +30,7 @@ namespace engine
     {
       std::shared_ptr< const Texture > m_colorTexture;
       std::shared_ptr< const Texture > m_normalTexture;
+
       // Both surface textures sample mesh UVs * surface UV scale.
       glm::vec2 m_surfaceUvScale{ 1.0F };
       TextureWrap m_surfaceWrap{ TextureWrap::ClampToEdge };

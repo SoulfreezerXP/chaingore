@@ -101,14 +101,18 @@ namespace engine
     GLuint m_whiteTexture{};
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
+
     Mesh m_boxMesh;
     const Camera* m_camera{};
     LightSubmission m_light;
     glm::mat4 m_viewProjection{ 1.0F };
+
     std::vector< ModelSubmission > m_models;
     std::vector< BoxSubmission > m_boxes;
+
     std::unordered_map< const Mesh*, MeshBuffers > m_meshes;
     std::unordered_map< const Texture*, GLuint > m_textures;
+
     std::chrono::steady_clock::time_point m_sampleStart{
         std::chrono::steady_clock::now() };
     unsigned int m_frames{};

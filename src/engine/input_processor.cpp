@@ -13,6 +13,7 @@ namespace engine
                       KeyAction action ) -> bool
     {
       const auto it = states.find( key );
+
       return it != states.end() && it->second == action;
     }
 
@@ -45,6 +46,7 @@ namespace engine
         case Key::ReleaseAll:
           return std::nullopt;
       }
+
       return std::nullopt;
     }
   }  // namespace
@@ -61,17 +63,21 @@ namespace engine
         m_realKeyStates.clear();
         m_virtualKeyStates.clear();
         events.push( event );
+
         continue;
       }
 
       const auto other = opposite( event.m_key );
+
       if ( !other )
       {
         events.push( event );
+
         continue;
       }
 
       m_realKeyStates[ event.m_key ] = event.m_action;
+
       if ( hasKeyState( m_virtualKeyStates, event.m_key, event.m_action ) )
         continue;
 

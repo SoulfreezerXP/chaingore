@@ -50,13 +50,17 @@ namespace engine
 
     ModelLoader m_modelLoader;
     std::vector< std::shared_ptr< const Model > > m_models;
+
     std::unique_ptr< GameInterface > m_game;
     std::unique_ptr< Renderer > m_renderer;
+
     InputQueue m_inputQueue;
     InputProcessor m_inputProcessor;
     EventQueue m_eventQueue;
+
     bool m_terminationRequested{};
     bool m_paused{};
+
     double m_t{};
     double m_currentTime{};
     double m_accumulator{};

@@ -43,6 +43,7 @@ namespace engine
     catch ( ... )
     {
       release();
+
       throw;
     }
   }
@@ -57,16 +58,20 @@ namespace engine
     const auto shader = glCreateShader( type );
     glShaderSource( shader, 1, &source, nullptr );
     glCompileShader( shader );
+
     GLint compiled{};
     glGetShaderiv( shader, GL_COMPILE_STATUS, &compiled );
+
     if ( compiled == GL_FALSE )
     {
       std::array< char, 4096 > log{};
       glGetShaderInfoLog( shader, static_cast< GLsizei >( log.size() ),
                           nullptr, log.data() );
       glDeleteShader( shader );
+
       throw std::runtime_error( log.data() );
     }
+
     return shader;
   }
 
@@ -78,7 +83,9 @@ namespace engine
     attributes.minorVersion = 0;
     attributes.alpha = false;
     attributes.depth = true;
+
     m_context = emscripten_webgl_create_context( "#canvas", &attributes );
+
     if ( m_context <= 0 ||
          emscripten_webgl_make_context_current( m_context ) !=
              EMSCRIPTEN_RESULT_SUCCESS )
@@ -104,6 +111,7 @@ void main()
   vertexColor = color;
 }
 )glsl";
+
     constexpr auto* fragment = R"glsl(#version 300 es
 precision highp float;
 in vec3 worldPosition;
@@ -147,6 +155,7 @@ void main()
 
     const auto vs = compile( GL_VERTEX_SHADER, vertex );
     GLuint fs{};
+
     try
     {
       fs = compile( GL_FRAGMENT_SHADER, fragment );
@@ -154,21 +163,26 @@ void main()
     catch ( ... )
     {
       glDeleteShader( vs );
+
       throw;
     }
+
     m_program = glCreateProgram();
     glAttachShader( m_program, vs );
     glAttachShader( m_program, fs );
     glLinkProgram( m_program );
     glDeleteShader( vs );
     glDeleteShader( fs );
+
     GLint linked{};
     glGetProgramiv( m_program, GL_LINK_STATUS, &linked );
+
     if ( linked == GL_FALSE )
     {
       std::array< char, 4096 > log{};
       glGetProgramInfoLog( m_program, static_cast< GLsizei >( log.size() ),
                            nullptr, log.data() );
+
       throw std::runtime_error( log.data() );
     }
 
@@ -197,6 +211,7 @@ void main()
   {
     if ( m_context <= 0 )
       return;
+
     if ( emscripten_webgl_make_context_current( m_context ) ==
          EMSCRIPTEN_RESULT_SUCCESS )
     {
@@ -207,13 +222,16 @@ void main()
         glDeleteBuffers( 1, &mesh.m_vertices );
         glDeleteBuffers( 1, &mesh.m_indices );
       }
+
       for ( const auto& entry : m_textures )
         glDeleteTextures( 1, &entry.second );
+
       glDeleteTextures( 1, &m_whiteTexture );
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteProgram( m_program );
     }
+
     emscripten_webgl_destroy_context( m_context );
     m_context = 0;
   }
@@ -226,15 +244,19 @@ void main()
   auto RendererBasic::bindAttributes() -> void
   {
     const auto stride = static_cast< GLsizei >( sizeof( Vertex ) );
+
     glEnableVertexAttribArray( 0 );
     glVertexAttribPointer( 0, 3, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( Vertex, m_position ) ) );
+
     glEnableVertexAttribArray( 1 );
     glVertexAttribPointer( 1, 3, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( Vertex, m_normal ) ) );
+
     glEnableVertexAttribArray( 2 );
     glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( Vertex, m_uv ) ) );
+
     glEnableVertexAttribArray( 3 );
     glVertexAttribPointer( 3, 4, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( Vertex, m_color ) ) );
@@ -244,23 +266,28 @@ void main()
   {
     auto [ entry, inserted ] = m_meshes.try_emplace( &mesh );
     auto& buffers = entry->second;
+
     if ( inserted )
     {
       glGenVertexArrays( 1, &buffers.m_vao );
       glGenBuffers( 1, &buffers.m_vertices );
       glGenBuffers( 1, &buffers.m_indices );
+
       glBindVertexArray( buffers.m_vao );
       glBindBuffer( GL_ARRAY_BUFFER, buffers.m_vertices );
       glBufferData( GL_ARRAY_BUFFER,
                     static_cast< GLsizeiptr >( mesh.m_vertices.size() * sizeof( Vertex ) ),
                     mesh.m_vertices.data(), GL_STATIC_DRAW );
+
       glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, buffers.m_indices );
       glBufferData( GL_ELEMENT_ARRAY_BUFFER,
                     static_cast< GLsizeiptr >( mesh.m_indices.size() * sizeof( GLuint ) ),
                     mesh.m_indices.data(), GL_STATIC_DRAW );
+
       bindAttributes();
       buffers.m_count = static_cast< GLsizei >( mesh.m_indices.size() );
     }
+
     return buffers;
   }
 
@@ -268,9 +295,11 @@ void main()
                                    bool repeat ) -> void
   {
     glActiveTexture( GL_TEXTURE0 + unit );
+
     if ( texture )
     {
       auto [ entry, inserted ] = m_textures.try_emplace( texture, 0U );
+
       if ( inserted )
       {
         glGenTextures( 1, &entry->second );
@@ -299,6 +328,7 @@ void main()
     auto matrix = glm::translate( glm::mat4{ 1.0F }, position );
     matrix = glm::rotate( matrix, rotation.y, glm::vec3{ 0.0F, 1.0F, 0.0F } );
     matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
+
     return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
   }
 
@@ -306,8 +336,10 @@ void main()
                                 const Material& material ) -> void
   {
     const auto mvp = m_viewProjection * matrix;
+
     glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( mvp ) );
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( matrix ) );
+
     glUniform4fv( uniform( "uColor" ), 1, glm::value_ptr( material.m_color ) );
     glUniform1f( uniform( "uCutoff" ),
                  material.m_alphaMode == AlphaMode::Mask ? material.m_alphaCutoff : 0.0F );
@@ -316,15 +348,18 @@ void main()
     const Material::Layer empty{};
     const auto& base = material.m_layers.empty() ? empty : material.m_layers.front();
     const auto& overlay = material.m_layers.size() > 1 ? material.m_layers[ 1 ] : empty;
+
     bindTexture( base.m_colorTexture.get(), 0, base.m_surfaceWrap == TextureWrap::Repeat );
     bindTexture( overlay.m_colorTexture.get(), 1, overlay.m_surfaceWrap == TextureWrap::Repeat );
     bindTexture( overlay.m_blendMaskTexture.get(), 2,
                  overlay.m_blendMaskWrap == TextureWrap::Repeat );
+
     glUniform2fv( uniform( "uBaseScale" ), 1, glm::value_ptr( base.m_surfaceUvScale ) );
     glUniform2fv( uniform( "uOverlayScale" ), 1, glm::value_ptr( overlay.m_surfaceUvScale ) );
     glUniform2fv( uniform( "uMaskScale" ), 1, glm::value_ptr( overlay.m_blendMaskUvScale ) );
     glUniform1f( uniform( "uBlend" ),
                  material.m_layers.size() > 1 ? overlay.m_blendWeight : 0.0F );
+
     if ( material.m_alphaMode == AlphaMode::Blend )
     {
       glEnable( GL_BLEND );
@@ -341,11 +376,13 @@ void main()
   auto RendererBasic::drawBoxes() -> void
   {
     Material material{ "basic_debug" };
+
     for ( const auto& box : m_boxes )
     {
       if ( box.m_dimensions.x <= 0.0F || box.m_dimensions.y <= 0.0F ||
            box.m_dimensions.z <= 0.0F )
         continue;
+
       material.m_color = glm::vec4{ box.m_color, 1.0F };
       drawMesh( m_boxMesh,
                 glm::scale( transform( box.m_position, box.m_rotation ),
@@ -357,6 +394,7 @@ void main()
   {
     m_models.clear();
     m_boxes.clear();
+
     m_camera = nullptr;
     m_light = {};
   }
@@ -399,13 +437,27 @@ void main()
   }
 
   // Unused by the first demo. No hidden emulation of these features.
-  auto RendererBasic::pushParticles( const ParticleBatch& ) -> void {}
-  auto RendererBasic::pushDecal( const Decal& ) -> void {}
+  auto RendererBasic::pushParticles( const ParticleBatch& ) -> void
+  {
+  }
+
+  auto RendererBasic::pushDecal( const Decal& ) -> void
+  {
+  }
+
   auto RendererBasic::pushSprite( const Texture&, glm::vec2, glm::vec2,
-                                  glm::vec4 ) -> void {}
-  auto RendererBasic::pushRectangle( glm::vec2, glm::vec2, glm::vec4 ) -> void {}
+                                  glm::vec4 ) -> void
+  {
+  }
+
+  auto RendererBasic::pushRectangle( glm::vec2, glm::vec2, glm::vec4 ) -> void
+  {
+  }
+
   auto RendererBasic::pushText( std::string_view, glm::vec2, float, glm::vec4 )
-      -> void {}
+      -> void
+  {
+  }
 
   auto RendererBasic::drawMetrics( int width, int height ) -> void
   {
@@ -415,14 +467,17 @@ void main()
         "111001111001111", "101101111001001", "111100111001111",
         "111100111101111", "111001001001001", "111101111101111",
         "111101111001111" };
+
     const auto label = "FPS " + std::to_string( m_fps ) +
                        "  TPS " + std::to_string( m_tps );
     std::vector< Vertex > vertices;
     float x = 8.0F;
     constexpr float pixel = 2.0F;
+
     for ( const char ch : label )
     {
       std::string_view glyph;
+
       if ( ch >= '0' && ch <= '9' )
         glyph = digits.at( static_cast< std::size_t >( ch - '0' ) );
       else if ( ch == 'F' )
@@ -438,6 +493,7 @@ void main()
       {
         if ( glyph[ i ] != '1' )
           continue;
+
         const float left = ( x + static_cast< float >( i % 3 ) * pixel ) *
                                2.0F / static_cast< float >( width ) - 1.0F;
         const auto row = i / 3;
@@ -445,18 +501,22 @@ void main()
                                     2.0F / static_cast< float >( height );
         const float right = left + pixel * 2.0F / static_cast< float >( width );
         const float bottom = top - pixel * 2.0F / static_cast< float >( height );
+
         const glm::vec3 a{ left, top, 0.0F };
         const glm::vec3 b{ right, top, 0.0F };
         const glm::vec3 c{ right, bottom, 0.0F };
         const glm::vec3 d{ left, bottom, 0.0F };
+
         for ( const auto& point : std::array{ a, b, c, a, c, d } )
           vertices.push_back( Vertex{ .m_position = point } );
       }
+
       x += 4.0F * pixel;
     }
 
     glDisable( GL_DEPTH_TEST );
     glDisable( GL_BLEND );
+
     glUniform1i( uniform( "uScreen" ), GL_TRUE );
     const glm::mat4 identity{ 1.0F };
     glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( identity ) );
@@ -464,9 +524,11 @@ void main()
     glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
     glUniform1f( uniform( "uCutoff" ), 0.0F );
     glUniform1f( uniform( "uBlend" ), 0.0F );
+
     bindTexture( nullptr, 0, false );
     bindTexture( nullptr, 1, false );
     bindTexture( nullptr, 2, false );
+
     glBindVertexArray( m_screenVao );
     glBindBuffer( GL_ARRAY_BUFFER, m_screenBuffer );
     glBufferData( GL_ARRAY_BUFFER,
@@ -480,6 +542,7 @@ void main()
     // Render the last tick as submitted; deliberately ignore alpha.
     double cssWidth{};
     double cssHeight{};
+
     if ( emscripten_get_element_css_size( "#canvas", &cssWidth, &cssHeight ) !=
              EMSCRIPTEN_RESULT_SUCCESS ||
          !std::isfinite( cssWidth ) || !std::isfinite( cssHeight ) ||
@@ -488,9 +551,11 @@ void main()
 
     const auto width = static_cast< int >( cssWidth );
     const auto height = static_cast< int >( cssHeight );
+
     int oldWidth{};
     int oldHeight{};
     emscripten_get_canvas_element_size( "#canvas", &oldWidth, &oldHeight );
+
     if ( width != oldWidth || height != oldHeight )
       emscripten_set_canvas_element_size( "#canvas", width, height );
 
@@ -499,11 +564,13 @@ void main()
     glDisable( GL_CULL_FACE );
     glClearColor( 0.08F, 0.1F, 0.12F, 1.0F );
     glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+
     glUseProgram( m_program );
     glUniform1i( uniform( "uBase" ), 0 );
     glUniform1i( uniform( "uOverlay" ), 1 );
     glUniform1i( uniform( "uMask" ), 2 );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
+
     glUniform3fv( uniform( "uLightPosition" ), 1, glm::value_ptr( m_light.m_position ) );
     glUniform3fv( uniform( "uLightColor" ), 1, glm::value_ptr( m_light.m_color ) );
     glUniform1f( uniform( "uLightRadius" ), m_light.m_radius );
@@ -513,30 +580,38 @@ void main()
       m_viewProjection = m_camera->projectionMatrix(
           static_cast< float >( width ) / static_cast< float >( height ) ) *
           m_camera->viewMatrix();
+
       for ( const auto& submission : m_models )
       {
         const auto matrix = transform( submission.m_position, submission.m_rotation );
+
         for ( const auto& part : submission.m_model->m_parts )
         {
           const auto* material = submission.m_material ?
               submission.m_material : part.material().get();
+
           drawMesh( part.mesh(), matrix, *material );
         }
       }
+
       drawBoxes();
     }
 
     ++m_frames;
+
     const auto now = std::chrono::steady_clock::now();
     const auto elapsed = std::chrono::duration< double >( now - m_sampleStart ).count();
+
     if ( elapsed >= 1.0 )
     {
       m_fps = static_cast< unsigned int >( std::lround( static_cast< double >( m_frames ) / elapsed ) );
       m_tps = static_cast< unsigned int >( std::lround( static_cast< double >( m_ticks ) / elapsed ) );
+
       m_frames = 0;
       m_ticks = 0;
       m_sampleStart = now;
     }
+
     drawMetrics( width, height );
     glBindVertexArray( 0 );
   }

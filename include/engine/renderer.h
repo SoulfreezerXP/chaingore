@@ -36,8 +36,10 @@ namespace engine
 
     // Called once before each fixed simulation tick. Prepare submissions.
     virtual auto beginTick() -> void = 0;
+
     // Called after the tick's draw submissions. Finalize them for rendering.
     virtual auto endTick() -> void = 0;
+
     // Render the last completed submissions at the given interpolation
     // factor (0 = previous tick, 1 = current tick). May be called repeatedly
     // between ticks or before the first tick. Do not advance simulation.
@@ -50,6 +52,7 @@ namespace engine
     virtual auto pushParticles( const ParticleBatch& particleBatch )
         -> void = 0;
     virtual auto pushDecal( const Decal& decal ) -> void = 0;
+
     // A non-null override replaces the material of every mesh in this
     // submission.
     virtual auto pushModel( const Model& model, glm::vec3 position,

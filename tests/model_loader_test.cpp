@@ -26,9 +26,11 @@ namespace
     {
       if ( part.mesh().m_vertices.empty() || part.mesh().m_indices.empty() )
         throw std::runtime_error( "Empty mesh in " + model.id() );
+
       for ( const auto& vertex : part.mesh().m_vertices )
       {
         const auto lengthSquared = glm::dot( vertex.m_normal, vertex.m_normal );
+
         if ( !( std::abs( lengthSquared - 1.0F ) < 0.001F ) )
           throw std::runtime_error( "Invalid vertex normal in " + model.id() );
       }
@@ -44,6 +46,7 @@ namespace
   auto verifyTerrainMaterial( engine::ModelLoader& loader ) -> void
   {
     const auto material = loader.loadMaterial( "terrain" );
+
     if ( material->m_layers.size() != 2 ||
          material != loader.loadMaterial( "terrain" ) )
       throw std::runtime_error( "Unexpected terrain material sharing" );
@@ -52,8 +55,10 @@ namespace
     {
       if ( !layer.m_colorTexture || !layer.m_normalTexture )
         throw std::runtime_error( "Missing terrain surface texture" );
+
       verifySurfaceTexture( *layer.m_colorTexture );
       verifySurfaceTexture( *layer.m_normalTexture );
+
       if ( layer.m_surfaceUvScale != glm::vec2{ 32.0F } ||
            layer.m_surfaceWrap != engine::TextureWrap::Repeat ||
            layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
@@ -63,6 +68,7 @@ namespace
 
     const auto& base = material->m_layers.front();
     const auto& overlay = material->m_layers.back();
+
     if ( base.m_blendMaskTexture || overlay.m_blendMaskTexture ||
          base.m_blendWeight != 1.0F || overlay.m_blendWeight != 0.0F )
       throw std::runtime_error( "Unexpected initial terrain blend state" );
@@ -73,6 +79,7 @@ namespace
     engine::ModelLoader loader{ "material_sampling_test" };
     engine::Material material{ "sampling" };
     auto& layer = material.m_layers.emplace_back();
+
     if ( layer.m_surfaceUvScale != glm::vec2{ 1.0F } ||
          layer.m_blendMaskUvScale != glm::vec2{ 1.0F } ||
          layer.m_surfaceWrap != engine::TextureWrap::ClampToEdge ||
@@ -83,14 +90,17 @@ namespace
     layer.m_surfaceWrap = engine::TextureWrap::Repeat;
     layer.m_blendMaskUvScale = { 1.0F, 3.0F };
     layer.m_blendMaskWrap = engine::TextureWrap::Repeat;
+
     loader.saveMaterial( material );
     const auto loaded = loader.loadMaterial( "sampling" );
     const auto& actual = loaded->m_layers.at( 0 );
+
     if ( actual.m_surfaceUvScale != layer.m_surfaceUvScale ||
          actual.m_surfaceWrap != layer.m_surfaceWrap ||
          actual.m_blendMaskUvScale != layer.m_blendMaskUvScale ||
          actual.m_blendMaskWrap != layer.m_blendMaskWrap )
       throw std::runtime_error( "Material sampling round trip failed" );
+
     loader.saveMaterial( *loaded );
   }
 
@@ -100,10 +110,12 @@ namespace
     constexpr glm::vec3 dimensions{ 10.0F, 2.0F, 6.0F };
     const auto box = engine::ModelCreator::create(
         "box", engine::ModelShape::Box, dimensions, material );
+
     verifyGeometry( box );
 
     const auto& part = box.m_parts.at( 0 );
     const auto& mesh = part.mesh();
+
     if ( box.m_parts.size() != 1 || part.material() != material ||
          mesh.m_vertices.size() != 24 || mesh.m_indices.size() != 36 ||
          box.m_collisionShapes.size() != 1 ||
@@ -122,6 +134,7 @@ namespace
       const auto& a = mesh.m_vertices.at( mesh.m_indices[ i ] );
       const auto& b = mesh.m_vertices.at( mesh.m_indices[ i + 1 ] );
       const auto& c = mesh.m_vertices.at( mesh.m_indices[ i + 2 ] );
+
       if ( glm::dot( glm::cross( b.m_position - a.m_position,
                                 c.m_position - a.m_position ),
                      a.m_normal ) <= 0.0F )
@@ -137,16 +150,20 @@ auto main() -> int
     engine::ModelLoader loader{ "assets" };
     const auto external = loader.load( "player_ext" );
     const auto generated = loader.load( "player_triposr" );
+
     if ( external.m_parts.size() != 2 || external.m_bones.size() != 67 ||
          external.m_animations.size() != 43 || generated.m_parts.size() != 1 ||
          !generated.m_bones.empty() || !generated.m_animations.empty() )
     {
       throw std::runtime_error( "Unexpected reference player structure" );
     }
+
     for ( const auto& part : external.m_parts )
       if ( !part.material() || part.material()->m_layers.size() != 1 )
         throw std::runtime_error( "Missing external player material or layer" );
+
     const auto& generatedPart = generated.m_parts.front();
+
     if ( !generatedPart.material() ||
          generatedPart.mesh().m_vertices.size() != 23185 ||
          generatedPart.material()->m_color != glm::vec4{ 1.0F } ||
@@ -154,13 +171,17 @@ auto main() -> int
     {
       throw std::runtime_error( "Unexpected TripoSR part structure" );
     }
+
     const auto& layer = generatedPart.material()->m_layers.front();
+
     if ( layer.m_colorTexture || layer.m_normalTexture ||
          layer.m_blendMaskTexture )
     {
       throw std::runtime_error( "Unexpected texture in neutral material" );
     }
+
     bool rejectedNullMaterial{};
+
     try
     {
       const engine::Model::Part invalid{ engine::Mesh{}, nullptr };
@@ -169,19 +190,24 @@ auto main() -> int
     {
       rejectedNullMaterial = true;
     }
+
     if ( !rejectedNullMaterial )
       throw std::runtime_error( "Part accepted a null material" );
+
     verifyGeometry( external );
     verifyGeometry( generated );
     verifyCreatedBox();
     verifyTerrainMaterial( loader );
     verifyMaterialSampling();
+
     std::cout << "Both native reference players loaded successfully.\n";
+
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& error )
   {
     std::cerr << error.what() << '\n';
+
     return EXIT_FAILURE;
   }
 }

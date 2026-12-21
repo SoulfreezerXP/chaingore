@@ -42,8 +42,10 @@ namespace engine
     for ( const auto& existing : m_models )
       if ( existing->id() == id )
         return existing;
+
     auto model = std::make_shared< const Model >( m_modelLoader.load( id ) );
     m_models.push_back( model );
+
     return model;
   }
 
@@ -60,6 +62,7 @@ namespace engine
         ModelCreator::create( std::string{ id }, shape, dimensions,
                               std::move( material ) ) );
     m_models.push_back( model );
+
     return model;
   }
 
@@ -68,10 +71,13 @@ namespace engine
   {
     if ( !game )
       throw std::invalid_argument( "Game is required" );
+
     m_game = std::move( game );
     m_renderer = std::move( renderer );
+
     m_terminationRequested = false;
     m_paused = false;
+
     m_t = 0.0;
     m_currentTime = 0.0;
     m_accumulator = 0.0;
@@ -83,12 +89,14 @@ namespace engine
     catch ( ... )
     {
       shutdown();
+
       throw;
     }
 
     if ( m_terminationRequested )
     {
       shutdown();
+
       return;
     }
 

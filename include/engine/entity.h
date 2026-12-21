@@ -23,6 +23,7 @@ namespace engine
     auto operator=( Entity&& ) -> Entity& = delete;
 
     [[nodiscard]] auto id() const -> EntityId;
+
     // Right-handed glTF coordinates: +Y up, XZ ground plane; lengths in metres.
     [[nodiscard]] auto position() const -> glm::vec3;
     [[nodiscard]] auto rotation() const -> glm::vec3;
@@ -62,14 +63,17 @@ namespace engine
 
   private:
     const EntityId m_id;
+
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
     bool m_visible{ true };
+
     glm::vec3 m_velocity{ 0.0F };
     glm::vec3 m_acceleration{ 0.0F };
     glm::vec3 m_angularVelocity{ 0.0F };
     float m_mass{ 0.0F };
+
     Entity* m_parent{};
     std::unique_ptr< std::vector< Entity* > > m_children;
   };

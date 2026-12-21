@@ -24,6 +24,7 @@ namespace engine
       auto matrix = glm::rotate( glm::mat4{ 1.0F }, rotation.y,
                                  glm::vec3{ 0.0F, 1.0F, 0.0F } );
       matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
+
       return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
     }
   }  // namespace
@@ -56,6 +57,7 @@ namespace engine
 
     // Keep the entity's debug orientation consistent with the optical view.
     const auto direction = -offset;
+
     setRotation( {
         std::atan2( -direction.y, std::hypot( direction.x, direction.z ) ),
         offset.x == 0.0F && offset.z == 0.0F
@@ -80,10 +82,12 @@ namespace engine
           m_followOffset.x == 0.0F && m_followOffset.z == 0.0F
               ? glm::vec3{ 0.0F, 0.0F, std::copysign( 1.0F, m_followOffset.y ) }
               : glm::vec3{ 0.0F, 1.0F, 0.0F };
+
       return glm::lookAtRH( eye, m_followTarget->position(), up );
     }
 
     const auto orientation = cameraRotation( rotation() );
+
     return glm::lookAtRH( eye, eye + glm::vec3{ orientation[ 2 ] },
                           glm::vec3{ orientation[ 1 ] } );
   }
@@ -101,6 +105,7 @@ namespace engine
       constexpr float orthographicHeight = 16.0F;
       const auto halfHeight = orthographicHeight * 0.5F / m_zoom;
       const auto halfWidth = halfHeight * aspectRatio;
+
       return glm::orthoRH_NO( -halfWidth, halfWidth, -halfHeight, halfHeight,
                              nearPlane, farPlane );
     }
@@ -109,6 +114,7 @@ namespace engine
         m_projection == Projection::Telephoto ? 25.0F : 50.0F );
     const auto fieldOfView =
         2.0F * std::atan( std::tan( baseFieldOfView * 0.5F ) / m_zoom );
+
     return glm::perspectiveRH_NO( fieldOfView, aspectRatio, nearPlane,
                                   farPlane );
   }
@@ -139,6 +145,7 @@ namespace engine
     }
 
     const auto length = glm::length( ground );
+
     if ( length > 0.0F )
       return glm::vec2{ ground.x, -ground.y } / length *
              std::min( glm::length( direction ), 1.0F );
