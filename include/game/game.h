@@ -1,7 +1,6 @@
 #pragma once
 
 #include <glm/ext/vector_float2.hpp>
-#include <memory>
 
 #include "engine/game_interface.h"
 #include "engine/world.h"
@@ -27,7 +26,7 @@ namespace game
     engine::World m_world;
 
     // Player
-    std::weak_ptr< Player > m_player;
+    Player* m_player{};
     glm::vec2 m_playerMovement{ 0.0F };
   };
 }  // namespace game

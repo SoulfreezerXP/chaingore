@@ -8,7 +8,6 @@
 namespace engine
 {
   class Renderer;
-  class Level;
 
   using EntityId = std::uint64_t;
 
@@ -62,9 +61,7 @@ namespace engine
     [[nodiscard]] auto parent() const -> const Entity*;
 
   private:
-    friend class Level;
     const EntityId m_id;
-    Level* m_level{};
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };

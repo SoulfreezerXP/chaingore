@@ -13,21 +13,15 @@ namespace engine
   class Level
   {
   public:
-    Level() = default;
-    ~Level();
-    Level( const Level& ) = delete;
-    auto operator=( const Level& ) -> Level& = delete;
-    Level( Level&& ) = delete;
-    auto operator=( Level&& ) -> Level& = delete;
-
-    auto add( std::shared_ptr< Entity > entity ) -> void;
-    auto setActiveCamera( const std::shared_ptr< Camera >& camera ) -> void;
-    [[nodiscard]] auto activeCamera() const -> std::shared_ptr< const Camera >;
+    auto add( std::unique_ptr< Entity > entity ) -> void;
+    auto setActiveCamera( Camera& camera ) -> void;
+    [[nodiscard]] auto activeCamera() const -> const Camera*;
     auto update( double deltaTime ) -> void;
     auto draw( Renderer& renderer ) const -> void;
 
   private:
-    std::vector< std::shared_ptr< Entity > > m_entities;
-    std::weak_ptr< Camera > m_activeCamera;
+    std::vector< std::unique_ptr< Entity > > m_entities;
+    // Non-owning pointer to a camera in m_entities.
+    Camera* m_activeCamera{};
   };
 }  // namespace engine

@@ -31,25 +31,25 @@ namespace game
   auto Game::initialize( engine::Engine& engine ) -> void
   {
     // Level
-    auto level = std::make_unique< engine::Level >();
+    engine::Level level;
 
     // Camera
-    auto camera = std::make_shared< engine::Camera >();
+    auto camera = std::make_unique< engine::Camera >();
     camera->setProjection( engine::Projection::Orthographic );
 
     // Player
     auto player =
-        std::make_shared< Player >( engine.loadModel( "player_ext" ) );
+        std::make_unique< Player >( engine.loadModel( "player_ext" ) );
     player->setPosition( { 160.0F, 0.0F, 160.0F } );
     player->setWalkSpeed( 4.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
     // Camera tracking
-    camera->follow( player, { 10.0F, 10.0F, 10.0F } );
-    m_player = player;
-    level->add( std::move( player ) );
-    level->add( camera );
-    level->setActiveCamera( camera );
+    camera->follow( *player, { 10.0F, 10.0F, 10.0F } );
+    m_player = player.get();
+    level.add( std::move( player ) );
+    level.setActiveCamera( *camera );
+    level.add( std::move( camera ) );
 
     // Terrain
     constexpr int tileCount{ 10 };
@@ -121,7 +121,7 @@ namespace game
                              -tileDimensions.y * 0.5F,
                              ( static_cast< float >( z ) + 0.5F ) * tileDimensions.z } );
         tile->setMaterialOverride( variants[ chooseVariant( random ) ] );
-        level->add( std::move( tile ) );
+        level.add( std::move( tile ) );
       }
     }
 
@@ -141,10 +141,10 @@ namespace game
     const auto floorModel = engine.createModel(
         "house_floor", engine::ModelShape::Box,
         { 12.0F, 0.03F, 12.0F }, floorMaterial );
-    auto floor = std::make_shared< engine::ModelEntity >( floorModel );
+    auto floor = std::make_unique< engine::ModelEntity >( floorModel );
     floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
     floor->setRotation( glm::vec3{ 0.0F } );
-    level->add( std::move( floor ) );
+    level.add( std::move( floor ) );
 
     // Exterior walls with a two-metre entrance on the south side.
     auto westWallMaterial = std::make_shared< engine::Material >(
@@ -153,10 +153,10 @@ namespace game
     const auto westWallModel = engine.createModel(
         "house_wall_west", engine::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, westWallMaterial );
-    auto westWall = std::make_shared< engine::ModelEntity >( westWallModel );
+    auto westWall = std::make_unique< engine::ModelEntity >( westWallModel );
     westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
     westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
-    level->add( std::move( westWall ) );
+    level.add( std::move( westWall ) );
 
     auto eastWallMaterial = std::make_shared< engine::Material >(
         "house_wall_east_material", *wallMaterial );
@@ -164,10 +164,10 @@ namespace game
     const auto eastWallModel = engine.createModel(
         "house_wall_east", engine::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, eastWallMaterial );
-    auto eastWall = std::make_shared< engine::ModelEntity >( eastWallModel );
+    auto eastWall = std::make_unique< engine::ModelEntity >( eastWallModel );
     eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
     eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
-    level->add( std::move( eastWall ) );
+    level.add( std::move( eastWall ) );
 
     auto northWallMaterial = std::make_shared< engine::Material >(
         "house_wall_north_material", *wallMaterial );
@@ -175,10 +175,10 @@ namespace game
     const auto northWallModel = engine.createModel(
         "house_wall_north", engine::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, northWallMaterial );
-    auto northWall = std::make_shared< engine::ModelEntity >( northWallModel );
+    auto northWall = std::make_unique< engine::ModelEntity >( northWallModel );
     northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
     northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-    level->add( std::move( northWall ) );
+    level.add( std::move( northWall ) );
 
     auto southLeftWallMaterial = std::make_shared< engine::Material >(
         "house_wall_south_left_material", *wallMaterial );
@@ -186,10 +186,10 @@ namespace game
     const auto southLeftWallModel = engine.createModel(
         "house_wall_south_left", engine::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southLeftWallMaterial );
-    auto southLeftWall = std::make_shared< engine::ModelEntity >( southLeftWallModel );
+    auto southLeftWall = std::make_unique< engine::ModelEntity >( southLeftWallModel );
     southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
     southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-    level->add( std::move( southLeftWall ) );
+    level.add( std::move( southLeftWall ) );
 
     auto southRightWallMaterial = std::make_shared< engine::Material >(
         "house_wall_south_right_material", *wallMaterial );
@@ -197,10 +197,10 @@ namespace game
     const auto southRightWallModel = engine.createModel(
         "house_wall_south_right", engine::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southRightWallMaterial );
-    auto southRightWall = std::make_shared< engine::ModelEntity >( southRightWallModel );
+    auto southRightWall = std::make_unique< engine::ModelEntity >( southRightWallModel );
     southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
     southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-    level->add( std::move( southRightWall ) );
+    level.add( std::move( southRightWall ) );
 
     // Interior partitions with door openings.
     auto leftPartitionMaterial = std::make_shared< engine::Material >(
@@ -209,10 +209,10 @@ namespace game
     const auto leftPartitionModel = engine.createModel(
         "house_partition_left", engine::ModelShape::Box,
         { 4.0F, wallHeight, wallThickness }, leftPartitionMaterial );
-    auto leftPartition = std::make_shared< engine::ModelEntity >( leftPartitionModel );
+    auto leftPartition = std::make_unique< engine::ModelEntity >( leftPartitionModel );
     leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
     leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
-    level->add( std::move( leftPartition ) );
+    level.add( std::move( leftPartition ) );
 
     auto rightPartitionMaterial = std::make_shared< engine::Material >(
         "house_partition_right_material", *wallMaterial );
@@ -220,10 +220,10 @@ namespace game
     const auto rightPartitionModel = engine.createModel(
         "house_partition_right", engine::ModelShape::Box,
         { 6.0F, wallHeight, wallThickness }, rightPartitionMaterial );
-    auto rightPartition = std::make_shared< engine::ModelEntity >( rightPartitionModel );
+    auto rightPartition = std::make_unique< engine::ModelEntity >( rightPartitionModel );
     rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
     rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
-    level->add( std::move( rightPartition ) );
+    level.add( std::move( rightPartition ) );
 
     auto frontPartitionMaterial = std::make_shared< engine::Material >(
         "house_partition_front_material", *wallMaterial );
@@ -231,10 +231,10 @@ namespace game
     const auto frontPartitionModel = engine.createModel(
         "house_partition_front", engine::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, frontPartitionMaterial );
-    auto frontPartition = std::make_shared< engine::ModelEntity >( frontPartitionModel );
+    auto frontPartition = std::make_unique< engine::ModelEntity >( frontPartitionModel );
     frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
     frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
-    level->add( std::move( frontPartition ) );
+    level.add( std::move( frontPartition ) );
 
     auto backPartitionMaterial = std::make_shared< engine::Material >(
         "house_partition_back_material", *wallMaterial );
@@ -242,96 +242,96 @@ namespace game
     const auto backPartitionModel = engine.createModel(
         "house_partition_back", engine::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, backPartitionMaterial );
-    auto backPartition = std::make_shared< engine::ModelEntity >( backPartitionModel );
+    auto backPartition = std::make_unique< engine::ModelEntity >( backPartitionModel );
     backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
     backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
-    level->add( std::move( backPartition ) );
+    level.add( std::move( backPartition ) );
 
     // Roof panels; gable infills and roof visibility are deferred.
     const auto frontRoofModel = engine.createModel(
         "house_roof_front", engine::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
-    auto frontRoof = std::make_shared< engine::ModelEntity >( frontRoofModel );
+    auto frontRoof = std::make_unique< engine::ModelEntity >( frontRoofModel );
     frontRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, -3.1F } );
     frontRoof->setRotation( { -0.37F, 0.0F, 0.0F } );
-    level->add( std::move( frontRoof ) );
+    level.add( std::move( frontRoof ) );
 
     const auto backRoofModel = engine.createModel(
         "house_roof_back", engine::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
-    auto backRoof = std::make_shared< engine::ModelEntity >( backRoofModel );
+    auto backRoof = std::make_unique< engine::ModelEntity >( backRoofModel );
     backRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, 3.1F } );
     backRoof->setRotation( { 0.37F, 0.0F, 0.0F } );
-    level->add( std::move( backRoof ) );
+    level.add( std::move( backRoof ) );
 
     // Chimney
     const auto chimneyModel = engine.createModel(
         "house_chimney", engine::ModelShape::Box,
         { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
-    auto chimney = std::make_shared< engine::ModelEntity >( chimneyModel );
+    auto chimney = std::make_unique< engine::ModelEntity >( chimneyModel );
     chimney->setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
     chimney->setRotation( glm::vec3{ 0.0F } );
-    level->add( std::move( chimney ) );
+    level.add( std::move( chimney ) );
 
     // Light
-    auto light = std::make_shared< engine::Light >();
+    auto light = std::make_unique< engine::Light >();
     light->setPosition( { 169.0F, 2.5F, 160.0F } );
     light->setColor( { 1.0F, 1.0F, 1.0F } );
     light->setRadius( 10.0F );
-    level->add( std::move( light ) );
+    level.add( std::move( light ) );
 
     // Furniture
-    auto bed = std::make_shared< engine::ModelEntity >(
+    auto bed = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "bed" ) );
     bed->setPosition( { 165.0F, 0.03F, 163.0F } );
-    level->add( std::move( bed ) );
+    level.add( std::move( bed ) );
 
-    auto cabinet = std::make_shared< engine::ModelEntity >(
+    auto cabinet = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "cabinet" ) );
     cabinet->setPosition( { 173.0F, 0.03F, 164.0F } );
-    level->add( std::move( cabinet ) );
+    level.add( std::move( cabinet ) );
 
-    auto couch = std::make_shared< engine::ModelEntity >(
+    auto couch = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "couch" ) );
     couch->setPosition( { 173.0F, 0.03F, 157.0F } );
-    level->add( std::move( couch ) );
+    level.add( std::move( couch ) );
 
-    auto table = std::make_shared< engine::ModelEntity >(
+    auto table = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "table" ) );
     table->setPosition( { 165.0F, 0.03F, 157.0F } );
-    level->add( std::move( table ) );
+    level.add( std::move( table ) );
 
-    auto stool = std::make_shared< engine::ModelEntity >(
+    auto stool = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "stool" ) );
     stool->setPosition( { 166.0F, 0.03F, 157.5F } );
-    level->add( std::move( stool ) );
+    level.add( std::move( stool ) );
 
     // Trees
     const auto treeModel = engine.loadModel( "tree" );
 
-    auto tree1 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree1 = std::make_unique< engine::ModelEntity >( treeModel );
     tree1->setPosition( { 159.0F, 0.0F, 149.0F } );
-    level->add( std::move( tree1 ) );
+    level.add( std::move( tree1 ) );
 
-    auto tree2 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree2 = std::make_unique< engine::ModelEntity >( treeModel );
     tree2->setPosition( { 157.0F, 0.0F, 171.0F } );
-    level->add( std::move( tree2 ) );
+    level.add( std::move( tree2 ) );
 
-    auto tree3 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree3 = std::make_unique< engine::ModelEntity >( treeModel );
     tree3->setPosition( { 168.0F, 0.0F, 175.0F } );
-    level->add( std::move( tree3 ) );
+    level.add( std::move( tree3 ) );
 
-    auto tree4 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree4 = std::make_unique< engine::ModelEntity >( treeModel );
     tree4->setPosition( { 180.0F, 0.0F, 168.0F } );
-    level->add( std::move( tree4 ) );
+    level.add( std::move( tree4 ) );
 
-    auto tree5 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree5 = std::make_unique< engine::ModelEntity >( treeModel );
     tree5->setPosition( { 179.0F, 0.0F, 149.0F } );
-    level->add( std::move( tree5 ) );
+    level.add( std::move( tree5 ) );
 
-    auto tree6 = std::make_shared< engine::ModelEntity >( treeModel );
+    auto tree6 = std::make_unique< engine::ModelEntity >( treeModel );
     tree6->setPosition( { 149.0F, 0.0F, 160.0F } );
-    level->add( std::move( tree6 ) );
+    level.add( std::move( tree6 ) );
 
     // World
     m_world.add( std::move( level ) );
@@ -365,11 +365,11 @@ namespace game
     }
 
     // Player
-    if ( const auto player = m_player.lock() )
+    if ( m_player )
     {
       const auto camera = m_world.activeLevel().activeCamera();
       if ( camera )
-        player->setWalkDirection(
+        m_player->setWalkDirection(
             camera->screenToGroundDirection( m_playerMovement ) );
     }
 
@@ -384,7 +384,7 @@ namespace game
   auto Game::terminate() -> void
   {
     // Player
-    m_player.reset();
+    m_player = nullptr;
     m_playerMovement = glm::vec2{ 0.0F };
   }
 }  // namespace game

@@ -4,7 +4,6 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <memory>
 
 #include "engine/entity.h"
 
@@ -28,9 +27,8 @@ namespace engine
 
     // Immediately position the camera at target.position() + offset and
     // look at the target. Its rotation does not affect the camera.
-    // Following does not own the target and stops when the target expires.
-    auto follow( const std::shared_ptr< const Entity >& target,
-                 glm::vec3 offset ) -> void;
+    // The target must remain alive until stopFollowing() or camera destruction.
+    auto follow( const Entity& target, glm::vec3 offset ) -> void;
     auto stopFollowing() -> void;
 
     // Right-handed view, +Z forward; rotation is yaw, pitch, roll (Y, X, Z).
@@ -47,7 +45,7 @@ namespace engine
   private:
     Projection m_projection{ Projection::Orthographic };
     float m_zoom{ 1.0F };
-    std::weak_ptr< const Entity > m_followTarget;
+    const Entity* m_followTarget{};
     glm::vec3 m_followOffset{ 0.0F };
   };
 }  // namespace engine

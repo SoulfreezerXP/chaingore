@@ -1,7 +1,6 @@
 #include "engine/level.h"
 
 #include <memory>
-#include <stdexcept>
 #include <utility>
 
 #include "engine/camera.h"
@@ -9,52 +8,36 @@
 
 namespace engine
 {
-  Level::~Level()
+  auto Level::add( std::unique_ptr< Entity > entity ) -> void
   {
-    for ( const auto& entity : m_entities )
-      entity->m_level = nullptr;
-  }
-
-  auto Level::add( std::shared_ptr< Entity > entity ) -> void
-  {
-    if ( !entity || entity->m_level )
-      throw std::invalid_argument( "Entity must belong to exactly one level" );
-
     m_entities.push_back( std::move( entity ) );
-    auto& added = *m_entities.back();
-    added.m_level = this;
   }
 
-  auto Level::setActiveCamera( const std::shared_ptr< Camera >& camera ) -> void
+  auto Level::setActiveCamera( Camera& camera ) -> void
   {
-    if ( !camera || camera->m_level != this )
-      throw std::invalid_argument( "Active camera must belong to the level" );
-
-    m_activeCamera = camera;
+    m_activeCamera = &camera;
   }
 
-  auto Level::activeCamera() const -> std::shared_ptr< const Camera >
+  auto Level::activeCamera() const -> const Camera*
   {
-    return m_activeCamera.lock();
+    return m_activeCamera;
   }
 
   auto Level::update( double deltaTime ) -> void
   {
-    const auto camera = m_activeCamera.lock();
     for ( const auto& entity : m_entities )
-      if ( entity != camera )
+      if ( entity.get() != m_activeCamera )
         entity->update( deltaTime );
 
-    if ( camera )
-      camera->update( deltaTime );
+    if ( m_activeCamera )
+      m_activeCamera->update( deltaTime );
   }
 
   auto Level::draw( Renderer& renderer ) const -> void
   {
     // TODO: Supply the active camera's view to the rendering backend.
-    const auto camera = m_activeCamera.lock();
     for ( const auto& entity : m_entities )
-      if ( entity != camera && entity->isVisible() )
+      if ( entity.get() != m_activeCamera && entity->isVisible() )
         entity->draw( renderer );
   }
 }  // namespace engine

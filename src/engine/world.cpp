@@ -1,7 +1,6 @@
 #include "engine/world.h"
 
 #include <cstddef>
-#include <memory>
 #include <stdexcept>
 #include <utility>
 
@@ -9,7 +8,7 @@
 
 namespace engine
 {
-  auto World::add( std::unique_ptr< Level > level ) -> void
+  auto World::add( Level level ) -> void
   {
     m_levels.push_back( std::move( level ) );
   }
@@ -30,13 +29,13 @@ namespace engine
   auto World::draw( Renderer& renderer ) const -> void
   {
     if ( m_activeLevelIndex )
-      m_levels.at( *m_activeLevelIndex )->draw( renderer );
+      m_levels.at( *m_activeLevelIndex ).draw( renderer );
   }
 
   auto World::activeLevel() -> Level&
   {
     if ( !m_activeLevelIndex )
       throw std::logic_error( "No active level" );
-    return *m_levels.at( *m_activeLevelIndex );
+    return m_levels.at( *m_activeLevelIndex );
   }
 }  // namespace engine
