@@ -483,7 +483,7 @@ void main()
         "111100111101111", "111001001001001", "111101111101111",
         "111101111001111" };
 
-    const auto milliseconds = []( double value )
+    const auto milliseconds = []( double value ) -> std::string
     {
       const auto hundredths = std::lround( value * 100.0 );
       const auto fraction = hundredths % 100;
