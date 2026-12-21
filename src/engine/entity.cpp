@@ -5,9 +5,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include "engine/level.h"
-#include "engine/trigger_event.h"
-
 namespace engine
 {
   namespace
@@ -26,18 +23,6 @@ namespace engine
   auto Entity::id() const -> EntityId
   {
     return m_id;
-  }
-
-  auto Entity::trigger( Entity& target, TriggerReason reason ) const -> void
-  {
-    if ( !m_level )
-      throw std::logic_error( "Trigger source must belong to a level" );
-
-    m_level->trigger( *this, target, reason );
-  }
-
-  auto Entity::onTrigger( const std::vector< TriggerEvent >& ) -> void
-  {
   }
 
   auto Entity::position() const -> glm::vec3
@@ -65,16 +50,6 @@ namespace engine
     }
 
     return true;
-  }
-
-  auto Entity::updateMode() const -> UpdateMode
-  {
-    return m_updateMode;
-  }
-
-  auto Entity::setUpdateMode( UpdateMode mode ) -> void
-  {
-    m_updateMode = mode;
   }
 
   auto Entity::setPosition( glm::vec3 position ) -> void

@@ -6,7 +6,6 @@
 
 #include "engine/camera.h"
 #include "engine/entity.h"
-#include "engine/trigger_event.h"
 
 namespace engine
 {
@@ -39,29 +38,15 @@ namespace engine
     return m_activeCamera.lock();
   }
 
-  auto Level::trigger( const Entity& source, Entity& target,
-                       TriggerReason reason ) -> void
-  {
-    if ( source.m_level != this || target.m_level != this )
-      throw std::invalid_argument( "Trigger entities must belong to this level" );
-
-    m_triggerQueue.push( source, target, reason );
-  }
-
   auto Level::update( double deltaTime ) -> void
   {
     const auto camera = m_activeCamera.lock();
-    // Prototype: update every non-static entity, irrespective of distance.
-    const auto entities = m_entities;
-    for ( const auto& entity : entities )
-      if ( entity != camera && entity->updateMode() != UpdateMode::Static )
+    for ( const auto& entity : m_entities )
+      if ( entity != camera )
         entity->update( deltaTime );
 
     if ( camera )
       camera->update( deltaTime );
-
-    // All updates are complete. Events emitted by callbacks wait one tick.
-    m_triggerQueue.dispatch();
   }
 
   auto Level::draw( Renderer& renderer ) const -> void

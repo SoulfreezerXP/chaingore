@@ -17,7 +17,6 @@ namespace game
   Player::Player( std::shared_ptr< const engine::Model > model )
       : ModelEntity{ std::move( model ) }
   {
-    setUpdateMode( engine::UpdateMode::Always );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void
