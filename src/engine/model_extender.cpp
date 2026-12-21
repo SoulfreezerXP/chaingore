@@ -84,6 +84,7 @@ namespace engine
     }
 
     // Future destruction fragments must follow the same translations.
+    result.calculateVisualBounds();
     return result;
   }
 }  // namespace engine

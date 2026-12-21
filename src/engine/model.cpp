@@ -1,6 +1,7 @@
 #include "engine/model.h"
 
 #include <cstdint>
+#include <glm/common.hpp>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -8,6 +9,7 @@
 
 #include "engine/material.h"
 #include "engine/mesh.h"
+#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -48,5 +50,34 @@ namespace engine
   auto Model::id() const -> const std::string&
   {
     return m_id;
+  }
+  auto Model::calculateVisualBounds() -> void
+  {
+    // Shared local bounds; calculated only after geometry construction.
+    // TODO: Extend imported bounds to cover skeletal animation.
+    m_visualBounds = {};
+    bool first = true;
+    for ( const auto& part : m_parts )
+      for ( const auto& vertex : part.mesh().m_vertices )
+      {
+        if ( first )
+        {
+          m_visualBounds = { .m_minimum = vertex.m_position,
+                            .m_maximum = vertex.m_position };
+          first = false;
+        }
+        else
+        {
+          m_visualBounds.m_minimum =
+              glm::min( m_visualBounds.m_minimum, vertex.m_position );
+          m_visualBounds.m_maximum =
+              glm::max( m_visualBounds.m_maximum, vertex.m_position );
+        }
+      }
+  }
+
+  auto Model::visualBounds() const -> const SpatialBounds&
+  {
+    return m_visualBounds;
   }
 }  // namespace engine

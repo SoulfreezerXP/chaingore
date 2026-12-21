@@ -22,12 +22,18 @@ namespace
 {
   auto verifyGeometry( const engine::Model& model ) -> void
   {
+    const auto& bounds = model.visualBounds();
     for ( const auto& part : model.m_parts )
     {
       if ( part.mesh().m_vertices.empty() || part.mesh().m_indices.empty() )
         throw std::runtime_error( "Empty mesh in " + model.id() );
       for ( const auto& vertex : part.mesh().m_vertices )
       {
+        const auto position = vertex.m_position;
+        if ( position.x < bounds.m_minimum.x || position.x > bounds.m_maximum.x ||
+             position.y < bounds.m_minimum.y || position.y > bounds.m_maximum.y ||
+             position.z < bounds.m_minimum.z || position.z > bounds.m_maximum.z )
+          throw std::runtime_error( "Vertex outside visual bounds in " + model.id() );
         const auto lengthSquared = glm::dot( vertex.m_normal, vertex.m_normal );
         if ( !( std::abs( lengthSquared - 1.0F ) < 0.001F ) )
           throw std::runtime_error( "Invalid vertex normal in " + model.id() );
@@ -101,6 +107,9 @@ namespace
     const auto box = engine::ModelCreator::create(
         "box", engine::ModelShape::Box, dimensions, material );
     verifyGeometry( box );
+    if ( box.visualBounds().m_minimum != -dimensions * 0.5F ||
+         box.visualBounds().m_maximum != dimensions * 0.5F )
+      throw std::runtime_error( "Incorrect visual bounds for generated box" );
 
     const auto& part = box.m_parts.at( 0 );
     const auto& mesh = part.mesh();

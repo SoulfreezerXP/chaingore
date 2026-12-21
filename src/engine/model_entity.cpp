@@ -1,6 +1,5 @@
 #include "engine/model_entity.h"
 
-#include <glm/common.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -16,32 +15,11 @@ namespace engine
   {
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
-
-    // Compute once per instance, never scan meshes during spatial queries.
-    // TODO: Extend imported bounds to cover skeletal animation.
-    bool first = true;
-    for ( const auto& part : m_model->m_parts )
-      for ( const auto& vertex : part.mesh().m_vertices )
-      {
-        if ( first )
-        {
-          m_localBounds = { .m_minimum = vertex.m_position,
-                            .m_maximum = vertex.m_position };
-          first = false;
-        }
-        else
-        {
-          m_localBounds.m_minimum =
-              glm::min( m_localBounds.m_minimum, vertex.m_position );
-          m_localBounds.m_maximum =
-              glm::max( m_localBounds.m_maximum, vertex.m_position );
-        }
-      }
   }
 
   auto ModelEntity::visualBounds() const -> SpatialBounds
   {
-    return worldBounds( m_localBounds );
+    return worldBounds( m_model->visualBounds() );
   }
 
   auto ModelEntity::setMaterialOverride(

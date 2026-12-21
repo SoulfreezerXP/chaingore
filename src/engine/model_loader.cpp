@@ -721,6 +721,7 @@ namespace engine
       shape.m_halfExtent = { extent[ 0 ], extent[ 1 ], extent[ 2 ] };
       shape.m_rotation = { rotation[ 0 ], rotation[ 1 ], rotation[ 2 ] };
     }
+    model.calculateVisualBounds();
     return model;
   }
 

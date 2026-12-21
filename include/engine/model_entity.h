@@ -29,7 +29,6 @@ namespace engine
 
   private:
     std::shared_ptr< const Model > m_model;
-    SpatialBounds m_localBounds{};
     std::shared_ptr< const Material > m_materialOverride;
   };
 }  // namespace engine
