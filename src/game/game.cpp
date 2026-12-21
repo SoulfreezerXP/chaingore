@@ -48,7 +48,7 @@ namespace game
     camera->follow( *player, { 10.0F, 10.0F, 10.0F } );
     m_player = player.get();
     level.add( std::move( player ) );
-    level.setActiveCamera( *camera );
+    m_camera = camera.get();
     level.add( std::move( camera ) );
 
     // Terrain
@@ -365,13 +365,9 @@ namespace game
     }
 
     // Player
-    if ( m_player )
-    {
-      const auto camera = m_world.activeLevel().activeCamera();
-      if ( camera )
-        m_player->setWalkDirection(
-            camera->screenToGroundDirection( m_playerMovement ) );
-    }
+    if ( m_player && m_camera )
+      m_player->setWalkDirection(
+          m_camera->screenToGroundDirection( m_playerMovement ) );
 
     m_world.update( deltaTime );
   }
@@ -385,6 +381,7 @@ namespace game
   {
     // Player
     m_player = nullptr;
+    m_camera = nullptr;
     m_playerMovement = glm::vec2{ 0.0F };
   }
 }  // namespace game

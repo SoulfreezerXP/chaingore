@@ -31,7 +31,10 @@ namespace
     auto endTick() -> void override {}
     auto render( double ) -> void override {}
 
-    auto pushCamera( const engine::Camera& ) -> void override {}
+    auto pushCamera( const engine::Camera& camera ) -> void override
+    {
+      m_camera = &camera;
+    }
     auto pushBox( glm::vec3, glm::vec3, glm::vec3, glm::vec3 ) -> void override
     {
       ++m_boxes;
@@ -56,6 +59,7 @@ namespace
     auto pushText( std::string_view, glm::vec2, float, glm::vec4 )
         -> void override {}
 
+    [[nodiscard]] auto camera() const -> const engine::Camera* { return m_camera; }
     [[nodiscard]] auto boxes() const -> std::size_t { return m_boxes; }
     [[nodiscard]] auto models() const -> std::size_t { return m_models; }
     [[nodiscard]] auto lights() const -> std::size_t { return m_lights; }
@@ -63,6 +67,7 @@ namespace
     [[nodiscard]] auto position() const -> glm::vec3 { return m_position; }
 
   private:
+    const engine::Camera* m_camera{};
     std::size_t m_boxes{};
     std::size_t m_models{};
     std::size_t m_lights{};
@@ -82,13 +87,7 @@ namespace
     engine::World world;
     engine::Level level;
     auto camera = std::make_unique< engine::Camera >();
-    auto* activeCamera = camera.get();
-    level.add( std::move( camera ) );
-    level.setActiveCamera( *activeCamera );
-
-    if ( level.activeCamera() != activeCamera )
-      throw std::runtime_error( "Active camera was not retained" );
-
+    auto* sceneCamera = camera.get();
     auto player = std::make_unique< game::Player >( model );
     auto* actor = player.get();
     actor->setPosition( { 1.0F, 2.0F, 3.0F } );
@@ -96,11 +95,12 @@ namespace
     actor->setWalkSpeed( 4.0F );
     actor->setWalkAcceleration( 20.0F );
     level.add( std::move( player ) );
+    level.add( std::move( camera ) );
 
     constexpr glm::vec3 cameraOffset{ 10.0F, 10.0F, 10.0F };
-    activeCamera->follow( *actor, cameraOffset );
-    const auto cameraRotation = activeCamera->rotation();
-    expectNear( activeCamera->position(), actor->position() + cameraOffset );
+    sceneCamera->follow( *actor, cameraOffset );
+    const auto cameraRotation = sceneCamera->rotation();
+    expectNear( sceneCamera->position(), actor->position() + cameraOffset );
 
     world.add( std::move( level ) );
     world.activateLevel( 0 );
@@ -108,16 +108,16 @@ namespace
     actor->setWalkDirection( { 1.0F, 0.0F } );
     actor->setRotation( { 0.0F, 1.0F, 0.0F } );
     world.update( 0.02 );
-    expectNear( activeCamera->position(), actor->position() + cameraOffset );
-    expectNear( activeCamera->rotation(), cameraRotation );
+    expectNear( sceneCamera->position(), actor->position() + cameraOffset );
+    expectNear( sceneCamera->rotation(), cameraRotation );
     const auto actorPosition = actor->position();
-    const auto viewPosition = activeCamera->viewMatrix() *
+    const auto viewPosition = sceneCamera->viewMatrix() *
                               glm::vec4{ actorPosition, 1.0F };
     expectNear( { viewPosition.x, viewPosition.y, 0.0F }, {} );
 
     // Following is independent of the entity attachment mechanism.
     actor->setVisible( false );
-    if ( !activeCamera->isVisible() )
+    if ( !sceneCamera->isVisible() )
       throw std::runtime_error( "Following inherited target visibility" );
     actor->setVisible( true );
 
@@ -125,7 +125,7 @@ namespace
     world.draw( renderer );
 
     if ( renderer.models() != 1 || renderer.model() != model.get() ||
-         renderer.boxes() != 0 )
+         renderer.boxes() != 0 || renderer.camera() != sceneCamera )
       throw std::runtime_error( "Unexpected world draw submission" );
 
     expectNear( renderer.position(), actor->position() );

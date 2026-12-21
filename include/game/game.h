@@ -5,6 +5,11 @@
 #include "engine/game_interface.h"
 #include "engine/world.h"
 
+namespace engine
+{
+  class Camera;
+}
+
 namespace game
 {
   class Player;
@@ -27,6 +32,7 @@ namespace game
 
     // Player
     Player* m_player{};
+    engine::Camera* m_camera{};
     glm::vec2 m_playerMovement{ 0.0F };
   };
 }  // namespace game
