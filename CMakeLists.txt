@@ -39,14 +39,10 @@ set(SOURCES
   src/engine/decal_emitter.cpp
   src/engine/decal.cpp
   src/engine/model_entity.cpp
-  src/engine/mesh.cpp
   src/engine/material.cpp
   src/engine/texture.cpp
-  src/engine/bone.cpp
-  src/engine/animation.cpp
   src/engine/model.cpp
   src/engine/model_loader.cpp
-  src/engine/collision_shape.cpp
   src/engine/model_creator.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
