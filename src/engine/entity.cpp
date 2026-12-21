@@ -1,14 +1,11 @@
 #include "engine/entity.h"
 
-#include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <glm/geometric.hpp>
 #include <memory>
 #include <stdexcept>
 #include <vector>
 
 #include "engine/level.h"
-#include "engine/spatial_bounds.h"
 #include "engine/trigger_event.h"
 
 namespace engine
@@ -78,57 +75,21 @@ namespace engine
   auto Entity::setUpdateMode( UpdateMode mode ) -> void
   {
     m_updateMode = mode;
-    if ( m_level )
-      m_level->updateModeChanged( *this );
-  }
-
-  auto Entity::visualBounds() const -> SpatialBounds
-  {
-    const auto half = glm::abs( m_dimensions ) * 0.5F;
-    return worldBounds( { .m_minimum = -half, .m_maximum = half } );
-  }
-
-  auto Entity::worldBounds( SpatialBounds local ) const -> SpatialBounds
-  {
-    if ( m_rotation == glm::vec3{} )
-      return { .m_minimum = local.m_minimum + m_position,
-               .m_maximum = local.m_maximum + m_position };
-
-    // Conservative box enclosing every rotation of the local box.
-    const auto radius = glm::length(
-        glm::max( glm::abs( local.m_minimum ), glm::abs( local.m_maximum ) ) );
-    return { .m_minimum = m_position - glm::vec3{ radius },
-             .m_maximum = m_position + glm::vec3{ radius } };
-  }
-
-  auto Entity::notifySpatialChange() -> void
-  {
-    if ( m_level )
-      m_level->updateRegistration( *this );
   }
 
   auto Entity::setPosition( glm::vec3 position ) -> void
   {
-    if ( m_position == position )
-      return;
     m_position = position;
-    notifySpatialChange();
   }
 
   auto Entity::setRotation( glm::vec3 rotation ) -> void
   {
-    if ( m_rotation == rotation )
-      return;
     m_rotation = rotation;
-    notifySpatialChange();
   }
 
   auto Entity::setDimensions( glm::vec3 dimensions ) -> void
   {
-    if ( m_dimensions == dimensions )
-      return;
     m_dimensions = dimensions;
-    notifySpatialChange();
   }
 
   auto Entity::setVisible( bool visible ) -> void

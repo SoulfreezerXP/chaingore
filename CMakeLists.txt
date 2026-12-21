@@ -30,8 +30,6 @@ set(SOURCES
   src/engine/engine.cpp
   src/engine/world.cpp
   src/engine/level.cpp
-  src/engine/spatial_grid.cpp
-  src/engine/collision_handler.cpp
   src/engine/trigger_queue.cpp
   src/engine/entity.cpp
   src/engine/renderer.cpp
@@ -67,10 +65,6 @@ set(HEADERS
   include/engine/engine.h
   include/engine/world.h
   include/engine/level.h
-  include/engine/spatial_bounds.h
-  include/engine/spatial_grid.h
-  include/engine/collidable.h
-  include/engine/collision_handler.h
   include/engine/trigger_event.h
   include/engine/trigger_queue.h
   include/engine/entity.h
@@ -165,8 +159,6 @@ add_executable(movement_tests
   src/engine/model_entity.cpp
   src/engine/model.cpp
   src/engine/level.cpp
-  src/engine/spatial_grid.cpp
-  src/engine/collision_handler.cpp
   src/engine/trigger_queue.cpp
   src/engine/light.cpp
   src/engine/world.cpp

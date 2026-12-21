@@ -10,7 +10,6 @@
 #include "engine/collision_shape.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
-#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -38,10 +37,6 @@ namespace engine
     explicit Model( std::string id );
     [[nodiscard]] auto id() const -> const std::string&;
 
-    // Recalculate after assembling or modifying the mesh geometry.
-    auto calculateVisualBounds() -> void;
-    [[nodiscard]] auto visualBounds() const -> const SpatialBounds&;
-
     Model( const Model& ) = default;
     Model( Model&& ) noexcept = default;
     auto operator=( const Model& ) -> Model& = delete;
@@ -57,6 +52,5 @@ namespace engine
 
   private:
     std::string m_id;
-    SpatialBounds m_visualBounds{};
   };
 }  // namespace engine

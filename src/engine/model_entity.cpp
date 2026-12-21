@@ -3,12 +3,9 @@
 #include <memory>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
-#include "engine/collision_shape.h"
 #include "engine/model.h"
 #include "engine/renderer.h"
-#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -17,17 +14,6 @@ namespace engine
   {
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
-  }
-
-  auto ModelEntity::visualBounds() const -> SpatialBounds
-  {
-    return worldBounds( m_model->visualBounds() );
-  }
-
-  auto ModelEntity::collisionShapes() const
-      -> const std::vector< CollisionShape >&
-  {
-    return m_model->m_collisionShapes;
   }
 
   auto ModelEntity::setMaterialOverride(

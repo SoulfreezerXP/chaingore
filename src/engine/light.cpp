@@ -5,7 +5,6 @@
 #include <stdexcept>
 
 #include "engine/renderer.h"
-#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -29,14 +28,6 @@ namespace engine
     if ( !std::isfinite( radius ) || radius < 0.0F )
       throw std::invalid_argument( "Light radius must be finite and non-negative" );
     m_radius = radius;
-    notifySpatialChange();
-  }
-
-  auto Light::visualBounds() const -> SpatialBounds
-  {
-    const glm::vec3 extent{ m_radius };
-    return { .m_minimum = position() - extent,
-             .m_maximum = position() + extent };
   }
 
   auto Light::update( double ) -> void

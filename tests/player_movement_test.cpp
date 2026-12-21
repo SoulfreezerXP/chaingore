@@ -15,17 +15,11 @@
 #include <vector>
 
 #include "engine/camera.h"
-#include "engine/collidable.h"
-#include "engine/collision_handler.h"
-#include "engine/collision_shape.h"
 #include "engine/entity.h"
 #include "engine/level.h"
 #include "engine/light.h"
 #include "engine/model.h"
-#include "engine/model_entity.h"
 #include "engine/renderer.h"
-#include "engine/spatial_bounds.h"
-#include "engine/spatial_grid.h"
 #include "engine/trigger_event.h"
 #include "engine/world.h"
 #include "game/player.h"
@@ -82,20 +76,6 @@ namespace
     if ( !( glm::length( actual - expected ) < 0.0001F ) )
       throw std::runtime_error( "Unexpected integrated movement" );
   }
-
-  class Probe final : public engine::Entity
-  {
-  public:
-    auto update( double ) -> void override { ++m_updates; }
-    auto draw( engine::Renderer& renderer ) const -> void override
-    {
-      renderer.pushBox( position(), rotation(), dimensions(), glm::vec3{ 1.0F } );
-    }
-    [[nodiscard]] auto updates() const -> int { return m_updates; }
-
-  private:
-    int m_updates{};
-  };
 
   class TriggerProbe final : public engine::Entity
   {
@@ -179,148 +159,6 @@ namespace
     level.update( 0.02 );
     if ( receiver->calls() != 1 || contact->calls() != 1 || mage->calls() != 0 )
       throw std::runtime_error( "Trigger was delivered more than once" );
-  }
-
-  auto verifySpatialGrid() -> void
-  {
-    engine::SpatialGrid grid;
-    Probe crossing;
-    Probe above;
-    constexpr engine::SpatialBounds area{
-        .m_minimum = { 3.0F, 3.0F, 3.0F },
-        .m_maximum = { 5.0F, 5.0F, 5.0F } };
-    grid.set( crossing, area );
-    grid.set( above, { .m_minimum = { 3.0F, 12.0F, 3.0F },
-                       .m_maximum = { 5.0F, 13.0F, 5.0F } } );
-    const auto candidates = grid.candidates( area );
-    if ( candidates.size() != 1 || candidates.front() != &crossing )
-      throw std::runtime_error( "XYZ grid did not deduplicate or separate height" );
-    if ( grid.candidates( { .m_minimum = { 4.5F, 4.5F, 4.5F },
-                            .m_maximum = { 4.5F, 4.5F, 4.5F } } ).size() != 1 )
-      throw std::runtime_error( "Crossing entity not registered in adjacent cell" );
-    grid.set( crossing, { .m_minimum = { -9.0F, -9.0F, -9.0F },
-                          .m_maximum = { -8.0F, -8.0F, -8.0F } } );
-    if ( !grid.candidates( area ).empty() )
-      throw std::runtime_error( "Old XYZ cell membership retained" );
-  }
-
-  class ColliderProbe final : public engine::Entity, public engine::Collidable
-  {
-  public:
-    explicit ColliderProbe( engine::CollisionShape shape ) : m_shapes{ shape } {}
-    auto update( double ) -> void override {}
-    auto draw( engine::Renderer& ) const -> void override {}
-    [[nodiscard]] auto collisionShapes() const
-        -> const std::vector< engine::CollisionShape >& override
-    {
-      return m_shapes;
-    }
-
-  private:
-    std::vector< engine::CollisionShape > m_shapes;
-  };
-
-  auto verifyCollisionSweep() -> void
-  {
-    auto movingModel = std::make_shared< engine::Model >( "moving" );
-    movingModel->m_collisionShapes.push_back(
-        engine::CollisionShape{ .m_halfExtent = { 0.2F, 0.2F, 0.2F } } );
-    // A non-model entity can supply collision shapes independently of visuals.
-    auto wall = std::make_shared< ColliderProbe >( engine::CollisionShape{
-        .m_offset = { 0.0F, 0.0F, 5.0F },
-        .m_halfExtent = { 0.025F, 1.0F, 1.0F } } );
-
-    engine::Level level;
-    auto moving = std::make_shared< engine::ModelEntity >( movingModel );
-    moving->setPosition( { 0.0F, 0.0F, 5.0F } );
-    wall->setPosition( { 5.0F, 0.0F, 0.0F } );
-    level.add( moving );
-    level.add( wall );
-    auto noncollidable = std::make_shared< Probe >();
-    noncollidable->setPosition( { 1.0F, 0.0F, 5.0F } );
-    noncollidable->setDimensions( { 1.0F, 1.0F, 1.0F } );
-    level.add( noncollidable );
-
-    const auto& collision = level.collisionHandler();
-    const auto hit = collision.cast( *moving, { 100.0F, 0.0F, 0.0F } );
-    if ( !hit || hit->m_entityId != wall->id() ||
-         std::abs( hit->m_fraction - 0.04775F ) > 0.00001F )
-      throw std::runtime_error( "Fast sweep missed thin wall" );
-    expectNear( hit->m_normal, { -1.0F, 0.0F, 0.0F } );
-
-    wall->setPosition( { 5.0F, 12.0F, 0.0F } );
-    if ( collision.cast( *moving, { 100.0F, 0.0F, 0.0F } ) )
-      throw std::runtime_error( "Sweep collided with wall at another height" );
-
-    wall->setPosition( { 5.0F, 0.0F, 0.0F } );
-    wall->setRotation( { 0.0F, 1.57079632679F, 0.0F } );
-    moving->setPosition( { 10.0F, 0.0F, -5.0F } );
-    if ( !collision.cast( *moving, { 0.0F, 0.0F, 10.0F } ) )
-      throw std::runtime_error( "Sweep missed rotated offset collider" );
-  }
-
-  auto verifyRegistry() -> void
-  {
-    engine::Level level;
-    auto camera = std::make_shared< engine::Camera >();
-    camera->setPosition( { 0.0F, 0.0F, -10.0F } );
-    level.add( camera );
-    level.setActiveCamera( camera );
-
-    auto visible = std::make_shared< Probe >();
-    visible->setDimensions( { 4.0F, 4.0F, 4.0F } );
-    level.add( visible ); // Spans eight grid cells, draws once.
-
-    auto nearby = std::make_shared< Probe >();
-    nearby->setPosition( { 12.0F, 0.0F, 0.0F } );
-    nearby->setUpdateMode( engine::UpdateMode::Nearby );
-    level.add( nearby );
-
-    auto distant = std::make_shared< Probe >();
-    distant->setPosition( { 100.0F, 0.0F, 0.0F } );
-    distant->setUpdateMode( engine::UpdateMode::Nearby );
-    level.add( distant );
-
-    auto projectile = std::make_shared< Probe >();
-    projectile->setPosition( { 100.0F, 0.0F, 0.0F } );
-    projectile->setUpdateMode( engine::UpdateMode::Always );
-    level.add( projectile );
-
-    auto light = std::make_shared< engine::Light >();
-    light->setPosition( { 12.0F, 0.0F, 0.0F } );
-    light->setRadius( 5.0F );
-    level.add( light );
-
-    level.update( 0.02 );
-    if ( visible->updates() != 0 || nearby->updates() != 1 ||
-         distant->updates() != 0 || projectile->updates() != 1 )
-      throw std::runtime_error( "Unexpected registry update selection" );
-
-    SubmissionRecorder first;
-    level.draw( first );
-    // One visible object and the light's existing debug box.
-    if ( first.boxes() != 2 || first.lights() != 1 )
-      throw std::runtime_error( "Unexpected registry draw selection" );
-
-    level.setAspectRatio( 2.0F );
-    SubmissionRecorder wide;
-    level.draw( wide );
-    if ( wide.boxes() != 3 || wide.lights() != 1 )
-      throw std::runtime_error( "Wide viewport did not expand draw selection" );
-    level.setAspectRatio( 1.0F );
-
-    distant->setPosition( { 1.0F, 0.0F, 0.0F } );
-    visible->setVisible( false );
-    light->setRadius( 1.0F );
-
-    SubmissionRecorder second;
-    level.draw( second );
-    if ( second.boxes() != 1 || second.lights() != 0 )
-      throw std::runtime_error( "Registry did not reflect changes before draw" );
-
-    level.update( 0.02 );
-    if ( distant->updates() != 1 || projectile->updates() != 2 )
-      throw std::runtime_error( "Registry did not reflect movement before update" );
   }
 
   auto verifySubmission() -> void
@@ -497,9 +335,6 @@ auto main() -> int
   {
     verifyMovement();
     verifyTriggerQueue();
-    verifySpatialGrid();
-    verifyCollisionSweep();
-    verifyRegistry();
     verifySubmission();
     verifyExpiredFollowTarget();
     for ( const auto projection : { engine::Projection::Orthographic,

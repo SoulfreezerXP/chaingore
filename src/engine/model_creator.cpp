@@ -71,7 +71,6 @@ namespace engine
     Model model{ std::move( id ) };
     model.m_parts.emplace_back( std::move( mesh ), std::move( material ) );
     model.m_collisionShapes.push_back( CollisionShape{ .m_halfExtent = half } );
-    model.calculateVisualBounds();
     return model;
   }
 }  // namespace engine

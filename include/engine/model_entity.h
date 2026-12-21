@@ -1,12 +1,8 @@
 #pragma once
 
 #include <memory>
-#include <vector>
 
-#include "engine/collidable.h"
-#include "engine/collision_shape.h"
 #include "engine/entity.h"
-#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -14,7 +10,7 @@ namespace engine
   struct Model;
   class Renderer;
 
-  class ModelEntity : public Entity, public Collidable
+  class ModelEntity : public Entity
   {
   public:
     explicit ModelEntity( std::shared_ptr< const Model > model );
@@ -26,9 +22,6 @@ namespace engine
 
     // TODO: Per-instance playback controls (clip, speed, loop, crossfade
     // duration).
-    [[nodiscard]] auto visualBounds() const -> SpatialBounds override;
-    [[nodiscard]] auto collisionShapes() const
-        -> const std::vector< CollisionShape >& override;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 

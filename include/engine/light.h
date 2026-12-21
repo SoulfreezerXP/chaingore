@@ -3,7 +3,6 @@
 #include <glm/ext/vector_float3.hpp>
 
 #include "engine/entity.h"
-#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -16,7 +15,6 @@ namespace engine
     auto setColor( glm::vec3 color ) -> void;
     [[nodiscard]] auto radius() const -> float;
     auto setRadius( float radius ) -> void;
-    [[nodiscard]] auto visualBounds() const -> SpatialBounds override;
 
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;

@@ -5,7 +5,6 @@
 #include <memory>
 #include <vector>
 
-#include "engine/spatial_bounds.h"
 #include "engine/trigger_event.h"
 
 namespace engine
@@ -40,8 +39,6 @@ namespace engine
     [[nodiscard]] auto dimensions() const -> glm::vec3;
     [[nodiscard]] auto isVisible() const -> bool;
     [[nodiscard]] auto updateMode() const -> UpdateMode;
-    // World-space visual bounds, independent of collision geometry.
-    [[nodiscard]] virtual auto visualBounds() const -> SpatialBounds;
     auto setUpdateMode( UpdateMode mode ) -> void;
 
     // World-space linear velocity (m/s), acceleration (m/s²),
@@ -79,8 +76,6 @@ namespace engine
 
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
-    auto notifySpatialChange() -> void;
-    [[nodiscard]] auto worldBounds( SpatialBounds local ) const -> SpatialBounds;
 
   private:
     friend class Level;
