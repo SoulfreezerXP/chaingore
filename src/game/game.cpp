@@ -17,6 +17,7 @@
 #include "engine/engine.h"
 #include "engine/event_queue.h"
 #include "engine/level.h"
+#include "engine/light.h"
 #include "engine/material.h"
 #include "engine/model_creator.h"
 #include "engine/model_entity.h"
@@ -271,6 +272,13 @@ namespace game
     chimney->setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
     chimney->setRotation( glm::vec3{ 0.0F } );
     level->add( std::move( chimney ) );
+
+    // Light
+    auto light = std::make_shared< engine::Light >();
+    light->setPosition( { 169.0F, 2.5F, 160.0F } );
+    light->setColor( { 1.0F, 1.0F, 1.0F } );
+    light->setRadius( 10.0F );
+    level->add( std::move( light ) );
 
     // Furniture
     auto bed = std::make_shared< engine::ModelEntity >(
