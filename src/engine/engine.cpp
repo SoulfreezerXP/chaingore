@@ -186,6 +186,7 @@ namespace engine
       ++m_frames;
     }
 
+    // Performance metrics for the renderer
     const double sampleEnd = Platform::time();
     const double elapsed = sampleEnd - m_sampleStart;
 
