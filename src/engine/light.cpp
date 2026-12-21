@@ -9,6 +9,52 @@
 
 namespace engine
 {
+  auto Light::type() const -> LightType
+  {
+    return m_type;
+  }
+
+  auto Light::setType( LightType type ) -> void
+  {
+    m_type = type;
+  }
+
+  auto Light::intensity() const -> float
+  {
+    return m_intensity;
+  }
+
+  auto Light::setIntensity( float intensity ) -> void
+  {
+    if ( !std::isfinite( intensity ) || intensity < 0.0F )
+      throw std::invalid_argument( "Light intensity must be finite and non-negative" );
+
+    m_intensity = intensity;
+  }
+
+  auto Light::openingAngle() const -> float
+  {
+    return m_openingAngle;
+  }
+
+  auto Light::setOpeningAngle( float angle ) -> void
+  {
+    if ( !std::isfinite( angle ) || angle < 0.0F || angle > 3.141592654F )
+      throw std::invalid_argument( "Light opening angle must be between zero and pi" );
+
+    m_openingAngle = angle;
+  }
+
+  auto Light::considersLightBlocking() const -> bool
+  {
+    return m_considersLightBlocking;
+  }
+
+  auto Light::setConsidersLightBlocking( bool enabled ) -> void
+  {
+    m_considersLightBlocking = enabled;
+  }
+
   auto Light::color() const -> glm::vec3
   {
     return m_color;
@@ -45,6 +91,10 @@ namespace engine
     m_oldState->setPosition( position() );
     m_oldState->setRotation( rotation() );
     m_oldState->setDimensions( dimensions() );
+    m_oldState->m_type = m_type;
+    m_oldState->m_intensity = m_intensity;
+    m_oldState->m_openingAngle = m_openingAngle;
+    m_oldState->m_considersLightBlocking = m_considersLightBlocking;
     m_oldState->m_color = m_color;
     m_oldState->m_radius = m_radius;
 

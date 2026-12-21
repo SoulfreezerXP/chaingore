@@ -132,6 +132,7 @@ uniform vec2 uMaskScale;
 uniform float uBlend;
 uniform vec4 uColor;
 uniform float uCutoff;
+uniform vec3 uAmbientLight;
 uniform vec3 uLightPosition;
 uniform vec3 uLightColor;
 uniform float uLightRadius;
@@ -146,7 +147,7 @@ void main()
   if (surface.a < uCutoff) discard;
   if (uScreen) { result = surface; return; }
   vec3 n = normalize(worldNormal);
-  vec3 light = vec3(0.52 + 0.48 * max(dot(n, normalize(vec3(0.4,1.0,0.3))),0.0));
+  vec3 light = uAmbientLight;
   vec3 toLight = uLightPosition - worldPosition;
   float distanceToLight = length(toLight);
   if (uLightRadius > 0.0 && distanceToLight > 0.0001)
@@ -622,10 +623,24 @@ void main()
     glUniform1i( uniform( "uMask" ), 2 );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
 
-    const auto* light = m_lights.empty() ? nullptr : m_lights.back();
-    const auto lightPosition = light ? light->position() : glm::vec3{ 0.0F };
-    const auto lightColor = light ? light->color() : glm::vec3{ 0.0F };
+    // Basic renderer supports ambient lights and one point light only.
+    // Spot, directional and light blocking are deferred.
+    glm::vec3 ambientLight{ 0.0F };
+    const Light* light{};
 
+    for ( const auto* source : m_lights )
+    {
+      if ( source->type() == LightType::Ambient )
+        ambientLight += source->color() * source->intensity();
+      else if ( source->type() == LightType::Point )
+        light = source;
+    }
+
+    const auto lightPosition = light ? light->position() : glm::vec3{ 0.0F };
+    const auto lightColor = light ? light->color() * light->intensity() :
+                                    glm::vec3{ 0.0F };
+
+    glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambientLight ) );
     glUniform3fv( uniform( "uLightPosition" ), 1, glm::value_ptr( lightPosition ) );
     glUniform3fv( uniform( "uLightColor" ), 1, glm::value_ptr( lightColor ) );
     glUniform1f( uniform( "uLightRadius" ), light ? light->radius() : 0.0F );

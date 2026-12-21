@@ -309,8 +309,15 @@ namespace game
 
     level.add( std::move( chimney ) );
 
-    // Light
+    // Ambient light
+    auto ambientLight = std::make_unique< engine::Light >();
+    ambientLight->setType( engine::LightType::Ambient );
+    ambientLight->setIntensity( 0.52F );
+    level.add( std::move( ambientLight ) );
+
+    // Point light inside the house
     auto light = std::make_unique< engine::Light >();
+    light->setType( engine::LightType::Point );
     light->setPosition( { 169.0F, 2.5F, 160.0F } );
     light->setColor( { 1.0F, 1.0F, 1.0F } );
     light->setRadius( 10.0F );
