@@ -35,7 +35,8 @@ namespace engine
   auto Light::visualBounds() const -> SpatialBounds
   {
     const glm::vec3 extent{ m_radius };
-    return { position() - extent, position() + extent };
+    return { .m_minimum = position() - extent,
+             .m_maximum = position() + extent };
   }
 
   auto Light::update( double ) -> void

@@ -1,6 +1,5 @@
 #include "engine/spatial_grid.h"
 
-#include <algorithm>
 #include <cmath>
 #include <map>
 #include <vector>
@@ -13,9 +12,9 @@ namespace engine
   auto SpatialGrid::cells( SpatialBounds bounds ) -> CellRange
   {
     return {
-        { static_cast< int >( std::floor( bounds.m_minimum.z / cellSize ) ),
+        .m_minimum = { static_cast< int >( std::floor( bounds.m_minimum.z / cellSize ) ),
           static_cast< int >( std::floor( bounds.m_minimum.x / cellSize ) ) },
-        { static_cast< int >( std::floor( bounds.m_maximum.z / cellSize ) ),
+        .m_maximum = { static_cast< int >( std::floor( bounds.m_maximum.z / cellSize ) ),
           static_cast< int >( std::floor( bounds.m_maximum.x / cellSize ) ) } };
   }
 
@@ -25,7 +24,8 @@ namespace engine
     const auto old = m_membership.find( entity.id() );
     if ( old != m_membership.end() )
     {
-      if ( old->second == range )
+      if ( old->second.m_minimum == range.m_minimum &&
+           old->second.m_maximum == range.m_maximum )
         return;
 
       for ( int z = old->second.m_minimum.first;

@@ -72,19 +72,20 @@ namespace engine
   auto Entity::visualBounds() const -> SpatialBounds
   {
     const auto half = glm::abs( m_dimensions ) * 0.5F;
-    return worldBounds( { -half, half } );
+    return worldBounds( { .m_minimum = -half, .m_maximum = half } );
   }
 
   auto Entity::worldBounds( SpatialBounds local ) const -> SpatialBounds
   {
     if ( m_rotation == glm::vec3{} )
-      return { local.m_minimum + m_position, local.m_maximum + m_position };
+      return { .m_minimum = local.m_minimum + m_position,
+               .m_maximum = local.m_maximum + m_position };
 
     // Conservative box enclosing every rotation of the local box.
     const auto radius = glm::length(
         glm::max( glm::abs( local.m_minimum ), glm::abs( local.m_maximum ) ) );
-    return { m_position - glm::vec3{ radius },
-             m_position + glm::vec3{ radius } };
+    return { .m_minimum = m_position - glm::vec3{ radius },
+             .m_maximum = m_position + glm::vec3{ radius } };
   }
 
   auto Entity::notifySpatialChange() -> void

@@ -24,7 +24,6 @@ namespace engine
     {
       Cell m_minimum;
       Cell m_maximum;
-      auto operator==( const CellRange& ) const -> bool = default;
     };
 
     [[nodiscard]] static auto cells( SpatialBounds bounds ) -> CellRange;

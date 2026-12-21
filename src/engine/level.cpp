@@ -40,13 +40,14 @@ namespace engine
       SpatialBounds bounds{};
       bool first = true;
       for ( const auto point : corners(
-                { { -margin, -margin, -1.0F }, { margin, margin, 1.0F } } ) )
+                { .m_minimum = { -margin, -margin, -1.0F },
+                  .m_maximum = { margin, margin, 1.0F } } ) )
       {
         const auto world = inverse * glm::vec4{ point, 1.0F };
         const auto position = glm::vec3{ world } / world.w;
         if ( first )
         {
-          bounds = { position, position };
+          bounds = { .m_minimum = position, .m_maximum = position };
           first = false;
         }
         else
@@ -73,7 +74,7 @@ namespace engine
         outside[4] = outside[4] && clip.z < -clip.w;
         outside[5] = outside[5] && clip.z > clip.w;
       }
-      return std::ranges::none_of( outside, []( bool value ) { return value; } );
+      return std::ranges::none_of( outside, []( bool value ) -> bool { return value; } );
     }
   }  // namespace
 

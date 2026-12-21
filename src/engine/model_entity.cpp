@@ -25,7 +25,8 @@ namespace engine
       {
         if ( first )
         {
-          m_localBounds = { vertex.m_position, vertex.m_position };
+          m_localBounds = { .m_minimum = vertex.m_position,
+                            .m_maximum = vertex.m_position };
           first = false;
         }
         else
