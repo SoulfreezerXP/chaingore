@@ -19,6 +19,8 @@
 #include "engine/light.h"
 #include "engine/model.h"
 #include "engine/renderer.h"
+#include "engine/spatial_bounds.h"
+#include "engine/spatial_grid.h"
 #include "engine/world.h"
 #include "game/player.h"
 
@@ -89,6 +91,29 @@ namespace
     int m_updates{};
   };
 
+  auto verifySpatialGrid() -> void
+  {
+    engine::SpatialGrid grid;
+    Probe crossing;
+    Probe above;
+    constexpr engine::SpatialBounds area{
+        .m_minimum = { 3.0F, 3.0F, 3.0F },
+        .m_maximum = { 5.0F, 5.0F, 5.0F } };
+    grid.set( crossing, area );
+    grid.set( above, { .m_minimum = { 3.0F, 12.0F, 3.0F },
+                       .m_maximum = { 5.0F, 13.0F, 5.0F } } );
+    const auto candidates = grid.candidates( area );
+    if ( candidates.size() != 1 || candidates.front() != &crossing )
+      throw std::runtime_error( "XYZ grid did not deduplicate or separate height" );
+    if ( grid.candidates( { .m_minimum = { 4.5F, 4.5F, 4.5F },
+                            .m_maximum = { 4.5F, 4.5F, 4.5F } } ).size() != 1 )
+      throw std::runtime_error( "Crossing entity not registered in adjacent cell" );
+    grid.set( crossing, { .m_minimum = { -9.0F, -9.0F, -9.0F },
+                          .m_maximum = { -8.0F, -8.0F, -8.0F } } );
+    if ( !grid.candidates( area ).empty() )
+      throw std::runtime_error( "Old XYZ cell membership retained" );
+  }
+
   auto verifyRegistry() -> void
   {
     engine::Level level;
@@ -99,7 +124,7 @@ namespace
 
     auto visible = std::make_shared< Probe >();
     visible->setDimensions( { 4.0F, 4.0F, 4.0F } );
-    level.add( visible ); // Spans four grid cells, draws once.
+    level.add( visible ); // Spans eight grid cells, draws once.
 
     auto nearby = std::make_shared< Probe >();
     nearby->setPosition( { 12.0F, 0.0F, 0.0F } );
@@ -326,6 +351,7 @@ auto main() -> int
   try
   {
     verifyMovement();
+    verifySpatialGrid();
     verifyRegistry();
     verifySubmission();
     verifyExpiredFollowTarget();
