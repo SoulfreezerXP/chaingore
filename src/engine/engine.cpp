@@ -1,6 +1,5 @@
 #include "engine/engine.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
@@ -94,7 +93,8 @@ namespace engine
     m_renderer = std::move( renderer );
     m_terminationRequested = false;
     m_paused = false;
-    m_previousTime = -1.0;
+    m_t = 0.0;
+    m_currentTime = 0.0;
     m_accumulator = 0.0;
 
     try
@@ -124,29 +124,29 @@ namespace engine
   auto Engine::setPaused( bool paused ) -> void
   {
     m_paused = paused;
-    m_previousTime = -1.0;
+    m_currentTime = Platform::time();
 
     if ( paused )
       m_inputQueue.push( { .m_key = Key::ReleaseAll } );
   }
 
-  auto Engine::loop( double time ) -> bool
+  auto Engine::loop() -> bool
   {
     if ( m_paused && !m_terminationRequested )
       return true;
 
     constexpr double dt = 1.0 / 50.0;
-    constexpr double maxFrameTime = 0.1;
-    const auto currentTime = time / 1000.0;
+    const double newTime = Platform::time();
 
-    if ( m_previousTime >= 0.0 )
-    {
-      const auto elapsed = std::max( currentTime - m_previousTime, 0.0 );
-      m_accumulator += std::min( elapsed, maxFrameTime );
-    }
+    double deltaTime = newTime - m_currentTime;
+    m_currentTime = newTime;
 
-    m_previousTime = currentTime;
+    if ( deltaTime > 0.25 )
+      deltaTime = 0.25;
 
+    m_accumulator += deltaTime;
+
+    // Ticks
     while ( m_accumulator >= dt && !m_terminationRequested )
     {
       m_accumulator -= dt;
@@ -156,7 +156,6 @@ namespace engine
 
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
-
       m_game->update( *this, dt, m_eventQueue );
 
       if ( m_renderer && !m_terminationRequested )
@@ -164,6 +163,8 @@ namespace engine
 
       if ( m_renderer )
         m_renderer->endTick();
+
+      m_t += dt;
     }
 
     if ( m_terminationRequested )
@@ -172,6 +173,7 @@ namespace engine
       return false;
     }
 
+    // Render
     if ( m_renderer )
       m_renderer->render( m_accumulator / dt );
 

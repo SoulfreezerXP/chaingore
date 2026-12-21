@@ -52,7 +52,7 @@ namespace engine
   private:
     friend class Platform;
 
-    auto loop( double time ) -> bool;
+    auto loop() -> bool;
     auto shutdown() -> void;
 
     ModelLoader m_modelLoader;
@@ -66,7 +66,8 @@ namespace engine
     EventQueue m_eventQueue;
     bool m_terminationRequested{};
     bool m_paused{};
-    double m_previousTime{ -1.0 };
+    double m_t{};
+    double m_currentTime{};
     double m_accumulator{};
   };
 }  // namespace engine

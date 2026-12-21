@@ -1,4 +1,5 @@
 #include <emscripten/em_types.h>
+#include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 
 #include <array>
@@ -84,9 +85,14 @@ namespace engine
     return { static_cast< float >( width ), static_cast< float >( height ) };
   }
 
-  auto Platform::onFrame( double time, void* data ) -> bool
+  auto Platform::time() -> double
   {
-    return static_cast< Engine* >( data )->loop( time );
+    return emscripten_get_now() / 1000.0;
+  }
+
+  auto Platform::onFrame( double, void* data ) -> bool
+  {
+    return static_cast< Engine* >( data )->loop();
   }
 
   auto Platform::run( Engine& engine, InputQueue& inputQueue ) -> void
@@ -104,6 +110,7 @@ namespace engine
     {
       engine.setPaused( visibility.hidden );
     }
+    engine.m_currentTime = time();
     emscripten_request_animation_frame_loop( onFrame, &engine );
   }
 
