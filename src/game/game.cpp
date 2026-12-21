@@ -27,13 +27,48 @@
 
 namespace game
 {
-  namespace
+  auto Game::initialize( engine::Engine& engine ) -> void
   {
-    // Experimental soil patches. Keep the mask borders at zero so any
-    // two variants meet on grass.
-    auto createTerrainMask( std::string id, std::mt19937& random )
-        -> std::shared_ptr< const engine::Texture >
+    // Level
+    auto level = std::make_unique< engine::Level >();
+
+    // Camera
+    auto camera = std::make_shared< engine::Camera >();
+    camera->setProjection( engine::Projection::Orthographic );
+
+    // Player
+    auto player =
+        std::make_shared< Player >( engine.loadModel( "player_ext" ) );
+    player->setPosition( { 160.0F, 0.0F, 160.0F } );
+    player->setWalkSpeed( 4.0F );
+    player->setWalkAcceleration( 20.0F );
+    player->setMass( 80.0F );
+    // Camera tracking
+    camera->follow( player, { 10.0F, 10.0F, 10.0F } );
+    m_player = player;
+    level->add( std::move( player ) );
+    level->add( camera );
+    level->setActiveCamera( camera );
+
+    // Terrain
+    constexpr int tileCount{ 10 };
+    constexpr glm::vec3 tileDimensions{ 32.0F, 0.1F, 32.0F };
+    const auto terrainMaterial = engine.loadMaterial( "terrain" );
+    const auto tileModel = engine.createModel(
+        "terrain_tile", engine::ModelShape::Box, tileDimensions, terrainMaterial );
+
+    // One unpainted variant and four reusable painted materials.
+    // Share all surface textures; only the blend masks differ.
+    std::mt19937 random{ std::random_device{}() };
+    std::array< std::shared_ptr< const engine::Material >, 5 > variants{};
+    for ( std::size_t i = 1; i < variants.size(); ++i )
     {
+      const auto suffix = std::to_string( i );
+      auto material = std::make_shared< engine::Material >(
+          "terrain_variant_" + suffix, *terrainMaterial );
+      auto& soil = material->m_layers.at( 1 );
+
+      // Generate this variant's soil blend mask.
       constexpr std::uint32_t size{ 512 };
       std::uniform_real_distribution< float > center{ 0.23F, 0.77F };
       std::uniform_real_distribution< float > radius{ 0.10F, 0.21F };
@@ -68,122 +103,8 @@ namespace game
           pixels[ offset + 2U ] = value;
         }
       }
-      return std::make_shared< const engine::Texture >(
-          std::move( id ), size, size, std::move( pixels ) );
-    }
-
-    auto addHousePiece(
-        engine::Engine& engine, engine::Level& level, const std::string& id,
-        glm::vec3 position, glm::vec3 size, glm::vec3 rotation,
-        const std::shared_ptr< const engine::Material >& material ) -> void
-    {
-      const auto model = engine.createModel(
-          id, engine::ModelShape::Box, size, material );
-      auto entity = std::make_shared< engine::ModelEntity >( model );
-      entity->setPosition( position );
-      entity->setRotation( rotation );
-      level.add( std::move( entity ) );
-    }
-
-    auto addHouseWall( engine::Engine& engine, engine::Level& level,
-                       const engine::Material& wallMaterial,
-                       const std::string& id, float length,
-                       glm::vec3 position, float angle ) -> void
-    {
-      constexpr float wallHeight{ 2.8F };
-      constexpr float wallThickness{ 0.34F };
-      auto material = std::make_shared< engine::Material >(
-          id + "_material", wallMaterial );
-      material->m_layers.at( 0 ).m_surfaceUvScale = { length, wallHeight };
-      addHousePiece( engine, level, id, position,
-                     { length, wallHeight, wallThickness },
-                     { 0.0F, angle, 0.0F }, material );
-    }
-
-    auto addHouse( engine::Engine& engine, engine::Level& level,
-                   glm::vec3 center ) -> void
-    {
-      const auto wallMaterial = engine.loadMaterial( "wall" );
-      const auto floorMaterial = engine.loadMaterial( "floor" );
-      const auto frontRoofMaterial = engine.loadMaterial( "roof_front" );
-      const auto backRoofMaterial = engine.loadMaterial( "roof_back" );
-      const auto chimneyMaterial = engine.loadMaterial( "chimney" );
-
-      addHousePiece( engine, level, "house_floor",
-                     center + glm::vec3{ 0.0F, 0.015F, 0.0F },
-                     { 12.0F, 0.03F, 12.0F }, glm::vec3{ 0.0F },
-                     floorMaterial );
-
-      constexpr float quarterTurn{ 1.57079632679F };
-      // Exterior walls with a two-metre entrance on the south side.
-      addHouseWall( engine, level, *wallMaterial, "house_wall_west", 12.0F,
-                    center + glm::vec3{ -6.0F, 1.4F, 0.0F }, quarterTurn );
-      addHouseWall( engine, level, *wallMaterial, "house_wall_east", 12.0F,
-                    center + glm::vec3{ 6.0F, 1.4F, 0.0F }, quarterTurn );
-      addHouseWall( engine, level, *wallMaterial, "house_wall_north", 12.0F,
-                    center + glm::vec3{ 0.0F, 1.4F, 6.0F }, 0.0F );
-      addHouseWall( engine, level, *wallMaterial, "house_wall_south_left", 5.0F,
-                    center + glm::vec3{ -3.5F, 1.4F, -6.0F }, 0.0F );
-      addHouseWall( engine, level, *wallMaterial, "house_wall_south_right", 5.0F,
-                    center + glm::vec3{ 3.5F, 1.4F, -6.0F }, 0.0F );
-
-      // Interior partitions with door openings.
-      addHouseWall( engine, level, *wallMaterial, "house_partition_left", 4.0F,
-                    center + glm::vec3{ -4.0F, 1.4F, 0.0F }, 0.0F );
-      addHouseWall( engine, level, *wallMaterial, "house_partition_right", 6.0F,
-                    center + glm::vec3{ 3.0F, 1.4F, 0.0F }, 0.0F );
-      addHouseWall( engine, level, *wallMaterial, "house_partition_front", 2.0F,
-                    center + glm::vec3{ 0.0F, 1.4F, 1.0F }, quarterTurn );
-      addHouseWall( engine, level, *wallMaterial, "house_partition_back", 2.0F,
-                    center + glm::vec3{ 0.0F, 1.4F, 5.0F }, quarterTurn );
-
-      // Separate pitched roof panels; gable infills and roof visibility
-      // are intentionally deferred.
-      addHousePiece( engine, level, "house_roof_front",
-                     center + glm::vec3{ 0.0F, 3.95F, -3.1F },
-                     { 12.7F, 0.20F, 6.65F }, { -0.37F, 0.0F, 0.0F },
-                     frontRoofMaterial );
-      addHousePiece( engine, level, "house_roof_back",
-                     center + glm::vec3{ 0.0F, 3.95F, 3.1F },
-                     { 12.7F, 0.20F, 6.65F }, { 0.37F, 0.0F, 0.0F },
-                     backRoofMaterial );
-
-      // Independent chimney entity for a future smoke emitter.
-      addHousePiece( engine, level, "house_chimney",
-                     center + glm::vec3{ 3.0F, 4.81F, 2.0F },
-                     { 0.88F, 2.5F, 0.90F }, glm::vec3{ 0.0F },
-                     chimneyMaterial );
-    }
-  }  // namespace
-
-  auto Game::initialize( engine::Engine& engine ) -> void
-  {
-    // Level
-    auto level = std::make_unique< engine::Level >();
-
-    // Camera
-    auto camera = std::make_shared< engine::Camera >();
-    camera->setProjection( engine::Projection::Orthographic );
-
-    // Terrain
-    constexpr int tileCount{ 10 };
-    constexpr glm::vec3 tileDimensions{ 32.0F, 0.1F, 32.0F };
-    const auto terrainMaterial = engine.loadMaterial( "terrain" );
-    const auto tileModel = engine.createModel(
-        "terrain_tile", engine::ModelShape::Box, tileDimensions, terrainMaterial );
-
-    // One unpainted variant and four reusable painted materials.
-    // Share all surface textures; only the blend masks differ.
-    std::mt19937 random{ std::random_device{}() };
-    std::array< std::shared_ptr< const engine::Material >, 5 > variants{};
-    for ( std::size_t i = 1; i < variants.size(); ++i )
-    {
-      const auto suffix = std::to_string( i );
-      auto material = std::make_shared< engine::Material >(
-          "terrain_variant_" + suffix, *terrainMaterial );
-      auto& soil = material->m_layers.at( 1 );
-      soil.m_blendMaskTexture = createTerrainMask(
-          "terrain_soil_mask_" + suffix, random );
+      soil.m_blendMaskTexture = std::make_shared< const engine::Texture >(
+          "terrain_soil_mask_" + suffix, size, size, std::move( pixels ) );
       soil.m_blendWeight = 1.0F;
       variants[ i ] = std::move( material );
     }
@@ -203,24 +124,153 @@ namespace game
       }
     }
 
-    // Player
-    auto player =
-        std::make_shared< Player >( engine.loadModel( "player_ext" ) );
-    player->setPosition( { static_cast< float >( tileCount ) * tileDimensions.x * 0.5F,
-                           0.0F,
-                           static_cast< float >( tileCount ) * tileDimensions.z * 0.5F } );
-    player->setWalkSpeed( 4.0F );
-    player->setWalkAcceleration( 20.0F );
-    player->setMass( 80.0F );
-    // Camera tracking
-    camera->follow( player, { 10.0F, 10.0F, 10.0F } );
-    m_player = player;
-    level->add( std::move( player ) );
-    level->add( camera );
-    level->setActiveCamera( camera );
-
     // House
-    addHouse( engine, *level, { 169.0F, 0.0F, 160.0F } );
+    const glm::vec3 houseCenter{ 169.0F, 0.0F, 160.0F };
+    const auto wallMaterial = engine.loadMaterial( "wall" );
+    const auto floorMaterial = engine.loadMaterial( "floor" );
+    const auto frontRoofMaterial = engine.loadMaterial( "roof_front" );
+    const auto backRoofMaterial = engine.loadMaterial( "roof_back" );
+    const auto chimneyMaterial = engine.loadMaterial( "chimney" );
+
+    constexpr float wallHeight{ 2.8F };
+    constexpr float wallThickness{ 0.34F };
+    constexpr float quarterTurn{ 1.57079632679F };
+
+    // Floor
+    const auto floorModel = engine.createModel(
+        "house_floor", engine::ModelShape::Box,
+        { 12.0F, 0.03F, 12.0F }, floorMaterial );
+    auto floor = std::make_shared< engine::ModelEntity >( floorModel );
+    floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
+    floor->setRotation( glm::vec3{ 0.0F } );
+    level->add( std::move( floor ) );
+
+    // Exterior walls with a two-metre entrance on the south side.
+    auto westWallMaterial = std::make_shared< engine::Material >(
+        "house_wall_west_material", *wallMaterial );
+    westWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
+    const auto westWallModel = engine.createModel(
+        "house_wall_west", engine::ModelShape::Box,
+        { 12.0F, wallHeight, wallThickness }, westWallMaterial );
+    auto westWall = std::make_shared< engine::ModelEntity >( westWallModel );
+    westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
+    westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
+    level->add( std::move( westWall ) );
+
+    auto eastWallMaterial = std::make_shared< engine::Material >(
+        "house_wall_east_material", *wallMaterial );
+    eastWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
+    const auto eastWallModel = engine.createModel(
+        "house_wall_east", engine::ModelShape::Box,
+        { 12.0F, wallHeight, wallThickness }, eastWallMaterial );
+    auto eastWall = std::make_shared< engine::ModelEntity >( eastWallModel );
+    eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
+    eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
+    level->add( std::move( eastWall ) );
+
+    auto northWallMaterial = std::make_shared< engine::Material >(
+        "house_wall_north_material", *wallMaterial );
+    northWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
+    const auto northWallModel = engine.createModel(
+        "house_wall_north", engine::ModelShape::Box,
+        { 12.0F, wallHeight, wallThickness }, northWallMaterial );
+    auto northWall = std::make_shared< engine::ModelEntity >( northWallModel );
+    northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
+    northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
+    level->add( std::move( northWall ) );
+
+    auto southLeftWallMaterial = std::make_shared< engine::Material >(
+        "house_wall_south_left_material", *wallMaterial );
+    southLeftWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 5.0F, wallHeight };
+    const auto southLeftWallModel = engine.createModel(
+        "house_wall_south_left", engine::ModelShape::Box,
+        { 5.0F, wallHeight, wallThickness }, southLeftWallMaterial );
+    auto southLeftWall = std::make_shared< engine::ModelEntity >( southLeftWallModel );
+    southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
+    southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
+    level->add( std::move( southLeftWall ) );
+
+    auto southRightWallMaterial = std::make_shared< engine::Material >(
+        "house_wall_south_right_material", *wallMaterial );
+    southRightWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 5.0F, wallHeight };
+    const auto southRightWallModel = engine.createModel(
+        "house_wall_south_right", engine::ModelShape::Box,
+        { 5.0F, wallHeight, wallThickness }, southRightWallMaterial );
+    auto southRightWall = std::make_shared< engine::ModelEntity >( southRightWallModel );
+    southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
+    southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
+    level->add( std::move( southRightWall ) );
+
+    // Interior partitions with door openings.
+    auto leftPartitionMaterial = std::make_shared< engine::Material >(
+        "house_partition_left_material", *wallMaterial );
+    leftPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 4.0F, wallHeight };
+    const auto leftPartitionModel = engine.createModel(
+        "house_partition_left", engine::ModelShape::Box,
+        { 4.0F, wallHeight, wallThickness }, leftPartitionMaterial );
+    auto leftPartition = std::make_shared< engine::ModelEntity >( leftPartitionModel );
+    leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
+    leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
+    level->add( std::move( leftPartition ) );
+
+    auto rightPartitionMaterial = std::make_shared< engine::Material >(
+        "house_partition_right_material", *wallMaterial );
+    rightPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 6.0F, wallHeight };
+    const auto rightPartitionModel = engine.createModel(
+        "house_partition_right", engine::ModelShape::Box,
+        { 6.0F, wallHeight, wallThickness }, rightPartitionMaterial );
+    auto rightPartition = std::make_shared< engine::ModelEntity >( rightPartitionModel );
+    rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
+    rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
+    level->add( std::move( rightPartition ) );
+
+    auto frontPartitionMaterial = std::make_shared< engine::Material >(
+        "house_partition_front_material", *wallMaterial );
+    frontPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 2.0F, wallHeight };
+    const auto frontPartitionModel = engine.createModel(
+        "house_partition_front", engine::ModelShape::Box,
+        { 2.0F, wallHeight, wallThickness }, frontPartitionMaterial );
+    auto frontPartition = std::make_shared< engine::ModelEntity >( frontPartitionModel );
+    frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
+    frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
+    level->add( std::move( frontPartition ) );
+
+    auto backPartitionMaterial = std::make_shared< engine::Material >(
+        "house_partition_back_material", *wallMaterial );
+    backPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 2.0F, wallHeight };
+    const auto backPartitionModel = engine.createModel(
+        "house_partition_back", engine::ModelShape::Box,
+        { 2.0F, wallHeight, wallThickness }, backPartitionMaterial );
+    auto backPartition = std::make_shared< engine::ModelEntity >( backPartitionModel );
+    backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
+    backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
+    level->add( std::move( backPartition ) );
+
+    // Roof panels; gable infills and roof visibility are deferred.
+    const auto frontRoofModel = engine.createModel(
+        "house_roof_front", engine::ModelShape::Box,
+        { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
+    auto frontRoof = std::make_shared< engine::ModelEntity >( frontRoofModel );
+    frontRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, -3.1F } );
+    frontRoof->setRotation( { -0.37F, 0.0F, 0.0F } );
+    level->add( std::move( frontRoof ) );
+
+    const auto backRoofModel = engine.createModel(
+        "house_roof_back", engine::ModelShape::Box,
+        { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
+    auto backRoof = std::make_shared< engine::ModelEntity >( backRoofModel );
+    backRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, 3.1F } );
+    backRoof->setRotation( { 0.37F, 0.0F, 0.0F } );
+    level->add( std::move( backRoof ) );
+
+    // Chimney
+    const auto chimneyModel = engine.createModel(
+        "house_chimney", engine::ModelShape::Box,
+        { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
+    auto chimney = std::make_shared< engine::ModelEntity >( chimneyModel );
+    chimney->setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
+    chimney->setRotation( glm::vec3{ 0.0F } );
+    level->add( std::move( chimney ) );
 
     // Furniture
     auto bed = std::make_shared< engine::ModelEntity >(
@@ -250,18 +300,30 @@ namespace game
 
     // Trees
     const auto treeModel = engine.loadModel( "tree" );
-    for ( const auto& position : std::array< glm::vec3, 6 >{
-             glm::vec3{ 159.0F, 0.0F, 149.0F },
-             glm::vec3{ 157.0F, 0.0F, 171.0F },
-             glm::vec3{ 168.0F, 0.0F, 175.0F },
-             glm::vec3{ 180.0F, 0.0F, 168.0F },
-             glm::vec3{ 179.0F, 0.0F, 149.0F },
-             glm::vec3{ 149.0F, 0.0F, 160.0F } } )
-    {
-      auto tree = std::make_shared< engine::ModelEntity >( treeModel );
-      tree->setPosition( position );
-      level->add( std::move( tree ) );
-    }
+
+    auto tree1 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree1->setPosition( { 159.0F, 0.0F, 149.0F } );
+    level->add( std::move( tree1 ) );
+
+    auto tree2 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree2->setPosition( { 157.0F, 0.0F, 171.0F } );
+    level->add( std::move( tree2 ) );
+
+    auto tree3 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree3->setPosition( { 168.0F, 0.0F, 175.0F } );
+    level->add( std::move( tree3 ) );
+
+    auto tree4 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree4->setPosition( { 180.0F, 0.0F, 168.0F } );
+    level->add( std::move( tree4 ) );
+
+    auto tree5 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree5->setPosition( { 179.0F, 0.0F, 149.0F } );
+    level->add( std::move( tree5 ) );
+
+    auto tree6 = std::make_shared< engine::ModelEntity >( treeModel );
+    tree6->setPosition( { 149.0F, 0.0F, 160.0F } );
+    level->add( std::move( tree6 ) );
 
     // World
     m_world.add( std::move( level ) );
