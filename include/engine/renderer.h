@@ -11,6 +11,7 @@ namespace engine
   class Sprite;
   class Rectangle;
   class Text;
+  struct PerformanceMetrics;
 
   // TODO: Interpolate camera, entity transforms and skeletal poses between
   // fixed ticks; never advance animation or physics here.
@@ -41,6 +42,9 @@ namespace engine
     // factor (0 = previous tick, 1 = current tick). May be called repeatedly
     // between ticks or before the first tick. Do not advance simulation.
     virtual auto render( double alpha ) -> void = 0;
+
+    // Engine-owned measurements, independent of the renderer implementation.
+    virtual auto setPerformanceMetrics( const PerformanceMetrics& metrics ) -> void = 0;
 
     // Submitted entities are non-null and remain alive until the next beginTick().
     // Rendering reads the current and previous state without changing either.

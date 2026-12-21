@@ -64,5 +64,11 @@ namespace engine
     double m_t{};
     double m_currentTime{};
     double m_accumulator{};
+
+    double m_sampleStart{};
+    unsigned int m_frames{};
+    unsigned int m_ticks{};
+    double m_tickSeconds{};
+    double m_renderSeconds{};
   };
 }  // namespace engine

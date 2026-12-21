@@ -3,7 +3,6 @@
 #include <GLES3/gl3.h>
 #include <emscripten/html5_webgl.h>
 
-#include <chrono>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -13,6 +12,7 @@
 #include <vector>
 
 #include "engine/mesh.h"
+#include "engine/performance_metrics.h"
 #include "engine/renderer.h"
 
 namespace engine
@@ -36,6 +36,7 @@ namespace engine
     auto beginTick() -> void override;
     auto endTick() -> void override;
     auto render( double alpha ) -> void override;
+    auto setPerformanceMetrics( const PerformanceMetrics& metrics ) -> void override;
 
     auto pushCamera( const Camera* entity ) -> void override;
     auto pushBox( const Box* entity ) -> void override;
@@ -94,11 +95,6 @@ namespace engine
     std::unordered_map< const Mesh*, MeshBuffers > m_meshes;
     std::unordered_map< const Texture*, GLuint > m_textures;
 
-    std::chrono::steady_clock::time_point m_sampleStart{
-        std::chrono::steady_clock::now() };
-    unsigned int m_frames{};
-    unsigned int m_ticks{};
-    unsigned int m_fps{};
-    unsigned int m_tps{};
+    PerformanceMetrics m_metrics;
   };
 }  // namespace engine

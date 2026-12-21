@@ -14,6 +14,7 @@
 #include "engine/material.h"
 #include "engine/model.h"
 #include "engine/model_creator.h"
+#include "engine/performance_metrics.h"
 #include "engine/platform/platform.h"
 #include "engine/renderer.h"
 
@@ -100,6 +101,12 @@ namespace engine
       return;
     }
 
+    m_sampleStart = Platform::time();
+    m_frames = 0;
+    m_ticks = 0;
+    m_tickSeconds = 0.0;
+    m_renderSeconds = 0.0;
+
     Platform::run( *this, m_inputQueue );
   }
 
@@ -112,6 +119,12 @@ namespace engine
   {
     m_paused = paused;
     m_currentTime = Platform::time();
+
+    m_sampleStart = m_currentTime;
+    m_frames = 0;
+    m_ticks = 0;
+    m_tickSeconds = 0.0;
+    m_renderSeconds = 0.0;
 
     if ( paused )
       m_inputQueue.push( { .m_key = Key::ReleaseAll } );
@@ -137,6 +150,7 @@ namespace engine
     while ( m_accumulator >= dt && !m_terminationRequested )
     {
       m_accumulator -= dt;
+      const double tickStart = Platform::time();
 
       if ( m_renderer )
         m_renderer->beginTick();
@@ -152,6 +166,8 @@ namespace engine
       if ( m_renderer )
         m_renderer->endTick();
 
+      m_tickSeconds += Platform::time() - tickStart;
+      ++m_ticks;
       m_t += dt;
     }
 
@@ -163,7 +179,34 @@ namespace engine
 
     // Render
     if ( m_renderer )
+    {
+      const double renderStart = Platform::time();
       m_renderer->render( m_accumulator / dt );
+      m_renderSeconds += Platform::time() - renderStart;
+      ++m_frames;
+    }
+
+    const double sampleEnd = Platform::time();
+    const double elapsed = sampleEnd - m_sampleStart;
+
+    if ( elapsed >= 1.0 )
+    {
+      if ( m_renderer )
+        m_renderer->setPerformanceMetrics(
+            PerformanceMetrics{
+                .m_fps = static_cast< double >( m_frames ) / elapsed,
+                .m_tps = static_cast< double >( m_ticks ) / elapsed,
+                .m_tickMs = m_ticks ? m_tickSeconds * 1000.0 /
+                                        static_cast< double >( m_ticks ) : 0.0,
+                .m_renderMs = m_frames ? m_renderSeconds * 1000.0 /
+                                            static_cast< double >( m_frames ) : 0.0 } );
+
+      m_sampleStart = sampleEnd;
+      m_frames = 0;
+      m_ticks = 0;
+      m_tickSeconds = 0.0;
+      m_renderSeconds = 0.0;
+    }
 
     return true;
   }

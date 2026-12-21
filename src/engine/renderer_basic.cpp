@@ -7,12 +7,10 @@
 
 #include <array>
 #include <bit>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
-#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -25,7 +23,6 @@
 #include "engine/box.h"
 #include "engine/camera.h"
 #include "engine/decal.h"
-#include "engine/entity.h"
 #include "engine/light.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
@@ -34,6 +31,7 @@
 #include "engine/model_entity.h"
 #include "engine/particle_batch.h"
 #include "engine/rectangle.h"
+#include "engine/performance_metrics.h"
 #include "engine/renderer.h"
 #include "engine/sprite.h"
 #include "engine/text.h"
@@ -415,7 +413,11 @@ void main()
 
   auto RendererBasic::endTick() -> void
   {
-    ++m_ticks;
+  }
+
+  auto RendererBasic::setPerformanceMetrics( const PerformanceMetrics& metrics ) -> void
+  {
+    m_metrics = metrics;
   }
 
   auto RendererBasic::pushCamera( const Camera* entity ) -> void
@@ -481,8 +483,18 @@ void main()
         "111100111101111", "111001001001001", "111101111101111",
         "111101111001111" };
 
-    const auto label = "FPS " + std::to_string( m_fps ) +
-                       "  TPS " + std::to_string( m_tps );
+    const auto milliseconds = []( double value )
+    {
+      const auto hundredths = std::lround( value * 100.0 );
+      const auto fraction = hundredths % 100;
+      return std::to_string( hundredths / 100 ) + "." +
+             ( fraction < 10 ? "0" : "" ) + std::to_string( fraction );
+    };
+
+    const auto label = "FPS " + std::to_string( std::lround( m_metrics.m_fps ) ) +
+                       "  TPS " + std::to_string( std::lround( m_metrics.m_tps ) ) +
+                       "  TICK " + milliseconds( m_metrics.m_tickMs ) + " MS" +
+                       "  RENDER " + milliseconds( m_metrics.m_renderMs ) + " MS";
     std::vector< Vertex > vertices;
     float x = 8.0F;
     constexpr float pixel = 2.0F;
@@ -501,6 +513,24 @@ void main()
         glyph = "111100111001111";
       else if ( ch == 'T' )
         glyph = "111010010010010";
+      else if ( ch == 'I' )
+        glyph = "111010010010111";
+      else if ( ch == 'C' )
+        glyph = "111100100100111";
+      else if ( ch == 'K' )
+        glyph = "101101110101101";
+      else if ( ch == 'M' )
+        glyph = "101111111101101";
+      else if ( ch == 'R' )
+        glyph = "110101110101101";
+      else if ( ch == 'E' )
+        glyph = "111100110100111";
+      else if ( ch == 'N' )
+        glyph = "101111111111101";
+      else if ( ch == 'D' )
+        glyph = "110101101101110";
+      else if ( ch == '.' )
+        glyph = "000000000000010";
 
       for ( std::size_t i = 0; i < glyph.size(); ++i )
       {
@@ -613,21 +643,6 @@ void main()
       }
 
       drawBoxes();
-    }
-
-    ++m_frames;
-
-    const auto now = std::chrono::steady_clock::now();
-    const auto elapsed = std::chrono::duration< double >( now - m_sampleStart ).count();
-
-    if ( elapsed >= 1.0 )
-    {
-      m_fps = static_cast< unsigned int >( std::lround( static_cast< double >( m_frames ) / elapsed ) );
-      m_tps = static_cast< unsigned int >( std::lround( static_cast< double >( m_ticks ) / elapsed ) );
-
-      m_frames = 0;
-      m_ticks = 0;
-      m_sampleStart = now;
     }
 
     drawMetrics( width, height );

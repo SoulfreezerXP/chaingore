@@ -61,6 +61,7 @@ set(HEADERS
   include/engine/level.h
   include/engine/entity.h
   include/engine/renderer.h
+  include/engine/performance_metrics.h
   include/engine/renderer_basic.h
   include/engine/camera.h
   include/engine/light.h
