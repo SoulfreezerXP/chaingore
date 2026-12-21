@@ -31,6 +31,7 @@ set(SOURCES
   src/engine/world.cpp
   src/engine/level.cpp
   src/engine/spatial_grid.cpp
+  src/engine/collision_handler.cpp
   src/engine/entity.cpp
   src/engine/renderer.cpp
   src/engine/camera.cpp
@@ -67,6 +68,7 @@ set(HEADERS
   include/engine/level.h
   include/engine/spatial_bounds.h
   include/engine/spatial_grid.h
+  include/engine/collision_handler.h
   include/engine/entity.h
   include/engine/renderer.h
   include/engine/camera.h
@@ -160,6 +162,7 @@ add_executable(movement_tests
   src/engine/model.cpp
   src/engine/level.cpp
   src/engine/spatial_grid.cpp
+  src/engine/collision_handler.cpp
   src/engine/light.cpp
   src/engine/world.cpp
   src/engine/camera.cpp

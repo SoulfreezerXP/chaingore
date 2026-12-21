@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "engine/collision_handler.h"
 #include "engine/entity.h"
 #include "engine/spatial_grid.h"
 
@@ -27,6 +28,7 @@ namespace engine
     [[nodiscard]] auto activeCamera() const -> std::shared_ptr< const Camera >;
     // Set to the actual viewport aspect ratio before culling.
     auto setAspectRatio( float aspectRatio ) -> void;
+    [[nodiscard]] auto collisionHandler() const -> const CollisionHandler&;
     auto update( double deltaTime ) -> void;
     auto draw( Renderer& renderer ) const -> void;
 
@@ -42,6 +44,7 @@ namespace engine
     std::vector< std::shared_ptr< Entity > > m_entities;
     std::weak_ptr< Camera > m_activeCamera;
     SpatialGrid m_entityRegistry;
+    CollisionHandler m_collisionHandler{ m_entityRegistry };
     SpatialGrid m_lightRegistry;
     std::map< EntityId, Entity* > m_alwaysUpdate;
     float m_aspectRatio{ 1.0F };

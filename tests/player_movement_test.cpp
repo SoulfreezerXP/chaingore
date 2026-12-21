@@ -14,10 +14,13 @@
 #include <utility>
 
 #include "engine/camera.h"
+#include "engine/collision_handler.h"
+#include "engine/collision_shape.h"
 #include "engine/entity.h"
 #include "engine/level.h"
 #include "engine/light.h"
 #include "engine/model.h"
+#include "engine/model_entity.h"
 #include "engine/renderer.h"
 #include "engine/spatial_bounds.h"
 #include "engine/spatial_grid.h"
@@ -112,6 +115,43 @@ namespace
                           .m_maximum = { -8.0F, -8.0F, -8.0F } } );
     if ( !grid.candidates( area ).empty() )
       throw std::runtime_error( "Old XYZ cell membership retained" );
+  }
+
+  auto verifyCollisionSweep() -> void
+  {
+    auto movingModel = std::make_shared< engine::Model >( "moving" );
+    movingModel->m_collisionShapes.push_back(
+        engine::CollisionShape{ .m_halfExtent = { 0.2F, 0.2F, 0.2F } } );
+    auto wallModel = std::make_shared< engine::Model >( "wall" );
+    // The collider is deliberately far outside the (empty) visual bounds.
+    wallModel->m_collisionShapes.push_back( engine::CollisionShape{
+        .m_offset = { 0.0F, 0.0F, 5.0F },
+        .m_halfExtent = { 0.025F, 1.0F, 1.0F } } );
+
+    engine::Level level;
+    auto moving = std::make_shared< engine::ModelEntity >( movingModel );
+    moving->setPosition( { 0.0F, 0.0F, 5.0F } );
+    auto wall = std::make_shared< engine::ModelEntity >( wallModel );
+    wall->setPosition( { 5.0F, 0.0F, 0.0F } );
+    level.add( moving );
+    level.add( wall );
+
+    const auto& collision = level.collisionHandler();
+    const auto hit = collision.cast( *moving, { 100.0F, 0.0F, 0.0F } );
+    if ( !hit || hit->m_entityId != wall->id() ||
+         std::abs( hit->m_fraction - 0.04775F ) > 0.00001F )
+      throw std::runtime_error( "Fast sweep missed thin wall" );
+    expectNear( hit->m_normal, { -1.0F, 0.0F, 0.0F } );
+
+    wall->setPosition( { 5.0F, 12.0F, 0.0F } );
+    if ( collision.cast( *moving, { 100.0F, 0.0F, 0.0F } ) )
+      throw std::runtime_error( "Sweep collided with wall at another height" );
+
+    wall->setPosition( { 5.0F, 0.0F, 0.0F } );
+    wall->setRotation( { 0.0F, 1.57079632679F, 0.0F } );
+    moving->setPosition( { 10.0F, 0.0F, -5.0F } );
+    if ( !collision.cast( *moving, { 0.0F, 0.0F, 10.0F } ) )
+      throw std::runtime_error( "Sweep missed rotated offset collider" );
   }
 
   auto verifyRegistry() -> void
@@ -352,6 +392,7 @@ auto main() -> int
   {
     verifyMovement();
     verifySpatialGrid();
+    verifyCollisionSweep();
     verifyRegistry();
     verifySubmission();
     verifyExpiredFollowTarget();

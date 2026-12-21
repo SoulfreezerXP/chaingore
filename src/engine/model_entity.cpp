@@ -3,6 +3,9 @@
 #include <memory>
 #include <stdexcept>
 #include <utility>
+#include <vector>
+
+#include "engine/collision_shape.h"
 
 #include "engine/model.h"
 #include "engine/renderer.h"
@@ -20,6 +23,12 @@ namespace engine
   auto ModelEntity::visualBounds() const -> SpatialBounds
   {
     return worldBounds( m_model->visualBounds() );
+  }
+
+  auto ModelEntity::collisionShapes() const
+      -> const std::vector< CollisionShape >&
+  {
+    return m_model->m_collisionShapes;
   }
 
   auto ModelEntity::setMaterialOverride(

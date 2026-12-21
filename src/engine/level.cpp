@@ -14,8 +14,10 @@
 #include <vector>
 
 #include "engine/camera.h"
+#include "engine/collision_handler.h"
 #include "engine/entity.h"
 #include "engine/light.h"
+#include "engine/model_entity.h"
 #include "engine/spatial_bounds.h"
 
 namespace engine
@@ -101,7 +103,17 @@ namespace engine
     if ( dynamic_cast< Light* >( &entity ) )
       m_lightRegistry.set( entity, entity.visualBounds() );
     else
-      m_entityRegistry.set( entity, entity.visualBounds() );
+    {
+      auto bounds = entity.visualBounds();
+      // The shared grid must also cover colliders outside the visible mesh.
+      if ( const auto* model = dynamic_cast< const ModelEntity* >( &entity ) )
+        if ( const auto collision = CollisionHandler::bounds( *model ) )
+        {
+          bounds.m_minimum = glm::min( bounds.m_minimum, collision->m_minimum );
+          bounds.m_maximum = glm::max( bounds.m_maximum, collision->m_maximum );
+        }
+      m_entityRegistry.set( entity, bounds );
+    }
   }
 
   auto Level::updateModeChanged( Entity& entity ) -> void
@@ -130,6 +142,11 @@ namespace engine
     if ( !std::isfinite( aspectRatio ) || aspectRatio <= 0.0F )
       throw std::invalid_argument( "Aspect ratio must be positive and finite" );
     m_aspectRatio = aspectRatio;
+  }
+
+  auto Level::collisionHandler() const -> const CollisionHandler&
+  {
+    return m_collisionHandler;
   }
 
   auto Level::collectInView( float margin ) const -> std::vector< Entity* >

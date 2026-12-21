@@ -1,6 +1,9 @@
 #pragma once
 
 #include <memory>
+#include <vector>
+
+#include "engine/collision_shape.h"
 
 #include "engine/entity.h"
 #include "engine/spatial_bounds.h"
@@ -24,6 +27,8 @@ namespace engine
     // TODO: Per-instance playback controls (clip, speed, loop, crossfade
     // duration).
     [[nodiscard]] auto visualBounds() const -> SpatialBounds override;
+    [[nodiscard]] auto collisionShapes() const
+        -> const std::vector< CollisionShape >&;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
