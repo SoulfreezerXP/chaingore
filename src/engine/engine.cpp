@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <stdexcept>
@@ -45,6 +46,11 @@ namespace engine
     if ( !m_activeWorldIndex )
       throw std::logic_error( "No active world" );
     return *m_worlds.at( *m_activeWorldIndex );
+  }
+
+  auto Engine::viewportDimensions() const -> glm::vec2
+  {
+    return Platform::viewportDimensions();
   }
 
   auto Engine::loadMaterial( std::string_view id )

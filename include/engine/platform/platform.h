@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/ext/vector_float2.hpp>
+
 #include "engine/input_processor.h"
 
 namespace engine
@@ -11,6 +13,7 @@ namespace engine
   public:
     static auto run( Engine& engine, InputQueue& inputQueue ) -> void;
     static auto terminate() -> void;
+    [[nodiscard]] static auto viewportDimensions() -> glm::vec2;
 
   private:
     static auto onFrame( double time, void* data ) -> bool;

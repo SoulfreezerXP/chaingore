@@ -2,6 +2,8 @@
 #include <emscripten/html5.h>
 
 #include <array>
+#include <cmath>
+#include <glm/ext/vector_float2.hpp>
 #include <string_view>
 #include <utility>
 
@@ -68,6 +70,19 @@ namespace engine
       return false;
     }
   }  // namespace
+
+  auto Platform::viewportDimensions() -> glm::vec2
+  {
+    double width{};
+    double height{};
+    if ( emscripten_get_element_css_size( "#canvas", &width, &height ) !=
+             EMSCRIPTEN_RESULT_SUCCESS ||
+         !std::isfinite( width ) || !std::isfinite( height ) ||
+         width <= 0.0 || height <= 0.0 )
+      return {};
+
+    return { static_cast< float >( width ), static_cast< float >( height ) };
+  }
 
   auto Platform::onFrame( double time, void* data ) -> bool
   {

@@ -132,6 +132,13 @@ namespace
     if ( first.boxes() != 2 || first.lights() != 1 )
       throw std::runtime_error( "Unexpected registry draw selection" );
 
+    level.setAspectRatio( 2.0F );
+    SubmissionRecorder wide;
+    level.draw( wide );
+    if ( wide.boxes() != 3 || wide.lights() != 1 )
+      throw std::runtime_error( "Wide viewport did not expand draw selection" );
+    level.setAspectRatio( 1.0F );
+
     distant->setPosition( { 1.0F, 0.0F, 0.0F } );
     visible->setVisible( false );
     light->setRadius( 1.0F );

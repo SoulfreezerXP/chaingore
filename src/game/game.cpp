@@ -310,7 +310,12 @@ namespace game
             camera->screenToGroundDirection( m_playerMovement ) );
     }
 
-    engine.activeWorld().update( deltaTime );
+    auto& world = engine.activeWorld();
+    const auto viewport = engine.viewportDimensions();
+    if ( viewport.x > 0.0F && viewport.y > 0.0F )
+      world.activeLevel().setAspectRatio( viewport.x / viewport.y );
+
+    world.update( deltaTime );
   }
 
   auto Game::draw( engine::Engine& engine, engine::Renderer& renderer ) -> void

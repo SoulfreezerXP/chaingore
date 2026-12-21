@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
@@ -30,6 +31,9 @@ namespace engine
     auto add( std::unique_ptr< World > world ) -> void;
     auto activateWorld( std::size_t index ) -> void;
     auto activeWorld() -> World&;
+
+    // Logical viewport size; zero if the drawing area is unavailable.
+    [[nodiscard]] auto viewportDimensions() const -> glm::vec2;
 
     auto loadMaterial( std::string_view id )
         -> std::shared_ptr< const Material >;
