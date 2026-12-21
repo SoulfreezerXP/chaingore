@@ -1,6 +1,7 @@
 #include "engine/renderer_basic.h"
 
 #include <GLES3/gl3.h>
+#include <emscripten/em_types.h>
 #include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 
@@ -22,11 +23,13 @@
 #include <vector>
 
 #include "engine/camera.h"
+#include "engine/decal.h"
 #include "engine/light.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
 #include "engine/model_creator.h"
+#include "engine/renderer.h"
 #include "engine/texture.h"
 
 namespace engine
@@ -373,18 +376,26 @@ void main()
                                  const Material* materialOverride ) -> void
   {
     // Mesh positions already specify their size in metres.
-    m_models.push_back( { &model, position, rotation, materialOverride } );
+    m_models.push_back( { .m_model = &model,
+                          .m_position = position,
+                          .m_rotation = rotation,
+                          .m_material = materialOverride } );
   }
 
   auto RendererBasic::pushBox( glm::vec3 position, glm::vec3 rotation,
                                glm::vec3 dimensions, glm::vec3 color ) -> void
   {
-    m_boxes.push_back( { position, rotation, dimensions, color } );
+    m_boxes.push_back( { .m_position = position,
+                         .m_rotation = rotation,
+                         .m_dimensions = dimensions,
+                         .m_color = color } );
   }
 
   auto RendererBasic::pushLight( const Light& light ) -> void
   {
-    m_light = { light.position(), light.color(), light.radius() };
+    m_light = { .m_position = light.position(),
+                .m_color = light.color(),
+                .m_radius = light.radius() };
   }
 
   // Unused by the first demo. No hidden emulation of these features.
@@ -409,7 +420,7 @@ void main()
     std::vector< Vertex > vertices;
     float x = 8.0F;
     constexpr float pixel = 2.0F;
-    for ( char ch : label )
+    for ( const char ch : label )
     {
       std::string_view glyph;
       if ( ch >= '0' && ch <= '9' )
@@ -429,7 +440,8 @@ void main()
           continue;
         const float left = ( x + static_cast< float >( i % 3 ) * pixel ) *
                                2.0F / static_cast< float >( width ) - 1.0F;
-        const float top = 1.0F - ( 8.0F + static_cast< float >( i / 3 ) * pixel ) *
+        const auto row = i / 3;
+        const float top = 1.0F - ( 8.0F + static_cast< float >( row ) * pixel ) *
                                     2.0F / static_cast< float >( height );
         const float right = left + pixel * 2.0F / static_cast< float >( width );
         const float bottom = top - pixel * 2.0F / static_cast< float >( height );
@@ -519,8 +531,8 @@ void main()
     const auto elapsed = std::chrono::duration< double >( now - m_sampleStart ).count();
     if ( elapsed >= 1.0 )
     {
-      m_fps = static_cast< unsigned int >( static_cast< double >( m_frames ) / elapsed + 0.5 );
-      m_tps = static_cast< unsigned int >( static_cast< double >( m_ticks ) / elapsed + 0.5 );
+      m_fps = static_cast< unsigned int >( std::lround( static_cast< double >( m_frames ) / elapsed ) );
+      m_tps = static_cast< unsigned int >( std::lround( static_cast< double >( m_ticks ) / elapsed ) );
       m_frames = 0;
       m_ticks = 0;
       m_sampleStart = now;
