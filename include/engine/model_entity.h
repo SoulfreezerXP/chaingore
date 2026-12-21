@@ -3,8 +3,8 @@
 #include <memory>
 #include <vector>
 
+#include "engine/collidable.h"
 #include "engine/collision_shape.h"
-
 #include "engine/entity.h"
 #include "engine/spatial_bounds.h"
 
@@ -14,7 +14,7 @@ namespace engine
   struct Model;
   class Renderer;
 
-  class ModelEntity : public Entity
+  class ModelEntity : public Entity, public Collidable
   {
   public:
     explicit ModelEntity( std::shared_ptr< const Model > model );
@@ -28,7 +28,7 @@ namespace engine
     // duration).
     [[nodiscard]] auto visualBounds() const -> SpatialBounds override;
     [[nodiscard]] auto collisionShapes() const
-        -> const std::vector< CollisionShape >&;
+        -> const std::vector< CollisionShape >& override;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 

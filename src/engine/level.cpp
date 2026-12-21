@@ -17,7 +17,6 @@
 #include "engine/collision_handler.h"
 #include "engine/entity.h"
 #include "engine/light.h"
-#include "engine/model_entity.h"
 #include "engine/spatial_bounds.h"
 
 namespace engine
@@ -106,12 +105,11 @@ namespace engine
     {
       auto bounds = entity.visualBounds();
       // The shared grid must also cover colliders outside the visible mesh.
-      if ( const auto* model = dynamic_cast< const ModelEntity* >( &entity ) )
-        if ( const auto collision = CollisionHandler::bounds( *model ) )
-        {
-          bounds.m_minimum = glm::min( bounds.m_minimum, collision->m_minimum );
-          bounds.m_maximum = glm::max( bounds.m_maximum, collision->m_maximum );
-        }
+      if ( const auto collision = CollisionHandler::bounds( entity ) )
+      {
+        bounds.m_minimum = glm::min( bounds.m_minimum, collision->m_minimum );
+        bounds.m_maximum = glm::max( bounds.m_maximum, collision->m_maximum );
+      }
       m_entityRegistry.set( entity, bounds );
     }
   }

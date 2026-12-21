@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "engine/collision_shape.h"
-
 #include "engine/model.h"
 #include "engine/renderer.h"
 #include "engine/spatial_bounds.h"

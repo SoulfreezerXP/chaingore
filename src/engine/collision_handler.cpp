@@ -12,8 +12,9 @@
 #include <limits>
 #include <optional>
 
+#include "engine/collidable.h"
 #include "engine/collision_shape.h"
-#include "engine/model_entity.h"
+#include "engine/entity.h"
 #include "engine/spatial_bounds.h"
 #include "engine/spatial_grid.h"
 
@@ -38,7 +39,7 @@ namespace engine
       return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
     }
 
-    auto makeBox( const ModelEntity& entity, const CollisionShape& shape ) -> Box
+    auto makeBox( const Entity& entity, const CollisionShape& shape ) -> Box
     {
       const auto parent = orientation( entity.rotation() );
       const auto axes = parent * orientation( shape.m_rotation );
@@ -147,11 +148,15 @@ namespace engine
   {
   }
 
-  auto CollisionHandler::bounds( const ModelEntity& entity )
+  auto CollisionHandler::bounds( const Entity& entity )
       -> std::optional< SpatialBounds >
   {
+    const auto* collidable = dynamic_cast< const Collidable* >( &entity );
+    if ( !collidable )
+      return std::nullopt;
+
     std::optional< SpatialBounds > result;
-    for ( const auto& shape : entity.collisionShapes() )
+    for ( const auto& shape : collidable->collisionShapes() )
     {
       const auto box = makeBox( entity, shape );
       const auto half = extent( box );
@@ -168,12 +173,13 @@ namespace engine
     return result;
   }
 
-  auto CollisionHandler::cast( const ModelEntity& source,
+  auto CollisionHandler::cast( const Entity& source,
                                glm::vec3 displacement ) const
       -> std::optional< CollisionHit >
   {
+    const auto* movingCollider = dynamic_cast< const Collidable* >( &source );
     const auto sourceBounds = bounds( source );
-    if ( !sourceBounds || displacement == glm::vec3{} )
+    if ( !movingCollider || !sourceBounds || displacement == glm::vec3{} )
       return std::nullopt;
 
     const SpatialBounds area{
@@ -185,17 +191,19 @@ namespace engine
     std::optional< CollisionHit > first;
     for ( const auto* candidate : m_registry.candidates( area ) )
     {
-      const auto* target = dynamic_cast< const ModelEntity* >( candidate );
-      if ( !target || target == &source )
+      if ( candidate == &source )
+        continue;
+      const auto* target = dynamic_cast< const Collidable* >( candidate );
+      if ( !target )
         continue;
 
-      for ( const auto& moving : source.collisionShapes() )
+      for ( const auto& moving : movingCollider->collisionShapes() )
       {
         const auto a = makeBox( source, moving );
         for ( const auto& fixed : target->collisionShapes() )
         {
-          const auto hit = sweep( a, makeBox( *target, fixed ),
-                                  displacement, target->id() );
+          const auto hit = sweep( a, makeBox( *candidate, fixed ),
+                                  displacement, candidate->id() );
           if ( hit && ( !first || hit->m_fraction < first->m_fraction ) )
             first = hit;
         }

@@ -68,6 +68,7 @@ set(HEADERS
   include/engine/level.h
   include/engine/spatial_bounds.h
   include/engine/spatial_grid.h
+  include/engine/collidable.h
   include/engine/collision_handler.h
   include/engine/entity.h
   include/engine/renderer.h

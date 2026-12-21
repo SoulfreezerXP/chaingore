@@ -12,8 +12,10 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "engine/camera.h"
+#include "engine/collidable.h"
 #include "engine/collision_handler.h"
 #include "engine/collision_shape.h"
 #include "engine/entity.h"
@@ -117,24 +119,42 @@ namespace
       throw std::runtime_error( "Old XYZ cell membership retained" );
   }
 
+  class ColliderProbe final : public engine::Entity, public engine::Collidable
+  {
+  public:
+    explicit ColliderProbe( engine::CollisionShape shape ) : m_shapes{ shape } {}
+    auto update( double ) -> void override {}
+    auto draw( engine::Renderer& ) const -> void override {}
+    [[nodiscard]] auto collisionShapes() const
+        -> const std::vector< engine::CollisionShape >& override
+    {
+      return m_shapes;
+    }
+
+  private:
+    std::vector< engine::CollisionShape > m_shapes;
+  };
+
   auto verifyCollisionSweep() -> void
   {
     auto movingModel = std::make_shared< engine::Model >( "moving" );
     movingModel->m_collisionShapes.push_back(
         engine::CollisionShape{ .m_halfExtent = { 0.2F, 0.2F, 0.2F } } );
-    auto wallModel = std::make_shared< engine::Model >( "wall" );
-    // The collider is deliberately far outside the (empty) visual bounds.
-    wallModel->m_collisionShapes.push_back( engine::CollisionShape{
+    // A non-model entity can supply collision shapes independently of visuals.
+    auto wall = std::make_shared< ColliderProbe >( engine::CollisionShape{
         .m_offset = { 0.0F, 0.0F, 5.0F },
         .m_halfExtent = { 0.025F, 1.0F, 1.0F } } );
 
     engine::Level level;
     auto moving = std::make_shared< engine::ModelEntity >( movingModel );
     moving->setPosition( { 0.0F, 0.0F, 5.0F } );
-    auto wall = std::make_shared< engine::ModelEntity >( wallModel );
     wall->setPosition( { 5.0F, 0.0F, 0.0F } );
     level.add( moving );
     level.add( wall );
+    auto noncollidable = std::make_shared< Probe >();
+    noncollidable->setPosition( { 1.0F, 0.0F, 5.0F } );
+    noncollidable->setDimensions( { 1.0F, 1.0F, 1.0F } );
+    level.add( noncollidable );
 
     const auto& collision = level.collisionHandler();
     const auto hit = collision.cast( *moving, { 100.0F, 0.0F, 0.0F } );

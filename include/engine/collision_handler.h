@@ -8,7 +8,6 @@
 
 namespace engine
 {
-  class ModelEntity;
   class SpatialGrid;
 
   struct CollisionHit
@@ -24,12 +23,12 @@ namespace engine
   public:
     explicit CollisionHandler( const SpatialGrid& registry );
 
-    [[nodiscard]] static auto bounds( const ModelEntity& entity )
+    [[nodiscard]] static auto bounds( const Entity& entity )
         -> std::optional< SpatialBounds >;
 
     // First blocking contact along a translation, without changing position.
     // Fraction is in [0, 1]; rotation remains fixed during the sweep.
-    [[nodiscard]] auto cast( const ModelEntity& source,
+    [[nodiscard]] auto cast( const Entity& source,
                              glm::vec3 displacement ) const
         -> std::optional< CollisionHit >;
 
