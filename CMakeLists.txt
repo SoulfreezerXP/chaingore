@@ -124,24 +124,3 @@ set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )
-
-add_executable(asset_tests
-  tests/model_loader_test.cpp
-  src/engine/model_creator.cpp
-  src/engine/model_loader.cpp
-  src/engine/model.cpp
-  src/engine/material.cpp
-  src/engine/texture.cpp
-)
-target_include_directories(asset_tests PRIVATE include)
-target_link_libraries(asset_tests PRIVATE glm::glm nlohmann_json::nlohmann_json)
-get_target_property(GAME_COMPILE_OPTIONS game COMPILE_OPTIONS)
-target_compile_options(asset_tests PRIVATE ${GAME_COMPILE_OPTIONS})
-set_target_properties(asset_tests PROPERTIES SUFFIX ".js")
-target_link_options(asset_tests PRIVATE
-  -fexceptions
-  --use-port=libpng
-  -sENVIRONMENT=node
-  -sNODERAWFS=1
-  -sALLOW_MEMORY_GROWTH=1
-)

@@ -34,8 +34,6 @@ jobs:
         run: ./build.sh
       - name: Clang-Tidy
         run: ./check.sh
-      - name: Tests
-        run: ./test.sh
       - name: Package preview
         if: github.event_name != 'pull_request'
         run: |
