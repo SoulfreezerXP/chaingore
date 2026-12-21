@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include <utility>
 
-#include "engine/entity.h"
 #include "engine/model_entity.h"
 
 namespace game

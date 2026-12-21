@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "engine/engine.h"
-#include "engine/renderer.h"
+#include "engine/renderer_basic.h"
 #include "game/game.h"
 
 auto main() -> int
@@ -12,9 +12,8 @@ auto main() -> int
   try
   {
     static engine::Engine engine{ "assets" };
-    // A concrete renderer will be supplied here once implemented.
     engine.run( std::make_unique< game::Game >(),
-                std::unique_ptr< engine::Renderer >{} );
+                std::make_unique< engine::RendererBasic >() );
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& error )

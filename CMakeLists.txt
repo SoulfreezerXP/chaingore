@@ -32,6 +32,7 @@ set(SOURCES
   src/engine/level.cpp
   src/engine/entity.cpp
   src/engine/renderer.cpp
+  src/engine/renderer_basic.cpp
   src/engine/camera.cpp
   src/engine/light.cpp
   src/engine/particle_emitter.cpp
@@ -59,6 +60,7 @@ set(HEADERS
   include/engine/level.h
   include/engine/entity.h
   include/engine/renderer.h
+  include/engine/renderer_basic.h
   include/engine/camera.h
   include/engine/light.h
   include/engine/particle_emitter.h
@@ -100,6 +102,8 @@ target_compile_options(game PRIVATE
 target_compile_definitions(game PRIVATE $<$<CONFIG:Release>:NDEBUG>)
 target_link_options(game PRIVATE
   -fexceptions
+  -sMIN_WEBGL_VERSION=2
+  -sMAX_WEBGL_VERSION=2
   --use-port=libpng
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
