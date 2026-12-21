@@ -125,7 +125,7 @@ namespace
     world.draw( renderer );
 
     if ( renderer.models() != 1 || renderer.model() != model.get() ||
-         renderer.boxes() != 0 || renderer.camera() != sceneCamera )
+         renderer.boxes() != 1 || renderer.camera() != sceneCamera )
       throw std::runtime_error( "Unexpected world draw submission" );
 
     expectNear( renderer.position(), actor->position() );

@@ -154,6 +154,7 @@ namespace engine
 
   auto Camera::draw( Renderer& renderer ) const -> void
   {
+    renderer.pushBox( position(), rotation(), dimensions(), glm::vec3{ 1.0F } );
     renderer.pushCamera( *this );
   }
 }  // namespace engine
