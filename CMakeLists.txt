@@ -38,6 +38,11 @@ set(SOURCES
   src/engine/particle_emitter.cpp
   src/engine/decal_emitter.cpp
   src/engine/decal.cpp
+  src/engine/box.cpp
+  src/engine/sprite.cpp
+  src/engine/rectangle.cpp
+  src/engine/text.cpp
+  src/engine/particle_batch.cpp
   src/engine/model_entity.cpp
   src/engine/material.cpp
   src/engine/texture.cpp
@@ -62,6 +67,11 @@ set(HEADERS
   include/engine/particle_emitter.h
   include/engine/decal_emitter.h
   include/engine/decal.h
+  include/engine/box.h
+  include/engine/sprite.h
+  include/engine/rectangle.h
+  include/engine/text.h
+  include/engine/particle_batch.h
   include/engine/model_entity.h
   include/engine/mesh.h
   include/engine/material.h

@@ -21,6 +21,12 @@ namespace engine
     m_activeLevelIndex = index;
   }
 
+  auto World::saveOldStates() -> void
+  {
+    if ( m_activeLevelIndex )
+      activeLevel().saveOldStates();
+  }
+
   auto World::update( double deltaTime ) -> void
   {
     if ( m_activeLevelIndex )

@@ -12,6 +12,7 @@ namespace engine
     virtual ~GameInterface() = default;
 
     virtual auto initialize( Engine& engine ) -> void = 0;
+    virtual auto saveOldStates() -> void = 0;
     virtual auto update( Engine& engine, double deltaTime,
                          EventQueue& eventQueue ) -> void = 0;
     virtual auto draw( const Engine& engine, Renderer& renderer ) const

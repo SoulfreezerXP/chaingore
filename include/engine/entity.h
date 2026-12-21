@@ -52,9 +52,11 @@ namespace engine
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;
 
-    // TODO: Provide previous/current tick transforms independently of
-    // visibility. Prefer compact entity-owned history; storage design remains
-    // open. Reset on spawn/teleport.
+    // Snapshot stores rendering properties only, not identity or hierarchy.
+    // Returns this entity before its first snapshot.
+    [[nodiscard]] virtual auto oldState() const -> const Entity* = 0;
+    virtual auto saveOldState() -> void = 0;
+
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( Renderer& renderer ) const -> void = 0;
 

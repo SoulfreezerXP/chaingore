@@ -16,10 +16,37 @@ namespace engine
       throw std::invalid_argument( "Model entity requires a model" );
   }
 
+  auto ModelEntity::model() const -> const Model&
+  {
+    return *m_model;
+  }
+
+  auto ModelEntity::materialOverride() const -> const Material*
+  {
+    return m_materialOverride.get();
+  }
+
   auto ModelEntity::setMaterialOverride(
       std::shared_ptr< const Material > material ) -> void
   {
     m_materialOverride = std::move( material );
+  }
+
+  auto ModelEntity::oldState() const -> const ModelEntity*
+  {
+    return m_oldState ? m_oldState.get() : this;
+  }
+
+  auto ModelEntity::saveOldState() -> void
+  {
+    if ( !m_oldState )
+      m_oldState = std::make_unique< ModelEntity >( m_model );
+
+    m_oldState->setPosition( position() );
+    m_oldState->setRotation( rotation() );
+    m_oldState->setDimensions( dimensions() );
+    m_oldState->m_model = m_model;
+    m_oldState->m_materialOverride = m_materialOverride;
   }
 
   auto ModelEntity::update( double ) -> void
@@ -31,9 +58,6 @@ namespace engine
 
   auto ModelEntity::draw( Renderer& renderer ) const -> void
   {
-    // TODO: Submit both tick transforms/poses; the renderer interpolates them
-    // for display.
-    renderer.pushModel( *m_model, position(), rotation(), dimensions(),
-                        m_materialOverride.get() );
+    renderer.pushModel( this );
   }
 }  // namespace engine

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 #include <stdexcept>
 
 #include "engine/renderer.h"
@@ -31,17 +32,46 @@ namespace engine
     m_radius = radius;
   }
 
+  auto Light::oldState() const -> const Light*
+  {
+    return m_oldState ? m_oldState.get() : this;
+  }
+
+  auto Light::saveOldState() -> void
+  {
+    if ( !m_oldState )
+      m_oldState = std::make_unique< Light >();
+
+    m_oldState->setPosition( position() );
+    m_oldState->setRotation( rotation() );
+    m_oldState->setDimensions( dimensions() );
+    m_oldState->m_color = m_color;
+    m_oldState->m_radius = m_radius;
+
+    updateDebugBox();
+    m_debugBox.saveOldState();
+  }
+
   auto Light::update( double ) -> void
   {
     // TODO: Update dynamic light behavior when needed, independently of
     // shading.
+    updateDebugBox();
+  }
+
+  auto Light::updateDebugBox() -> void
+  {
+    m_debugBox.setPosition( position() );
+    m_debugBox.setRotation( rotation() );
+    m_debugBox.setDimensions( dimensions() );
+    m_debugBox.setColor( m_color );
   }
 
   auto Light::draw( Renderer& renderer ) const -> void
   {
-    renderer.pushLight( *this );
+    renderer.pushLight( this );
 
     // TODO: Keep the light's box only as optional debug visualization.
-    renderer.pushBox( position(), rotation(), dimensions(), m_color );
+    renderer.pushBox( &m_debugBox );
   }
 }  // namespace engine

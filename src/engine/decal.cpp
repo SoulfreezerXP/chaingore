@@ -1,9 +1,26 @@
 #include "engine/decal.h"
 
+#include <memory>
+
 #include "engine/renderer.h"
 
 namespace engine
 {
+  auto Decal::oldState() const -> const Decal*
+  {
+    return m_oldState ? m_oldState.get() : this;
+  }
+
+  auto Decal::saveOldState() -> void
+  {
+    if ( !m_oldState )
+      m_oldState = std::make_unique< Decal >();
+
+    m_oldState->setPosition( position() );
+    m_oldState->setRotation( rotation() );
+    m_oldState->setDimensions( dimensions() );
+  }
+
   auto Decal::update( double ) -> void
   {
     // TODO: Maintain decal lifetime/attachment where needed; projection and
@@ -12,6 +29,6 @@ namespace engine
 
   auto Decal::draw( Renderer& renderer ) const -> void
   {
-    renderer.pushDecal( *this );
+    renderer.pushDecal( this );
   }
 }  // namespace engine

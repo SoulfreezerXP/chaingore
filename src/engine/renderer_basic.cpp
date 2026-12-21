@@ -22,14 +22,21 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/box.h"
 #include "engine/camera.h"
 #include "engine/decal.h"
+#include "engine/entity.h"
 #include "engine/light.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
 #include "engine/model.h"
 #include "engine/model_creator.h"
+#include "engine/model_entity.h"
+#include "engine/particle_batch.h"
+#include "engine/rectangle.h"
 #include "engine/renderer.h"
+#include "engine/sprite.h"
+#include "engine/text.h"
 #include "engine/texture.h"
 
 namespace engine
@@ -377,26 +384,33 @@ void main()
   {
     Material material{ "basic_debug" };
 
-    for ( const auto& box : m_boxes )
+    for ( const auto* box : m_boxes )
     {
-      if ( box.m_dimensions.x <= 0.0F || box.m_dimensions.y <= 0.0F ||
-           box.m_dimensions.z <= 0.0F )
+      const auto dimensions = box->dimensions();
+
+      if ( dimensions.x <= 0.0F || dimensions.y <= 0.0F ||
+           dimensions.z <= 0.0F )
         continue;
 
-      material.m_color = glm::vec4{ box.m_color, 1.0F };
+      material.m_color = glm::vec4{ box->color(), 1.0F };
       drawMesh( m_boxMesh,
-                glm::scale( transform( box.m_position, box.m_rotation ),
-                            box.m_dimensions ), material );
+                glm::scale( transform( box->position(), box->rotation() ),
+                            dimensions ), material );
     }
   }
 
   auto RendererBasic::beginTick() -> void
   {
-    m_models.clear();
+    m_cameras.clear();
     m_boxes.clear();
-
-    m_camera = nullptr;
-    m_light = {};
+    m_lights.clear();
+    m_particles.clear();
+    m_decals.clear();
+    m_models.clear();
+    m_sprites.clear();
+    m_rectangles.clear();
+    m_texts.clear();
+    m_entities.clear();
   }
 
   auto RendererBasic::endTick() -> void
@@ -404,59 +418,58 @@ void main()
     ++m_ticks;
   }
 
-  auto RendererBasic::pushCamera( const Camera& camera ) -> void
+  auto RendererBasic::pushCamera( const Camera* entity ) -> void
   {
-    m_camera = &camera;
+    m_cameras.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushModel( const Model& model, glm::vec3 position,
-                                 glm::vec3 rotation, glm::vec3,
-                                 const Material* materialOverride ) -> void
+  auto RendererBasic::pushBox( const Box* entity ) -> void
   {
-    // Mesh positions already specify their size in metres.
-    m_models.push_back( { .m_model = &model,
-                          .m_position = position,
-                          .m_rotation = rotation,
-                          .m_material = materialOverride } );
+    m_boxes.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushBox( glm::vec3 position, glm::vec3 rotation,
-                               glm::vec3 dimensions, glm::vec3 color ) -> void
+  auto RendererBasic::pushLight( const Light* entity ) -> void
   {
-    m_boxes.push_back( { .m_position = position,
-                         .m_rotation = rotation,
-                         .m_dimensions = dimensions,
-                         .m_color = color } );
+    m_lights.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushLight( const Light& light ) -> void
+  auto RendererBasic::pushParticles( const ParticleBatch* entity ) -> void
   {
-    m_light = { .m_position = light.position(),
-                .m_color = light.color(),
-                .m_radius = light.radius() };
+    m_particles.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  // Unused by the first demo. No hidden emulation of these features.
-  auto RendererBasic::pushParticles( const ParticleBatch& ) -> void
+  auto RendererBasic::pushDecal( const Decal* entity ) -> void
   {
+    m_decals.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushDecal( const Decal& ) -> void
+  auto RendererBasic::pushModel( const ModelEntity* entity ) -> void
   {
+    m_models.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushSprite( const Texture&, glm::vec2, glm::vec2,
-                                  glm::vec4 ) -> void
+  auto RendererBasic::pushSprite( const Sprite* entity ) -> void
   {
+    m_sprites.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushRectangle( glm::vec2, glm::vec2, glm::vec4 ) -> void
+  auto RendererBasic::pushRectangle( const Rectangle* entity ) -> void
   {
+    m_rectangles.push_back( entity );
+    m_entities.push_back( entity );
   }
 
-  auto RendererBasic::pushText( std::string_view, glm::vec2, float, glm::vec4 )
-      -> void
+  auto RendererBasic::pushText( const Text* entity ) -> void
   {
+    m_texts.push_back( entity );
+    m_entities.push_back( entity );
   }
 
   auto RendererBasic::drawMetrics( int width, int height ) -> void
@@ -571,24 +584,29 @@ void main()
     glUniform1i( uniform( "uMask" ), 2 );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
 
-    glUniform3fv( uniform( "uLightPosition" ), 1, glm::value_ptr( m_light.m_position ) );
-    glUniform3fv( uniform( "uLightColor" ), 1, glm::value_ptr( m_light.m_color ) );
-    glUniform1f( uniform( "uLightRadius" ), m_light.m_radius );
+    const auto* light = m_lights.empty() ? nullptr : m_lights.back();
+    const auto lightPosition = light ? light->position() : glm::vec3{ 0.0F };
+    const auto lightColor = light ? light->color() : glm::vec3{ 0.0F };
 
-    if ( m_camera )
+    glUniform3fv( uniform( "uLightPosition" ), 1, glm::value_ptr( lightPosition ) );
+    glUniform3fv( uniform( "uLightColor" ), 1, glm::value_ptr( lightColor ) );
+    glUniform1f( uniform( "uLightRadius" ), light ? light->radius() : 0.0F );
+
+    if ( !m_cameras.empty() )
     {
-      m_viewProjection = m_camera->projectionMatrix(
+      const auto* camera = m_cameras.back();
+      m_viewProjection = camera->projectionMatrix(
           static_cast< float >( width ) / static_cast< float >( height ) ) *
-          m_camera->viewMatrix();
+          camera->viewMatrix();
 
-      for ( const auto& submission : m_models )
+      for ( const auto* entity : m_models )
       {
-        const auto matrix = transform( submission.m_position, submission.m_rotation );
+        const auto matrix = transform( entity->position(), entity->rotation() );
 
-        for ( const auto& part : submission.m_model->m_parts )
+        for ( const auto& part : entity->model().m_parts )
         {
-          const auto* material = submission.m_material ?
-              submission.m_material : part.material().get();
+          const auto* material = entity->materialOverride() ?
+              entity->materialOverride() : part.material().get();
 
           drawMesh( part.mesh(), matrix, *material );
         }

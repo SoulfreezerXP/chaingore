@@ -1,7 +1,9 @@
 #pragma once
 
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 
+#include "engine/box.h"
 #include "engine/entity.h"
 
 namespace engine
@@ -17,10 +19,16 @@ namespace engine
     [[nodiscard]] auto radius() const -> float;
     auto setRadius( float radius ) -> void;
 
+    [[nodiscard]] auto oldState() const -> const Light* override;
+    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
+    auto updateDebugBox() -> void;
+
+    std::unique_ptr< Light > m_oldState;
+    Box m_debugBox;
     glm::vec3 m_color{ 1.0F };
     float m_radius{};
   };

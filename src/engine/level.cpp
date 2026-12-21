@@ -16,6 +16,12 @@ namespace engine
     m_entities.push_back( std::move( entity ) );
   }
 
+  auto Level::saveOldStates() -> void
+  {
+    for ( const auto& entity : m_entities )
+      entity->saveOldState();
+  }
+
   auto Level::update( double deltaTime ) -> void
   {
     for ( const auto& entity : m_entities )

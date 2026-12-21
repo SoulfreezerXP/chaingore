@@ -386,6 +386,11 @@ namespace game
     m_world.activateLevel( 0 );
   }
 
+  auto Game::saveOldStates() -> void
+  {
+    m_world.saveOldStates();
+  }
+
   auto Game::update( engine::Engine& engine, double deltaTime,
                      engine::EventQueue& eventQueue ) -> void
   {

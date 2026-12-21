@@ -10,6 +10,7 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 
 #include "engine/entity.h"
@@ -153,15 +154,45 @@ namespace engine
     return {};
   }
 
+  auto Camera::oldState() const -> const Camera*
+  {
+    return m_oldState ? m_oldState.get() : this;
+  }
+
+  auto Camera::saveOldState() -> void
+  {
+    if ( !m_oldState )
+      m_oldState = std::make_unique< Camera >();
+
+    m_oldState->setPosition( position() );
+    m_oldState->setRotation( rotation() );
+    m_oldState->setDimensions( dimensions() );
+    m_oldState->m_projection = m_projection;
+    m_oldState->m_zoom = m_zoom;
+
+    updateDebugBox();
+    m_debugBox.saveOldState();
+  }
+
   auto Camera::update( double ) -> void
   {
     if ( m_followTarget )
       setPosition( m_followTarget->position() + m_followOffset );
+
+    updateDebugBox();
+  }
+
+  auto Camera::updateDebugBox() -> void
+  {
+    m_debugBox.setPosition( position() );
+    m_debugBox.setRotation( rotation() );
+    m_debugBox.setDimensions( dimensions() );
+    m_debugBox.setColor( glm::vec3{ 1.0F } );
   }
 
   auto Camera::draw( Renderer& renderer ) const -> void
   {
-    renderer.pushBox( position(), rotation(), dimensions(), glm::vec3{ 1.0F } );
-    renderer.pushCamera( *this );
+    renderer.pushBox( &m_debugBox );
+    renderer.pushCamera( this );
   }
 }  // namespace engine

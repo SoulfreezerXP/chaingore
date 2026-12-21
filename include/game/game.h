@@ -20,6 +20,7 @@ namespace game
   {
   public:
     auto initialize( engine::Engine& engine ) -> void override;
+    auto saveOldStates() -> void override;
     auto update( engine::Engine& engine, double deltaTime,
                  engine::EventQueue& eventQueue )
         -> void override;

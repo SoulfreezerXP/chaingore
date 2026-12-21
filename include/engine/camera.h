@@ -4,7 +4,9 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 
+#include "engine/box.h"
 #include "engine/entity.h"
 
 namespace engine
@@ -40,10 +42,16 @@ namespace engine
     [[nodiscard]] auto screenToGroundDirection( glm::vec2 direction ) const
         -> glm::vec2;
 
+    [[nodiscard]] auto oldState() const -> const Camera* override;
+    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
+    auto updateDebugBox() -> void;
+
+    std::unique_ptr< Camera > m_oldState;
+    Box m_debugBox;
     Projection m_projection{ Projection::Orthographic };
     float m_zoom{ 1.0F };
 

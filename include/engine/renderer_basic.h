@@ -17,6 +17,10 @@
 
 namespace engine
 {
+  class Entity;
+  class Texture;
+  struct Material;
+
   // Direct reference renderer: no interpolation, animation or batching.
   class RendererBasic final : public Renderer
   {
@@ -33,47 +37,18 @@ namespace engine
     auto endTick() -> void override;
     auto render( double alpha ) -> void override;
 
-    auto pushCamera( const Camera& camera ) -> void override;
-    auto pushBox( glm::vec3 position, glm::vec3 rotation,
-                  glm::vec3 dimensions, glm::vec3 color ) -> void override;
-    auto pushLight( const Light& light ) -> void override;
-    auto pushParticles( const ParticleBatch& particleBatch ) -> void override;
-    auto pushDecal( const Decal& decal ) -> void override;
-    auto pushModel( const Model& model, glm::vec3 position,
-                    glm::vec3 rotation, glm::vec3 dimensions,
-                    const Material* materialOverride ) -> void override;
-    auto pushSprite( const Texture& texture, glm::vec2 position,
-                     glm::vec2 dimensions, glm::vec4 color ) -> void override;
-    auto pushRectangle( glm::vec2 position, glm::vec2 dimensions,
-                        glm::vec4 color ) -> void override;
-    auto pushText( std::string_view text, glm::vec2 position,
-                   float height, glm::vec4 color ) -> void override;
+    auto pushCamera( const Camera* entity ) -> void override;
+    auto pushBox( const Box* entity ) -> void override;
+    auto pushLight( const Light* entity ) -> void override;
+    auto pushParticles( const ParticleBatch* entity ) -> void override;
+    auto pushDecal( const Decal* entity ) -> void override;
+    auto pushModel( const ModelEntity* entity ) -> void override;
+    auto pushSprite( const Sprite* entity ) -> void override;
+    auto pushRectangle( const Rectangle* entity ) -> void override;
+    auto pushText( const Text* entity ) -> void override;
 
   private:
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-    struct ModelSubmission
-    {
-      const Model* m_model;
-      glm::vec3 m_position;
-      glm::vec3 m_rotation;
-      const Material* m_material;
-    };
-
-    struct BoxSubmission
-    {
-      glm::vec3 m_position;
-      glm::vec3 m_rotation;
-      glm::vec3 m_dimensions;
-      glm::vec3 m_color;
-    };
-
-    struct LightSubmission
-    {
-      glm::vec3 m_position{ 0.0F };
-      glm::vec3 m_color{ 0.0F };
-      float m_radius{};
-    };
-
     struct MeshBuffers
     {
       GLuint m_vao{};
@@ -103,12 +78,18 @@ namespace engine
     GLuint m_screenBuffer{};
 
     Mesh m_boxMesh;
-    const Camera* m_camera{};
-    LightSubmission m_light;
     glm::mat4 m_viewProjection{ 1.0F };
 
-    std::vector< ModelSubmission > m_models;
-    std::vector< BoxSubmission > m_boxes;
+    std::vector< const Camera* > m_cameras;
+    std::vector< const Box* > m_boxes;
+    std::vector< const Light* > m_lights;
+    std::vector< const ParticleBatch* > m_particles;
+    std::vector< const Decal* > m_decals;
+    std::vector< const ModelEntity* > m_models;
+    std::vector< const Sprite* > m_sprites;
+    std::vector< const Rectangle* > m_rectangles;
+    std::vector< const Text* > m_texts;
+    std::vector< const Entity* > m_entities;
 
     std::unordered_map< const Mesh*, MeshBuffers > m_meshes;
     std::unordered_map< const Texture*, GLuint > m_textures;

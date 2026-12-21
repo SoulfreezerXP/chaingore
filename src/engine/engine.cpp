@@ -141,6 +141,7 @@ namespace engine
       if ( m_renderer )
         m_renderer->beginTick();
 
+      m_game->saveOldStates();
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
       m_game->update( *this, dt, m_eventQueue );
