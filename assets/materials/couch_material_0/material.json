@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "couch_material_0",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 1,
+  "layers": [
+    {
+      "colorTexture": null,
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "normalScale": 1.0,
+      "blendWeight": 1.0
+    }
+  ]
+}
