@@ -41,7 +41,7 @@ namespace game
     auto player =
         std::make_unique< Player >( engine.loadModel( "player_ext" ) );
     player->setPosition( { 160.0F, 0.0F, 160.0F } );
-    player->setWalkSpeed( 4.0F );
+    player->setWalkSpeed( 8.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
 
