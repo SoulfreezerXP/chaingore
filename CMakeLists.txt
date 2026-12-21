@@ -33,6 +33,10 @@ set(SOURCES
   src/engine/entity.cpp
   src/engine/renderer.cpp
   src/engine/camera.cpp
+  src/engine/light.cpp
+  src/engine/particle_emitter.cpp
+  src/engine/decal_emitter.cpp
+  src/engine/decal.cpp
   src/engine/model_entity.cpp
   src/engine/mesh.cpp
   src/engine/material.cpp
@@ -56,6 +60,10 @@ set(HEADERS
   include/engine/entity.h
   include/engine/renderer.h
   include/engine/camera.h
+  include/engine/light.h
+  include/engine/particle_emitter.h
+  include/engine/decal_emitter.h
+  include/engine/decal.h
   include/engine/model_entity.h
   include/engine/mesh.h
   include/engine/material.h
@@ -134,6 +142,7 @@ add_executable(movement_tests
   src/engine/model_entity.cpp
   src/engine/model.cpp
   src/engine/level.cpp
+  src/engine/light.cpp
   src/engine/world.cpp
   src/engine/camera.cpp
   src/engine/renderer.cpp

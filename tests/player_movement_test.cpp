@@ -16,6 +16,7 @@
 #include "engine/camera.h"
 #include "engine/entity.h"
 #include "engine/level.h"
+#include "engine/light.h"
 #include "engine/model.h"
 #include "engine/renderer.h"
 #include "engine/world.h"
@@ -36,7 +37,7 @@ namespace
       ++m_boxes;
     }
 
-    auto pushLight( const engine::Light& ) -> void override {}
+    auto pushLight( const engine::Light& ) -> void override { ++m_lights; }
     auto pushParticles( const engine::ParticleBatch& ) -> void override {}
     auto pushDecal( const engine::Decal& ) -> void override {}
 
@@ -57,12 +58,14 @@ namespace
 
     [[nodiscard]] auto boxes() const -> std::size_t { return m_boxes; }
     [[nodiscard]] auto models() const -> std::size_t { return m_models; }
+    [[nodiscard]] auto lights() const -> std::size_t { return m_lights; }
     [[nodiscard]] auto model() const -> const engine::Model* { return m_model; }
     [[nodiscard]] auto position() const -> glm::vec3 { return m_position; }
 
   private:
     std::size_t m_boxes{};
     std::size_t m_models{};
+    std::size_t m_lights{};
     const engine::Model* m_model{};
     glm::vec3 m_position{ 0.0F };
   };
