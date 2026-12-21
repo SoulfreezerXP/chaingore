@@ -13,7 +13,8 @@ auto main() -> int
   {
     static engine::Engine engine{ "assets" };
     // A concrete renderer will be supplied here once implemented.
-    engine.run( std::make_unique< game::Game >(), nullptr );
+    engine.run( std::make_unique< game::Game >(),
+                std::unique_ptr< engine::Renderer >{} );
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& error )
