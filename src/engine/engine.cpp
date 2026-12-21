@@ -135,38 +135,35 @@ namespace engine
     if ( m_paused && !m_terminationRequested )
       return true;
 
-    constexpr double tickTime = 1000.0 / 50.0;
-    constexpr double maxFrameTime = 100.0;
+    constexpr double dt = 1.0 / 50.0;
+    constexpr double maxFrameTime = 0.1;
+    const auto currentTime = time / 1000.0;
 
     if ( m_previousTime >= 0.0 )
     {
-      const auto elapsed = std::max( time - m_previousTime, 0.0 );
+      const auto elapsed = std::max( currentTime - m_previousTime, 0.0 );
       m_accumulator += std::min( elapsed, maxFrameTime );
     }
 
-    m_previousTime = time;
+    m_previousTime = currentTime;
 
-    while ( m_accumulator >= tickTime && !m_terminationRequested )
+    while ( m_accumulator >= dt && !m_terminationRequested )
     {
-      // TODO: Preserve the previous simulation state before each tick, even
-      // without rendering.
-      m_inputProcessor.process( m_inputQueue, m_eventQueue );
-      m_eventQueue.swapQueues();
+      m_accumulator -= dt;
 
       if ( m_renderer )
         m_renderer->beginTick();
 
-      const auto deltaTime = tickTime / 1000.0;
-      m_game->update( *this, deltaTime, m_eventQueue );
+      m_inputProcessor.process( m_inputQueue, m_eventQueue );
+      m_eventQueue.swapQueues();
+
+      m_game->update( *this, dt, m_eventQueue );
+
+      if ( m_renderer && !m_terminationRequested )
+        m_game->draw( *this, *m_renderer );
 
       if ( m_renderer )
-      {
-        if ( !m_terminationRequested )
-          m_game->draw( *this, *m_renderer );
         m_renderer->endTick();
-      }
-
-      m_accumulator -= tickTime;
     }
 
     if ( m_terminationRequested )
@@ -176,7 +173,7 @@ namespace engine
     }
 
     if ( m_renderer )
-      m_renderer->render( m_accumulator / tickTime );
+      m_renderer->render( m_accumulator / dt );
 
     return true;
   }
