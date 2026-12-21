@@ -205,9 +205,30 @@ namespace game
     // House
     addHouse( engine, *level, { 169.0F, 0.0F, 160.0F } );
 
-    // Furniture and trees
-    // TODO: Import bed, couch, cabinet, table, stool and tree using the
-    // external asset compiler before placing them here.
+    // Furniture
+    const auto addProp = [ & ]( const std::string& id,
+                                glm::vec3 position ) -> void
+    {
+      auto entity = std::make_shared< engine::ModelEntity >(
+          engine.loadModel( id ) );
+      entity->setPosition( position );
+      level->add( std::move( entity ) );
+    };
+    addProp( "bed", { 165.0F, 0.03F, 163.0F } );
+    addProp( "cabinet", { 173.0F, 0.03F, 164.0F } );
+    addProp( "couch", { 173.0F, 0.03F, 157.0F } );
+    addProp( "table", { 165.0F, 0.03F, 157.0F } );
+    addProp( "stool", { 166.0F, 0.03F, 157.5F } );
+
+    // Trees
+    for ( const auto& position : std::array< glm::vec3, 6 >{
+             glm::vec3{ 159.0F, 0.0F, 149.0F },
+             glm::vec3{ 157.0F, 0.0F, 171.0F },
+             glm::vec3{ 168.0F, 0.0F, 175.0F },
+             glm::vec3{ 180.0F, 0.0F, 168.0F },
+             glm::vec3{ 179.0F, 0.0F, 149.0F },
+             glm::vec3{ 149.0F, 0.0F, 160.0F } } )
+      addProp( "tree", position );
 
     // World
     auto world = std::make_unique< engine::World >();

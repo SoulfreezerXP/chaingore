@@ -126,8 +126,15 @@ share the same textures; each wall span sets its own surface UV scale.
 The wall repeat density assumes one texture period per metre as a first
 visual test. Box end faces use the same material scale.
 
-Roof visibility, gable infills, furniture/tree imports, smoke, collision
-response and destruction are not implemented by this scene.
+Bed, cabinet, couch, table, stool and tree are native imports produced
+by the external asset compiler (asset-generation revision 1ad5aa2).
+The source units and Y-up orientation are preserved. The imports use
+their original material colors; they contain no image texture references.
+The game places five furniture entities on the house floor and six
+tree entities outside. Trees share a single loaded model.
+
+Roof visibility, gable infills, smoke, collision response and destruction
+are not implemented by this scene.
 
 ## Layout and references
 
