@@ -14,7 +14,9 @@
 #include <utility>
 
 #include "engine/camera.h"
+#include "engine/entity.h"
 #include "engine/level.h"
+#include "engine/light.h"
 #include "engine/model.h"
 #include "engine/renderer.h"
 #include "engine/world.h"
@@ -34,7 +36,7 @@ namespace
       ++m_boxes;
     }
 
-    auto pushLight( const engine::Light& ) -> void override {}
+    auto pushLight( const engine::Light& ) -> void override { ++m_lights; }
     auto pushParticles( const engine::ParticleBatch& ) -> void override {}
     auto pushDecal( const engine::Decal& ) -> void override {}
 
@@ -55,12 +57,14 @@ namespace
 
     [[nodiscard]] auto boxes() const -> std::size_t { return m_boxes; }
     [[nodiscard]] auto models() const -> std::size_t { return m_models; }
+    [[nodiscard]] auto lights() const -> std::size_t { return m_lights; }
     [[nodiscard]] auto model() const -> const engine::Model* { return m_model; }
     [[nodiscard]] auto position() const -> glm::vec3 { return m_position; }
 
   private:
     std::size_t m_boxes{};
     std::size_t m_models{};
+    std::size_t m_lights{};
     const engine::Model* m_model{};
     glm::vec3 m_position{ 0.0F };
   };
@@ -69,6 +73,77 @@ namespace
   {
     if ( !( glm::length( actual - expected ) < 0.0001F ) )
       throw std::runtime_error( "Unexpected integrated movement" );
+  }
+
+  class Probe final : public engine::Entity
+  {
+  public:
+    auto update( double ) -> void override { ++m_updates; }
+    auto draw( engine::Renderer& renderer ) const -> void override
+    {
+      renderer.pushBox( position(), rotation(), dimensions(), glm::vec3{ 1.0F } );
+    }
+    [[nodiscard]] auto updates() const -> int { return m_updates; }
+
+  private:
+    int m_updates{};
+  };
+
+  auto verifyRegistry() -> void
+  {
+    engine::Level level;
+    auto camera = std::make_shared< engine::Camera >();
+    camera->setPosition( { 0.0F, 0.0F, -10.0F } );
+    level.add( camera );
+    level.setActiveCamera( camera );
+
+    auto visible = std::make_shared< Probe >();
+    visible->setDimensions( { 4.0F, 4.0F, 4.0F } );
+    level.add( visible ); // Spans four grid cells, draws once.
+
+    auto nearby = std::make_shared< Probe >();
+    nearby->setPosition( { 12.0F, 0.0F, 0.0F } );
+    nearby->setUpdateMode( engine::UpdateMode::Nearby );
+    level.add( nearby );
+
+    auto distant = std::make_shared< Probe >();
+    distant->setPosition( { 100.0F, 0.0F, 0.0F } );
+    distant->setUpdateMode( engine::UpdateMode::Nearby );
+    level.add( distant );
+
+    auto projectile = std::make_shared< Probe >();
+    projectile->setPosition( { 100.0F, 0.0F, 0.0F } );
+    projectile->setUpdateMode( engine::UpdateMode::Always );
+    level.add( projectile );
+
+    auto light = std::make_shared< engine::Light >();
+    light->setPosition( { 12.0F, 0.0F, 0.0F } );
+    light->setRadius( 5.0F );
+    level.add( light );
+
+    level.update( 0.02 );
+    if ( visible->updates() != 0 || nearby->updates() != 1 ||
+         distant->updates() != 0 || projectile->updates() != 1 )
+      throw std::runtime_error( "Unexpected registry update selection" );
+
+    SubmissionRecorder first;
+    level.draw( first );
+    // One visible object and the light's existing debug box.
+    if ( first.boxes() != 2 || first.lights() != 1 )
+      throw std::runtime_error( "Unexpected registry draw selection" );
+
+    distant->setPosition( { 1.0F, 0.0F, 0.0F } );
+    visible->setVisible( false );
+    light->setRadius( 1.0F );
+
+    SubmissionRecorder second;
+    level.draw( second );
+    if ( second.boxes() != 1 || second.lights() != 0 )
+      throw std::runtime_error( "Registry did not reflect changes before draw" );
+
+    level.update( 0.02 );
+    if ( distant->updates() != 1 || projectile->updates() != 2 )
+      throw std::runtime_error( "Registry did not reflect movement before update" );
   }
 
   auto verifySubmission() -> void
@@ -244,6 +319,7 @@ auto main() -> int
   try
   {
     verifyMovement();
+    verifyRegistry();
     verifySubmission();
     verifyExpiredFollowTarget();
     for ( const auto projection : { engine::Projection::Orthographic,

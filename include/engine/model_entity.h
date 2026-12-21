@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "engine/entity.h"
+#include "engine/spatial_bounds.h"
 
 namespace engine
 {
@@ -22,11 +23,13 @@ namespace engine
 
     // TODO: Per-instance playback controls (clip, speed, loop, crossfade
     // duration).
+    [[nodiscard]] auto visualBounds() const -> SpatialBounds override;
     auto update( double deltaTime ) -> void override;
     auto draw( Renderer& renderer ) const -> void override;
 
   private:
     std::shared_ptr< const Model > m_model;
+    SpatialBounds m_localBounds{};
     std::shared_ptr< const Material > m_materialOverride;
   };
 }  // namespace engine

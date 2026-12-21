@@ -5,9 +5,19 @@
 #include <memory>
 #include <vector>
 
+#include "engine/spatial_bounds.h"
+
 namespace engine
 {
   class Renderer;
+  class Level;
+
+  enum class UpdateMode : std::uint8_t
+  {
+    Static,
+    Nearby,
+    Always
+  };
 
   using EntityId = std::uint64_t;
 
@@ -28,6 +38,10 @@ namespace engine
     [[nodiscard]] auto rotation() const -> glm::vec3;
     [[nodiscard]] auto dimensions() const -> glm::vec3;
     [[nodiscard]] auto isVisible() const -> bool;
+    [[nodiscard]] auto updateMode() const -> UpdateMode;
+    // World-space visual bounds, independent of collision geometry.
+    [[nodiscard]] virtual auto visualBounds() const -> SpatialBounds;
+    auto setUpdateMode( UpdateMode mode ) -> void;
 
     // World-space linear velocity (m/s), acceleration (m/s²),
     // angular velocity (rad/s), and mass (kg).
@@ -59,9 +73,14 @@ namespace engine
 
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
+    auto notifySpatialChange() -> void;
+    [[nodiscard]] auto worldBounds( SpatialBounds local ) const -> SpatialBounds;
 
   private:
+    friend class Level;
     const EntityId m_id;
+    Level* m_level{};
+    UpdateMode m_updateMode{ UpdateMode::Static };
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };

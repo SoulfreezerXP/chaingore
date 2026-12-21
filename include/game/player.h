@@ -1,15 +1,21 @@
 #pragma once
 
 #include <glm/ext/vector_float2.hpp>
+#include <memory>
 
 #include "engine/model_entity.h"
+
+namespace engine
+{
+  struct Model;
+}
 
 namespace game
 {
   class Player : public engine::ModelEntity
   {
   public:
-    using ModelEntity::ModelEntity;
+    explicit Player( std::shared_ptr< const engine::Model > model );
 
     auto setWalkSpeed( float speed ) -> void;
     auto setWalkAcceleration( float acceleration ) -> void;

@@ -5,12 +5,21 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
+#include <memory>
 #include <stdexcept>
+#include <utility>
 
+#include "engine/entity.h"
 #include "engine/model_entity.h"
 
 namespace game
 {
+  Player::Player( std::shared_ptr< const engine::Model > model )
+      : ModelEntity{ std::move( model ) }
+  {
+    setUpdateMode( engine::UpdateMode::Always );
+  }
+
   auto Player::setWalkSpeed( float speed ) -> void
   {
     if ( !std::isfinite( speed ) || speed < 0.0F )
