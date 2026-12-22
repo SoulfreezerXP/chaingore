@@ -416,6 +416,8 @@ void main()
 
     glDeleteProgram( m_program );
     m_program = program;
+    m_uniforms.clear();
+    m_shadowDirty = true;
     m_layerSlots = layers;
     m_lightSlots = lights;
     m_shadowSlots = shadowMaps;
@@ -455,9 +457,14 @@ void main()
     m_context = 0;
   }
 
-  auto RendererBasic::uniform( const char* name ) const -> GLint
+  auto RendererBasic::uniform( const char* name ) -> GLint
   {
-    return glGetUniformLocation( m_program, name );
+    auto [ entry, inserted ] = m_uniforms.try_emplace( name, -1 );
+
+    if ( inserted )
+      entry->second = glGetUniformLocation( m_program, name );
+
+    return entry->second;
   }
 
   auto RendererBasic::bindAttributes() -> void
@@ -505,6 +512,18 @@ void main()
 
       bindAttributes();
       buffers.m_count = static_cast< GLsizei >( mesh.m_indices.size() );
+
+      if ( !mesh.m_vertices.empty() )
+      {
+        buffers.m_lower = mesh.m_vertices.front().m_position;
+        buffers.m_upper = buffers.m_lower;
+
+        for ( const auto& vertex : mesh.m_vertices )
+        {
+          buffers.m_lower = glm::min( buffers.m_lower, vertex.m_position );
+          buffers.m_upper = glm::max( buffers.m_upper, vertex.m_position );
+        }
+      }
     }
 
     return buffers;
@@ -550,12 +569,25 @@ void main()
   }
 
   auto RendererBasic::drawMesh( const Mesh& mesh, const glm::mat4& matrix,
-                                const Material& material ) -> void
+                                const Material& material, bool shadowPass ) -> void
   {
     const auto mvp = m_viewProjection * matrix;
 
     glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( mvp ) );
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( matrix ) );
+
+    // Opaque shadow casters only need depth, not material samples.
+    if ( shadowPass && material.m_alphaMode == AlphaMode::Opaque )
+    {
+      glUniform1i( uniform( "uLayerCount" ), 0 );
+      glUniform1f( uniform( "uCutoff" ), 0.0F );
+      glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
+      glDisable( GL_BLEND );
+      const auto& buffers = meshBuffers( mesh );
+      glBindVertexArray( buffers.m_vao );
+      glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
+      return;
+    }
 
     glUniform4fv( uniform( "uColor" ), 1, glm::value_ptr( material.m_color ) );
     glUniform1f( uniform( "uCutoff" ),
@@ -565,11 +597,9 @@ void main()
     glUniform1f( uniform( "uRoughness" ), material.m_roughness );
     glUniform1i( uniform( "uLayerCount" ), static_cast< GLint >( material.m_layers.size() ) );
 
-    const Material::Layer empty{};
-
-    for ( std::size_t i = 0; i < m_layerSlots; ++i )
+    for ( std::size_t i = 0; i < material.m_layers.size(); ++i )
     {
-      const auto& layer = i < material.m_layers.size() ? material.m_layers[ i ] : empty;
+      const auto& layer = material.m_layers[ i ];
       const auto unit = static_cast< GLuint >( i ) * texturesPerLayer;
       const bool repeat = layer.m_surfaceWrap == TextureWrap::Repeat;
 
@@ -622,6 +652,8 @@ void main()
 
   auto RendererBasic::beginTick() -> void
   {
+    // All submitted transforms are fixed until the next tick.
+    m_shadowDirty = true;
     m_cameras.clear();
     m_boxes.clear();
     m_lights.clear();
@@ -836,6 +868,36 @@ void main()
     glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
     glBindTexture( GL_TEXTURE_2D_ARRAY, 0 );
     m_allocatedShadowMaps = count;
+    m_shadowDirty = true;
+  }
+
+  auto RendererBasic::intersectsClip( const MeshBuffers& buffers,
+                                      const glm::mat4& mvp ) -> bool
+  {
+    // Conservative homogeneous clip test of the mesh's eight AABB corners.
+    // Reject only if every corner lies outside the same clip plane.
+    unsigned common = 63U;
+
+    for ( unsigned corner = 0; corner < 8U; ++corner )
+    {
+      const glm::vec4 p = mvp * glm::vec4{
+          ( corner & 1U ) != 0U ? buffers.m_upper.x : buffers.m_lower.x,
+          ( corner & 2U ) != 0U ? buffers.m_upper.y : buffers.m_lower.y,
+          ( corner & 4U ) != 0U ? buffers.m_upper.z : buffers.m_lower.z, 1.0F };
+      unsigned outside = 0U;
+      if ( p.x < -p.w ) outside |= 1U;
+      if ( p.x > p.w ) outside |= 2U;
+      if ( p.y < -p.w ) outside |= 4U;
+      if ( p.y > p.w ) outside |= 8U;
+      if ( p.z < -p.w ) outside |= 16U;
+      if ( p.z > p.w ) outside |= 32U;
+      common &= outside;
+
+      if ( common == 0U )
+        return true;
+    }
+
+    return false;
   }
 
   auto RendererBasic::drawModels( bool shadowPass ) -> void
@@ -851,8 +913,14 @@ void main()
 
         // Alpha-mask cutouts use the same material shader in the depth pass.
         // Translucent surfaces and diagnostic boxes do not cast solid shadows.
-        if ( !shadowPass || material->m_alphaMode != AlphaMode::Blend )
-          drawMesh( part.mesh(), matrix, *material );
+        if ( shadowPass )
+        {
+          if ( material->m_alphaMode == AlphaMode::Blend ||
+               !intersectsClip( meshBuffers( part.mesh() ), m_viewProjection * matrix ) )
+            continue;
+        }
+
+        drawMesh( part.mesh(), matrix, *material, shadowPass );
       }
     }
   }
@@ -1006,7 +1074,7 @@ void main()
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
 
-    if ( !shadowMatrices.empty() )
+    if ( m_shadowDirty && !shadowMatrices.empty() )
     {
       glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
       constexpr GLenum none = GL_NONE;
@@ -1031,10 +1099,18 @@ void main()
       }
 
       glDisable( GL_POLYGON_OFFSET_FILL );
-      glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+      m_shadowDirty = false;
     }
 
+    // The camera pass owns its framebuffer, viewport and depth state.
+    // In particular, clear the actual screen depth buffer after offscreen work.
+    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
     glViewport( 0, 0, width, height );
+    glDepthMask( GL_TRUE );
+    glEnable( GL_DEPTH_TEST );
+    glDepthFunc( GL_LESS );
+    glClearDepthf( 1.0F );
+    glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindSampler( shadowUnit, 0 );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture ? m_shadowTexture : m_dummyShadowTexture );
@@ -1104,12 +1180,13 @@ void main()
     glEnable( GL_DEPTH_TEST );
     glDisable( GL_CULL_FACE );
     glClearColor( 0.08F, 0.1F, 0.12F, 1.0F );
-    glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
-
     if ( !m_cameras.empty() )
       drawScene( *m_cameras.back(), width, height );
     else
     {
+      glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+      glDepthMask( GL_TRUE );
+      glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
       prepareProgram( 1, 0, 0 );
       glUseProgram( m_program );
       glUniform1i( uniform( "uShadowPass" ), GL_FALSE );

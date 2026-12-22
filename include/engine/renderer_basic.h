@@ -8,6 +8,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -57,6 +58,8 @@ namespace engine
       GLuint m_vertices{};
       GLuint m_indices{};
       GLsizei m_count{};
+      glm::vec3 m_lower{ 0.0F };
+      glm::vec3 m_upper{ 0.0F };
     };
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -66,6 +69,8 @@ namespace engine
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
     auto drawModels( bool shadowPass ) -> void;
+    static auto intersectsClip( const MeshBuffers& buffers,
+                                const glm::mat4& mvp ) -> bool;
     auto drawScene( const Camera& camera, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
     static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
@@ -73,10 +78,10 @@ namespace engine
     auto meshBuffers( const Mesh& mesh ) -> const MeshBuffers&;
     auto bindTexture( const Texture* texture, GLuint unit, bool repeat ) -> void;
     auto drawMesh( const Mesh& mesh, const glm::mat4& matrix,
-                   const Material& material ) -> void;
+                   const Material& material, bool shadowPass = false ) -> void;
     auto drawBoxes() -> void;
     auto drawMetrics( int width, int height ) -> void;
-    auto uniform( const char* name ) const -> GLint;
+    auto uniform( const char* name ) -> GLint;
 
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
     GLuint m_program{};
@@ -90,6 +95,7 @@ namespace engine
     std::size_t m_lightSlots{};
     std::size_t m_shadowSlots{};
     std::size_t m_allocatedShadowMaps{};
+    bool m_shadowDirty{ true };
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
 
@@ -107,6 +113,7 @@ namespace engine
     std::vector< const Text* > m_texts;
     std::vector< const Entity* > m_entities;
 
+    std::unordered_map< std::string, GLint > m_uniforms;
     std::unordered_map< const Mesh*, MeshBuffers > m_meshes;
     std::unordered_map< const Texture*, GLuint > m_textures;
 
