@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,7 +14,8 @@
 
 namespace engine
 {
-  // Native model space follows glTF: right-handed, Y up, metres.
+  // Cartesian, right-handed glTF model space: +Y up, XZ ground plane, metres.
+  // Reference geometry must be centred at the local origin (0, 0, 0).
   struct Model
   {
     class Part
@@ -36,6 +38,8 @@ namespace engine
 
     explicit Model( std::string id );
     [[nodiscard]] auto id() const -> const std::string&;
+    // Derived from reference mesh vertices; no separate stored dimensions.
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
 
     Model( const Model& ) = default;
     Model( Model&& ) noexcept = default;
