@@ -28,6 +28,7 @@
 #include "engine/box.h"
 #include "engine/camera.h"
 #include "engine/decal.h"
+#include "engine/entity.h"
 #include "engine/light.h"
 #include "engine/material.h"
 #include "engine/mesh.h"
@@ -568,6 +569,21 @@ void main()
     return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
   }
 
+  auto RendererBasic::entityTransform( const Entity& entity ) const -> glm::mat4
+  {
+    return transform( entity.position(), entity.rotation() );
+  }
+
+  auto RendererBasic::cameraView( const Camera& camera ) const -> glm::mat4
+  {
+    return camera.viewMatrix();
+  }
+
+  auto RendererBasic::poseVariesWithinTick( const Entity& ) const -> bool
+  {
+    return false;
+  }
+
   auto RendererBasic::drawMesh( const Mesh& mesh, const glm::mat4& matrix,
                                 const Material& material, bool shadowPass ) -> void
   {
@@ -645,7 +661,7 @@ void main()
 
       material.m_color = glm::vec4{ box->color(), 1.0F };
       drawMesh( m_boxMesh,
-                glm::scale( transform( box->position(), box->rotation() ),
+                glm::scale( entityTransform( *box ),
                             dimensions ), material );
     }
   }
@@ -904,7 +920,7 @@ void main()
   {
     for ( const auto* entity : m_models )
     {
-      const auto matrix = transform( entity->position(), entity->rotation() );
+      const auto matrix = entityTransform( *entity );
 
       for ( const auto& part : entity->model().m_parts )
       {
@@ -927,6 +943,7 @@ void main()
 
   auto RendererBasic::drawScene( const Camera& camera, int width, int height ) -> void
   {
+    const auto cameraPosition = glm::vec3{ entityTransform( camera )[ 3 ] };
     std::size_t layers = 1;
 
     for ( const auto* entity : m_models )
@@ -956,7 +973,7 @@ void main()
 
       for ( const auto* entity : m_models )
       {
-        const auto matrix = transform( entity->position(), entity->rotation() );
+        const auto matrix = entityTransform( *entity );
 
         for ( const auto& part : entity->model().m_parts )
           for ( const auto& vertex : part.mesh().m_vertices )
@@ -969,8 +986,8 @@ void main()
 
       if ( lower.x > upper.x )
       {
-        lower = camera.position() - glm::vec3{ 1.0F };
-        upper = camera.position() + glm::vec3{ 1.0F };
+        lower = cameraPosition - glm::vec3{ 1.0F };
+        upper = cameraPosition + glm::vec3{ 1.0F };
       }
     };
 
@@ -1003,8 +1020,8 @@ void main()
         continue;
 
       shadowIndices.back() = static_cast< GLint >( shadowMatrices.size() );
-      const auto position = light->position();
-      const auto orientation = transform( glm::vec3{ 0.0F }, light->rotation() );
+      const auto orientation = entityTransform( *light );
+      const glm::vec3 position{ orientation[ 3 ] };
       const glm::vec3 direction{ orientation[ 2 ] };
       const glm::vec3 up{ orientation[ 1 ] };
       const float nearPlane = std::min( 0.05F, light->radius() * 0.01F );
@@ -1074,7 +1091,15 @@ void main()
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
 
-    if ( m_shadowDirty && !shadowMatrices.empty() )
+    // Interpolated moving casters/lights require depth maps at the same
+    // presentation time as the camera pass. Static poses retain the tick cache.
+    const bool animatedShadows = !shadowMatrices.empty() && !m_shadowDirty &&
+        ( std::ranges::any_of( m_models, [ this ]( const ModelEntity* entity ) -> bool
+          { return poseVariesWithinTick( *entity ); } ) ||
+          std::ranges::any_of( lights, [ this ]( const Light* light ) -> bool
+          { return light->considersLightBlocking() && poseVariesWithinTick( *light ); } ) );
+
+    if ( ( m_shadowDirty || animatedShadows ) && !shadowMatrices.empty() )
     {
       glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
       constexpr GLenum none = GL_NONE;
@@ -1119,9 +1144,8 @@ void main()
 
     const auto projection = camera.projectionMatrix(
         static_cast< float >( width ) / static_cast< float >( height ) );
-    const auto view = camera.viewMatrix();
+    const auto view = cameraView( camera );
     m_viewProjection = projection * view;
-    const auto cameraPosition = camera.position();
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
     glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
     glUniform3fv( uniform( "uViewDirection" ), 1, glm::value_ptr( viewDirection ) );
@@ -1130,9 +1154,10 @@ void main()
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
       const auto* light = lights[ i ];
-      const auto position = light->position();
+      const auto orientation = entityTransform( *light );
+      const glm::vec3 position{ orientation[ 3 ] };
       const auto color = light->color() * light->intensity();
-      const glm::vec3 direction{ transform( glm::vec3{ 0.0F }, light->rotation() )[ 2 ] };
+      const glm::vec3 direction{ orientation[ 2 ] };
 
       glUniform1i( uniform( lightUniform( i, "type" ).c_str() ), static_cast< GLint >( light->type() ) );
       glUniform3fv( uniform( lightUniform( i, "position" ).c_str() ), 1, glm::value_ptr( position ) );

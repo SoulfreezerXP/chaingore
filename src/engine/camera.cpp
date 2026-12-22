@@ -74,6 +74,9 @@ namespace engine
 
   auto Camera::viewMatrix() const -> glm::mat4
   {
+    if ( m_snapshotView )
+      return *m_snapshotView;
+
     const auto eye = position();
 
     if ( m_followTarget )
@@ -169,6 +172,7 @@ namespace engine
     m_oldState->setDimensions( dimensions() );
     m_oldState->m_projection = m_projection;
     m_oldState->m_zoom = m_zoom;
+    m_oldState->m_snapshotView = viewMatrix();
 
     updateDebugBox();
     m_debugBox.saveOldState();

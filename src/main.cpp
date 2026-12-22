@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "engine/engine.h"
-#include "engine/renderer_basic.h"
+#include "engine/renderer_rich.h"
 #include "game/game.h"
 
 auto main() -> int
@@ -14,7 +14,7 @@ auto main() -> int
     static engine::Engine engine{ "assets" };
 
     engine.run( std::make_unique< game::Game >(),
-                std::make_unique< engine::RendererBasic >() );
+                std::make_unique< engine::RendererRich >() );
 
     return EXIT_SUCCESS;
   }

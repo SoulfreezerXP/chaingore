@@ -24,7 +24,7 @@ namespace engine
   struct Material;
 
   // Direct reference renderer: no interpolation, animation or batching.
-  class RendererBasic final : public Renderer
+  class RendererBasic : public Renderer
   {
   public:
     RendererBasic();
@@ -50,6 +50,14 @@ namespace engine
     auto pushRectangle( const Rectangle* entity ) -> void override;
     auto pushText( const Text* entity ) -> void override;
 
+  protected:
+    // Shared drawing backend. Basic uses current poses, Rich overrides only
+    // presentation sampling; neither renderer modifies the simulation.
+    static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
+    [[nodiscard]] virtual auto entityTransform( const Entity& entity ) const -> glm::mat4;
+    [[nodiscard]] virtual auto cameraView( const Camera& camera ) const -> glm::mat4;
+    [[nodiscard]] virtual auto poseVariesWithinTick( const Entity& entity ) const -> bool;
+
   private:
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
     struct MeshBuffers
@@ -73,7 +81,6 @@ namespace engine
                                 const glm::mat4& mvp ) -> bool;
     auto drawScene( const Camera& camera, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
-    static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
     static auto bindAttributes() -> void;
     auto meshBuffers( const Mesh& mesh ) -> const MeshBuffers&;
     auto bindTexture( const Texture* texture, GLuint unit, bool repeat ) -> void;

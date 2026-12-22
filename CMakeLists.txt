@@ -33,6 +33,7 @@ set(SOURCES
   src/engine/entity.cpp
   src/engine/renderer.cpp
   src/engine/renderer_basic.cpp
+  src/engine/renderer_rich.cpp
   src/engine/camera.cpp
   src/engine/light.cpp
   src/engine/particle_emitter.cpp
@@ -63,6 +64,7 @@ set(HEADERS
   include/engine/renderer.h
   include/engine/performance_metrics.h
   include/engine/renderer_basic.h
+  include/engine/renderer_rich.h
   include/engine/camera.h
   include/engine/light.h
   include/engine/particle_emitter.h
