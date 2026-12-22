@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "cabinet_material_1",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 1,
+  "layers": [
+    {
+      "colorTexture": "/textures/cabinet_image_2_color.png",
+      "normalTexture": "/textures/cabinet_image_3_normal.png",
+      "blendMaskTexture": null,
+      "surfaceUvScale": [
+        1,
+        1
+      ],
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.75,
+      "blendMaskUvScale": [
+        1,
+        1
+      ],
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

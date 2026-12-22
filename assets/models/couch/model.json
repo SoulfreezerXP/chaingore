@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "couch",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/couch_material_0/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_1.bin",
+      "material": "/materials/couch_material_1/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_2.bin",
+      "material": "/materials/couch_material_2/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_3.bin",
+      "material": "/materials/couch_material_3/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_4.bin",
+      "material": "/materials/couch_material_4/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "collisionShapes": []
+}
