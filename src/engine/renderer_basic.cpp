@@ -5,15 +5,20 @@
 #include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <glm/common.hpp>
+#include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -39,6 +44,24 @@
 
 namespace engine
 {
+  namespace
+  {
+    constexpr GLsizei shadowSize = 1024;
+    constexpr GLuint texturesPerLayer = 3;
+    constexpr GLenum maxAnisotropy = 0x84FF;
+    constexpr GLenum textureAnisotropy = 0x84FE;
+
+    auto layerUniform( const char* name, std::size_t index ) -> std::string
+    {
+      return std::string{ name } + std::to_string( index );
+    }
+
+    auto lightUniform( std::size_t index, const char* field ) -> std::string
+    {
+      return "uLights[" + std::to_string( index ) + "]." + field;
+    }
+  }  // namespace
+
   RendererBasic::RendererBasic()
   {
     try
@@ -96,6 +119,83 @@ namespace engine
              EMSCRIPTEN_RESULT_SUCCESS )
       throw std::runtime_error( "Cannot initialize WebGL2" );
 
+    glGenTextures( 1, &m_whiteTexture );
+    glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
+    constexpr std::array< unsigned char, 4 > white{ 255, 255, 255, 255 };
+    glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA,
+                  GL_UNSIGNED_BYTE, white.data() );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+
+    // Separate sampler state is necessary when a shared texture is used with
+    // different wrap modes in the same material.
+    glGenSamplers( 1, &m_repeatSampler );
+    glGenSamplers( 1, &m_clampSampler );
+    const bool anisotropic =
+        emscripten_webgl_enable_extension( m_context, "EXT_texture_filter_anisotropic" );
+    GLfloat anisotropy = 1.0F;
+
+    if ( anisotropic )
+      glGetFloatv( maxAnisotropy, &anisotropy );
+
+    for ( const auto sampler : { m_repeatSampler, m_clampSampler } )
+    {
+      const auto wrap = sampler == m_repeatSampler ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+      glSamplerParameteri( sampler, GL_TEXTURE_WRAP_S, wrap );
+      glSamplerParameteri( sampler, GL_TEXTURE_WRAP_T, wrap );
+      glSamplerParameteri( sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
+      glSamplerParameteri( sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+
+      if ( anisotropic )
+        glSamplerParameterf( sampler, textureAnisotropy, anisotropy );
+    }
+
+    // A complete, unrelated array remains bound during the depth pass.
+    // WebGL must never sample the depth attachment being rendered.
+    glGenTextures( 1, &m_dummyShadowTexture );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
+    glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT24, 1, 1, 1 );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, 0 );
+    glGenFramebuffers( 1, &m_shadowFramebuffer );
+    glGenVertexArrays( 1, &m_screenVao );
+    glGenBuffers( 1, &m_screenBuffer );
+    glBindVertexArray( m_screenVao );
+    glBindBuffer( GL_ARRAY_BUFFER, m_screenBuffer );
+    bindAttributes();
+    glBindVertexArray( 0 );
+
+    const auto material = std::make_shared< const Material >( "basic_debug_box" );
+    auto box = ModelCreator::create( "basic_debug_box", ModelShape::Box,
+                                     glm::vec3{ 1.0F }, material );
+    m_boxMesh = box.m_parts.front().mesh();
+  }
+
+
+  auto RendererBasic::prepareProgram( std::size_t layers, std::size_t lights,
+                                      std::size_t shadowMaps ) -> void
+  {
+    layers = std::max( layers, std::size_t{ 1 } );
+
+    if ( m_program && m_layerSlots == layers && m_lightSlots == lights &&
+         m_shadowSlots == shadowMaps )
+      return;
+
+    GLint units{};
+    GLint vectors{};
+    glGetIntegerv( GL_MAX_TEXTURE_IMAGE_UNITS, &units );
+    glGetIntegerv( GL_MAX_FRAGMENT_UNIFORM_VECTORS, &vectors );
+
+    // Reserve one unit for all shadow maps, and never silently omit layers.
+    if ( units < 1 || layers > static_cast< std::size_t >( units - 1 ) / texturesPerLayer )
+      throw std::runtime_error( "Basic renderer: material exceeds texture unit limit" );
+
+    // Conservative uniform budget: one vec4 slot per scalar/vec2 field.
+    if ( vectors < 32 || 32 + layers * 5 + lights * 7 + shadowMaps * 4 >
+             static_cast< std::size_t >( vectors ) )
+      throw std::runtime_error( "Basic renderer: lights/layers exceed fragment uniform limit" );
+
     constexpr auto* vertex = R"glsl(#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -111,51 +211,172 @@ void main()
 {
   gl_Position = uMatrix * vec4(position, 1.0);
   worldPosition = (uModel * vec4(position, 1.0)).xyz;
-  worldNormal = mat3(uModel) * normal;
+  worldNormal = transpose(inverse(mat3(uModel))) * normal;
   texcoord = uv;
   vertexColor = color;
 }
 )glsl";
 
-    constexpr auto* fragment = R"glsl(#version 300 es
+    std::string fragment = "#version 300 es\n";
+    fragment += "#define LIGHT_COUNT " + std::to_string( lights ) + "\n";
+    fragment += "#define LIGHT_SLOTS " + std::to_string( std::max( lights, std::size_t{ 1 } ) ) + "\n";
+    fragment += "#define SHADOW_SLOTS " + std::to_string( std::max( shadowMaps, std::size_t{ 1 } ) ) + "\n";
+    fragment += R"glsl(
 precision highp float;
+precision highp int;
+precision highp sampler2DArray;
 in vec3 worldPosition;
 in vec3 worldNormal;
 in vec2 texcoord;
 in vec4 vertexColor;
-uniform sampler2D uBase;
-uniform sampler2D uOverlay;
-uniform sampler2D uMask;
-uniform vec2 uBaseScale;
-uniform vec2 uOverlayScale;
-uniform vec2 uMaskScale;
-uniform float uBlend;
 uniform vec4 uColor;
 uniform float uCutoff;
+uniform float uSpecularStrength;
+uniform float uRoughness;
 uniform vec3 uAmbientLight;
-uniform vec3 uLightPosition;
-uniform vec3 uLightColor;
-uniform float uLightRadius;
+uniform vec3 uCameraPosition;
+uniform vec3 uViewDirection;
+uniform bool uPerspective;
 uniform bool uScreen;
+uniform bool uShadowPass;
+uniform int uLayerCount;
+struct LightData
+{
+  int type;
+  vec3 position;
+  vec3 direction;
+  vec3 color;
+  float radius;
+  float cone;
+  int shadow;
+};
+uniform LightData uLights[LIGHT_SLOTS];
+uniform sampler2DArray uShadowMaps;
+uniform mat4 uShadowMatrix[SHADOW_SLOTS];
 out vec4 result;
+
+vec3 safeNormal(vec3 v, vec3 fallback)
+{
+  float l = dot(v, v);
+  return l > 1e-12 ? v * inversesqrt(l) : fallback;
+}
+
+// Construct a tangent frame from position/UV derivatives. No change to
+// Vertex or the asset format is needed; mirrored UVs retain handedness.
+vec3 mappedNormal(vec3 n, vec2 uv, vec3 sampleNormal, float strength)
+{
+  vec3 dx = dFdx(worldPosition);
+  vec3 dy = dFdy(worldPosition);
+  vec2 du = dFdx(uv);
+  vec2 dv = dFdy(uv);
+  float det = du.x * dv.y - du.y * dv.x;
+  if (abs(det) < 1e-12) return n;
+  vec3 t = (dx * dv.y - dy * du.y) / det;
+  vec3 b = (dy * du.x - dx * dv.x) / det;
+  t -= n * dot(t, n);
+  if (dot(t, t) < 1e-12) return n;
+  t = normalize(t);
+  b = cross(n, t) * (dot(cross(n, t), b) < 0.0 ? -1.0 : 1.0);
+  vec3 v = sampleNormal * 2.0 - 1.0;
+  v.xy *= strength;
+  return safeNormal(mat3(t, b, n) * v, n);
+}
+
+int pointFace(vec3 d)
+{
+  vec3 a = abs(d);
+  if (a.x >= a.y && a.x >= a.z) return d.x >= 0.0 ? 0 : 1;
+  if (a.y >= a.z) return d.y >= 0.0 ? 2 : 3;
+  return d.z >= 0.0 ? 4 : 5;
+}
+
+float visibility(int index, vec3 n, vec3 l)
+{
+  if (index < 0) return 1.0;
+  vec4 clip = uShadowMatrix[index] * vec4(worldPosition, 1.0);
+  if (clip.w <= 0.0) return 1.0;
+  vec3 p = clip.xyz / clip.w * 0.5 + 0.5;
+  if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
+  float bias = max(0.00002, 0.0001 * (1.0 - max(dot(n, l), 0.0)));
+  vec2 texel = 1.0 / vec2(textureSize(uShadowMaps, 0).xy);
+  float sum = 0.0;
+  for (int y = -1; y <= 1; ++y)
+    for (int x = -1; x <= 1; ++x)
+    {
+      vec2 uv = clamp(p.xy + vec2(float(x), float(y)) * texel,
+                      vec2(0.0), vec2(1.0));
+      sum += step(p.z - bias, texture(uShadowMaps, vec3(uv, float(index))).r);
+    }
+  return sum / 9.0;
+}
+)glsl";
+
+    // Generate constant sampler indices for WebGL2; every actual layer is
+    // represented in the shader. Only hardware limits cap the layer count.
+    for ( std::size_t i = 0; i < layers; ++i )
+    {
+      const auto n = std::to_string( i );
+      fragment += "uniform sampler2D uColorMap" + n + ", uNormalMap" + n + ", uMaskMap" + n + ";\n";
+      fragment += "uniform vec2 uSurfaceScale" + n + ", uMaskScale" + n + ";\n";
+      fragment += "uniform float uWeight" + n + ", uNormalScale" + n + ";\n";
+      fragment += "uniform bool uHasNormal" + n + ";\n";
+    }
+
+    fragment += R"glsl(
 void main()
 {
-  vec4 surface = mix(texture(uBase, texcoord * uBaseScale),
-                     texture(uOverlay, texcoord * uOverlayScale),
-                     clamp(texture(uMask, texcoord * uMaskScale).r * uBlend, 0.0, 1.0));
+  vec4 surface = vec4(1.0);
+  vec3 geometric = safeNormal(worldNormal, vec3(0.0, 1.0, 0.0));
+  vec3 n = geometric;
+)glsl";
+
+    for ( std::size_t i = 0; i < layers; ++i )
+    {
+      const auto k = std::to_string( i );
+      fragment += "  if (uLayerCount > " + k + ") {\n";
+      fragment += "    vec2 uv = texcoord * uSurfaceScale" + k + ";\n";
+      fragment += "    float w = clamp(texture(uMaskMap" + k + ", texcoord * uMaskScale" + k + ").r * uWeight" + k + ", 0.0, 1.0);\n";
+      fragment += "    surface = mix(surface, texture(uColorMap" + k + ", uv), w);\n";
+      fragment += "    if (!uShadowPass && !uScreen) {\n";
+      fragment += "      vec3 layerNormal = uHasNormal" + k + " ? mappedNormal(geometric, uv, texture(uNormalMap" + k + ", uv).rgb, uNormalScale" + k + ") : geometric;\n";
+      fragment += "      n = safeNormal(mix(n, layerNormal, w), geometric);\n";
+      fragment += "    }\n  }\n";
+    }
+
+    fragment += R"glsl(
   surface *= uColor * vertexColor;
   if (surface.a < uCutoff) discard;
-  if (uScreen) { result = surface; return; }
-  vec3 n = normalize(worldNormal);
-  vec3 light = uAmbientLight;
-  vec3 toLight = uLightPosition - worldPosition;
-  float distanceToLight = length(toLight);
-  if (uLightRadius > 0.0 && distanceToLight > 0.0001)
+  if (uScreen || uShadowPass) { result = surface; return; }
+  vec3 diffuse = uAmbientLight;
+  vec3 specular = vec3(0.0);
+  vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
+  float exponent = mix(128.0, 2.0, clamp(uRoughness, 0.0, 1.0));
+  for (int i = 0; i < LIGHT_COUNT; ++i)
   {
-    float attenuation = max(1.0 - distanceToLight / uLightRadius, 0.0);
-    light += uLightColor * max(dot(n, toLight / distanceToLight), 0.0) * attenuation;
+    LightData light = uLights[i];
+    vec3 l = -light.direction;
+    float attenuation = 1.0;
+    int shadowIndex = light.shadow;
+    // 1 = Point, 2 = Spot, 3 = Directional; ambient is accumulated on CPU.
+    if (light.type != 3)
+    {
+      vec3 delta = light.position - worldPosition;
+      float distanceToLight = length(delta);
+      if (light.radius <= 0.0 || distanceToLight >= light.radius || distanceToLight < 1e-5) continue;
+      l = delta / distanceToLight;
+      attenuation = 1.0 - distanceToLight / light.radius;
+      if (light.type == 2 && dot(-l, light.direction) < light.cone) continue;
+      if (light.type == 1 && shadowIndex >= 0) shadowIndex += pointFace(-delta);
+    }
+    float lambert = max(dot(n, l), 0.0);
+    if (lambert <= 0.0) continue;
+    vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l);
+    diffuse += radiance * lambert;
+    vec3 halfVector = safeNormal(l + v, n);
+    specular += radiance * max(uSpecularStrength, 0.0) *
+                pow(max(dot(n, halfVector), 0.0), exponent) * lambert;
   }
-  result = vec4(surface.rgb * light, surface.a);
+  result = vec4(surface.rgb * diffuse + specular, surface.a);
 }
 )glsl";
 
@@ -164,7 +385,7 @@ void main()
 
     try
     {
-      fs = compile( GL_FRAGMENT_SHADER, fragment );
+      fs = compile( GL_FRAGMENT_SHADER, fragment.c_str() );
     }
     catch ( ... )
     {
@@ -173,44 +394,31 @@ void main()
       throw;
     }
 
-    m_program = glCreateProgram();
-    glAttachShader( m_program, vs );
-    glAttachShader( m_program, fs );
-    glLinkProgram( m_program );
+    const auto program = glCreateProgram();
+    glAttachShader( program, vs );
+    glAttachShader( program, fs );
+    glLinkProgram( program );
     glDeleteShader( vs );
     glDeleteShader( fs );
 
     GLint linked{};
-    glGetProgramiv( m_program, GL_LINK_STATUS, &linked );
+    glGetProgramiv( program, GL_LINK_STATUS, &linked );
 
     if ( linked == GL_FALSE )
     {
       std::array< char, 4096 > log{};
-      glGetProgramInfoLog( m_program, static_cast< GLsizei >( log.size() ),
+      glGetProgramInfoLog( program, static_cast< GLsizei >( log.size() ),
                            nullptr, log.data() );
 
-      throw std::runtime_error( log.data() );
+      glDeleteProgram( program );
+      throw std::runtime_error( std::string{ "Basic renderer shader: " } + log.data() );
     }
 
-    glGenTextures( 1, &m_whiteTexture );
-    glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
-    constexpr std::array< unsigned char, 4 > white{ 255, 255, 255, 255 };
-    glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA,
-                  GL_UNSIGNED_BYTE, white.data() );
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-
-    glGenVertexArrays( 1, &m_screenVao );
-    glGenBuffers( 1, &m_screenBuffer );
-    glBindVertexArray( m_screenVao );
-    glBindBuffer( GL_ARRAY_BUFFER, m_screenBuffer );
-    bindAttributes();
-    glBindVertexArray( 0 );
-
-    const auto material = std::make_shared< const Material >( "basic_debug_box" );
-    auto box = ModelCreator::create( "basic_debug_box", ModelShape::Box,
-                                     glm::vec3{ 1.0F }, material );
-    m_boxMesh = box.m_parts.front().mesh();
+    glDeleteProgram( m_program );
+    m_program = program;
+    m_layerSlots = layers;
+    m_lightSlots = lights;
+    m_shadowSlots = shadowMaps;
   }
 
   auto RendererBasic::release() noexcept -> void
@@ -233,6 +441,11 @@ void main()
         glDeleteTextures( 1, &entry.second );
 
       glDeleteTextures( 1, &m_whiteTexture );
+      glDeleteTextures( 1, &m_shadowTexture );
+      glDeleteTextures( 1, &m_dummyShadowTexture );
+      glDeleteFramebuffers( 1, &m_shadowFramebuffer );
+      glDeleteSamplers( 1, &m_repeatSampler );
+      glDeleteSamplers( 1, &m_clampSampler );
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteProgram( m_program );
@@ -324,9 +537,7 @@ void main()
     else
       glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
 
-    const GLint wrap = repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE;
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap );
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap );
+    glBindSampler( unit, repeat ? m_repeatSampler : m_clampSampler );
   }
 
   auto RendererBasic::transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4
@@ -350,21 +561,32 @@ void main()
     glUniform1f( uniform( "uCutoff" ),
                  material.m_alphaMode == AlphaMode::Mask ? material.m_alphaCutoff : 0.0F );
 
-    // The demo uses at most two color layers. Normal mapping is deferred.
+    glUniform1f( uniform( "uSpecularStrength" ), material.m_specularStrength );
+    glUniform1f( uniform( "uRoughness" ), material.m_roughness );
+    glUniform1i( uniform( "uLayerCount" ), static_cast< GLint >( material.m_layers.size() ) );
+
     const Material::Layer empty{};
-    const auto& base = material.m_layers.empty() ? empty : material.m_layers.front();
-    const auto& overlay = material.m_layers.size() > 1 ? material.m_layers[ 1 ] : empty;
 
-    bindTexture( base.m_colorTexture.get(), 0, base.m_surfaceWrap == TextureWrap::Repeat );
-    bindTexture( overlay.m_colorTexture.get(), 1, overlay.m_surfaceWrap == TextureWrap::Repeat );
-    bindTexture( overlay.m_blendMaskTexture.get(), 2,
-                 overlay.m_blendMaskWrap == TextureWrap::Repeat );
+    for ( std::size_t i = 0; i < m_layerSlots; ++i )
+    {
+      const auto& layer = i < material.m_layers.size() ? material.m_layers[ i ] : empty;
+      const auto unit = static_cast< GLuint >( i ) * texturesPerLayer;
+      const bool repeat = layer.m_surfaceWrap == TextureWrap::Repeat;
 
-    glUniform2fv( uniform( "uBaseScale" ), 1, glm::value_ptr( base.m_surfaceUvScale ) );
-    glUniform2fv( uniform( "uOverlayScale" ), 1, glm::value_ptr( overlay.m_surfaceUvScale ) );
-    glUniform2fv( uniform( "uMaskScale" ), 1, glm::value_ptr( overlay.m_blendMaskUvScale ) );
-    glUniform1f( uniform( "uBlend" ),
-                 material.m_layers.size() > 1 ? overlay.m_blendWeight : 0.0F );
+      bindTexture( layer.m_colorTexture.get(), unit, repeat );
+      bindTexture( layer.m_normalTexture.get(), unit + 1U, repeat );
+      bindTexture( layer.m_blendMaskTexture.get(), unit + 2U,
+                   layer.m_blendMaskWrap == TextureWrap::Repeat );
+
+      glUniform2fv( uniform( layerUniform( "uSurfaceScale", i ).c_str() ), 1,
+                    glm::value_ptr( layer.m_surfaceUvScale ) );
+      glUniform2fv( uniform( layerUniform( "uMaskScale", i ).c_str() ), 1,
+                    glm::value_ptr( layer.m_blendMaskUvScale ) );
+      glUniform1f( uniform( layerUniform( "uWeight", i ).c_str() ), layer.m_blendWeight );
+      glUniform1f( uniform( layerUniform( "uNormalScale", i ).c_str() ), layer.m_normalScale );
+      glUniform1i( uniform( layerUniform( "uHasNormal", i ).c_str() ),
+                   layer.m_normalTexture ? GL_TRUE : GL_FALSE );
+    }
 
     if ( material.m_alphaMode == AlphaMode::Blend )
     {
@@ -575,11 +797,7 @@ void main()
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( identity ) );
     glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
     glUniform1f( uniform( "uCutoff" ), 0.0F );
-    glUniform1f( uniform( "uBlend" ), 0.0F );
-
-    bindTexture( nullptr, 0, false );
-    bindTexture( nullptr, 1, false );
-    bindTexture( nullptr, 2, false );
+    glUniform1i( uniform( "uLayerCount" ), 0 );
 
     glBindVertexArray( m_screenVao );
     glBindBuffer( GL_ARRAY_BUFFER, m_screenBuffer );
@@ -587,6 +805,277 @@ void main()
                   static_cast< GLsizeiptr >( vertices.size() * sizeof( Vertex ) ),
                   vertices.data(), GL_STREAM_DRAW );
     glDrawArrays( GL_TRIANGLES, 0, static_cast< GLsizei >( vertices.size() ) );
+  }
+
+
+  auto RendererBasic::prepareShadowMaps( std::size_t count ) -> void
+  {
+    if ( count == m_allocatedShadowMaps )
+      return;
+
+    GLint maxLayers{};
+    glGetIntegerv( GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers );
+
+    if ( maxLayers < 0 || count > static_cast< std::size_t >( maxLayers ) )
+      throw std::runtime_error( "Basic renderer: shadow map array exceeds hardware limit" );
+
+    glDeleteTextures( 1, &m_shadowTexture );
+    m_shadowTexture = 0;
+    m_allocatedShadowMaps = 0;
+
+    if ( count == 0 )
+      return;
+
+    glGenTextures( 1, &m_shadowTexture );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture );
+    glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT24,
+                    shadowSize, shadowSize, static_cast< GLsizei >( count ) );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, 0 );
+    m_allocatedShadowMaps = count;
+  }
+
+  auto RendererBasic::drawModels( bool shadowPass ) -> void
+  {
+    for ( const auto* entity : m_models )
+    {
+      const auto matrix = transform( entity->position(), entity->rotation() );
+
+      for ( const auto& part : entity->model().m_parts )
+      {
+        const auto* material = entity->materialOverride() ?
+            entity->materialOverride() : part.material().get();
+
+        // Alpha-mask cutouts use the same material shader in the depth pass.
+        // Translucent surfaces and diagnostic boxes do not cast solid shadows.
+        if ( !shadowPass || material->m_alphaMode != AlphaMode::Blend )
+          drawMesh( part.mesh(), matrix, *material );
+      }
+    }
+  }
+
+  auto RendererBasic::drawScene( const Camera& camera, int width, int height ) -> void
+  {
+    std::size_t layers = 1;
+
+    for ( const auto* entity : m_models )
+      for ( const auto& part : entity->model().m_parts )
+      {
+        const auto* material = entity->materialOverride() ?
+            entity->materialOverride() : part.material().get();
+        layers = std::max( layers, material->m_layers.size() );
+      }
+
+    glm::vec3 ambient{ 0.0F };
+    std::vector< const Light* > lights;
+    std::vector< glm::mat4 > shadowMatrices;
+    std::vector< GLint > shadowIndices;
+
+    // Directional shadows cover all submitted model geometry. Unlike a
+    // camera-relative light this remains independent of camera orientation.
+    glm::vec3 lower{ std::numeric_limits< float >::max() };
+    glm::vec3 upper{ std::numeric_limits< float >::lowest() };
+    bool boundsReady = false;
+    const auto worldBounds = [ & ]()
+    {
+      if ( boundsReady )
+        return;
+
+      boundsReady = true;
+
+      for ( const auto* entity : m_models )
+      {
+        const auto matrix = transform( entity->position(), entity->rotation() );
+
+        for ( const auto& part : entity->model().m_parts )
+          for ( const auto& vertex : part.mesh().m_vertices )
+          {
+            const glm::vec3 p{ matrix * glm::vec4{ vertex.m_position, 1.0F } };
+            lower = glm::min( lower, p );
+            upper = glm::max( upper, p );
+          }
+      }
+
+      if ( lower.x > upper.x )
+      {
+        lower = camera.position() - glm::vec3{ 1.0F };
+        upper = camera.position() + glm::vec3{ 1.0F };
+      }
+    };
+
+    constexpr std::array< glm::vec3, 6 > faces{
+        glm::vec3{ 1, 0, 0 }, glm::vec3{ -1, 0, 0 },
+        glm::vec3{ 0, 1, 0 }, glm::vec3{ 0, -1, 0 },
+        glm::vec3{ 0, 0, 1 }, glm::vec3{ 0, 0, -1 } };
+    constexpr std::array< glm::vec3, 6 > ups{
+        glm::vec3{ 0, -1, 0 }, glm::vec3{ 0, -1, 0 },
+        glm::vec3{ 0, 0, 1 }, glm::vec3{ 0, 0, -1 },
+        glm::vec3{ 0, -1, 0 }, glm::vec3{ 0, -1, 0 } };
+
+    for ( const auto* light : m_lights )
+    {
+      if ( light->type() == LightType::Ambient )
+      {
+        ambient += light->color() * light->intensity();
+        continue;
+      }
+
+      if ( light->intensity() == 0.0F ||
+           ( light->type() != LightType::Directional && light->radius() <= 0.0F ) ||
+           ( light->type() == LightType::Spot && light->openingAngle() <= 0.0F ) )
+        continue;
+
+      lights.push_back( light );
+      shadowIndices.push_back( -1 );
+
+      if ( !light->considersLightBlocking() || m_models.empty() )
+        continue;
+
+      shadowIndices.back() = static_cast< GLint >( shadowMatrices.size() );
+      const auto position = light->position();
+      const auto orientation = transform( glm::vec3{ 0.0F }, light->rotation() );
+      const glm::vec3 direction{ orientation[ 2 ] };
+      const glm::vec3 up{ orientation[ 1 ] };
+      const float nearPlane = std::min( 0.05F, light->radius() * 0.01F );
+
+      switch ( light->type() )
+      {
+        case LightType::Point:
+        {
+          const auto projection = glm::perspectiveRH_NO( 1.570796327F, 1.0F,
+                                                          nearPlane, light->radius() );
+
+          for ( std::size_t i = 0; i < faces.size(); ++i )
+            shadowMatrices.push_back( projection *
+                glm::lookAtRH( position, position + faces[ i ], ups[ i ] ) );
+          break;
+        }
+        case LightType::Spot:
+        {
+          const auto projection = glm::perspectiveRH_NO(
+              std::min( light->openingAngle(), 3.13F ), 1.0F,
+              nearPlane, light->radius() );
+          shadowMatrices.push_back( projection *
+              glm::lookAtRH( position, position + direction, up ) );
+          break;
+        }
+        case LightType::Directional:
+        {
+          worldBounds();
+          const auto center = ( lower + upper ) * 0.5F;
+          const auto radius = std::max( 1.0F, glm::length( upper - lower ) * 0.5F + 1.0F );
+          const auto eye = center - direction * ( radius + 1.0F );
+          const auto projection = glm::orthoRH_NO( -radius, radius, -radius, radius,
+                                                   0.1F, radius * 2.0F + 2.0F );
+          shadowMatrices.push_back( projection * glm::lookAtRH( eye, center, up ) );
+          break;
+        }
+        case LightType::Ambient:
+          break;
+      }
+    }
+
+    prepareProgram( layers, lights.size(), shadowMatrices.size() );
+    const auto shadowUnit = static_cast< GLuint >( m_layerSlots ) * texturesPerLayer;
+    glActiveTexture( GL_TEXTURE0 + shadowUnit );
+    glBindSampler( shadowUnit, 0 );
+    prepareShadowMaps( shadowMatrices.size() );
+
+    glUseProgram( m_program );
+    glUniform1i( uniform( "uScreen" ), GL_FALSE );
+    glUniform1i( uniform( "uShadowPass" ), GL_TRUE );
+    glUniform1i( uniform( "uShadowMaps" ), static_cast< GLint >( shadowUnit ) );
+
+    for ( std::size_t i = 0; i < m_layerSlots; ++i )
+    {
+      const auto unit = static_cast< GLint >( i * texturesPerLayer );
+      glUniform1i( uniform( layerUniform( "uColorMap", i ).c_str() ), unit );
+      glUniform1i( uniform( layerUniform( "uNormalMap", i ).c_str() ), unit + 1 );
+      glUniform1i( uniform( layerUniform( "uMaskMap", i ).c_str() ), unit + 2 );
+    }
+
+    // drawMesh binds every material slot. Initialize the fallback bindings
+    // also for scenes that have no meshes (e.g. diagnostic display only).
+    for ( std::size_t i = 0; i < m_layerSlots; ++i )
+      for ( GLuint slot = 0; slot < texturesPerLayer; ++slot )
+        bindTexture( nullptr, static_cast< GLuint >( i ) * texturesPerLayer + slot, false );
+
+    glActiveTexture( GL_TEXTURE0 + shadowUnit );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
+
+    if ( !shadowMatrices.empty() )
+    {
+      glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
+      constexpr GLenum none = GL_NONE;
+      glDrawBuffers( 1, &none );
+      glReadBuffer( GL_NONE );
+      glViewport( 0, 0, shadowSize, shadowSize );
+      glDepthMask( GL_TRUE );
+      glEnable( GL_POLYGON_OFFSET_FILL );
+      glPolygonOffset( 1.0F, 1.0F );
+
+      for ( std::size_t i = 0; i < shadowMatrices.size(); ++i )
+      {
+        glFramebufferTextureLayer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                   m_shadowTexture, 0, static_cast< GLint >( i ) );
+
+        if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
+          throw std::runtime_error( "Basic renderer: incomplete shadow framebuffer" );
+
+        m_viewProjection = shadowMatrices[ i ];
+        glClear( GL_DEPTH_BUFFER_BIT );
+        drawModels( true );
+      }
+
+      glDisable( GL_POLYGON_OFFSET_FILL );
+      glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+    }
+
+    glViewport( 0, 0, width, height );
+    glActiveTexture( GL_TEXTURE0 + shadowUnit );
+    glBindSampler( shadowUnit, 0 );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture ? m_shadowTexture : m_dummyShadowTexture );
+    glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
+    glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambient ) );
+
+    const auto projection = camera.projectionMatrix(
+        static_cast< float >( width ) / static_cast< float >( height ) );
+    const auto view = camera.viewMatrix();
+    m_viewProjection = projection * view;
+    const auto cameraPosition = camera.position();
+    const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
+    glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
+    glUniform3fv( uniform( "uViewDirection" ), 1, glm::value_ptr( viewDirection ) );
+    glUniform1i( uniform( "uPerspective" ), projection[ 3 ][ 3 ] == 0.0F ? GL_TRUE : GL_FALSE );
+
+    for ( std::size_t i = 0; i < lights.size(); ++i )
+    {
+      const auto* light = lights[ i ];
+      const auto position = light->position();
+      const auto color = light->color() * light->intensity();
+      const glm::vec3 direction{ transform( glm::vec3{ 0.0F }, light->rotation() )[ 2 ] };
+
+      glUniform1i( uniform( lightUniform( i, "type" ).c_str() ), static_cast< GLint >( light->type() ) );
+      glUniform3fv( uniform( lightUniform( i, "position" ).c_str() ), 1, glm::value_ptr( position ) );
+      glUniform3fv( uniform( lightUniform( i, "direction" ).c_str() ), 1, glm::value_ptr( direction ) );
+      glUniform3fv( uniform( lightUniform( i, "color" ).c_str() ), 1, glm::value_ptr( color ) );
+      glUniform1f( uniform( lightUniform( i, "radius" ).c_str() ), light->radius() );
+      glUniform1f( uniform( lightUniform( i, "cone" ).c_str() ), std::cos( light->openingAngle() * 0.5F ) );
+      glUniform1i( uniform( lightUniform( i, "shadow" ).c_str() ), shadowIndices[ i ] );
+    }
+
+    for ( std::size_t i = 0; i < shadowMatrices.size(); ++i )
+    {
+      const auto name = "uShadowMatrix[" + std::to_string( i ) + "]";
+      glUniformMatrix4fv( uniform( name.c_str() ), 1, GL_FALSE,
+                          glm::value_ptr( shadowMatrices[ i ] ) );
+    }
+
+    drawModels( false );
+    drawBoxes();
   }
 
   auto RendererBasic::render( double ) -> void
@@ -617,55 +1106,23 @@ void main()
     glClearColor( 0.08F, 0.1F, 0.12F, 1.0F );
     glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
-    glUseProgram( m_program );
-    glUniform1i( uniform( "uBase" ), 0 );
-    glUniform1i( uniform( "uOverlay" ), 1 );
-    glUniform1i( uniform( "uMask" ), 2 );
-    glUniform1i( uniform( "uScreen" ), GL_FALSE );
-
-    // Basic renderer supports ambient lights and one point light only.
-    // Spot, directional and light blocking are deferred.
-    glm::vec3 ambientLight{ 0.0F };
-    const Light* light{};
-
-    for ( const auto* source : m_lights )
-    {
-      if ( source->type() == LightType::Ambient )
-        ambientLight += source->color() * source->intensity();
-      else if ( source->type() == LightType::Point )
-        light = source;
-    }
-
-    const auto lightPosition = light ? light->position() : glm::vec3{ 0.0F };
-    const auto lightColor = light ? light->color() * light->intensity() :
-                                    glm::vec3{ 0.0F };
-
-    glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambientLight ) );
-    glUniform3fv( uniform( "uLightPosition" ), 1, glm::value_ptr( lightPosition ) );
-    glUniform3fv( uniform( "uLightColor" ), 1, glm::value_ptr( lightColor ) );
-    glUniform1f( uniform( "uLightRadius" ), light ? light->radius() : 0.0F );
-
     if ( !m_cameras.empty() )
+      drawScene( *m_cameras.back(), width, height );
+    else
     {
-      const auto* camera = m_cameras.back();
-      m_viewProjection = camera->projectionMatrix(
-          static_cast< float >( width ) / static_cast< float >( height ) ) *
-          camera->viewMatrix();
-
-      for ( const auto* entity : m_models )
-      {
-        const auto matrix = transform( entity->position(), entity->rotation() );
-
-        for ( const auto& part : entity->model().m_parts )
-        {
-          const auto* material = entity->materialOverride() ?
-              entity->materialOverride() : part.material().get();
-
-          drawMesh( part.mesh(), matrix, *material );
-        }
-      }
-
-      drawBoxes();
+      prepareProgram( 1, 0, 0 );
+      glUseProgram( m_program );
+      glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
+      glUniform1i( uniform( "uColorMap0" ), 0 );
+      glUniform1i( uniform( "uNormalMap0" ), 1 );
+      glUniform1i( uniform( "uMaskMap0" ), 2 );
+      glUniform1i( uniform( "uShadowMaps" ), 3 );
+      bindTexture( nullptr, 0, false );
+      bindTexture( nullptr, 1, false );
+      bindTexture( nullptr, 2, false );
+      glActiveTexture( GL_TEXTURE0 + 3U );
+      glBindSampler( 3U, 0 );
+      glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
     }
 
     drawMetrics( width, height );

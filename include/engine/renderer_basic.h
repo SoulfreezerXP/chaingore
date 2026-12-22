@@ -7,6 +7,7 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <cstddef>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -61,6 +62,11 @@ namespace engine
 
     auto initialize() -> void;
     auto release() noexcept -> void;
+    auto prepareProgram( std::size_t layers, std::size_t lights,
+                         std::size_t shadowMaps ) -> void;
+    auto prepareShadowMaps( std::size_t count ) -> void;
+    auto drawModels( bool shadowPass ) -> void;
+    auto drawScene( const Camera& camera, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
     static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
     static auto bindAttributes() -> void;
@@ -75,6 +81,15 @@ namespace engine
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
     GLuint m_program{};
     GLuint m_whiteTexture{};
+    GLuint m_repeatSampler{};
+    GLuint m_clampSampler{};
+    GLuint m_shadowTexture{};
+    GLuint m_dummyShadowTexture{};
+    GLuint m_shadowFramebuffer{};
+    std::size_t m_layerSlots{};
+    std::size_t m_lightSlots{};
+    std::size_t m_shadowSlots{};
+    std::size_t m_allocatedShadowMaps{};
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
 
