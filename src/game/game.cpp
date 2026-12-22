@@ -46,7 +46,7 @@ namespace game
     player->setMass( 80.0F );
 
     // Camera tracking
-    camera->follow( *player, { 20.0F, 20.0F, 20.0F } );
+    camera->follow( *player, { 10.0F, 10.0F, 10.0F } );
 
     m_player = player.get();
     level.add( std::move( player ) );
@@ -312,7 +312,7 @@ namespace game
     // Ambient light
     auto ambientLight = std::make_unique< engine::Light >();
     ambientLight->setType( engine::LightType::Ambient );
-    ambientLight->setIntensity( 0.52F );
+    ambientLight->setIntensity( 1.0F );
     level.add( std::move( ambientLight ) );
 
     // Point light inside the house
