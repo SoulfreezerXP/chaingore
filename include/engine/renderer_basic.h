@@ -76,6 +76,7 @@ namespace engine
     auto prepareProgram( std::size_t layers, std::size_t lights,
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
+    [[nodiscard]] auto modelTransform( const ModelEntity& entity ) const -> glm::mat4;
     auto drawModels( bool shadowPass ) -> void;
     static auto intersectsClip( const MeshBuffers& buffers,
                                 const glm::mat4& mvp ) -> bool;

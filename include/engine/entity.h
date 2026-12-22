@@ -24,9 +24,14 @@ namespace engine
 
     [[nodiscard]] auto id() const -> EntityId;
 
-    // Right-handed glTF coordinates: +Y up, XZ ground plane; lengths in metres.
+    // Cartesian, right-handed glTF coordinates: +Y up, XZ ground plane, metres.
+    // World position of the centre of the entity's reference bounds.
     [[nodiscard]] auto position() const -> glm::vec3;
+    // Orientation about this centre; scaling also uses this centre.
     [[nodiscard]] auto rotation() const -> glm::vec3;
+    // Full local bounding-box extent in metres, not a scale factor.
+    // Centred at position(); must enclose visible geometry, including animation
+    // snapshots and interpolated poses. World-aligned bounds account for rotation.
     [[nodiscard]] auto dimensions() const -> glm::vec3;
     [[nodiscard]] auto isVisible() const -> bool;
 

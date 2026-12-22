@@ -37,10 +37,10 @@ namespace game
     auto camera = std::make_unique< engine::Camera >();
     camera->setProjection( engine::Projection::Orthographic );
 
-    // Player
+    // Player: position is the centre; the feet start at ground level.
     auto player =
         std::make_unique< Player >( engine.loadModel( "player_ext" ) );
-    player->setPosition( { 160.0F, 0.0F, 160.0F } );
+    player->setPosition( { 160.0F, player->dimensions().y * 0.5F, 160.0F } );
     player->setWalkSpeed( 8.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
@@ -324,67 +324,67 @@ namespace game
 
     level.add( std::move( light ) );
 
-    // Furniture
+    // Furniture: centre positions with the bottom on top of the floor.
     auto bed = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "bed" ) );
-    bed->setPosition( { 165.0F, 0.03F, 163.0F } );
+    bed->setPosition( { 165.0F, 0.03F + bed->dimensions().y * 0.5F, 163.0F } );
 
     level.add( std::move( bed ) );
 
     auto cabinet = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "cabinet" ) );
-    cabinet->setPosition( { 173.0F, 0.03F, 164.0F } );
+    cabinet->setPosition( { 173.0F, 0.03F + cabinet->dimensions().y * 0.5F, 164.0F } );
 
     level.add( std::move( cabinet ) );
 
     auto couch = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "couch" ) );
-    couch->setPosition( { 173.0F, 0.03F, 157.0F } );
+    couch->setPosition( { 173.0F, 0.03F + couch->dimensions().y * 0.5F, 157.0F } );
 
     level.add( std::move( couch ) );
 
     auto table = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "table" ) );
-    table->setPosition( { 165.0F, 0.03F, 157.0F } );
+    table->setPosition( { 165.0F, 0.03F + table->dimensions().y * 0.5F, 157.0F } );
 
     level.add( std::move( table ) );
 
     auto stool = std::make_unique< engine::ModelEntity >(
         engine.loadModel( "stool" ) );
-    stool->setPosition( { 166.0F, 0.03F, 157.5F } );
+    stool->setPosition( { 166.0F, 0.03F + stool->dimensions().y * 0.5F, 157.5F } );
 
     level.add( std::move( stool ) );
 
-    // Trees
+    // Trees: centre positions with the bottom at ground level.
     const auto treeModel = engine.loadModel( "tree" );
 
     auto tree1 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree1->setPosition( { 159.0F, 0.0F, 149.0F } );
+    tree1->setPosition( { 159.0F, tree1->dimensions().y * 0.5F, 149.0F } );
 
     level.add( std::move( tree1 ) );
 
     auto tree2 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree2->setPosition( { 157.0F, 0.0F, 171.0F } );
+    tree2->setPosition( { 157.0F, tree2->dimensions().y * 0.5F, 171.0F } );
 
     level.add( std::move( tree2 ) );
 
     auto tree3 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree3->setPosition( { 168.0F, 0.0F, 175.0F } );
+    tree3->setPosition( { 168.0F, tree3->dimensions().y * 0.5F, 175.0F } );
 
     level.add( std::move( tree3 ) );
 
     auto tree4 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree4->setPosition( { 180.0F, 0.0F, 168.0F } );
+    tree4->setPosition( { 180.0F, tree4->dimensions().y * 0.5F, 168.0F } );
 
     level.add( std::move( tree4 ) );
 
     auto tree5 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree5->setPosition( { 179.0F, 0.0F, 149.0F } );
+    tree5->setPosition( { 179.0F, tree5->dimensions().y * 0.5F, 149.0F } );
 
     level.add( std::move( tree5 ) );
 
     auto tree6 = std::make_unique< engine::ModelEntity >( treeModel );
-    tree6->setPosition( { 149.0F, 0.0F, 160.0F } );
+    tree6->setPosition( { 149.0F, tree6->dimensions().y * 0.5F, 160.0F } );
 
     level.add( std::move( tree6 ) );
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,7 +14,7 @@
 
 namespace engine
 {
-  // Native model space follows glTF: right-handed, Y up, metres.
+  // Cartesian, right-handed glTF model space: +Y up, XZ ground plane, metres.
   struct Model
   {
     class Part
@@ -36,6 +37,10 @@ namespace engine
 
     explicit Model( std::string id );
     [[nodiscard]] auto id() const -> const std::string&;
+    // Full reference extent derived from mesh vertices; no separate stored dimensions.
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
+    // Calculate once after all reference meshes have been loaded or created.
+    auto updateLocalCenter() -> void;
 
     Model( const Model& ) = default;
     Model( Model&& ) noexcept = default;
@@ -44,6 +49,10 @@ namespace engine
 
     // Public data payload; identity is private and cannot be assigned.
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+    // Centre of the reference bounding box in the original local vertex coordinates.
+    // The renderer subtracts it before rotation and placement, so Entity::position()
+    // places the box centre in the world. Zero for already centred models.
+    glm::vec3 m_localCenter{ 0.0F };
     std::vector< Part > m_parts;
     std::vector< Bone > m_bones;
     std::vector< Animation > m_animations;

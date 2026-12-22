@@ -14,6 +14,9 @@ namespace engine
   {
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
+
+    // Reference-pose extent; animation bounds will be maintained at playback.
+    setDimensions( m_model->naturalDimensions() );
   }
 
   auto ModelEntity::model() const -> const Model&

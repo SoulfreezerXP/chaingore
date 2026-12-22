@@ -828,6 +828,8 @@ namespace engine
       shape.m_rotation = { rotation[ 0 ], rotation[ 1 ], rotation[ 2 ] };
     }
 
+    model.updateLocalCenter();
+
     return model;
   }
 

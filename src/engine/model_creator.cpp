@@ -74,6 +74,8 @@ namespace engine
     model.m_parts.emplace_back( std::move( mesh ), std::move( material ) );
     model.m_collisionShapes.push_back( CollisionShape{ .m_halfExtent = half } );
 
+    model.updateLocalCenter();
+
     return model;
   }
 }  // namespace engine

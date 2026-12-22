@@ -916,11 +916,17 @@ void main()
     return false;
   }
 
+  auto RendererBasic::modelTransform( const ModelEntity& entity ) const -> glm::mat4
+  {
+    // Centre the original mesh before applying the (possibly interpolated) pose.
+    return glm::translate( entityTransform( entity ), -entity.model().m_localCenter );
+  }
+
   auto RendererBasic::drawModels( bool shadowPass ) -> void
   {
     for ( const auto* entity : m_models )
     {
-      const auto matrix = entityTransform( *entity );
+      const auto matrix = modelTransform( *entity );
 
       for ( const auto& part : entity->model().m_parts )
       {
@@ -973,7 +979,7 @@ void main()
 
       for ( const auto* entity : m_models )
       {
-        const auto matrix = entityTransform( *entity );
+        const auto matrix = modelTransform( *entity );
 
         for ( const auto& part : entity->model().m_parts )
           for ( const auto& vertex : part.mesh().m_vertices )
