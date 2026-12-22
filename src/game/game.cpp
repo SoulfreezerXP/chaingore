@@ -46,7 +46,7 @@ namespace game
     player->setMass( 80.0F );
 
     // Camera tracking
-    camera->follow( *player, { 10.0F, 10.0F, 10.0F } );
+    camera->follow( *player, { 20.0F, 20.0F, 20.0F } );
 
     m_player = player.get();
     level.add( std::move( player ) );
