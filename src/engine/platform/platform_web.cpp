@@ -8,10 +8,10 @@
 #include <string_view>
 #include <utility>
 
-#include "engine/engine.h"
+#include "../engine.h"
 #include "engine/game/event.h"
-#include "engine/input_processor.h"
-#include "engine/platform/platform.h"
+#include "../input_processor.h"
+#include "platform.h"
 
 namespace engine::platform
 {

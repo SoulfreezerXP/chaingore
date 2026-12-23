@@ -1,4 +1,4 @@
-#include "engine/engine.h"
+#include "engine.h"
 
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
@@ -6,12 +6,12 @@
 #include <stdexcept>
 #include <utility>
 
-#include "engine/event_queue.h"
-#include "engine/game/asset_manager.h"
+#include "event_queue.h"
+#include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
 #include "engine/renderer/performance_metrics.h"
-#include "engine/platform/platform.h"
+#include "platform/platform.h"
 #include "engine/renderer/renderer_interface.h"
 
 namespace engine
@@ -28,7 +28,7 @@ namespace engine
     return platform::Platform::viewportDimensions();
   }
 
-  auto Engine::assets() -> game::AssetManager&
+  auto Engine::assets() -> game::AssetManagerInterface&
   {
     return m_assets;
   }

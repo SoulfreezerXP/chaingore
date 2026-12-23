@@ -27,7 +27,6 @@ execute_process(
 
 set(SOURCES
   src/main.cpp
-  src/engine/game/asset_manager.cpp
   src/engine/engine.cpp
   src/engine/game/world.cpp
   src/engine/game/level.cpp
@@ -50,7 +49,8 @@ set(SOURCES
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
-  src/engine/assets/asset_serializer.cpp
+  src/engine/tools/asset_manager.cpp
+  src/engine/tools/asset_serializer.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -58,7 +58,7 @@ set(SOURCES
   src/chaingore/player.cpp
 )
 set(HEADERS
-  include/engine/game/asset_manager.h
+  include/engine/game/asset_manager_interface.h
   src/engine/engine.h
   include/engine/game/world.h
   include/engine/game/level.h
@@ -84,7 +84,8 @@ set(HEADERS
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
-  src/engine/assets/asset_serializer.h
+  src/engine/tools/asset_manager.h
+  src/engine/tools/asset_serializer.h
   include/engine/game/collision_shape.h
   src/engine/event_queue.h
   src/engine/input_processor.h
@@ -100,7 +101,7 @@ set(HEADERS
 )
 
 add_executable(chaingore ${SOURCES} ${HEADERS})
-target_include_directories(chaingore PRIVATE include src)
+target_include_directories(chaingore PRIVATE include)
 target_link_libraries(chaingore PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(chaingore PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(chaingore PRIVATE

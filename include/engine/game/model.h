@@ -12,10 +12,13 @@
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
-namespace engine::game
+namespace engine::tools
 {
   class AssetManager;
+}
 
+namespace engine::game
+{
   // Cartesian, right-handed glTF model space: +Y up, XZ ground plane, metres.
   struct Model
   {
@@ -56,7 +59,7 @@ namespace engine::game
     auto operator=( Model&& ) -> Model& = delete;
 
   private:
-    friend class AssetManager;
+    friend class tools::AssetManager;
     Model( std::string id, Data data );
 
     std::string m_id;

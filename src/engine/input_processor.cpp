@@ -1,9 +1,9 @@
-#include "engine/input_processor.h"
+#include "input_processor.h"
 
 #include <map>
 #include <optional>
 
-#include "engine/event_queue.h"
+#include "event_queue.h"
 #include "engine/game/event.h"
 
 namespace engine

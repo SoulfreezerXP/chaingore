@@ -2,7 +2,7 @@
 
 #include <glm/ext/vector_float2.hpp>
 
-#include "engine/input_processor.h"
+#include "../input_processor.h"
 
 namespace engine
 {

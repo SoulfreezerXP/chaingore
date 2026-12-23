@@ -1,4 +1,4 @@
-#include "engine/assets/asset_serializer.h"
+#include "asset_serializer.h"
 
 #include <png.h>
 
@@ -25,7 +25,7 @@
 #include <vector>
 
 #include "engine/game/animation.h"
-#include "engine/game/asset_manager.h"
+#include "engine/game/asset_manager_interface.h"
 #include "engine/game/bone.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
@@ -33,7 +33,7 @@
 #include "engine/game/model.h"
 #include "engine/game/texture.h"
 
-namespace engine::assets
+namespace engine::tools
 {
   namespace
   {
@@ -671,7 +671,8 @@ namespace engine::assets
       throw std::runtime_error( "Cannot write PNG: " + name );
   }
 
-  auto AssetSerializer::loadMaterial( std::string_view id, game::AssetManager& assets ) const
+  auto AssetSerializer::loadMaterial(
+      std::string_view id, game::AssetManagerInterface& assets ) const
       -> game::Material::Data
   {
     const auto key = checkedId( id );
@@ -765,7 +766,8 @@ namespace engine::assets
     }
   }
 
-  auto AssetSerializer::loadModel( std::string_view id, game::AssetManager& assets ) const
+  auto AssetSerializer::loadModel(
+      std::string_view id, game::AssetManagerInterface& assets ) const
       -> game::Model::Data
   {
     const auto key = checkedId( id );
@@ -901,4 +903,4 @@ namespace engine::assets
                                      : Json( "animations.bin" ) },
                  { "collisionShapes", collisions } } );
   }
-}  // namespace engine::assets
+}  // namespace engine::tools

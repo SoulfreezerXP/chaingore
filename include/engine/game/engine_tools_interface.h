@@ -4,15 +4,16 @@
 
 namespace engine::game
 {
-  class AssetManager;
+  class AssetManagerInterface;
 
   class EngineToolsInterface
   {
   public:
-    virtual ~EngineToolsInterface() = default;
-
-    [[nodiscard]] virtual auto assets() -> AssetManager& = 0;
+    [[nodiscard]] virtual auto assets() -> AssetManagerInterface& = 0;
     [[nodiscard]] virtual auto viewportDimensions() const -> glm::vec2 = 0;
     virtual auto requestExit() -> void = 0;
+
+  protected:
+    virtual ~EngineToolsInterface() = default;
   };
 }  // namespace engine::game

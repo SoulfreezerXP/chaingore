@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/game/asset_manager.h"
+#include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/event.h"

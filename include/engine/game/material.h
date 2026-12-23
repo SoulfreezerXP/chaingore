@@ -7,10 +7,13 @@
 #include <string>
 #include <vector>
 
-namespace engine::game
+namespace engine::tools
 {
   class AssetManager;
+}
 
+namespace engine::game
+{
   class Texture;
 
   enum class AlphaMode : std::uint8_t
@@ -69,7 +72,7 @@ namespace engine::game
     auto operator=( Material&& ) -> Material& = delete;
 
   private:
-    friend class AssetManager;
+    friend class tools::AssetManager;
     Material( std::string id, Data data );
 
     std::string m_id;

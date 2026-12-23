@@ -4,10 +4,13 @@
 #include <string>
 #include <vector>
 
-namespace engine::game
+namespace engine::tools
 {
   class AssetManager;
+}
 
+namespace engine::game
+{
   class Texture
   {
   public:
@@ -30,7 +33,7 @@ namespace engine::game
     [[nodiscard]] auto pixels() const -> const std::vector< std::uint8_t >&;
 
   private:
-    friend class AssetManager;
+    friend class tools::AssetManager;
     Texture( std::string id, Data data );
 
     std::string m_id;

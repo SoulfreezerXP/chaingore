@@ -4,13 +4,14 @@
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 
-#include "engine/event_queue.h"
-#include "engine/game/asset_manager.h"
+#include "event_queue.h"
 #include "engine/game/engine_tools_interface.h"
-#include "engine/input_processor.h"
+#include "input_processor.h"
+#include "tools/asset_manager.h"
 
 namespace engine::game
 {
+  class AssetManagerInterface;
   class GameInterface;
 }
 
@@ -35,8 +36,6 @@ namespace engine
     // Logical viewport size; zero if the drawing area is unavailable.
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
 
-    [[nodiscard]] auto assets() -> game::AssetManager& override;
-
     // A null renderer permits simulation-only execution.
     auto run( std::unique_ptr< game::GameInterface > game,
               std::unique_ptr< renderer::RendererInterface > renderer ) -> void;
@@ -46,10 +45,11 @@ namespace engine
   private:
     friend class platform::Platform;
 
+    [[nodiscard]] auto assets() -> game::AssetManagerInterface& override;
     auto loop() -> bool;
     auto shutdown() -> void;
 
-    game::AssetManager m_assets;
+    tools::AssetManager m_assets;
 
     std::unique_ptr< game::GameInterface > m_game;
     std::unique_ptr< renderer::RendererInterface > m_renderer;

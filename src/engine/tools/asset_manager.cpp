@@ -1,4 +1,4 @@
-#include "engine/game/asset_manager.h"
+#include "asset_manager.h"
 
 #include <filesystem>
 #include <glm/ext/vector_float3.hpp>
@@ -8,7 +8,6 @@
 #include <string_view>
 #include <utility>
 
-#include "engine/assets/asset_serializer.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
@@ -16,119 +15,118 @@
 #include "engine/game/model_shape.h"
 #include "engine/game/texture.h"
 
-namespace engine::game
+namespace engine::tools
 {
   AssetManager::AssetManager( std::filesystem::path rootDirectory )
-      : m_rootDirectory{ std::move( rootDirectory ) }
+      : m_serializer{ std::move( rootDirectory ) }
   {
   }
 
   auto AssetManager::loadModel( std::string_view id )
-      -> std::shared_ptr< const Model >
+      -> std::shared_ptr< const game::Model >
   {
     const std::string key{ id };
     if ( const auto found = m_models.find( key ); found != m_models.end() )
       return found->second;
 
-    const assets::AssetSerializer files{ m_rootDirectory };
-    return storeModel( key, files.loadModel( key, *this ) );
+    return storeModel( key, m_serializer.loadModel( key, *this ) );
   }
 
-  auto AssetManager::createModel( std::string_view id, ModelShape shape,
+  auto AssetManager::createModel( std::string_view id, game::ModelShape shape,
                                   glm::vec3 dimensions,
-                                  std::shared_ptr< const Material > material )
-      -> std::shared_ptr< const Model >
+                                  std::shared_ptr< const game::Material > material )
+      -> std::shared_ptr< const game::Model >
   {
     const std::string key{ id };
-    if ( m_models.contains( key ) ||
-         assets::AssetSerializer{ m_rootDirectory }.hasModel( key ) )
+    if ( m_models.contains( key ) || m_serializer.hasModel( key ) )
       throw std::invalid_argument( "Model ID already exists: " + key );
 
     return storeModel( key, buildModelData( shape, dimensions, std::move( material ) ) );
   }
 
-  auto AssetManager::buildModelData( ModelShape shape, glm::vec3 dimensions,
-                                     std::shared_ptr< const Material > material )
-      -> Model::Data
+  auto AssetManager::buildModelData( game::ModelShape shape, glm::vec3 dimensions,
+                                     std::shared_ptr< const game::Material > material )
+      -> game::Model::Data
   {
-    if ( shape != ModelShape::Box )
+    if ( shape != game::ModelShape::Box )
       throw std::invalid_argument( "Unsupported model shape" );
 
-    Model::Data data;
-    data.m_parts.emplace_back( Mesh::createBox( dimensions ), std::move( material ) );
+    game::Model::Data data;
+    data.m_parts.emplace_back( game::Mesh::createBox( dimensions ), std::move( material ) );
     data.m_collisionShapes.push_back(
-        CollisionShape{ .m_halfExtent = dimensions * 0.5F } );
+        game::CollisionShape{ .m_halfExtent = dimensions * 0.5F } );
     return data;
   }
 
-  auto AssetManager::storeModel( const std::string& id, Model::Data data )
-      -> std::shared_ptr< const Model >
+  auto AssetManager::storeModel( const std::string& id, game::Model::Data data )
+      -> std::shared_ptr< const game::Model >
   {
-    std::shared_ptr< const Model > model{ new Model{ id, std::move( data ) } };
+    std::shared_ptr< const game::Model > model{
+        new game::Model{ id, std::move( data ) } };
     m_models.emplace( id, model );
     return model;
   }
 
   auto AssetManager::loadMaterial( std::string_view id )
-      -> std::shared_ptr< const Material >
+      -> std::shared_ptr< const game::Material >
   {
     const std::string key{ id };
     if ( const auto found = m_materials.find( key ); found != m_materials.end() )
       if ( auto existing = found->second.lock() )
         return existing;
 
-    const assets::AssetSerializer files{ m_rootDirectory };
-    return storeMaterial( key, files.loadMaterial( key, *this ) );
+    return storeMaterial( key, m_serializer.loadMaterial( key, *this ) );
   }
 
-  auto AssetManager::createMaterial( std::string_view id, Material::Data data )
-      -> std::shared_ptr< const Material >
+  auto AssetManager::createMaterial( std::string_view id, game::Material::Data data )
+      -> std::shared_ptr< const game::Material >
   {
     const std::string key{ id };
     const auto found = m_materials.find( key );
     if ( ( found != m_materials.end() && !found->second.expired() ) ||
-         assets::AssetSerializer{ m_rootDirectory }.hasMaterial( key ) )
+         m_serializer.hasMaterial( key ) )
       throw std::invalid_argument( "Material ID already exists: " + key );
 
     return storeMaterial( key, std::move( data ) );
   }
 
-  auto AssetManager::storeMaterial( const std::string& id, Material::Data data )
-      -> std::shared_ptr< const Material >
+  auto AssetManager::storeMaterial( const std::string& id, game::Material::Data data )
+      -> std::shared_ptr< const game::Material >
   {
-    std::shared_ptr< const Material > material{ new Material{ id, std::move( data ) } };
+    std::shared_ptr< const game::Material > material{
+        new game::Material{ id, std::move( data ) } };
     m_materials.insert_or_assign( id, material );
     return material;
   }
 
   auto AssetManager::loadTexture( std::string_view id )
-      -> std::shared_ptr< const Texture >
+      -> std::shared_ptr< const game::Texture >
   {
     const std::string key{ id };
     if ( const auto found = m_textures.find( key ); found != m_textures.end() )
       if ( auto existing = found->second.lock() )
         return existing;
 
-    const assets::AssetSerializer files{ m_rootDirectory };
-    return storeTexture( key, files.loadTexture( key ) );
+    return storeTexture( key, m_serializer.loadTexture( key ) );
   }
 
-  auto AssetManager::createTexture( std::string_view id, Texture::Data data )
-      -> std::shared_ptr< const Texture >
+  auto AssetManager::createTexture( std::string_view id, game::Texture::Data data )
+      -> std::shared_ptr< const game::Texture >
   {
     const std::string key{ id };
     const auto found = m_textures.find( key );
     if ( ( found != m_textures.end() && !found->second.expired() ) ||
-         assets::AssetSerializer{ m_rootDirectory }.hasTexture( key ) )
+         m_serializer.hasTexture( key ) )
       throw std::invalid_argument( "Texture ID already exists: " + key );
 
     return storeTexture( key, std::move( data ) );
   }
 
-  auto AssetManager::storeTexture( const std::string& id, Texture::Data data )
-      -> std::shared_ptr< const Texture >
+  auto AssetManager::storeTexture( const std::string& id, game::Texture::Data data )
+      -> std::shared_ptr< const game::Texture >
   {
-    std::shared_ptr< const Texture > texture{ new Texture{ id, std::move( data ) } };
+    std::shared_ptr< const game::Texture > texture{
+        new game::Texture{ id, std::move( data ) } };
     m_textures.insert_or_assign( id, texture );
     return texture;
   }
@@ -137,4 +135,4 @@ namespace engine::game
   {
     m_models.clear();
   }
-}  // namespace engine::game
+}  // namespace engine::tools
