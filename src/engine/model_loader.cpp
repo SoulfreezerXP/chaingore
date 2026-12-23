@@ -24,13 +24,13 @@
 #include <utility>
 #include <vector>
 
-#include "engine/animation.h"
-#include "engine/bone.h"
-#include "engine/collision_shape.h"
-#include "engine/material.h"
-#include "engine/mesh.h"
-#include "engine/model.h"
-#include "engine/texture.h"
+#include "engine/game/animation.h"
+#include "engine/game/bone.h"
+#include "engine/game/collision_shape.h"
+#include "engine/game/material.h"
+#include "engine/game/mesh.h"
+#include "engine/game/model.h"
+#include "engine/game/texture.h"
 
 namespace engine
 {
@@ -288,7 +288,7 @@ namespace engine
     constexpr std::uint32_t boneMagic{ 0x4e424743 };       // CGBN
     constexpr std::uint32_t animationMagic{ 0x4e414743 };  // CGAN
 
-    auto saveMesh( const Path& path, const Mesh& mesh ) -> void
+    auto saveMesh( const Path& path, const game::Mesh& mesh ) -> void
     {
       auto out = openWrite( path, meshMagic );
       writeCount( out, mesh.m_vertices.size() );
@@ -319,7 +319,7 @@ namespace engine
       finishWrite( out );
     }
 
-    auto loadMesh( const Path& path ) -> Mesh
+    auto loadMesh( const Path& path ) -> game::Mesh
     {
       auto in = openRead( path, meshMagic );
       const auto vertexCount = readCount( in, 10000000 );
@@ -332,7 +332,7 @@ namespace engine
         throw std::runtime_error( "Invalid mesh binary size or topology" );
       }
 
-      Mesh mesh;
+      game::Mesh mesh;
       mesh.m_vertices.resize( vertexCount );
       mesh.m_indices.resize( indexCount );
 
@@ -359,7 +359,7 @@ namespace engine
       return mesh;
     }
 
-    auto saveBones( const Path& path, const std::vector< Bone >& bones ) -> void
+    auto saveBones( const Path& path, const std::vector< game::Bone >& bones ) -> void
     {
       auto out = openWrite( path, boneMagic );
       writeCount( out, bones.size() );
@@ -377,10 +377,10 @@ namespace engine
       finishWrite( out );
     }
 
-    auto loadBones( const Path& path ) -> std::vector< Bone >
+    auto loadBones( const Path& path ) -> std::vector< game::Bone >
     {
       auto in = openRead( path, boneMagic );
-      std::vector< Bone > bones( readCount( in, 65536 ) );
+      std::vector< game::Bone > bones( readCount( in, 65536 ) );
 
       for ( auto& bone : bones )
       {
@@ -406,7 +406,7 @@ namespace engine
     }
 
     auto saveAnimations( const Path& path,
-                         const std::vector< Animation >& animations ) -> void
+                         const std::vector< game::Animation >& animations ) -> void
     {
       auto out = openWrite( path, animationMagic );
       writeCount( out, animations.size() );
@@ -433,10 +433,10 @@ namespace engine
     }
 
     auto loadAnimations( const Path& path, std::size_t boneCount )
-        -> std::vector< Animation >
+        -> std::vector< game::Animation >
     {
       auto in = openRead( path, animationMagic );
-      std::vector< Animation > animations( readCount( in, 4096 ) );
+      std::vector< game::Animation > animations( readCount( in, 4096 ) );
 
       for ( auto& animation : animations )
       {
@@ -452,9 +452,9 @@ namespace engine
           if ( track.m_bone >= boneCount || channel > 2 || interpolation > 2 )
             throw std::runtime_error( "Invalid animation channel" );
 
-          track.m_path = static_cast< AnimationPath >( channel );
+          track.m_path = static_cast< game::AnimationPath >( channel );
           track.m_interpolation =
-              static_cast< AnimationInterpolation >( interpolation );
+              static_cast< game::AnimationInterpolation >( interpolation );
           track.m_times.resize( readCount( in, 1000000 ) );
           for ( auto& time : track.m_times ) time = readFloat( in );
           track.m_values.resize( readCount( in, 3000000 ) );
@@ -474,7 +474,7 @@ namespace engine
       return animations;
     }
 
-    auto textureReference( const std::shared_ptr< const Texture >& texture )
+    auto textureReference( const std::shared_ptr< const game::Texture >& texture )
         -> Json
     {
       if ( texture )
@@ -501,36 +501,36 @@ namespace engine
       return { scale[ 0 ], scale[ 1 ] };
     }
 
-    auto readTextureWrap( const Json& item, const char* field ) -> TextureWrap
+    auto readTextureWrap( const Json& item, const char* field ) -> game::TextureWrap
     {
       const auto value = item.value( field, std::string{ "clampToEdge" } );
 
       if ( value == "clampToEdge" )
-        return TextureWrap::ClampToEdge;
+        return game::TextureWrap::ClampToEdge;
       if ( value == "repeat" )
-        return TextureWrap::Repeat;
+        return game::TextureWrap::Repeat;
 
       throw std::runtime_error( "Invalid texture wrap: " + value );
     }
 
     auto writeTextureSampling( Json& item, const char* scaleField,
                                const char* wrapField, glm::vec2 scale,
-                               TextureWrap wrap ) -> void
+                               game::TextureWrap wrap ) -> void
     {
       if ( !std::isfinite( scale.x ) || !std::isfinite( scale.y ) ||
            scale.x <= 0.0F || scale.y <= 0.0F )
         throw std::runtime_error( "Invalid UV scale" );
 
       item[ scaleField ] = { scale.x, scale.y };
-      if ( wrap == TextureWrap::Repeat )
+      if ( wrap == game::TextureWrap::Repeat )
         item[ wrapField ] = "repeat";
-      else if ( wrap == TextureWrap::ClampToEdge )
+      else if ( wrap == game::TextureWrap::ClampToEdge )
         item[ wrapField ] = "clampToEdge";
       else
         throw std::runtime_error( "Invalid texture wrap" );
     }
 
-    auto materialJson( const Material& material ) -> Json
+    auto materialJson( const game::Material& material ) -> Json
     {
       Json layers = Json::array();
 
@@ -562,7 +562,7 @@ namespace engine
                { "roughness", material.m_roughness } };
     }
 
-    auto readPng( const Path& path, const std::string& id ) -> Texture
+    auto readPng( const Path& path, const std::string& id ) -> game::Texture
     {
       png_image image{};
       image.version = PNG_IMAGE_VERSION;
@@ -599,7 +599,7 @@ namespace engine
 
       png_image_free( &image );
 
-      return Texture{ id, width, height, std::move( pixels ) };
+      return game::Texture{ id, width, height, std::move( pixels ) };
     }
   }  // namespace
 
@@ -609,21 +609,21 @@ namespace engine
   }
 
   auto ModelLoader::loadTexture( std::string_view id )
-      -> std::shared_ptr< const Texture >
+      -> std::shared_ptr< const game::Texture >
   {
     const auto key = checkedId( id );
 
     if ( auto texture = m_textures[ key ].lock() )
       return texture;
 
-    auto texture = std::make_shared< Texture >(
+    auto texture = std::make_shared< game::Texture >(
         readPng( m_rootDirectory / "textures" / ( key + ".png" ), key ) );
     m_textures[ key ] = texture;
 
     return texture;
   }
 
-  auto ModelLoader::saveTexture( const Texture& texture ) const -> void
+  auto ModelLoader::saveTexture( const game::Texture& texture ) const -> void
   {
     const auto key = checkedId( texture.id() );
     const auto folder = m_rootDirectory / "textures";
@@ -659,7 +659,7 @@ namespace engine
   }
 
   auto ModelLoader::loadMaterial( std::string_view id )
-      -> std::shared_ptr< const Material >
+      -> std::shared_ptr< const game::Material >
   {
     const auto key = checkedId( id );
 
@@ -670,7 +670,7 @@ namespace engine
     const auto json = readJson( folder / "material.json" );
     checkManifest( json, key );
 
-    auto material = std::make_shared< Material >( key );
+    auto material = std::make_shared< game::Material >( key );
     const auto color = json.at( "color" ).get< std::array< float, 4 > >();
     material->m_color = { color[ 0 ], color[ 1 ], color[ 2 ], color[ 3 ] };
     const auto alpha = json.at( "alphaMode" ).get< unsigned >();
@@ -678,7 +678,7 @@ namespace engine
     if ( alpha > 2 )
       throw std::runtime_error( "Invalid alpha mode: " + key );
 
-    material->m_alphaMode = static_cast< AlphaMode >( alpha );
+    material->m_alphaMode = static_cast< game::AlphaMode >( alpha );
     material->m_alphaCutoff = json.at( "alphaCutoff" ).get< float >();
     material->m_specularStrength = json.at( "specularStrength" ).get< float >();
     material->m_roughness = json.at( "roughness" ).get< float >();
@@ -688,7 +688,7 @@ namespace engine
       auto& layer = material->m_layers.emplace_back();
       const auto loadReference =
           [ this, &item,
-            &folder ]( const char* field ) -> std::shared_ptr< const Texture >
+            &folder ]( const char* field ) -> std::shared_ptr< const game::Texture >
       {
         const auto& reference = item.at( field );
         return reference.is_null() ? nullptr
@@ -713,7 +713,7 @@ namespace engine
     return material;
   }
 
-  auto ModelLoader::saveMaterial( const Material& material ) const -> void
+  auto ModelLoader::saveMaterial( const game::Material& material ) const -> void
   {
     const auto key = checkedId( material.id() );
     const auto folder = m_rootDirectory / "materials" / key;
@@ -757,14 +757,14 @@ namespace engine
     }
   }
 
-  auto ModelLoader::load( std::string_view id ) -> Model
+  auto ModelLoader::load( std::string_view id ) -> game::Model
   {
     const auto key = checkedId( id );
     const auto folder = m_rootDirectory / "models" / key;
     const auto json = readJson( folder / "model.json" );
     checkManifest( json, key );
 
-    Model model{ key };
+    game::Model model{ key };
 
     if ( !json.at( "bones" ).is_null() )
     {
@@ -833,7 +833,7 @@ namespace engine
     return model;
   }
 
-  auto ModelLoader::save( const Model& model ) const -> void
+  auto ModelLoader::save( const game::Model& model ) const -> void
   {
     const auto key = checkedId( model.id() );
     const auto folder = m_rootDirectory / "models" / key;

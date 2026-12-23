@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+
+namespace engine::game
+{
+  enum class Key : std::uint8_t
+  {
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    A,
+    D,
+    W,
+    S,
+    Space,
+    Q,
+    E,
+    R,
+    B,
+    N,
+    V,
+    K,
+    G,
+    ReleaseAll
+  };
+
+  enum class KeyAction : std::uint8_t
+  {
+    Released,
+    Pressed
+  };
+
+  struct Event
+  {
+    Key m_key{};
+    KeyAction m_action{ KeyAction::Released };
+  };
+}  // namespace engine::game

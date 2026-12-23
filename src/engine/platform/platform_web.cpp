@@ -9,11 +9,11 @@
 #include <utility>
 
 #include "engine/engine.h"
-#include "engine/event_queue.h"
+#include "engine/game/event.h"
 #include "engine/input_processor.h"
 #include "engine/platform/platform.h"
 
-namespace engine
+namespace engine::platform
 {
   namespace
   {
@@ -21,24 +21,24 @@ namespace engine
                 void* data ) -> bool
     {
       constexpr std::array keys{
-          std::pair{ std::string_view{ "Escape" }, Key::Escape },
-          std::pair{ std::string_view{ "ArrowLeft" }, Key::Left },
-          std::pair{ std::string_view{ "ArrowRight" }, Key::Right },
-          std::pair{ std::string_view{ "ArrowUp" }, Key::Up },
-          std::pair{ std::string_view{ "ArrowDown" }, Key::Down },
-          std::pair{ std::string_view{ "KeyA" }, Key::A },
-          std::pair{ std::string_view{ "KeyD" }, Key::D },
-          std::pair{ std::string_view{ "KeyW" }, Key::W },
-          std::pair{ std::string_view{ "KeyS" }, Key::S },
-          std::pair{ std::string_view{ "Space" }, Key::Space },
-          std::pair{ std::string_view{ "KeyQ" }, Key::Q },
-          std::pair{ std::string_view{ "KeyE" }, Key::E },
-          std::pair{ std::string_view{ "KeyR" }, Key::R },
-          std::pair{ std::string_view{ "KeyB" }, Key::B },
-          std::pair{ std::string_view{ "KeyN" }, Key::N },
-          std::pair{ std::string_view{ "KeyV" }, Key::V },
-          std::pair{ std::string_view{ "KeyK" }, Key::K },
-          std::pair{ std::string_view{ "KeyG" }, Key::G } };
+          std::pair{ std::string_view{ "Escape" }, game::Key::Escape },
+          std::pair{ std::string_view{ "ArrowLeft" }, game::Key::Left },
+          std::pair{ std::string_view{ "ArrowRight" }, game::Key::Right },
+          std::pair{ std::string_view{ "ArrowUp" }, game::Key::Up },
+          std::pair{ std::string_view{ "ArrowDown" }, game::Key::Down },
+          std::pair{ std::string_view{ "KeyA" }, game::Key::A },
+          std::pair{ std::string_view{ "KeyD" }, game::Key::D },
+          std::pair{ std::string_view{ "KeyW" }, game::Key::W },
+          std::pair{ std::string_view{ "KeyS" }, game::Key::S },
+          std::pair{ std::string_view{ "Space" }, game::Key::Space },
+          std::pair{ std::string_view{ "KeyQ" }, game::Key::Q },
+          std::pair{ std::string_view{ "KeyE" }, game::Key::E },
+          std::pair{ std::string_view{ "KeyR" }, game::Key::R },
+          std::pair{ std::string_view{ "KeyB" }, game::Key::B },
+          std::pair{ std::string_view{ "KeyN" }, game::Key::N },
+          std::pair{ std::string_view{ "KeyV" }, game::Key::V },
+          std::pair{ std::string_view{ "KeyK" }, game::Key::K },
+          std::pair{ std::string_view{ "KeyG" }, game::Key::G } };
 
       for ( const auto& [ code, key ] : keys )
       {
@@ -49,8 +49,8 @@ namespace engine
             static_cast< InputQueue* >( data )->push(
                 { .m_key = key,
                   .m_action = eventType == EMSCRIPTEN_EVENT_KEYDOWN
-                                  ? KeyAction::Pressed
-                                  : KeyAction::Released } );
+                                  ? game::KeyAction::Pressed
+                                  : game::KeyAction::Released } );
           }
 
           return true;
@@ -70,7 +70,7 @@ namespace engine
 
     auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
     {
-      static_cast< InputQueue* >( data )->push( { .m_key = Key::ReleaseAll } );
+      static_cast< InputQueue* >( data )->push( { .m_key = game::Key::ReleaseAll } );
 
       return false;
     }
@@ -132,4 +132,4 @@ namespace engine
     emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                    false, nullptr );
   }
-}  // namespace engine
+}  // namespace engine::platform

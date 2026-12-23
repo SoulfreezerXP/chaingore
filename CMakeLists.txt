@@ -28,76 +28,82 @@ execute_process(
 set(SOURCES
   src/main.cpp
   src/engine/engine.cpp
-  src/engine/world.cpp
-  src/engine/level.cpp
-  src/engine/entity.cpp
-  src/engine/renderer.cpp
-  src/engine/renderer_basic.cpp
-  src/engine/renderer_rich.cpp
-  src/engine/camera.cpp
-  src/engine/light.cpp
-  src/engine/particle_emitter.cpp
-  src/engine/decal_emitter.cpp
-  src/engine/decal.cpp
-  src/engine/box.cpp
-  src/engine/sprite.cpp
-  src/engine/rectangle.cpp
-  src/engine/text.cpp
-  src/engine/particle_batch.cpp
-  src/engine/model_entity.cpp
-  src/engine/material.cpp
-  src/engine/texture.cpp
-  src/engine/model.cpp
+  src/engine/game/world.cpp
+  src/engine/game/level.cpp
+  src/engine/game/entity.cpp
+  src/engine/renderer/renderer_interface.cpp
+  src/renderer/renderer_basic.cpp
+  src/renderer/renderer_rich.cpp
+  src/engine/game/camera.cpp
+  src/engine/game/light.cpp
+  src/engine/game/particle_emitter.cpp
+  src/engine/game/decal_emitter.cpp
+  src/engine/game/decal.cpp
+  src/engine/game/box.cpp
+  src/engine/game/sprite.cpp
+  src/engine/game/rectangle.cpp
+  src/engine/game/text.cpp
+  src/engine/game/particle_batch.cpp
+  src/engine/game/model_entity.cpp
+  src/engine/game/material.cpp
+  src/engine/game/texture.cpp
+  src/engine/game/model.cpp
+  src/engine/game/mesh.cpp
   src/engine/model_loader.cpp
   src/engine/model_creator.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
-  src/game/game.cpp
-  src/game/player.cpp
+  src/chaingore/chaingore.cpp
+  src/chaingore/player.cpp
 )
 set(HEADERS
   include/engine/engine.h
-  include/engine/world.h
-  include/engine/level.h
-  include/engine/entity.h
-  include/engine/renderer.h
-  include/engine/performance_metrics.h
-  include/engine/renderer_basic.h
-  include/engine/renderer_rich.h
-  include/engine/camera.h
-  include/engine/light.h
-  include/engine/particle_emitter.h
-  include/engine/decal_emitter.h
-  include/engine/decal.h
-  include/engine/box.h
-  include/engine/sprite.h
-  include/engine/rectangle.h
-  include/engine/text.h
-  include/engine/particle_batch.h
-  include/engine/model_entity.h
-  include/engine/mesh.h
-  include/engine/material.h
-  include/engine/texture.h
-  include/engine/bone.h
-  include/engine/animation.h
-  include/engine/model.h
+  include/engine/game/world.h
+  include/engine/game/level.h
+  include/engine/game/entity.h
+  include/engine/renderer/renderer_interface.h
+  include/engine/renderer/performance_metrics.h
+  include/renderer/renderer_basic.h
+  include/renderer/renderer_rich.h
+  include/engine/game/camera.h
+  include/engine/game/light.h
+  include/engine/game/particle_emitter.h
+  include/engine/game/decal_emitter.h
+  include/engine/game/decal.h
+  include/engine/game/box.h
+  include/engine/game/sprite.h
+  include/engine/game/rectangle.h
+  include/engine/game/text.h
+  include/engine/game/particle_batch.h
+  include/engine/game/model_entity.h
+  include/engine/game/mesh.h
+  include/engine/game/material.h
+  include/engine/game/texture.h
+  include/engine/game/bone.h
+  include/engine/game/animation.h
+  include/engine/game/model.h
   include/engine/model_loader.h
-  include/engine/collision_shape.h
+  include/engine/game/collision_shape.h
   include/engine/model_creator.h
   include/engine/event_queue.h
   include/engine/input_processor.h
-  include/engine/game_interface.h
+  include/engine/game/game_interface.h
+  include/engine/game/game_context.h
+  include/engine/game/event.h
+  include/engine/game/event_reader.h
+  include/engine/game/model_shape.h
+  include/engine/game/render_submission.h
   include/engine/platform/platform.h
-  include/game/game.h
-  include/game/player.h
+  include/chaingore/chaingore.h
+  include/chaingore/player.h
 )
 
-add_executable(game ${SOURCES} ${HEADERS})
-target_include_directories(game PRIVATE include)
-target_link_libraries(game PRIVATE glm::glm nlohmann_json::nlohmann_json)
-set_target_properties(game PROPERTIES OUTPUT_NAME index SUFFIX ".html")
-target_compile_options(game PRIVATE
+add_executable(chaingore ${SOURCES} ${HEADERS})
+target_include_directories(chaingore PRIVATE include)
+target_link_libraries(chaingore PRIVATE glm::glm nlohmann_json::nlohmann_json)
+set_target_properties(chaingore PROPERTIES OUTPUT_NAME index SUFFIX ".html")
+target_compile_options(chaingore PRIVATE
   -fexceptions
   -Wall -Wextra -Wpedantic -Werror
   -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Wcast-align
@@ -108,8 +114,8 @@ target_compile_options(game PRIVATE
   $<$<CONFIG:Release>:-O3>
   $<$<CONFIG:Release>:-flto>
 )
-target_compile_definitions(game PRIVATE $<$<CONFIG:Release>:NDEBUG>)
-target_link_options(game PRIVATE
+target_compile_definitions(chaingore PRIVATE $<$<CONFIG:Release>:NDEBUG>)
+target_link_options(chaingore PRIVATE
   -fexceptions
   -sMIN_WEBGL_VERSION=2
   -sMAX_WEBGL_VERSION=2
@@ -122,7 +128,7 @@ target_link_options(game PRIVATE
   "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
 )
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
-set_property(TARGET game APPEND PROPERTY LINK_DEPENDS
+set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )

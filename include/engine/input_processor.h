@@ -3,11 +3,13 @@
 #include <map>
 #include <queue>
 
-#include "engine/event_queue.h"
+#include "engine/game/event.h"
 
 namespace engine
 {
-  using InputQueue = std::queue< Event >;
+  class EventQueue;
+
+  using InputQueue = std::queue< game::Event >;
 
   class InputProcessor
   {
@@ -15,7 +17,7 @@ namespace engine
     auto process( InputQueue& input, EventQueue& events ) -> void;
 
   private:
-    std::map< Key, KeyAction > m_realKeyStates;
-    std::map< Key, KeyAction > m_virtualKeyStates;
+    std::map< game::Key, game::KeyAction > m_realKeyStates;
+    std::map< game::Key, game::KeyAction > m_virtualKeyStates;
   };
 }  // namespace engine

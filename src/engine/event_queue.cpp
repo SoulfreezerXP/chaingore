@@ -2,14 +2,16 @@
 
 #include <stdexcept>
 
+#include "engine/game/event.h"
+
 namespace engine
 {
-  auto EventQueue::push( Event event ) -> void
+  auto EventQueue::push( game::Event event ) -> void
   {
     m_pending.push( event );
   }
 
-  auto EventQueue::pop( Event& event ) -> bool
+  auto EventQueue::pop( game::Event& event ) -> bool
   {
     if ( m_current.empty() )
       return false;

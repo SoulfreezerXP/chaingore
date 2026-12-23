@@ -7,7 +7,10 @@
 namespace engine
 {
   class Engine;
+}
 
+namespace engine::platform
+{
   class Platform
   {
   public:
@@ -19,4 +22,4 @@ namespace engine
   private:
     static auto onFrame( double, void* data ) -> bool;
   };
-}  // namespace engine
+}  // namespace engine::platform

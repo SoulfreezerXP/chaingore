@@ -4,46 +4,47 @@
 #include <optional>
 
 #include "engine/event_queue.h"
+#include "engine/game/event.h"
 
 namespace engine
 {
   namespace
   {
-    auto hasKeyState( const std::map< Key, KeyAction >& states, Key key,
-                      KeyAction action ) -> bool
+    auto hasKeyState( const std::map< game::Key, game::KeyAction >& states, game::Key key,
+                      game::KeyAction action ) -> bool
     {
       const auto it = states.find( key );
 
       return it != states.end() && it->second == action;
     }
 
-    auto opposite( Key key ) -> std::optional< Key >
+    auto opposite( game::Key key ) -> std::optional< game::Key >
     {
       switch ( key )
       {
-        case Key::Left:
-          return Key::Right;
-        case Key::Right:
-          return Key::Left;
-        case Key::Up:
-          return Key::Down;
-        case Key::Down:
-          return Key::Up;
-        case Key::Escape:
-        case Key::A:
-        case Key::D:
-        case Key::W:
-        case Key::S:
-        case Key::Space:
-        case Key::Q:
-        case Key::E:
-        case Key::R:
-        case Key::B:
-        case Key::N:
-        case Key::V:
-        case Key::K:
-        case Key::G:
-        case Key::ReleaseAll:
+        case game::Key::Left:
+          return game::Key::Right;
+        case game::Key::Right:
+          return game::Key::Left;
+        case game::Key::Up:
+          return game::Key::Down;
+        case game::Key::Down:
+          return game::Key::Up;
+        case game::Key::Escape:
+        case game::Key::A:
+        case game::Key::D:
+        case game::Key::W:
+        case game::Key::S:
+        case game::Key::Space:
+        case game::Key::Q:
+        case game::Key::E:
+        case game::Key::R:
+        case game::Key::B:
+        case game::Key::N:
+        case game::Key::V:
+        case game::Key::K:
+        case game::Key::G:
+        case game::Key::ReleaseAll:
           return std::nullopt;
       }
 
@@ -58,7 +59,7 @@ namespace engine
       const auto event = input.front();
       input.pop();
 
-      if ( event.m_key == Key::ReleaseAll )
+      if ( event.m_key == game::Key::ReleaseAll )
       {
         m_realKeyStates.clear();
         m_virtualKeyStates.clear();
@@ -81,21 +82,21 @@ namespace engine
       if ( hasKeyState( m_virtualKeyStates, event.m_key, event.m_action ) )
         continue;
 
-      if ( event.m_action == KeyAction::Pressed &&
-           hasKeyState( m_realKeyStates, *other, KeyAction::Pressed ) )
+      if ( event.m_action == game::KeyAction::Pressed &&
+           hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_action = KeyAction::Released } );
-        m_virtualKeyStates[ *other ] = KeyAction::Released;
+        events.push( { .m_key = *other, .m_action = game::KeyAction::Released } );
+        m_virtualKeyStates[ *other ] = game::KeyAction::Released;
       }
 
       events.push( event );
       m_virtualKeyStates[ event.m_key ] = event.m_action;
 
-      if ( event.m_action == KeyAction::Released &&
-           hasKeyState( m_realKeyStates, *other, KeyAction::Pressed ) )
+      if ( event.m_action == game::KeyAction::Released &&
+           hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_action = KeyAction::Pressed } );
-        m_virtualKeyStates[ *other ] = KeyAction::Pressed;
+        events.push( { .m_key = *other, .m_action = game::KeyAction::Pressed } );
+        m_virtualKeyStates[ *other ] = game::KeyAction::Pressed;
       }
     }
   }

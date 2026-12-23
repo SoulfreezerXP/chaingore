@@ -4,8 +4,8 @@
 #include <memory>
 
 #include "engine/engine.h"
-#include "engine/renderer_rich.h"
-#include "game/game.h"
+#include "renderer/renderer_rich.h"
+#include "chaingore/chaingore.h"
 
 auto main() -> int
 {
@@ -13,8 +13,8 @@ auto main() -> int
   {
     static engine::Engine engine{ "assets" };
 
-    engine.run( std::make_unique< game::Game >(),
-                std::make_unique< engine::RendererRich >() );
+    engine.run( std::make_unique< chaingore::ChainGore >(),
+                std::make_unique< renderer::RendererRich >() );
 
     return EXIT_SUCCESS;
   }

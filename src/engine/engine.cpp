@@ -10,13 +10,15 @@
 #include <utility>
 
 #include "engine/event_queue.h"
-#include "engine/game_interface.h"
-#include "engine/material.h"
-#include "engine/model.h"
+#include "engine/game/event.h"
+#include "engine/game/model_shape.h"
+#include "engine/game/game_interface.h"
+#include "engine/game/material.h"
+#include "engine/game/model.h"
 #include "engine/model_creator.h"
-#include "engine/performance_metrics.h"
+#include "engine/renderer/performance_metrics.h"
 #include "engine/platform/platform.h"
-#include "engine/renderer.h"
+#include "engine/renderer/renderer_interface.h"
 
 namespace engine
 {
@@ -29,37 +31,37 @@ namespace engine
 
   auto Engine::viewportDimensions() const -> glm::vec2
   {
-    return Platform::viewportDimensions();
+    return platform::Platform::viewportDimensions();
   }
 
   auto Engine::loadMaterial( std::string_view id )
-      -> std::shared_ptr< const Material >
+      -> std::shared_ptr< const game::Material >
   {
     return m_modelLoader.loadMaterial( id );
   }
 
-  auto Engine::loadModel( std::string_view id ) -> std::shared_ptr< const Model >
+  auto Engine::loadModel( std::string_view id ) -> std::shared_ptr< const game::Model >
   {
     for ( const auto& existing : m_models )
       if ( existing->id() == id )
         return existing;
 
-    auto model = std::make_shared< const Model >( m_modelLoader.load( id ) );
+    auto model = std::make_shared< const game::Model >( m_modelLoader.load( id ) );
     m_models.push_back( model );
 
     return model;
   }
 
-  auto Engine::createModel( std::string_view id, ModelShape shape,
+  auto Engine::createModel( std::string_view id, game::ModelShape shape,
                             glm::vec3 dimensions,
-                            std::shared_ptr< const Material > material )
-      -> std::shared_ptr< const Model >
+                            std::shared_ptr< const game::Material > material )
+      -> std::shared_ptr< const game::Model >
   {
     for ( const auto& existing : m_models )
       if ( existing->id() == id )
         throw std::invalid_argument( "Model ID already exists" );
 
-    auto model = std::make_shared< const Model >(
+    auto model = std::make_shared< const game::Model >(
         ModelCreator::create( std::string{ id }, shape, dimensions,
                               std::move( material ) ) );
     m_models.push_back( model );
@@ -67,8 +69,8 @@ namespace engine
     return model;
   }
 
-  auto Engine::run( std::unique_ptr< GameInterface > game,
-                    std::unique_ptr< Renderer > renderer ) -> void
+  auto Engine::run( std::unique_ptr< game::GameInterface > game,
+                    std::unique_ptr< renderer::RendererInterface > renderer ) -> void
   {
     if ( !game )
       throw std::invalid_argument( "Game is required" );
@@ -101,13 +103,13 @@ namespace engine
       return;
     }
 
-    m_sampleStart = Platform::time();
+    m_sampleStart = platform::Platform::time();
     m_frames = 0;
     m_ticks = 0;
     m_tickSeconds = 0.0;
     m_renderSeconds = 0.0;
 
-    Platform::run( *this, m_inputQueue );
+    platform::Platform::run( *this, m_inputQueue );
   }
 
   auto Engine::terminate() -> void
@@ -118,7 +120,7 @@ namespace engine
   auto Engine::setPaused( bool paused ) -> void
   {
     m_paused = paused;
-    m_currentTime = Platform::time();
+    m_currentTime = platform::Platform::time();
 
     m_sampleStart = m_currentTime;
     m_frames = 0;
@@ -127,7 +129,7 @@ namespace engine
     m_renderSeconds = 0.0;
 
     if ( paused )
-      m_inputQueue.push( { .m_key = Key::ReleaseAll } );
+      m_inputQueue.push( { .m_key = game::Key::ReleaseAll } );
   }
 
   auto Engine::loop() -> bool
@@ -136,7 +138,7 @@ namespace engine
       return true;
 
     constexpr double dt = 1.0 / 50.0;
-    const double newTime = Platform::time();
+    const double newTime = platform::Platform::time();
 
     double deltaTime = newTime - m_currentTime;
     m_currentTime = newTime;
@@ -150,7 +152,7 @@ namespace engine
     while ( m_accumulator >= dt && !m_terminationRequested )
     {
       m_accumulator -= dt;
-      const double tickStart = Platform::time();
+      const double tickStart = platform::Platform::time();
 
       if ( m_renderer )
         m_renderer->beginTick();
@@ -166,7 +168,7 @@ namespace engine
       if ( m_renderer )
         m_renderer->endTick();
 
-      m_tickSeconds += Platform::time() - tickStart;
+      m_tickSeconds += platform::Platform::time() - tickStart;
       ++m_ticks;
       m_t += dt;
     }
@@ -180,21 +182,21 @@ namespace engine
     // Render
     if ( m_renderer )
     {
-      const double renderStart = Platform::time();
+      const double renderStart = platform::Platform::time();
       m_renderer->render( m_accumulator / dt );
-      m_renderSeconds += Platform::time() - renderStart;
+      m_renderSeconds += platform::Platform::time() - renderStart;
       ++m_frames;
     }
 
     // Performance metrics for the renderer
-    const double sampleEnd = Platform::time();
+    const double sampleEnd = platform::Platform::time();
     const double elapsed = sampleEnd - m_sampleStart;
 
     if ( elapsed >= 1.0 )
     {
       if ( m_renderer )
         m_renderer->setPerformanceMetrics(
-            PerformanceMetrics{
+            renderer::PerformanceMetrics{
                 .m_fps = static_cast< double >( m_frames ) / elapsed,
                 .m_tps = static_cast< double >( m_ticks ) / elapsed,
                 .m_tickMs = m_ticks ? m_tickSeconds * 1000.0 /
@@ -224,6 +226,6 @@ namespace engine
 
     m_models.clear();
 
-    Platform::terminate();
+    platform::Platform::terminate();
   }
 }  // namespace engine
