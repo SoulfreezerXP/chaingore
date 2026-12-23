@@ -63,7 +63,7 @@ namespace engine::game
           bounds->m_maximum = glm::max( bounds->m_maximum, point );
         }
         else
-          bounds = LevelRegistry::Bounds{ point, point };
+          bounds = LevelRegistry::Bounds{ .m_minimum = point, .m_maximum = point };
       };
 
       for ( std::size_t i = 0; i < corners.size(); ++i )
@@ -151,8 +151,8 @@ namespace engine::game
     if ( entry.m_type == LevelRegistryEntryType::Geometry )
     {
       const auto extent = geometryExtent( entity );
-      range = CellRange{ cell( entity.position() - extent ),
-                         cell( entity.position() + extent ) };
+      range = CellRange{ .m_first = cell( entity.position() - extent ),
+                         .m_last = cell( entity.position() + extent ) };
     }
     else if ( entry.m_type == LevelRegistryEntryType::Light )
     {
@@ -160,8 +160,8 @@ namespace engine::game
       if ( light.type() != LightType::Ambient && light.type() != LightType::Directional )
       {
         const glm::vec3 extent{ light.radius() };
-        range = CellRange{ cell( light.position() - extent ),
-                           cell( light.position() + extent ) };
+        range = CellRange{ .m_first = cell( light.position() - extent ),
+                           .m_last = cell( light.position() + extent ) };
       }
     }
 
@@ -170,7 +170,9 @@ namespace engine::game
     else
       m_global.insert( &entity );
 
-    if ( range == entry.m_cells )
+    if ( ( !range && !entry.m_cells ) ||
+         ( range && entry.m_cells && range->m_first == entry.m_cells->m_first &&
+           range->m_last == entry.m_cells->m_last ) )
       return;
 
     removeCells( entity, entry );
@@ -310,7 +312,8 @@ namespace engine::game
       else
       {
         const glm::vec3 extent{ light.radius() };
-        bounds = Bounds{ light.position() - extent, light.position() + extent };
+        bounds = Bounds{ .m_minimum = light.position() - extent,
+                         .m_maximum = light.position() + extent };
       }
 
       if ( bounds.m_minimum.x > bounds.m_maximum.x ||

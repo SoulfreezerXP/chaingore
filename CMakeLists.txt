@@ -33,7 +33,6 @@ set(SOURCES
   src/engine/game/level_registry.cpp
   src/engine/game/entity.cpp
   src/engine/renderer/renderer_interface.cpp
-  src/renderer/renderer_basic.cpp
   src/renderer/renderer_rich.cpp
   src/engine/game/camera.cpp
   src/engine/game/light.cpp
@@ -67,7 +66,6 @@ set(HEADERS
   include/engine/game/entity.h
   include/engine/renderer/renderer_interface.h
   include/engine/renderer/performance_metrics.h
-  include/renderer/renderer_basic.h
   include/renderer/renderer_rich.h
   include/engine/game/camera.h
   include/engine/game/light.h

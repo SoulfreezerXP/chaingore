@@ -54,8 +54,6 @@ namespace engine::game
     {
       Cell m_first;
       Cell m_last;
-
-      auto operator==( const CellRange& other ) const -> bool = default;
     };
 
     struct Entry
