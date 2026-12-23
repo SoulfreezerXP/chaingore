@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "engine/game/collidable.h"
 #include "engine/game/level.h"
 
 namespace engine::game
@@ -85,8 +86,27 @@ namespace engine::game
       m_level->updateLevelRegistry( *this );
   }
 
+  auto Entity::trigger( Entity& target, TriggerType type ) -> void
+  {
+    if ( !m_level || target.m_level != m_level )
+      throw std::invalid_argument( "Trigger entities must belong to the same level" );
+
+    m_level->queueTrigger( *this, target, type );
+  }
+
+  auto Entity::onTrigger( const std::vector< Trigger >& ) -> void
+  {
+  }
+
   auto Entity::setPosition( glm::vec3 position ) -> void
   {
+    if ( m_position == position )
+      return;
+
+    if ( const auto* collidable = dynamic_cast< const Collidable* >( this );
+         m_level && collidable && !collidable->collisionShapes().empty() )
+      position = m_level->resolveMovement( *this, position );
+
     if ( m_position != position )
     {
       m_position = position;

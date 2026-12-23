@@ -9,13 +9,18 @@
 #include <stdexcept>
 #include <utility>
 
+#include "engine/game/collidable_model_entity.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/model_entity.h"
 
 namespace chaingore
 {
   Player::Player( std::shared_ptr< const engine::game::Model > model )
-      : ModelEntity{ std::move( model ) }
+      : CollidableModelEntity{ std::move( model ) }
   {
+    // Character body, independent of the animated mesh dimensions.
+    setCollisionShapes( { engine::game::CollisionShape{
+        .m_dimensions = { 0.56F, 1.50F, 0.44F } } } );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void
@@ -84,11 +89,12 @@ namespace chaingore
 
     setAcceleration( currentAcceleration );
 
-    // TODO: Add gravity, collision response and grounded jumping.
+    // TODO: Add gravity and grounded jumping.
     // Exact integration for constant acceleration over this fixed tick.
+    // Resolve movement after setting velocity so a blocking contact can stop it.
+    setVelocity( currentVelocity + currentAcceleration * dt );
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
-    setVelocity( currentVelocity + currentAcceleration * dt );
 
     // TODO: Smoothly turn toward movement and select animation clip/speed.
     ModelEntity::update( deltaTime );

@@ -16,6 +16,8 @@
 
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
+#include "engine/game/collidable_model_entity.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/event.h"
@@ -134,7 +136,8 @@ namespace chaingore
     {
       for ( int x = 0; x < tileCount; ++x )
       {
-        auto tile = std::make_unique< engine::game::ModelEntity >( tileModel );
+        auto tile = std::make_unique< engine::game::CollidableModelEntity >( tileModel );
+        tile->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = tile->dimensions() } } );
         tile->setPosition( { ( static_cast< float >( x ) + 0.5F ) * tileDimensions.x,
                              -tileDimensions.y * 0.5F,
                              ( static_cast< float >( z ) + 0.5F ) * tileDimensions.z } );
@@ -161,7 +164,8 @@ namespace chaingore
         "house_floor", engine::game::ModelShape::Box,
         { 12.0F, 0.03F, 12.0F }, floorMaterial );
 
-    auto floor = std::make_unique< engine::game::ModelEntity >( floorModel );
+    auto floor = std::make_unique< engine::game::CollidableModelEntity >( floorModel );
+    floor->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = floor->dimensions() } } );
     floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
     floor->setRotation( glm::vec3{ 0.0F } );
 
@@ -183,7 +187,8 @@ namespace chaingore
         "house_wall_west", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, westWallMaterial );
 
-    auto westWall = std::make_unique< engine::game::ModelEntity >( westWallModel );
+    auto westWall = std::make_unique< engine::game::CollidableModelEntity >( westWallModel );
+    westWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = westWall->dimensions() } } );
     westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
     westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
@@ -195,7 +200,8 @@ namespace chaingore
         "house_wall_east", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, eastWallMaterial );
 
-    auto eastWall = std::make_unique< engine::game::ModelEntity >( eastWallModel );
+    auto eastWall = std::make_unique< engine::game::CollidableModelEntity >( eastWallModel );
+    eastWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = eastWall->dimensions() } } );
     eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
     eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
@@ -207,7 +213,8 @@ namespace chaingore
         "house_wall_north", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, northWallMaterial );
 
-    auto northWall = std::make_unique< engine::game::ModelEntity >( northWallModel );
+    auto northWall = std::make_unique< engine::game::CollidableModelEntity >( northWallModel );
+    northWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = northWall->dimensions() } } );
     northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
     northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
@@ -219,7 +226,8 @@ namespace chaingore
         "house_wall_south_left", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southLeftWallMaterial );
 
-    auto southLeftWall = std::make_unique< engine::game::ModelEntity >( southLeftWallModel );
+    auto southLeftWall = std::make_unique< engine::game::CollidableModelEntity >( southLeftWallModel );
+    southLeftWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southLeftWall->dimensions() } } );
     southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
     southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
@@ -231,7 +239,8 @@ namespace chaingore
         "house_wall_south_right", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southRightWallMaterial );
 
-    auto southRightWall = std::make_unique< engine::game::ModelEntity >( southRightWallModel );
+    auto southRightWall = std::make_unique< engine::game::CollidableModelEntity >( southRightWallModel );
+    southRightWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southRightWall->dimensions() } } );
     southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
     southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
@@ -244,7 +253,8 @@ namespace chaingore
         "house_partition_left", engine::game::ModelShape::Box,
         { 4.0F, wallHeight, wallThickness }, leftPartitionMaterial );
 
-    auto leftPartition = std::make_unique< engine::game::ModelEntity >( leftPartitionModel );
+    auto leftPartition = std::make_unique< engine::game::CollidableModelEntity >( leftPartitionModel );
+    leftPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = leftPartition->dimensions() } } );
     leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
     leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
 
@@ -256,7 +266,8 @@ namespace chaingore
         "house_partition_right", engine::game::ModelShape::Box,
         { 6.0F, wallHeight, wallThickness }, rightPartitionMaterial );
 
-    auto rightPartition = std::make_unique< engine::game::ModelEntity >( rightPartitionModel );
+    auto rightPartition = std::make_unique< engine::game::CollidableModelEntity >( rightPartitionModel );
+    rightPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = rightPartition->dimensions() } } );
     rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
     rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
 
@@ -268,7 +279,8 @@ namespace chaingore
         "house_partition_front", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, frontPartitionMaterial );
 
-    auto frontPartition = std::make_unique< engine::game::ModelEntity >( frontPartitionModel );
+    auto frontPartition = std::make_unique< engine::game::CollidableModelEntity >( frontPartitionModel );
+    frontPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = frontPartition->dimensions() } } );
     frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
     frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
@@ -280,7 +292,8 @@ namespace chaingore
         "house_partition_back", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, backPartitionMaterial );
 
-    auto backPartition = std::make_unique< engine::game::ModelEntity >( backPartitionModel );
+    auto backPartition = std::make_unique< engine::game::CollidableModelEntity >( backPartitionModel );
+    backPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = backPartition->dimensions() } } );
     backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
     backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
@@ -291,7 +304,8 @@ namespace chaingore
         "house_roof_front", engine::game::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
 
-    auto frontRoof = std::make_unique< engine::game::ModelEntity >( frontRoofModel );
+    auto frontRoof = std::make_unique< engine::game::CollidableModelEntity >( frontRoofModel );
+    frontRoof->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = frontRoof->dimensions() } } );
     frontRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, -3.1F } );
     frontRoof->setRotation( { -0.37F, 0.0F, 0.0F } );
 
@@ -301,7 +315,8 @@ namespace chaingore
         "house_roof_back", engine::game::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
 
-    auto backRoof = std::make_unique< engine::game::ModelEntity >( backRoofModel );
+    auto backRoof = std::make_unique< engine::game::CollidableModelEntity >( backRoofModel );
+    backRoof->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = backRoof->dimensions() } } );
     backRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, 3.1F } );
     backRoof->setRotation( { 0.37F, 0.0F, 0.0F } );
 
@@ -312,7 +327,8 @@ namespace chaingore
         "house_chimney", engine::game::ModelShape::Box,
         { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
 
-    auto chimney = std::make_unique< engine::game::ModelEntity >( chimneyModel );
+    auto chimney = std::make_unique< engine::game::CollidableModelEntity >( chimneyModel );
+    chimney->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = chimney->dimensions() } } );
     chimney->setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
     chimney->setRotation( glm::vec3{ 0.0F } );
 

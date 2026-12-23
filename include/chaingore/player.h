@@ -3,7 +3,7 @@
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 
-#include "engine/game/model_entity.h"
+#include "engine/game/collidable_model_entity.h"
 
 namespace engine::game
 {
@@ -12,7 +12,7 @@ namespace engine::game
 
 namespace chaingore
 {
-  class Player : public engine::game::ModelEntity
+  class Player : public engine::game::CollidableModelEntity
   {
   public:
     explicit Player( std::shared_ptr< const engine::game::Model > model );

@@ -5,6 +5,8 @@
 #include <memory>
 #include <vector>
 
+#include "engine/game/trigger.h"
+
 namespace engine::game
 {
   class Level;
@@ -65,6 +67,7 @@ namespace engine::game
     auto setAngularVelocity( glm::vec3 angularVelocity ) -> void;
     auto setMass( float mass ) -> void;
 
+    // Resolve translation against the level before committing the new position.
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::vec3 rotation ) -> void;
     auto setDimensions( glm::vec3 dimensions ) -> void;
@@ -78,6 +81,11 @@ namespace engine::game
     // Returns this entity before its old state has first been saved.
     [[nodiscard]] virtual auto oldState() const -> const Entity* = 0;
     virtual auto saveOldState() -> void = 0;
+
+    // Queue a same-level notification; process the batch after all updates.
+    auto trigger( Entity& target, TriggerType type ) -> void;
+    // React to this tick's contacts and signals; prepare movement for the next update.
+    virtual auto onTrigger( const std::vector< Trigger >& triggers ) -> void;
 
     virtual auto update( double deltaTime ) -> void = 0;
     virtual auto draw( RenderSubmissionInterface& renderer ) const -> void = 0;

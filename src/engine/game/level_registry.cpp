@@ -17,7 +17,9 @@
 #include <unordered_set>
 #include <vector>
 
+#include "collision_handler.h"
 #include "engine/game/camera.h"
+#include "engine/game/collidable.h"
 #include "engine/game/entity.h"
 #include "engine/game/light.h"
 #include "engine/game/rectangle.h"
@@ -126,7 +128,7 @@ namespace engine::game
          dynamic_cast< const Sprite* >( &entity ) ||
          dynamic_cast< const Rectangle* >( &entity ) ||
          dynamic_cast< const Text* >( &entity ) )
-      return LevelRegistryEntryType::NonSpatial;
+      return LevelRegistryEntryType::NonGeometry;
 
     return LevelRegistryEntryType::Geometry;
   }
@@ -188,6 +190,25 @@ namespace engine::game
       m_global.erase( &entity );
     else
       m_global.insert( &entity );
+
+    // Collision shapes can extend outside the visible geometry. Keep the same
+    // cell index conservative for both rendering and collision queries.
+    if ( const auto* collidable = dynamic_cast< const Collidable* >( &entity );
+         collidable && !collidable->collisionShapes().empty() )
+    {
+      const auto extent = CollisionHandler::collisionExtent( entity, *collidable );
+      const auto first = cell( entity.position() - extent );
+      const auto last = cell( entity.position() + extent );
+
+      if ( range )
+        for ( std::size_t axis = 0; axis < first.size(); ++axis )
+        {
+          range->m_first[ axis ] = std::min( range->m_first[ axis ], first[ axis ] );
+          range->m_last[ axis ] = std::max( range->m_last[ axis ], last[ axis ] );
+        }
+      else
+        range = CellRange{ .m_first = first, .m_last = last };
+    }
 
     if ( ( !range && !registration.m_cells ) ||
          ( range && registration.m_cells && range->m_first == registration.m_cells->m_first &&
@@ -304,7 +325,7 @@ namespace engine::game
 
     std::vector< LevelRegistryEntry > result;
     result.reserve( candidates.size() );
-    for ( auto* entity : candidates )
+    for ( auto* entity : ordered( candidates ) )
       result.push_back( LevelRegistryEntry{ .m_entity = entity,
                                             .m_type = m_registrations.at( entity ).m_type } );
 

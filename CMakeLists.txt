@@ -31,6 +31,9 @@ set(SOURCES
   src/engine/game/world.cpp
   src/engine/game/level.cpp
   src/engine/game/level_registry.cpp
+  src/engine/game/collision_handler.cpp
+  src/engine/game/trigger_queue.cpp
+  src/engine/game/collidable_model_entity.cpp
   src/engine/game/entity.cpp
   src/engine/renderer/renderer_interface.cpp
   src/renderer/renderer_rich.cpp
@@ -63,6 +66,11 @@ set(HEADERS
   include/engine/game/world.h
   include/engine/game/level.h
   src/engine/game/level_registry.h
+  src/engine/game/collision_handler.h
+  src/engine/game/trigger_queue.h
+  include/engine/game/collidable.h
+  include/engine/game/collidable_model_entity.h
+  include/engine/game/trigger.h
   include/engine/game/entity.h
   include/engine/renderer/renderer_interface.h
   include/engine/renderer/performance_metrics.h

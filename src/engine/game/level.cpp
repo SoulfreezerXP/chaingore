@@ -5,11 +5,15 @@
 #include <utility>
 
 #include "engine/game/entity.h"
+#include "collision_handler.h"
 #include "level_registry.h"
+#include "trigger_queue.h"
 
 namespace engine::game
 {
-  Level::Level() : m_levelRegistry{ std::make_unique< LevelRegistry >() }
+  Level::Level()
+      : m_levelRegistry{ std::make_unique< LevelRegistry >() },
+        m_triggerQueue{ std::make_unique< TriggerQueue >() }
   {
   }
 
@@ -18,6 +22,7 @@ namespace engine::game
   Level::Level( Level&& other ) noexcept
       : m_entities{ std::move( other.m_entities ) },
         m_levelRegistry{ std::move( other.m_levelRegistry ) },
+        m_triggerQueue{ std::move( other.m_triggerQueue ) },
         m_oldStatesToSave{ std::move( other.m_oldStatesToSave ) }
   {
     for ( const auto& entity : m_entities )
@@ -30,6 +35,7 @@ namespace engine::game
     {
       m_entities = std::move( other.m_entities );
       m_levelRegistry = std::move( other.m_levelRegistry );
+      m_triggerQueue = std::move( other.m_triggerQueue );
       m_oldStatesToSave = std::move( other.m_oldStatesToSave );
       for ( const auto& entity : m_entities )
         entity->m_level = this;
@@ -56,6 +62,23 @@ namespace engine::game
     m_oldStatesToSave.insert( &entity );
   }
 
+  auto Level::resolveMovement( Entity& entity, glm::vec3 targetPosition ) -> glm::vec3
+  {
+    const auto result = CollisionHandler::resolveMovement(
+        *m_levelRegistry, *m_triggerQueue, entity, targetPosition );
+
+    // First version stops at blocking contact. Gameplay can request a new velocity.
+    if ( result.m_blocked )
+      entity.setVelocity( glm::vec3{ 0.0F } );
+
+    return result.m_position;
+  }
+
+  auto Level::queueTrigger( Entity& source, Entity& target, TriggerType type ) -> void
+  {
+    m_triggerQueue->push( source, target, type );
+  }
+
   auto Level::saveOldStates() -> void
   {
     for ( auto* entity : m_oldStatesToSave )
@@ -71,6 +94,8 @@ namespace engine::game
       entity->update( deltaTime );
       m_oldStatesToSave.insert( entity );
     }
+
+    m_triggerQueue->dispatch();
   }
 
   auto Level::draw( RenderSubmissionInterface& renderer, const Camera* camera,

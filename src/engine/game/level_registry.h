@@ -20,8 +20,8 @@ namespace engine::game
   enum class LevelRegistryEntryType : std::uint8_t
   {
     Geometry,
-    Light,
-    NonSpatial
+    NonGeometry,
+    Light
   };
 
   // Non-owning result of a spatial query.
@@ -35,7 +35,6 @@ namespace engine::game
   class LevelRegistry
   {
   public:
-
     // Classify and register a newly added entity.
     auto add( Entity& entity ) -> void;
     // Refresh the occupied cells and update-policy membership.
