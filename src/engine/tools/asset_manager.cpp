@@ -8,7 +8,6 @@
 #include <string_view>
 #include <utility>
 
-#include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
@@ -18,7 +17,7 @@
 namespace engine::tools
 {
   AssetManager::AssetManager( std::filesystem::path rootDirectory )
-      : m_serializer{ std::move( rootDirectory ) }
+      : m_loader{ std::move( rootDirectory ) }
   {
   }
 
@@ -29,7 +28,7 @@ namespace engine::tools
     if ( const auto found = m_models.find( key ); found != m_models.end() )
       return found->second;
 
-    return storeModel( key, m_serializer.loadModel( key, *this ) );
+    return storeModel( key, m_loader.loadModel( key, *this ) );
   }
 
   auto AssetManager::createModel( std::string_view id, game::ModelShape shape,
@@ -38,7 +37,7 @@ namespace engine::tools
       -> std::shared_ptr< const game::Model >
   {
     const std::string key{ id };
-    if ( m_models.contains( key ) || m_serializer.hasModel( key ) )
+    if ( m_models.contains( key ) || m_loader.hasModel( key ) )
       throw std::invalid_argument( "Model ID already exists: " + key );
 
     return storeModel( key, buildModelData( shape, dimensions, std::move( material ) ) );
@@ -53,8 +52,6 @@ namespace engine::tools
 
     game::Model::Data data;
     data.m_parts.emplace_back( game::Mesh::createBox( dimensions ), std::move( material ) );
-    data.m_collisionShapes.push_back(
-        game::CollisionShape{ .m_halfExtent = dimensions * 0.5F } );
     return data;
   }
 
@@ -75,7 +72,7 @@ namespace engine::tools
       if ( auto existing = found->second.lock() )
         return existing;
 
-    return storeMaterial( key, m_serializer.loadMaterial( key, *this ) );
+    return storeMaterial( key, m_loader.loadMaterial( key, *this ) );
   }
 
   auto AssetManager::createMaterial( std::string_view id, game::Material::Data data )
@@ -84,7 +81,7 @@ namespace engine::tools
     const std::string key{ id };
     const auto found = m_materials.find( key );
     if ( ( found != m_materials.end() && !found->second.expired() ) ||
-         m_serializer.hasMaterial( key ) )
+         m_loader.hasMaterial( key ) )
       throw std::invalid_argument( "Material ID already exists: " + key );
 
     return storeMaterial( key, std::move( data ) );
@@ -107,7 +104,7 @@ namespace engine::tools
       if ( auto existing = found->second.lock() )
         return existing;
 
-    return storeTexture( key, m_serializer.loadTexture( key ) );
+    return storeTexture( key, m_loader.loadTexture( key ) );
   }
 
   auto AssetManager::createTexture( std::string_view id, game::Texture::Data data )
@@ -116,7 +113,7 @@ namespace engine::tools
     const std::string key{ id };
     const auto found = m_textures.find( key );
     if ( ( found != m_textures.end() && !found->second.expired() ) ||
-         m_serializer.hasTexture( key ) )
+         m_loader.hasTexture( key ) )
       throw std::invalid_argument( "Texture ID already exists: " + key );
 
     return storeTexture( key, std::move( data ) );

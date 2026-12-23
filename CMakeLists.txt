@@ -50,7 +50,7 @@ set(SOURCES
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
   src/engine/tools/asset_manager.cpp
-  src/engine/tools/asset_serializer.cpp
+  src/engine/tools/asset_loader.cpp
   src/engine/tools/event_queue.cpp
   src/engine/tools/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -85,7 +85,7 @@ set(HEADERS
   include/engine/game/animation.h
   include/engine/game/model.h
   src/engine/tools/asset_manager.h
-  src/engine/tools/asset_serializer.h
+  src/engine/tools/asset_loader.h
   include/engine/game/collision_shape.h
   src/engine/tools/event_queue.h
   src/engine/tools/input_processor.h

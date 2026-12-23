@@ -8,7 +8,6 @@
 
 #include "engine/game/animation.h"
 #include "engine/game/bone.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
@@ -45,7 +44,6 @@ namespace engine::game
       std::vector< Part > m_parts;
       std::vector< Bone > m_bones;
       std::vector< Animation > m_animations;
-      std::vector< CollisionShape > m_collisionShapes;
     };
 
     [[nodiscard]] auto id() const -> const std::string&;

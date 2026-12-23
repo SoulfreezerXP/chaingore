@@ -7,7 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "asset_serializer.h"
+#include "asset_loader.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/material.h"
 #include "engine/game/model.h"
@@ -64,7 +64,7 @@ namespace engine::tools
     auto releaseModels() -> void;
 
     // Models live until shutdown. Materials and textures follow their owners.
-    AssetSerializer m_serializer;
+    AssetLoader m_loader;
     std::unordered_map< std::string, std::shared_ptr< const game::Model > > m_models;
     std::unordered_map< std::string, std::weak_ptr< const game::Material > > m_materials;
     std::unordered_map< std::string, std::weak_ptr< const game::Texture > > m_textures;

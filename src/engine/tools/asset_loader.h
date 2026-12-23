@@ -16,7 +16,7 @@ namespace engine::tools
 {
   class AssetManager;
 
-  class AssetSerializer
+  class AssetLoader
   {
   public:
     [[nodiscard]] auto hasModel( std::string_view id ) const -> bool;
@@ -26,19 +26,16 @@ namespace engine::tools
     [[nodiscard]] auto loadModel(
         std::string_view id, game::AssetManagerInterface& assets ) const
         -> game::Model::Data;
-    auto saveModel( const game::Model& model ) const -> void;
 
     [[nodiscard]] auto loadMaterial(
         std::string_view id, game::AssetManagerInterface& assets ) const
         -> game::Material::Data;
     [[nodiscard]] auto loadTexture( std::string_view id ) const
         -> game::Texture::Data;
-    auto saveMaterial( const game::Material& material ) const -> void;
-    auto saveTexture( const game::Texture& texture ) const -> void;
 
   private:
     friend class AssetManager;
-    explicit AssetSerializer( std::filesystem::path rootDirectory );
+    explicit AssetLoader( std::filesystem::path rootDirectory );
 
     std::filesystem::path m_rootDirectory;
   };
