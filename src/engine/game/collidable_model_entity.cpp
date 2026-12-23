@@ -6,6 +6,9 @@
 #include <utility>
 #include <vector>
 
+#include "engine/game/collision_shape.h"
+#include "engine/game/model_entity.h"
+
 namespace engine::game
 {
   CollidableModelEntity::CollidableModelEntity( std::shared_ptr< const Model > model )

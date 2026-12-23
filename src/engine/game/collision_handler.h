@@ -27,6 +27,7 @@ namespace engine::game
     // Find reachable position and queue reciprocal contacts; do not move entities.
     [[nodiscard]] static auto resolveMovement( const LevelRegistry& registry,
                                                TriggerQueue& triggers, Entity& entity,
+                                               const Collidable& source,
                                                glm::vec3 targetPosition ) -> MovementResult;
   };
 }  // namespace engine::game

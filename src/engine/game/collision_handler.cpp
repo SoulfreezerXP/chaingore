@@ -172,16 +172,16 @@ namespace engine::game
 
   auto CollisionHandler::resolveMovement( const LevelRegistry& registry,
                                            TriggerQueue& triggers, Entity& entity,
+                                           const Collidable& source,
                                            glm::vec3 targetPosition ) -> MovementResult
   {
-    const auto* source = dynamic_cast< const Collidable* >( &entity );
-    if ( !source || source->collisionShapes().empty() )
+    if ( source.collisionShapes().empty() )
       return MovementResult{ .m_position = targetPosition, .m_blocked = false };
 
     const auto displacement = targetPosition - entity.position();
 
     // Broad phase: one centred box enclosing the complete movement path.
-    const auto extent = collisionExtent( entity, *source );
+    const auto extent = collisionExtent( entity, source );
     const auto candidates = registry.query(
         entity.position() + displacement * 0.5F,
         extent * 2.0F + glm::abs( displacement ) + glm::vec3{ 2.0F * distanceTolerance } );
@@ -193,11 +193,14 @@ namespace engine::game
     for ( const auto& entry : candidates )
     {
       auto& target = *entry.m_entity;
-      const auto* obstacle = dynamic_cast< const Collidable* >( &target );
-      if ( &target == &entity || !obstacle || obstacle->collisionShapes().empty() )
+      if ( &target == &entity )
         continue;
 
-      for ( const auto& movingShape : source->collisionShapes() )
+      const auto* obstacle = dynamic_cast< const Collidable* >( &target );
+      if ( !obstacle || obstacle->collisionShapes().empty() )
+        continue;
+
+      for ( const auto& movingShape : source.collisionShapes() )
       {
         const auto box = makeBox( entity, movingShape );
         for ( const auto& fixedShape : obstacle->collisionShapes() )
@@ -214,6 +217,7 @@ namespace engine::game
     }
 
     // Only contacts actually reached on the allowed path are delivered.
+    // Deliver in contact-time order, with entity ID breaking ties.
     const auto tolerance = distanceTolerance /
         std::max( glm::length( displacement ), distanceTolerance );
     std::ranges::sort( contacts, []( const EntityContact& a, const EntityContact& b ) -> bool

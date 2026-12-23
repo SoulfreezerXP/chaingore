@@ -7,6 +7,7 @@
 
 #include "engine/game/collidable.h"
 #include "engine/game/level.h"
+#include "engine/game/trigger.h"
 
 namespace engine::game
 {
@@ -103,9 +104,12 @@ namespace engine::game
     if ( m_position == position )
       return;
 
-    if ( const auto* collidable = dynamic_cast< const Collidable* >( this );
-         m_level && collidable && !collidable->collisionShapes().empty() )
-      position = m_level->resolveMovement( *this, position );
+    if ( m_level )
+    {
+      if ( const auto* collidable = dynamic_cast< const Collidable* >( this );
+           collidable && !collidable->collisionShapes().empty() )
+        position = m_level->resolveMovement( *this, *collidable, position );
+    }
 
     if ( m_position != position )
     {

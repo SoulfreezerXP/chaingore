@@ -67,7 +67,7 @@ namespace engine::game
     auto setAngularVelocity( glm::vec3 angularVelocity ) -> void;
     auto setMass( float mass ) -> void;
 
-    // Resolve translation against the level before committing the new position.
+    // Blocking collisions limit movement and stop velocity for level-owned collidable entities.
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::vec3 rotation ) -> void;
     auto setDimensions( glm::vec3 dimensions ) -> void;
@@ -93,7 +93,7 @@ namespace engine::game
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
 
-    // Refresh the level registration after changing bounds or update policy.
+    // Refresh the level registration after changing visual bounds, collision shapes or update policy.
     // Does nothing when the entity does not belong to a level.
     auto updateLevelRegistry() -> void;
 

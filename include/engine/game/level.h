@@ -1,14 +1,17 @@
 #pragma once
 
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <unordered_set>
 #include <vector>
 
 #include "engine/game/entity.h"
+#include "engine/game/trigger.h"
 
 namespace engine::game
 {
   class Camera;
+  class Collidable;
   class LevelRegistry;
   class RenderSubmissionInterface;
   class TriggerQueue;
@@ -33,11 +36,12 @@ namespace engine::game
   private:
     friend class Entity;
 
-    // Refresh registration when an owned entity changes its bounds or policy.
+    // Refresh registration when an owned entity changes its bounds, shapes or policy.
     auto updateLevelRegistry( Entity& entity ) -> void;
 
-    // Resolve a translation and collect its contacts before changing position.
-    [[nodiscard]] auto resolveMovement( Entity& entity, glm::vec3 targetPosition ) -> glm::vec3;
+    // Resolve movement for an owned collidable entity before changing its position.
+    [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& collidable,
+                                        glm::vec3 targetPosition ) -> glm::vec3;
     // Forward explicit notifications to the level-local queue.
     auto queueTrigger( Entity& source, Entity& target, TriggerType type ) -> void;
 

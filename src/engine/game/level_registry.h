@@ -39,7 +39,7 @@ namespace engine::game
     auto add( Entity& entity ) -> void;
     // Refresh the occupied cells and update-policy membership.
     auto update( Entity& entity ) -> void;
-    // Return unique candidates from cells overlapping a centred, world-aligned box.
+    // Return unique candidates in level insertion order from overlapping grid cells.
     // Dimensions are full extents in metres. No exact intersection test is made.
     // Entities without spatial cells are not included.
     [[nodiscard]] auto query( glm::vec3 position, glm::vec3 dimensions ) const
@@ -95,7 +95,7 @@ namespace engine::game
     // Sparse cells and the registration data of each entity.
     std::map< Cell, std::vector< Entity* > > m_cells;
     std::unordered_map< Entity*, EntityRegistration > m_registrations;
-    // Global lights and non-spatial entities are independent of grid queries.
+    // Global lights and non-geometry entities remain relevant independently of grid queries.
     std::unordered_set< Entity* > m_global;
     std::unordered_set< Entity* > m_always;
     // Cell-range endpoints allow occupied geometry bounds without scanning entities.

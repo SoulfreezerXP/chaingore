@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <utility>
 
+#include "engine/game/entity.h"
+#include "engine/game/trigger.h"
+
 namespace engine::game
 {
   auto TriggerQueue::push( Entity& source, Entity& target, TriggerType type ) -> void

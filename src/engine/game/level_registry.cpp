@@ -186,6 +186,7 @@ namespace engine::game
       }
     }
 
+    // Non-geometry entities and global lights remain visible independently of cells.
     if ( range )
       m_global.erase( &entity );
     else

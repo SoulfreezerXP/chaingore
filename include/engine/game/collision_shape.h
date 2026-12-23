@@ -4,7 +4,8 @@
 
 namespace engine::game
 {
-  // Oriented box relative to the owning entity's centre.
+  // Oriented box in entity-local space, relative to the entity centre.
+  // Position is the box centre, dimensions are full extents in metres, rotation is in radians.
   struct CollisionShape
   {
     glm::vec3 m_position{ 0.0F };

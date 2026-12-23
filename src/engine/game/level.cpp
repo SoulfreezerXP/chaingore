@@ -1,11 +1,14 @@
 #include "engine/game/level.h"
 
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
-#include "engine/game/entity.h"
 #include "collision_handler.h"
+#include "engine/game/collidable.h"
+#include "engine/game/entity.h"
+#include "engine/game/trigger.h"
 #include "level_registry.h"
 #include "trigger_queue.h"
 
@@ -62,12 +65,13 @@ namespace engine::game
     m_oldStatesToSave.insert( &entity );
   }
 
-  auto Level::resolveMovement( Entity& entity, glm::vec3 targetPosition ) -> glm::vec3
+  auto Level::resolveMovement( Entity& entity, const Collidable& collidable,
+                               glm::vec3 targetPosition ) -> glm::vec3
   {
     const auto result = CollisionHandler::resolveMovement(
-        *m_levelRegistry, *m_triggerQueue, entity, targetPosition );
+        *m_levelRegistry, *m_triggerQueue, entity, collidable, targetPosition );
 
-    // First version stops at blocking contact. Gameplay can request a new velocity.
+    // A blocking contact stops the movement; gameplay controls the next velocity.
     if ( result.m_blocked )
       entity.setVelocity( glm::vec3{ 0.0F } );
 
