@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "engine/game/level.h"
+
 namespace engine::game
 {
   namespace
@@ -53,19 +55,61 @@ namespace engine::game
     return true;
   }
 
+  auto Entity::updatePolicy() const -> UpdatePolicy
+  {
+    return m_updatePolicy;
+  }
+
+  auto Entity::setUpdatePolicy( UpdatePolicy policy ) -> void
+  {
+    if ( m_updatePolicy != policy )
+    {
+      m_updatePolicy = policy;
+      updateLevelRegistry();
+    }
+  }
+
+  auto Entity::castsShadow() const -> bool
+  {
+    return m_castsShadow;
+  }
+
+  auto Entity::setCastsShadow( bool enabled ) -> void
+  {
+    m_castsShadow = enabled;
+  }
+
+  auto Entity::updateLevelRegistry() -> void
+  {
+    if ( m_level )
+      m_level->updateLevelRegistry( *this );
+  }
+
   auto Entity::setPosition( glm::vec3 position ) -> void
   {
-    m_position = position;
+    if ( m_position != position )
+    {
+      m_position = position;
+      updateLevelRegistry();
+    }
   }
 
   auto Entity::setRotation( glm::vec3 rotation ) -> void
   {
-    m_rotation = rotation;
+    if ( m_rotation != rotation )
+    {
+      m_rotation = rotation;
+      updateLevelRegistry();
+    }
   }
 
   auto Entity::setDimensions( glm::vec3 dimensions ) -> void
   {
-    m_dimensions = dimensions;
+    if ( m_dimensions != dimensions )
+    {
+      m_dimensions = dimensions;
+      updateLevelRegistry();
+    }
   }
 
   auto Entity::setVisible( bool visible ) -> void

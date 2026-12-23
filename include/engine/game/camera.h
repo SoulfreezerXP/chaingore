@@ -24,6 +24,8 @@ namespace engine::game
   class Camera : public Entity
   {
   public:
+    Camera();
+
     auto setProjection( Projection projection ) -> void;
 
     // Absolute magnification relative to the selected projection's default.

@@ -17,7 +17,11 @@ namespace engine::game
 
   auto Light::setType( LightType type ) -> void
   {
-    m_type = type;
+    if ( m_type != type )
+    {
+      m_type = type;
+      updateLevelRegistry();
+    }
   }
 
   auto Light::intensity() const -> float
@@ -76,7 +80,11 @@ namespace engine::game
     if ( !std::isfinite( radius ) || radius < 0.0F )
       throw std::invalid_argument( "Light radius must be finite and non-negative" );
 
-    m_radius = radius;
+    if ( m_radius != radius )
+    {
+      m_radius = radius;
+      updateLevelRegistry();
+    }
   }
 
   auto Light::oldState() const -> const Light*

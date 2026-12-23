@@ -30,6 +30,7 @@ set(SOURCES
   src/engine/engine.cpp
   src/engine/game/world.cpp
   src/engine/game/level.cpp
+  src/engine/game/level_registry.cpp
   src/engine/game/entity.cpp
   src/engine/renderer/renderer_interface.cpp
   src/renderer/renderer_basic.cpp
@@ -62,6 +63,7 @@ set(HEADERS
   src/engine/engine.h
   include/engine/game/world.h
   include/engine/game/level.h
+  src/engine/game/level_registry.h
   include/engine/game/entity.h
   include/engine/renderer/renderer_interface.h
   include/engine/renderer/performance_metrics.h

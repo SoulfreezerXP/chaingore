@@ -7,9 +7,18 @@
 
 namespace engine::game
 {
+  class Level;
   class RenderSubmissionInterface;
 
   using EntityId = std::uint64_t;
+
+  // Controls when update() is called, independently of visibility.
+  enum class UpdatePolicy : std::uint8_t
+  {
+    Always,  // Update regardless of the camera's view.
+    Near,    // Update within the relevant area around the view.
+    Never    // Do not call update().
+  };
 
   class Entity
   {
@@ -31,9 +40,17 @@ namespace engine::game
     [[nodiscard]] auto rotation() const -> glm::vec3;
     // Full local bounding-box extent in metres, not a scale factor.
     // Centred at position(); must enclose visible geometry, including animation
-    // snapshots and interpolated poses. World-aligned bounds account for rotation.
+    // states and interpolated poses. World-aligned bounds account for rotation.
     [[nodiscard]] auto dimensions() const -> glm::vec3;
     [[nodiscard]] auto isVisible() const -> bool;
+
+    // Controls update relevance, not rendering visibility.
+    [[nodiscard]] auto updatePolicy() const -> UpdatePolicy;
+    auto setUpdatePolicy( UpdatePolicy policy ) -> void;
+
+    // Whether the entity may contribute shadows when rendered.
+    [[nodiscard]] auto castsShadow() const -> bool;
+    auto setCastsShadow( bool enabled ) -> void;
 
     // World-space linear velocity (m/s), acceleration (m/s²),
     // angular velocity (rad/s), and mass (kg).
@@ -57,8 +74,8 @@ namespace engine::game
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;
 
-    // Snapshot stores rendering properties only, not identity or hierarchy.
-    // Returns this entity before its first snapshot.
+    // Old state stores rendering properties only, not identity or hierarchy.
+    // Returns this entity before its old state has first been saved.
     [[nodiscard]] virtual auto oldState() const -> const Entity* = 0;
     virtual auto saveOldState() -> void = 0;
 
@@ -68,13 +85,25 @@ namespace engine::game
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
 
+    // Refresh the level registration after changing bounds or update policy.
+    // Does nothing when the entity does not belong to a level.
+    auto updateLevelRegistry() -> void;
+
   private:
+    friend class Level;
+
+    // Non-owning pointer, assigned and maintained by the owning level.
+    Level* m_level{};
     const EntityId m_id;
 
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
     bool m_visible{ true };
+
+    // Update relevance and shadow contribution.
+    UpdatePolicy m_updatePolicy{ UpdatePolicy::Near };
+    bool m_castsShadow{ false };
 
     glm::vec3 m_velocity{ 0.0F };
     glm::vec3 m_acceleration{ 0.0F };

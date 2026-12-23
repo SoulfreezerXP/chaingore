@@ -30,6 +30,11 @@ namespace engine::game
     }
   }  // namespace
 
+  Camera::Camera()
+  {
+    setUpdatePolicy( UpdatePolicy::Always );
+  }
+
   auto Camera::setProjection( Projection projection ) -> void
   {
     m_projection = projection;

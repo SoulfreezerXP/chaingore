@@ -27,16 +27,17 @@ namespace engine::game
       activeLevel().saveOldStates();
   }
 
-  auto World::update( double deltaTime ) -> void
+  auto World::update( double deltaTime, const Camera* camera, float aspectRatio ) -> void
   {
     if ( m_activeLevelIndex )
-      activeLevel().update( deltaTime );
+      activeLevel().update( deltaTime, camera, aspectRatio );
   }
 
-  auto World::draw( RenderSubmissionInterface& renderer ) const -> void
+  auto World::draw( RenderSubmissionInterface& renderer, const Camera* camera,
+                    float aspectRatio ) const -> void
   {
     if ( m_activeLevelIndex )
-      activeLevel().draw( renderer );
+      activeLevel().draw( renderer, camera, aspectRatio );
   }
 
   auto World::activeLevel() -> Level&

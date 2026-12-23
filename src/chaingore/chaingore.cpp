@@ -17,6 +17,7 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
 #include "engine/game/engine_tools_interface.h"
+#include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/level.h"
@@ -49,6 +50,7 @@ namespace chaingore
     player->setWalkSpeed( 8.0F );
     player->setWalkAcceleration( 20.0F );
     player->setMass( 80.0F );
+    player->setUpdatePolicy( engine::game::UpdatePolicy::Always );
 
     // Camera tracking
     camera->follow( *player, { 20.0F, 20.0F, 20.0F } );
@@ -437,13 +439,17 @@ namespace chaingore
       m_player->setWalkDirection(
           m_camera->screenToGroundDirection( m_playerMovement ) );
 
-    m_world.update( deltaTime );
+    const auto viewport = tools.viewportDimensions();
+    const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
+    m_world.update( deltaTime, m_camera, aspectRatio );
   }
 
-  auto ChainGore::draw( const engine::game::EngineToolsInterface&, engine::game::RenderSubmissionInterface& renderer ) const
+  auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
       -> void
   {
-    m_world.draw( renderer );
+    const auto viewport = tools.viewportDimensions();
+    const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
+    m_world.draw( renderer, m_camera, aspectRatio );
   }
 
   auto ChainGore::terminate() -> void

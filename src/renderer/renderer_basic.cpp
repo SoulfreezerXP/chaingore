@@ -952,6 +952,9 @@ void main()
   {
     for ( const auto* entity : m_models )
     {
+      if ( shadowPass && !entity->castsShadow() )
+        continue;
+
       const auto matrix = modelTransform( *entity );
 
       for ( const auto& part : entity->model().data().m_parts )
