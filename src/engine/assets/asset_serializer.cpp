@@ -1,4 +1,4 @@
-#include "engine/tools/asset_serializer.h"
+#include "engine/assets/asset_serializer.h"
 
 #include <png.h>
 
@@ -33,7 +33,7 @@
 #include "engine/game/model.h"
 #include "engine/game/texture.h"
 
-namespace engine::tools
+namespace engine::assets
 {
   namespace
   {
@@ -533,9 +533,10 @@ namespace engine::tools
 
     auto materialJson( const game::Material& material ) -> Json
     {
+      const auto& data = material.data();
       Json layers = Json::array();
 
-      for ( const auto& layer : material.m_layers )
+      for ( const auto& layer : data.m_layers )
       {
         layers.push_back(
             { { "colorTexture", textureReference( layer.m_colorTexture ) },
@@ -554,16 +555,16 @@ namespace engine::tools
       return { { "version", 1 },
                { "id", material.id() },
                { "color",
-                 { material.m_color.x, material.m_color.y, material.m_color.z,
-                   material.m_color.w } },
+                 { data.m_color.x, data.m_color.y, data.m_color.z,
+                   data.m_color.w } },
                { "layers", layers },
-               { "alphaMode", static_cast< unsigned >( material.m_alphaMode ) },
-               { "alphaCutoff", material.m_alphaCutoff },
-               { "specularStrength", material.m_specularStrength },
-               { "roughness", material.m_roughness } };
+               { "alphaMode", static_cast< unsigned >( data.m_alphaMode ) },
+               { "alphaCutoff", data.m_alphaCutoff },
+               { "specularStrength", data.m_specularStrength },
+               { "roughness", data.m_roughness } };
     }
 
-    auto readPng( const Path& path, const std::string& id ) -> game::Texture
+    auto readPng( const Path& path ) -> game::Texture::Data
     {
       png_image image{};
       image.version = PNG_IMAGE_VERSION;
@@ -600,7 +601,7 @@ namespace engine::tools
 
       png_image_free( &image );
 
-      return game::Texture{ id, width, height, std::move( pixels ) };
+      return { .m_width = width, .m_height = height, .m_pixels = std::move( pixels ) };
     }
   }  // namespace
 
@@ -609,13 +610,30 @@ namespace engine::tools
   {
   }
 
+  auto AssetSerializer::hasModel( std::string_view id ) const -> bool
+  {
+    return std::filesystem::exists( m_rootDirectory / "models" / checkedId( id ) /
+                                    "model.json" );
+  }
+
+  auto AssetSerializer::hasMaterial( std::string_view id ) const -> bool
+  {
+    return std::filesystem::exists( m_rootDirectory / "materials" / checkedId( id ) /
+                                    "material.json" );
+  }
+
+  auto AssetSerializer::hasTexture( std::string_view id ) const -> bool
+  {
+    return std::filesystem::exists( m_rootDirectory / "textures" /
+                                    ( checkedId( id ) + ".png" ) );
+  }
+
   auto AssetSerializer::loadTexture( std::string_view id ) const
-      -> std::shared_ptr< const game::Texture >
+      -> game::Texture::Data
   {
     const auto key = checkedId( id );
 
-    return std::make_shared< game::Texture >(
-        readPng( m_rootDirectory / "textures" / ( key + ".png" ), key ) );
+    return readPng( m_rootDirectory / "textures" / ( key + ".png" ) );
   }
 
   auto AssetSerializer::saveTexture( const game::Texture& texture ) const -> void
@@ -626,10 +644,10 @@ namespace engine::tools
 
     if ( std::filesystem::exists( path ) )
     {
-      const auto existing = readPng( path, key );
-      if ( existing.width() != texture.width() ||
-           existing.height() != texture.height() ||
-           existing.pixels() != texture.pixels() )
+      const auto existing = readPng( path );
+      if ( existing.m_width != texture.width() ||
+           existing.m_height != texture.height() ||
+           existing.m_pixels != texture.pixels() )
       {
         throw std::runtime_error( "Texture ID conflict: " + key );
       }
@@ -654,7 +672,7 @@ namespace engine::tools
   }
 
   auto AssetSerializer::loadMaterial( std::string_view id, game::AssetManager& assets ) const
-      -> std::shared_ptr< const game::Material >
+      -> game::Material::Data
   {
     const auto key = checkedId( id );
 
@@ -662,22 +680,22 @@ namespace engine::tools
     const auto json = readJson( folder / "material.json" );
     checkManifest( json, key );
 
-    auto material = std::make_shared< game::Material >( key );
+    game::Material::Data material;
     const auto color = json.at( "color" ).get< std::array< float, 4 > >();
-    material->m_color = { color[ 0 ], color[ 1 ], color[ 2 ], color[ 3 ] };
+    material.m_color = { color[ 0 ], color[ 1 ], color[ 2 ], color[ 3 ] };
     const auto alpha = json.at( "alphaMode" ).get< unsigned >();
 
     if ( alpha > 2 )
       throw std::runtime_error( "Invalid alpha mode: " + key );
 
-    material->m_alphaMode = static_cast< game::AlphaMode >( alpha );
-    material->m_alphaCutoff = json.at( "alphaCutoff" ).get< float >();
-    material->m_specularStrength = json.at( "specularStrength" ).get< float >();
-    material->m_roughness = json.at( "roughness" ).get< float >();
+    material.m_alphaMode = static_cast< game::AlphaMode >( alpha );
+    material.m_alphaCutoff = json.at( "alphaCutoff" ).get< float >();
+    material.m_specularStrength = json.at( "specularStrength" ).get< float >();
+    material.m_roughness = json.at( "roughness" ).get< float >();
 
     for ( const auto& item : json.at( "layers" ) )
     {
-      auto& layer = material->m_layers.emplace_back();
+      auto& layer = material.m_layers.emplace_back();
       const auto loadReference =
           [ this, &assets, &item,
             &folder ]( const char* field ) -> std::shared_ptr< const game::Texture >
@@ -730,7 +748,7 @@ namespace engine::tools
         throw std::runtime_error( "Material ID conflict: " + key );
     }
 
-    for ( const auto& layer : material.m_layers )
+    for ( const auto& layer : material.data().m_layers )
     {
       for ( const auto& texture : { layer.m_colorTexture, layer.m_normalTexture,
                                     layer.m_blendMaskTexture } )
@@ -747,7 +765,8 @@ namespace engine::tools
     }
   }
 
-  auto AssetSerializer::loadModel( std::string_view id, game::AssetManager& assets ) const -> game::Model
+  auto AssetSerializer::loadModel( std::string_view id, game::AssetManager& assets ) const
+      -> game::Model::Data
   {
     const auto key = checkedId( id );
     const auto folder = m_rootDirectory / "models" / key;
@@ -792,7 +811,7 @@ namespace engine::tools
         throw std::runtime_error( "Invalid part bone index" );
       }
 
-      for ( const auto& vertex : part.mesh().m_vertices )
+      for ( const auto& vertex : part.mesh()->m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
         {
@@ -818,7 +837,7 @@ namespace engine::tools
       shape.m_rotation = { rotation[ 0 ], rotation[ 1 ], rotation[ 2 ] };
     }
 
-    return game::Model{ key, std::move( model ) };
+    return model;
   }
 
   auto AssetSerializer::saveModel( const game::Model& model ) const -> void
@@ -845,7 +864,7 @@ namespace engine::tools
     for ( const auto& part : model.data().m_parts )
     {
       const auto name = "mesh_" + std::to_string( parts.size() );
-      saveMesh( folder / "meshes" / ( name + ".bin" ), part.mesh() );
+      saveMesh( folder / "meshes" / ( name + ".bin" ), *part.mesh() );
       const auto material =
           "/materials/" + checkedId( part.material()->id() ) + "/";
       parts.push_back( { { "mesh", "meshes/" + name + ".bin" },
@@ -882,4 +901,4 @@ namespace engine::tools
                                      : Json( "animations.bin" ) },
                  { "collisionShapes", collisions } } );
   }
-}  // namespace engine::tools
+}  // namespace engine::assets

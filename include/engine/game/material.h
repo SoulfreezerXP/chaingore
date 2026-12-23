@@ -9,6 +9,8 @@
 
 namespace engine::game
 {
+  class AssetManager;
+
   class Texture;
 
   enum class AlphaMode : std::uint8_t
@@ -48,29 +50,29 @@ namespace engine::game
       float m_blendWeight{ 1.0F };
     };
 
-    explicit Material( std::string id );
-    Material( std::string id, const Material& source );
-    [[nodiscard]] auto id() const -> const std::string&;
+    struct Data
+    {
+      glm::vec4 m_color{ 1.0F };
+      std::vector< Layer > m_layers;
+      AlphaMode m_alphaMode{ AlphaMode::Opaque };
+      float m_alphaCutoff{ 0.5F };
+      float m_specularStrength{ 0.1F };
+      float m_roughness{ 0.5F };
+    };
 
-    Material( const Material& ) = default;
-    Material( Material&& ) noexcept = default;
+    [[nodiscard]] auto id() const -> const std::string&;
+    [[nodiscard]] auto data() const -> const Data&;
+
+    Material( const Material& ) = delete;
+    Material( Material&& ) = delete;
     auto operator=( const Material& ) -> Material& = delete;
     auto operator=( Material&& ) -> Material& = delete;
 
-    // Public data payload; identity is private and cannot be assigned.
-    // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-    glm::vec4 m_color{ 1.0F };
-
-    std::vector< Layer > m_layers;
-
-    AlphaMode m_alphaMode{ AlphaMode::Opaque };
-    float m_alphaCutoff{ 0.5F };
-
-    float m_specularStrength{ 0.1F };
-    float m_roughness{ 0.5F };
-    // NOLINTEND(misc-non-private-member-variables-in-classes)
-
   private:
+    friend class AssetManager;
+    Material( std::string id, Data data );
+
     std::string m_id;
+    Data m_data;
   };
 }  // namespace engine::game

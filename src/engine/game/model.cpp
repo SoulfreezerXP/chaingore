@@ -24,7 +24,7 @@ namespace engine::game
 
       for ( const auto& part : model.m_parts )
       {
-        for ( const auto& vertex : part.mesh().m_vertices )
+        for ( const auto& vertex : part.mesh()->m_vertices )
         {
           if ( first )
           {
@@ -45,7 +45,7 @@ namespace engine::game
 
   Model::Part::Part( Mesh mesh, std::shared_ptr< const Material > material,
                      std::int32_t boneIndex )
-      : m_mesh{ std::move( mesh ) },
+      : m_mesh{ std::make_shared< const Mesh >( std::move( mesh ) ) },
         m_material{ std::move( material ) },
         m_boneIndex{ boneIndex }
   {
@@ -53,7 +53,7 @@ namespace engine::game
       throw std::invalid_argument( "Model part requires a material" );
   }
 
-  auto Model::Part::mesh() const -> const Mesh&
+  auto Model::Part::mesh() const -> const std::shared_ptr< const Mesh >&
   {
     return m_mesh;
   }

@@ -14,6 +14,8 @@
 
 namespace engine::game
 {
+  class AssetManager;
+
   // Cartesian, right-handed glTF model space: +Y up, XZ ground plane, metres.
   struct Model
   {
@@ -23,13 +25,13 @@ namespace engine::game
       Part( Mesh mesh, std::shared_ptr< const Material > material,
             std::int32_t boneIndex = -1 );
 
-      [[nodiscard]] auto mesh() const -> const Mesh&;
+      [[nodiscard]] auto mesh() const -> const std::shared_ptr< const Mesh >&;
       [[nodiscard]] auto material() const
           -> const std::shared_ptr< const Material >&;
       [[nodiscard]] auto boneIndex() const -> std::int32_t;
 
     private:
-      Mesh m_mesh;
+      std::shared_ptr< const Mesh > m_mesh;
       std::shared_ptr< const Material > m_material;
       std::int32_t m_boneIndex;
     };
@@ -43,18 +45,20 @@ namespace engine::game
       std::vector< CollisionShape > m_collisionShapes;
     };
 
-    Model( std::string id, Data data );
     [[nodiscard]] auto id() const -> const std::string&;
     [[nodiscard]] auto data() const -> const Data&;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
 
-    Model( const Model& ) = default;
-    Model( Model&& ) noexcept = default;
+    Model( const Model& ) = delete;
+    Model( Model&& ) = delete;
     auto operator=( const Model& ) -> Model& = delete;
     auto operator=( Model&& ) -> Model& = delete;
 
   private:
+    friend class AssetManager;
+    Model( std::string id, Data data );
+
     std::string m_id;
     Data m_data;
     // Reference bounds in original local vertex coordinates.

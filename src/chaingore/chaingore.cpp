@@ -10,6 +10,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,8 @@ namespace chaingore
 {
   auto ChainGore::initialize( engine::game::EngineToolsInterface& tools ) -> void
   {
+    auto& assets = tools.assets();
+
     // Level
     engine::game::Level level;
 
@@ -41,7 +44,7 @@ namespace chaingore
 
     // Player: position is the centre; the feet start at ground level.
     auto player =
-        std::make_unique< Player >( tools.assets().loadModel( "player_ext" ) );
+        std::make_unique< Player >( assets.loadModel( "player_ext" ) );
     player->setPosition( { 160.0F, player->dimensions().y * 0.5F, 160.0F } );
     player->setWalkSpeed( 8.0F );
     player->setWalkAcceleration( 20.0F );
@@ -59,8 +62,8 @@ namespace chaingore
     // Terrain
     constexpr int tileCount{ 10 };
     constexpr glm::vec3 tileDimensions{ 32.0F, 0.1F, 32.0F };
-    const auto terrainMaterial = tools.assets().loadMaterial( "terrain" );
-    const auto tileModel = tools.assets().createModel(
+    const auto terrainMaterial = assets.loadMaterial( "terrain" );
+    const auto tileModel = assets.createModel(
         "terrain_tile", engine::game::ModelShape::Box, tileDimensions, terrainMaterial );
 
     // One unpainted variant and four reusable painted materials.
@@ -71,9 +74,8 @@ namespace chaingore
     for ( std::size_t i = 1; i < variants.size(); ++i )
     {
       const auto suffix = std::to_string( i );
-      auto material = std::make_shared< engine::game::Material >(
-          "terrain_variant_" + suffix, *terrainMaterial );
-      auto& soil = material->m_layers.at( 1 );
+      auto material = terrainMaterial->data();
+      auto& soil = material.m_layers.at( 1 );
 
       // Generate this variant's soil blend mask.
       constexpr std::uint32_t size{ 512 };
@@ -114,10 +116,13 @@ namespace chaingore
         }
       }
 
-      soil.m_blendMaskTexture = std::make_shared< const engine::game::Texture >(
-          "terrain_soil_mask_" + suffix, size, size, std::move( pixels ) );
+      soil.m_blendMaskTexture = assets.createTexture(
+          "terrain_soil_mask_" + suffix,
+          engine::game::Texture::Data{ .m_width = size, .m_height = size,
+                                       .m_pixels = std::move( pixels ) } );
       soil.m_blendWeight = 1.0F;
-      variants[ i ] = std::move( material );
+      variants[ i ] = assets.createMaterial( "terrain_variant_" + suffix,
+                                             std::move( material ) );
     }
 
     std::uniform_int_distribution< std::size_t > chooseVariant{
@@ -139,18 +144,18 @@ namespace chaingore
 
     // House
     const glm::vec3 houseCenter{ 169.0F, 0.0F, 160.0F };
-    const auto wallMaterial = tools.assets().loadMaterial( "wall" );
-    const auto floorMaterial = tools.assets().loadMaterial( "floor" );
-    const auto frontRoofMaterial = tools.assets().loadMaterial( "roof_front" );
-    const auto backRoofMaterial = tools.assets().loadMaterial( "roof_back" );
-    const auto chimneyMaterial = tools.assets().loadMaterial( "chimney" );
+    const auto wallMaterial = assets.loadMaterial( "wall" );
+    const auto floorMaterial = assets.loadMaterial( "floor" );
+    const auto frontRoofMaterial = assets.loadMaterial( "roof_front" );
+    const auto backRoofMaterial = assets.loadMaterial( "roof_back" );
+    const auto chimneyMaterial = assets.loadMaterial( "chimney" );
 
     constexpr float wallHeight{ 2.8F };
     constexpr float wallThickness{ 0.34F };
     constexpr float quarterTurn{ 1.57079632679F };
 
     // Floor
-    const auto floorModel = tools.assets().createModel(
+    const auto floorModel = assets.createModel(
         "house_floor", engine::game::ModelShape::Box,
         { 12.0F, 0.03F, 12.0F }, floorMaterial );
 
@@ -160,11 +165,18 @@ namespace chaingore
 
     level.add( std::move( floor ) );
 
+    const auto createWallMaterial =
+        [ &assets, &wallMaterial ]( std::string_view id, float width )
+    {
+      auto data = wallMaterial->data();
+      data.m_layers.at( 0 ).m_surfaceUvScale = { width, wallHeight };
+      return assets.createMaterial( id, std::move( data ) );
+    };
+
     // Exterior walls with a two-metre entrance on the south side.
-    auto westWallMaterial = std::make_shared< engine::game::Material >(
-        "house_wall_west_material", *wallMaterial );
-    westWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
-    const auto westWallModel = tools.assets().createModel(
+    const auto westWallMaterial =
+        createWallMaterial( "house_wall_west_material", 12.0F );
+    const auto westWallModel = assets.createModel(
         "house_wall_west", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, westWallMaterial );
 
@@ -174,10 +186,9 @@ namespace chaingore
 
     level.add( std::move( westWall ) );
 
-    auto eastWallMaterial = std::make_shared< engine::game::Material >(
-        "house_wall_east_material", *wallMaterial );
-    eastWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
-    const auto eastWallModel = tools.assets().createModel(
+    const auto eastWallMaterial =
+        createWallMaterial( "house_wall_east_material", 12.0F );
+    const auto eastWallModel = assets.createModel(
         "house_wall_east", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, eastWallMaterial );
 
@@ -187,10 +198,9 @@ namespace chaingore
 
     level.add( std::move( eastWall ) );
 
-    auto northWallMaterial = std::make_shared< engine::game::Material >(
-        "house_wall_north_material", *wallMaterial );
-    northWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 12.0F, wallHeight };
-    const auto northWallModel = tools.assets().createModel(
+    const auto northWallMaterial =
+        createWallMaterial( "house_wall_north_material", 12.0F );
+    const auto northWallModel = assets.createModel(
         "house_wall_north", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, northWallMaterial );
 
@@ -200,10 +210,9 @@ namespace chaingore
 
     level.add( std::move( northWall ) );
 
-    auto southLeftWallMaterial = std::make_shared< engine::game::Material >(
-        "house_wall_south_left_material", *wallMaterial );
-    southLeftWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 5.0F, wallHeight };
-    const auto southLeftWallModel = tools.assets().createModel(
+    const auto southLeftWallMaterial =
+        createWallMaterial( "house_wall_south_left_material", 5.0F );
+    const auto southLeftWallModel = assets.createModel(
         "house_wall_south_left", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southLeftWallMaterial );
 
@@ -213,10 +222,9 @@ namespace chaingore
 
     level.add( std::move( southLeftWall ) );
 
-    auto southRightWallMaterial = std::make_shared< engine::game::Material >(
-        "house_wall_south_right_material", *wallMaterial );
-    southRightWallMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 5.0F, wallHeight };
-    const auto southRightWallModel = tools.assets().createModel(
+    const auto southRightWallMaterial =
+        createWallMaterial( "house_wall_south_right_material", 5.0F );
+    const auto southRightWallModel = assets.createModel(
         "house_wall_south_right", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southRightWallMaterial );
 
@@ -227,10 +235,9 @@ namespace chaingore
     level.add( std::move( southRightWall ) );
 
     // Interior partitions with door openings.
-    auto leftPartitionMaterial = std::make_shared< engine::game::Material >(
-        "house_partition_left_material", *wallMaterial );
-    leftPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 4.0F, wallHeight };
-    const auto leftPartitionModel = tools.assets().createModel(
+    const auto leftPartitionMaterial =
+        createWallMaterial( "house_partition_left_material", 4.0F );
+    const auto leftPartitionModel = assets.createModel(
         "house_partition_left", engine::game::ModelShape::Box,
         { 4.0F, wallHeight, wallThickness }, leftPartitionMaterial );
 
@@ -240,10 +247,9 @@ namespace chaingore
 
     level.add( std::move( leftPartition ) );
 
-    auto rightPartitionMaterial = std::make_shared< engine::game::Material >(
-        "house_partition_right_material", *wallMaterial );
-    rightPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 6.0F, wallHeight };
-    const auto rightPartitionModel = tools.assets().createModel(
+    const auto rightPartitionMaterial =
+        createWallMaterial( "house_partition_right_material", 6.0F );
+    const auto rightPartitionModel = assets.createModel(
         "house_partition_right", engine::game::ModelShape::Box,
         { 6.0F, wallHeight, wallThickness }, rightPartitionMaterial );
 
@@ -253,10 +259,9 @@ namespace chaingore
 
     level.add( std::move( rightPartition ) );
 
-    auto frontPartitionMaterial = std::make_shared< engine::game::Material >(
-        "house_partition_front_material", *wallMaterial );
-    frontPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 2.0F, wallHeight };
-    const auto frontPartitionModel = tools.assets().createModel(
+    const auto frontPartitionMaterial =
+        createWallMaterial( "house_partition_front_material", 2.0F );
+    const auto frontPartitionModel = assets.createModel(
         "house_partition_front", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, frontPartitionMaterial );
 
@@ -266,10 +271,9 @@ namespace chaingore
 
     level.add( std::move( frontPartition ) );
 
-    auto backPartitionMaterial = std::make_shared< engine::game::Material >(
-        "house_partition_back_material", *wallMaterial );
-    backPartitionMaterial->m_layers.at( 0 ).m_surfaceUvScale = { 2.0F, wallHeight };
-    const auto backPartitionModel = tools.assets().createModel(
+    const auto backPartitionMaterial =
+        createWallMaterial( "house_partition_back_material", 2.0F );
+    const auto backPartitionModel = assets.createModel(
         "house_partition_back", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, backPartitionMaterial );
 
@@ -280,7 +284,7 @@ namespace chaingore
     level.add( std::move( backPartition ) );
 
     // Roof panels; gable infills and roof visibility are deferred.
-    const auto frontRoofModel = tools.assets().createModel(
+    const auto frontRoofModel = assets.createModel(
         "house_roof_front", engine::game::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
 
@@ -290,7 +294,7 @@ namespace chaingore
 
     level.add( std::move( frontRoof ) );
 
-    const auto backRoofModel = tools.assets().createModel(
+    const auto backRoofModel = assets.createModel(
         "house_roof_back", engine::game::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
 
@@ -301,7 +305,7 @@ namespace chaingore
     level.add( std::move( backRoof ) );
 
     // Chimney
-    const auto chimneyModel = tools.assets().createModel(
+    const auto chimneyModel = assets.createModel(
         "house_chimney", engine::game::ModelShape::Box,
         { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
 
@@ -328,37 +332,37 @@ namespace chaingore
 
     // Furniture: centre positions with the bottom on top of the floor.
     auto bed = std::make_unique< engine::game::ModelEntity >(
-        tools.assets().loadModel( "bed" ) );
+        assets.loadModel( "bed" ) );
     bed->setPosition( { 165.0F, 0.03F + bed->dimensions().y * 0.5F, 163.0F } );
 
     level.add( std::move( bed ) );
 
     auto cabinet = std::make_unique< engine::game::ModelEntity >(
-        tools.assets().loadModel( "cabinet" ) );
+        assets.loadModel( "cabinet" ) );
     cabinet->setPosition( { 173.0F, 0.03F + cabinet->dimensions().y * 0.5F, 164.0F } );
 
     level.add( std::move( cabinet ) );
 
     auto couch = std::make_unique< engine::game::ModelEntity >(
-        tools.assets().loadModel( "couch" ) );
+        assets.loadModel( "couch" ) );
     couch->setPosition( { 173.0F, 0.03F + couch->dimensions().y * 0.5F, 157.0F } );
 
     level.add( std::move( couch ) );
 
     auto table = std::make_unique< engine::game::ModelEntity >(
-        tools.assets().loadModel( "table" ) );
+        assets.loadModel( "table" ) );
     table->setPosition( { 165.0F, 0.03F + table->dimensions().y * 0.5F, 157.0F } );
 
     level.add( std::move( table ) );
 
     auto stool = std::make_unique< engine::game::ModelEntity >(
-        tools.assets().loadModel( "stool" ) );
+        assets.loadModel( "stool" ) );
     stool->setPosition( { 166.0F, 0.03F + stool->dimensions().y * 0.5F, 157.5F } );
 
     level.add( std::move( stool ) );
 
     // Trees: centre positions with the bottom at ground level.
-    const auto treeModel = tools.assets().loadModel( "tree" );
+    const auto treeModel = assets.loadModel( "tree" );
 
     auto tree1 = std::make_unique< engine::game::ModelEntity >( treeModel );
     tree1->setPosition( { 159.0F, tree1->dimensions().y * 0.5F, 149.0F } );

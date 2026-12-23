@@ -9,18 +9,16 @@
 
 namespace engine::game
 {
-  Texture::Texture( std::string id, std::uint32_t width, std::uint32_t height,
-                    std::vector< std::uint8_t > pixels )
-      : m_id{ std::move( id ) },
-        m_width{ width },
-        m_height{ height },
-        m_pixels{ std::move( pixels ) }
+  Texture::Texture( std::string id, Data data )
+      : m_id{ std::move( id ) }, m_data{ std::move( data ) }
   {
     constexpr std::size_t bytesPerPixel{ 4 };
-    const auto pixelCount = static_cast< std::uint64_t >( width ) * height;
+    const auto pixelCount = static_cast< std::uint64_t >( m_data.m_width ) *
+                            m_data.m_height;
+    const auto size = m_data.m_pixels.size();
 
-    if ( width == 0 || height == 0 || m_pixels.size() % bytesPerPixel != 0 ||
-         m_pixels.size() / bytesPerPixel != pixelCount )
+    if ( pixelCount == 0 || size % bytesPerPixel != 0 ||
+         size / bytesPerPixel != pixelCount )
     {
       throw std::invalid_argument(
           "Invalid RGBA8 texture dimensions or pixel data" );
@@ -34,16 +32,16 @@ namespace engine::game
 
   auto Texture::width() const -> std::uint32_t
   {
-    return m_width;
+    return m_data.m_width;
   }
 
   auto Texture::height() const -> std::uint32_t
   {
-    return m_height;
+    return m_data.m_height;
   }
 
   auto Texture::pixels() const -> const std::vector< std::uint8_t >&
   {
-    return m_pixels;
+    return m_data.m_pixels;
   }
 }  // namespace engine::game

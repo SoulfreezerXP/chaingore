@@ -50,8 +50,7 @@ set(SOURCES
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
-  src/engine/tools/asset_serializer.cpp
-  src/engine/tools/model_creator.cpp
+  src/engine/assets/asset_serializer.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -85,9 +84,8 @@ set(HEADERS
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
-  src/engine/tools/asset_serializer.h
+  src/engine/assets/asset_serializer.h
   include/engine/game/collision_shape.h
-  src/engine/tools/model_creator.h
   src/engine/event_queue.h
   src/engine/input_processor.h
   include/engine/game/game_interface.h

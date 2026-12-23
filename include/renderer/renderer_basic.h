@@ -6,11 +6,13 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <cstddef>
+#include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-#include "engine/game/mesh.h"
+#include "engine/game/material.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 
@@ -18,7 +20,7 @@ namespace engine::game
 {
   class Entity;
   class Texture;
-  struct Material;
+  struct Mesh;
   class Camera;
   class Box;
   class Light;
@@ -83,6 +85,8 @@ namespace renderer
 
     auto initialize() -> void;
     auto release() noexcept -> void;
+    static auto releaseMesh( const MeshBuffers& mesh ) noexcept -> void;
+    auto releaseExpiredResources() -> void;
     auto prepareProgram( std::size_t layers, std::size_t lights,
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
@@ -93,10 +97,13 @@ namespace renderer
     auto drawScene( const engine::game::Camera& camera, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
     static auto bindAttributes() -> void;
-    auto meshBuffers( const engine::game::Mesh& mesh ) -> const MeshBuffers&;
-    auto bindTexture( const engine::game::Texture* texture, GLuint unit, bool repeat ) -> void;
-    auto drawMesh( const engine::game::Mesh& mesh, const glm::mat4& matrix,
-                   const engine::game::Material& material, bool shadowPass = false ) -> void;
+    auto meshBuffers( const std::shared_ptr< const engine::game::Mesh >& mesh )
+        -> const MeshBuffers&;
+    auto bindTexture( const std::shared_ptr< const engine::game::Texture >& texture,
+                      GLuint unit, bool repeat ) -> void;
+    auto drawMesh( const std::shared_ptr< const engine::game::Mesh >& mesh,
+                   const glm::mat4& matrix, const engine::game::Material::Data& material,
+                   bool shadowPass = false ) -> void;
     auto drawBoxes() -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
@@ -117,7 +124,7 @@ namespace renderer
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
 
-    engine::game::Mesh m_boxMesh;
+    std::shared_ptr< const engine::game::Mesh > m_boxMesh;
     glm::mat4 m_viewProjection{ 1.0F };
 
     std::vector< const engine::game::Camera* > m_cameras;
@@ -132,8 +139,11 @@ namespace renderer
     std::vector< const engine::game::Entity* > m_entities;
 
     std::unordered_map< std::string, GLint > m_uniforms;
-    std::unordered_map< const engine::game::Mesh*, MeshBuffers > m_meshes;
-    std::unordered_map< const engine::game::Texture*, GLuint > m_textures;
+    // Ownership identity survives address reuse without keeping the CPU data alive.
+    std::map< std::weak_ptr< const engine::game::Mesh >, MeshBuffers,
+              std::owner_less<> > m_meshes;
+    std::map< std::weak_ptr< const engine::game::Texture >, GLuint,
+              std::owner_less<> > m_textures;
 
     engine::renderer::PerformanceMetrics m_metrics;
   };

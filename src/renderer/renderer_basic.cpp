@@ -10,6 +10,8 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <map>
+#include <memory>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
@@ -165,7 +167,8 @@ namespace renderer
     bindAttributes();
     glBindVertexArray( 0 );
 
-    m_boxMesh = engine::game::Mesh::createBox( glm::vec3{ 1.0F } );
+    m_boxMesh = std::make_shared< const engine::game::Mesh >(
+        engine::game::Mesh::createBox( glm::vec3{ 1.0F } ) );
   }
 
 
@@ -419,6 +422,34 @@ void main()
     m_shadowSlots = shadowMaps;
   }
 
+  auto RendererBasic::releaseMesh( const MeshBuffers& mesh ) noexcept -> void
+  {
+    glDeleteVertexArrays( 1, &mesh.m_vao );
+    glDeleteBuffers( 1, &mesh.m_vertices );
+    glDeleteBuffers( 1, &mesh.m_indices );
+  }
+
+  auto RendererBasic::releaseExpiredResources() -> void
+  {
+    std::erase_if( m_meshes, []( const auto& entry )
+    {
+      if ( !entry.first.expired() )
+        return false;
+
+      releaseMesh( entry.second );
+      return true;
+    } );
+
+    std::erase_if( m_textures, []( const auto& entry )
+    {
+      if ( !entry.first.expired() )
+        return false;
+
+      glDeleteTextures( 1, &entry.second );
+      return true;
+    } );
+  }
+
   auto RendererBasic::release() noexcept -> void
   {
     if ( m_context <= 0 )
@@ -428,12 +459,7 @@ void main()
          EMSCRIPTEN_RESULT_SUCCESS )
     {
       for ( const auto& entry : m_meshes )
-      {
-        const auto& mesh = entry.second;
-        glDeleteVertexArrays( 1, &mesh.m_vao );
-        glDeleteBuffers( 1, &mesh.m_vertices );
-        glDeleteBuffers( 1, &mesh.m_indices );
-      }
+        releaseMesh( entry.second );
 
       for ( const auto& entry : m_textures )
         glDeleteTextures( 1, &entry.second );
@@ -484,9 +510,10 @@ void main()
                            std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_color ) ) );
   }
 
-  auto RendererBasic::meshBuffers( const engine::game::Mesh& mesh ) -> const MeshBuffers&
+  auto RendererBasic::meshBuffers(
+      const std::shared_ptr< const engine::game::Mesh >& mesh ) -> const MeshBuffers&
   {
-    auto [ entry, inserted ] = m_meshes.try_emplace( &mesh );
+    auto [ entry, inserted ] = m_meshes.try_emplace( mesh );
     auto& buffers = entry->second;
 
     if ( inserted )
@@ -498,23 +525,23 @@ void main()
       glBindVertexArray( buffers.m_vao );
       glBindBuffer( GL_ARRAY_BUFFER, buffers.m_vertices );
       glBufferData( GL_ARRAY_BUFFER,
-                    static_cast< GLsizeiptr >( mesh.m_vertices.size() * sizeof( engine::game::Vertex ) ),
-                    mesh.m_vertices.data(), GL_STATIC_DRAW );
+                    static_cast< GLsizeiptr >( mesh->m_vertices.size() * sizeof( engine::game::Vertex ) ),
+                    mesh->m_vertices.data(), GL_STATIC_DRAW );
 
       glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, buffers.m_indices );
       glBufferData( GL_ELEMENT_ARRAY_BUFFER,
-                    static_cast< GLsizeiptr >( mesh.m_indices.size() * sizeof( GLuint ) ),
-                    mesh.m_indices.data(), GL_STATIC_DRAW );
+                    static_cast< GLsizeiptr >( mesh->m_indices.size() * sizeof( GLuint ) ),
+                    mesh->m_indices.data(), GL_STATIC_DRAW );
 
       bindAttributes();
-      buffers.m_count = static_cast< GLsizei >( mesh.m_indices.size() );
+      buffers.m_count = static_cast< GLsizei >( mesh->m_indices.size() );
 
-      if ( !mesh.m_vertices.empty() )
+      if ( !mesh->m_vertices.empty() )
       {
-        buffers.m_lower = mesh.m_vertices.front().m_position;
+        buffers.m_lower = mesh->m_vertices.front().m_position;
         buffers.m_upper = buffers.m_lower;
 
-        for ( const auto& vertex : mesh.m_vertices )
+        for ( const auto& vertex : mesh->m_vertices )
         {
           buffers.m_lower = glm::min( buffers.m_lower, vertex.m_position );
           buffers.m_upper = glm::max( buffers.m_upper, vertex.m_position );
@@ -525,8 +552,9 @@ void main()
     return buffers;
   }
 
-  auto RendererBasic::bindTexture( const engine::game::Texture* texture, GLuint unit,
-                                   bool repeat ) -> void
+  auto RendererBasic::bindTexture(
+      const std::shared_ptr< const engine::game::Texture >& texture, GLuint unit,
+      bool repeat ) -> void
   {
     glActiveTexture( GL_TEXTURE0 + unit );
 
@@ -579,8 +607,10 @@ void main()
     return false;
   }
 
-  auto RendererBasic::drawMesh( const engine::game::Mesh& mesh, const glm::mat4& matrix,
-                                const engine::game::Material& material, bool shadowPass ) -> void
+  auto RendererBasic::drawMesh(
+      const std::shared_ptr< const engine::game::Mesh >& mesh,
+      const glm::mat4& matrix, const engine::game::Material::Data& material,
+      bool shadowPass ) -> void
   {
     const auto mvp = m_viewProjection * matrix;
 
@@ -614,9 +644,9 @@ void main()
       const auto unit = static_cast< GLuint >( i ) * texturesPerLayer;
       const bool repeat = layer.m_surfaceWrap == engine::game::TextureWrap::Repeat;
 
-      bindTexture( layer.m_colorTexture.get(), unit, repeat );
-      bindTexture( layer.m_normalTexture.get(), unit + 1U, repeat );
-      bindTexture( layer.m_blendMaskTexture.get(), unit + 2U,
+      bindTexture( layer.m_colorTexture, unit, repeat );
+      bindTexture( layer.m_normalTexture, unit + 1U, repeat );
+      bindTexture( layer.m_blendMaskTexture, unit + 2U,
                    layer.m_blendMaskWrap == engine::game::TextureWrap::Repeat );
 
       glUniform2fv( uniform( layerUniform( "uSurfaceScale", i ).c_str() ), 1,
@@ -644,7 +674,7 @@ void main()
 
   auto RendererBasic::drawBoxes() -> void
   {
-    engine::game::Material material{ "basic_debug" };
+    engine::game::Material::Data material;
 
     for ( const auto* box : m_boxes )
     {
@@ -675,6 +705,7 @@ void main()
     m_rectangles.clear();
     m_texts.clear();
     m_entities.clear();
+    releaseExpiredResources();
   }
 
   auto RendererBasic::endTick() -> void
@@ -932,12 +963,12 @@ void main()
         // Translucent surfaces and diagnostic boxes do not cast solid shadows.
         if ( shadowPass )
         {
-          if ( material->m_alphaMode == engine::game::AlphaMode::Blend ||
+          if ( material->data().m_alphaMode == engine::game::AlphaMode::Blend ||
                !intersectsClip( meshBuffers( part.mesh() ), m_viewProjection * matrix ) )
             continue;
         }
 
-        drawMesh( part.mesh(), matrix, *material, shadowPass );
+        drawMesh( part.mesh(), matrix, material->data(), shadowPass );
       }
     }
   }
@@ -952,7 +983,7 @@ void main()
       {
         const auto* material = entity->materialOverride() ?
             entity->materialOverride() : part.material().get();
-        layers = std::max( layers, material->m_layers.size() );
+        layers = std::max( layers, material->data().m_layers.size() );
       }
 
     glm::vec3 ambient{ 0.0F };
@@ -977,7 +1008,7 @@ void main()
         const auto matrix = modelTransform( *entity );
 
         for ( const auto& part : entity->model().data().m_parts )
-          for ( const auto& vertex : part.mesh().m_vertices )
+          for ( const auto& vertex : part.mesh()->m_vertices )
           {
             const glm::vec3 p{ matrix * glm::vec4{ vertex.m_position, 1.0F } };
             lower = glm::min( lower, p );
