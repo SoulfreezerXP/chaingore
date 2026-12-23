@@ -71,9 +71,7 @@ namespace engine::game
     const auto result = CollisionHandler::resolveMovement(
         *m_levelRegistry, *m_triggerQueue, entity, collidable, targetPosition );
 
-    // A blocking contact stops the movement; gameplay controls the next velocity.
-    if ( result.m_blocked )
-      entity.setVelocity( glm::vec3{ 0.0F } );
+    entity.setVelocity( result.m_velocity );
 
     return result.m_position;
   }

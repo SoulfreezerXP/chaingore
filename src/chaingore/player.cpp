@@ -91,7 +91,7 @@ namespace chaingore
 
     // TODO: Add gravity and grounded jumping.
     // Exact integration for constant acceleration over this fixed tick.
-    // Resolve movement after setting velocity so a blocking contact can stop it.
+    // Resolve movement after setting velocity so collisions can constrain it.
     setVelocity( currentVelocity + currentAcceleration * dt );
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );

@@ -9,11 +9,11 @@ namespace engine::game
   class LevelRegistry;
   class TriggerQueue;
 
-  // Allowed world position and whether a contact stopped the movement.
+  // Allowed world position and velocity after sliding along blocking contacts.
   struct MovementResult
   {
     glm::vec3 m_position;
-    bool m_blocked;
+    glm::vec3 m_velocity;
   };
 
   // Continuous translation of oriented collision boxes at fixed orientation.
@@ -24,7 +24,7 @@ namespace engine::game
     [[nodiscard]] static auto collisionExtent( const Entity& entity,
                                                 const Collidable& collidable ) -> glm::vec3;
 
-    // Find reachable position and queue reciprocal contacts; do not move entities.
+    // Resolve translation and sliding, queue reciprocal contacts; do not move entities.
     [[nodiscard]] static auto resolveMovement( const LevelRegistry& registry,
                                                TriggerQueue& triggers, Entity& entity,
                                                const Collidable& source,

@@ -26,6 +26,7 @@ namespace engine::game
   {
     constexpr float distanceTolerance{ 1.0e-4F };
     constexpr float axisTolerance{ 1.0e-6F };
+    constexpr int maxSweeps{ 4 };
 
     struct CollisionBox
     {
@@ -38,12 +39,13 @@ namespace engine::game
     {
       float m_fraction;
       bool m_blocks;
+      glm::vec3 m_normal;
     };
 
     struct EntityContact
     {
       Entity* m_target;
-      float m_fraction;
+      BoxContact m_contact;
     };
 
     auto rotationMatrix( glm::vec3 rotation ) -> glm::mat4
@@ -96,6 +98,7 @@ namespace engine::game
       auto last = std::numeric_limits< float >::infinity();
       auto minimumDepth = std::numeric_limits< float >::infinity();
       glm::vec3 nearestNormal{ 0.0F };
+      glm::vec3 entryNormal{ 0.0F };
       bool initiallyTouching{ true };
       bool tangentAxis{ false };
       bool leavingInitialSurface{ false };
@@ -136,7 +139,13 @@ namespace engine::game
 
         const auto t0 = ( -radius - center ) / travel;
         const auto t1 = ( radius - center ) / travel;
-        first = std::max( first, std::min( t0, t1 ) );
+        const auto entry = std::min( t0, t1 );
+        if ( entry > first )
+        {
+          first = entry;
+          // The last separating axis to overlap determines the contact normal.
+          entryNormal = travel > 0.0F ? -axis : axis;
+        }
         last = std::min( last, std::max( t0, t1 ) );
         if ( first > last )
           return std::nullopt;
@@ -153,7 +162,13 @@ namespace engine::game
               : last > first );
 
       return BoxContact{ .m_fraction = initiallyTouching ? 0.0F : std::clamp( first, 0.0F, 1.0F ),
-                         .m_blocks = blocks };
+                         .m_blocks = blocks,
+                         .m_normal = initiallyTouching ? nearestNormal : entryNormal };
+    }
+
+    auto removeInwardComponent( glm::vec3 vector, glm::vec3 normal ) -> glm::vec3
+    {
+      return vector - normal * std::min( glm::dot( vector, normal ), 0.0F );
     }
   }  // namespace
 
@@ -175,67 +190,89 @@ namespace engine::game
                                            const Collidable& source,
                                            glm::vec3 targetPosition ) -> MovementResult
   {
+    auto position = entity.position();
+    auto velocity = entity.velocity();
+    auto remaining = targetPosition - position;
     if ( source.collisionShapes().empty() )
-      return MovementResult{ .m_position = targetPosition, .m_blocked = false };
+      return MovementResult{ .m_position = targetPosition, .m_velocity = velocity };
 
-    const auto displacement = targetPosition - entity.position();
-
-    // Broad phase: one centred box enclosing the complete movement path.
     const auto extent = collisionExtent( entity, source );
-    const auto candidates = registry.query(
-        entity.position() + displacement * 0.5F,
-        extent * 2.0F + glm::abs( displacement ) + glm::vec3{ 2.0F * distanceTolerance } );
 
-    // Narrow phase: continuous oriented-box sweep against each candidate.
-    float limit{ 1.0F };
-    bool blocked{ false };
-    std::vector< EntityContact > contacts;
-    for ( const auto& entry : candidates )
+    // Each sweep covers the entire remaining path. After a blocking contact,
+    // sweep the tangential remainder again to catch further walls and corners.
+    for ( int pass = 0; pass < maxSweeps; ++pass )
     {
-      auto& target = *entry.m_entity;
-      if ( &target == &entity )
-        continue;
+      if ( remaining == glm::vec3{ 0.0F } )
+        break;
 
-      const auto* obstacle = dynamic_cast< const Collidable* >( &target );
-      if ( !obstacle || obstacle->collisionShapes().empty() )
-        continue;
+      const auto candidates = registry.query(
+          position + remaining * 0.5F,
+          extent * 2.0F + glm::abs( remaining ) + glm::vec3{ 2.0F * distanceTolerance } );
 
-      for ( const auto& movingShape : source.collisionShapes() )
+      float limit{ 1.0F };
+      bool blocked{ false };
+      std::vector< EntityContact > contacts;
+      for ( const auto& entry : candidates )
       {
-        const auto box = makeBox( entity, movingShape );
-        for ( const auto& fixedShape : obstacle->collisionShapes() )
-          if ( const auto hit = sweep( box, makeBox( target, fixedShape ), displacement ) )
-          {
-            contacts.push_back( EntityContact{ .m_target = &target, .m_fraction = hit->m_fraction } );
-            if ( hit->m_blocks )
+        auto& target = *entry.m_entity;
+        if ( &target == &entity )
+          continue;
+
+        const auto* obstacle = dynamic_cast< const Collidable* >( &target );
+        if ( !obstacle || obstacle->collisionShapes().empty() )
+          continue;
+
+        for ( const auto& movingShape : source.collisionShapes() )
+        {
+          auto box = makeBox( entity, movingShape );
+          box.m_center += position - entity.position();
+          for ( const auto& fixedShape : obstacle->collisionShapes() )
+            if ( const auto hit = sweep( box, makeBox( target, fixedShape ), remaining ) )
             {
-              blocked = true;
-              limit = std::min( limit, hit->m_fraction );
+              contacts.push_back( EntityContact{ .m_target = &target, .m_contact = *hit } );
+              if ( hit->m_blocks )
+              {
+                blocked = true;
+                limit = std::min( limit, hit->m_fraction );
+              }
             }
-          }
+        }
       }
-    }
 
-    // Only contacts actually reached on the allowed path are delivered.
-    // Deliver in contact-time order, with entity ID breaking ties.
-    const auto tolerance = distanceTolerance /
-        std::max( glm::length( displacement ), distanceTolerance );
-    std::ranges::sort( contacts, []( const EntityContact& a, const EntityContact& b ) -> bool
-    {
-      if ( a.m_fraction != b.m_fraction )
-        return a.m_fraction < b.m_fraction;
-      return a.m_target->id() < b.m_target->id();
-    } );
-
-    for ( const auto& contact : contacts )
-      if ( contact.m_fraction <= limit + tolerance )
+      // Deliver reached contacts in contact-time order, with entity ID breaking ties.
+      const auto tolerance = distanceTolerance /
+          std::max( glm::length( remaining ), distanceTolerance );
+      std::ranges::sort( contacts, []( const EntityContact& a, const EntityContact& b ) -> bool
       {
+        if ( a.m_contact.m_fraction != b.m_contact.m_fraction )
+          return a.m_contact.m_fraction < b.m_contact.m_fraction;
+        return a.m_target->id() < b.m_target->id();
+      } );
+
+      position += remaining * limit;
+      remaining *= 1.0F - limit;
+
+      for ( const auto& contact : contacts )
+      {
+        if ( contact.m_contact.m_fraction > limit + tolerance )
+          break;
+
         triggers.push( entity, *contact.m_target, TriggerType::Contact );
         triggers.push( *contact.m_target, entity, TriggerType::Contact );
+
+        // Remove only the inward component at the first blocking contact(s).
+        if ( contact.m_contact.m_blocks && contact.m_contact.m_fraction == limit )
+        {
+          remaining = removeInwardComponent( remaining, contact.m_contact.m_normal );
+          velocity = removeInwardComponent( velocity, contact.m_contact.m_normal );
+        }
       }
 
-    return MovementResult{
-        .m_position = limit == 1.0F ? targetPosition : entity.position() + displacement * limit,
-        .m_blocked = blocked };
+      if ( !blocked )
+        break;
+    }
+
+    // Never apply an unchecked remainder if the sweep budget is exhausted.
+    return MovementResult{ .m_position = position, .m_velocity = velocity };
   }
 }  // namespace engine::game

@@ -67,7 +67,7 @@ namespace engine::game
     auto setAngularVelocity( glm::vec3 angularVelocity ) -> void;
     auto setMass( float mass ) -> void;
 
-    // Blocking collisions limit movement and stop velocity for level-owned collidable entities.
+    // Blocking collisions constrain movement and velocity for level-owned collidable entities.
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::vec3 rotation ) -> void;
     auto setDimensions( glm::vec3 dimensions ) -> void;
