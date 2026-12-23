@@ -431,7 +431,7 @@ void main()
 
   auto RendererBasic::releaseExpiredResources() -> void
   {
-    std::erase_if( m_meshes, []( const auto& entry )
+    std::erase_if( m_meshes, []( const auto& entry ) -> bool
     {
       if ( !entry.first.expired() )
         return false;
@@ -440,7 +440,7 @@ void main()
       return true;
     } );
 
-    std::erase_if( m_textures, []( const auto& entry )
+    std::erase_if( m_textures, []( const auto& entry ) -> bool
     {
       if ( !entry.first.expired() )
         return false;

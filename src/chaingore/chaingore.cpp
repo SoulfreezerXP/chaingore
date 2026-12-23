@@ -167,6 +167,7 @@ namespace chaingore
 
     const auto createWallMaterial =
         [ &assets, &wallMaterial ]( std::string_view id, float width )
+        -> std::shared_ptr< const engine::game::Material >
     {
       auto data = wallMaterial->data();
       data.m_layers.at( 0 ).m_surfaceUvScale = { width, wallHeight };
