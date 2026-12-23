@@ -2,6 +2,7 @@
 
 #include <glm/ext/matrix_float4x4.hpp>
 
+#include "engine/camera.h"
 #include "engine/renderer_basic.h"
 
 namespace engine

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 
 #include "engine/renderer.h"
@@ -39,7 +40,7 @@ namespace engine
 
   auto Light::setOpeningAngle( float angle ) -> void
   {
-    if ( !std::isfinite( angle ) || angle < 0.0F || angle > 3.141592654F )
+    if ( !std::isfinite( angle ) || angle < 0.0F || angle > std::numbers::pi_v< float > )
       throw std::invalid_argument( "Light opening angle must be between zero and pi" );
 
     m_openingAngle = angle;

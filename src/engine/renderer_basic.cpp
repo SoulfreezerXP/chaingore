@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "engine/box.h"
@@ -317,9 +318,9 @@ float visibility(int index, vec3 n, vec3 l)
     for ( std::size_t i = 0; i < layers; ++i )
     {
       const auto n = std::to_string( i );
-      fragment += "uniform sampler2D uColorMap" + n + ", uNormalMap" + n + ", uMaskMap" + n + ";\n";
-      fragment += "uniform vec2 uSurfaceScale" + n + ", uMaskScale" + n + ";\n";
-      fragment += "uniform float uWeight" + n + ", uNormalScale" + n + ";\n";
+      fragment.append( "uniform sampler2D uColorMap" ).append( n ).append( ", uNormalMap" ).append( n ).append( ", uMaskMap" ).append( n ).append( ";\n" );
+      fragment.append( "uniform vec2 uSurfaceScale" ).append( n ).append( ", uMaskScale" ).append( n ).append( ";\n" );
+      fragment.append( "uniform float uWeight" ).append( n ).append( ", uNormalScale" ).append( n ).append( ";\n" );
       fragment += "uniform bool uHasNormal" + n + ";\n";
     }
 
@@ -336,10 +337,10 @@ void main()
       const auto k = std::to_string( i );
       fragment += "  if (uLayerCount > " + k + ") {\n";
       fragment += "    vec2 uv = texcoord * uSurfaceScale" + k + ";\n";
-      fragment += "    float w = clamp(texture(uMaskMap" + k + ", texcoord * uMaskScale" + k + ").r * uWeight" + k + ", 0.0, 1.0);\n";
+      fragment.append( "    float w = clamp(texture(uMaskMap" ).append( k ).append( ", texcoord * uMaskScale" ).append( k ).append( ").r * uWeight" ).append( k ).append( ", 0.0, 1.0);\n" );
       fragment += "    surface = mix(surface, texture(uColorMap" + k + ", uv), w);\n";
       fragment += "    if (!uShadowPass && !uScreen) {\n";
-      fragment += "      vec3 layerNormal = uHasNormal" + k + " ? mappedNormal(geometric, uv, texture(uNormalMap" + k + ", uv).rgb, uNormalScale" + k + ") : geometric;\n";
+      fragment.append( "      vec3 layerNormal = uHasNormal" ).append( k ).append( " ? mappedNormal(geometric, uv, texture(uNormalMap" ).append( k ).append( ", uv).rgb, uNormalScale" ).append( k ).append( ") : geometric;\n" );
       fragment += "      n = safeNormal(mix(n, layerNormal, w), geometric);\n";
       fragment += "    }\n  }\n";
     }
@@ -864,7 +865,7 @@ void main()
     GLint maxLayers{};
     glGetIntegerv( GL_MAX_ARRAY_TEXTURE_LAYERS, &maxLayers );
 
-    if ( maxLayers < 0 || count > static_cast< std::size_t >( maxLayers ) )
+    if ( maxLayers < 0 || std::cmp_greater( count, maxLayers ) )
       throw std::runtime_error( "Basic renderer: shadow map array exceeds hardware limit" );
 
     glDeleteTextures( 1, &m_shadowTexture );
@@ -970,7 +971,7 @@ void main()
     glm::vec3 lower{ std::numeric_limits< float >::max() };
     glm::vec3 upper{ std::numeric_limits< float >::lowest() };
     bool boundsReady = false;
-    const auto worldBounds = [ & ]()
+    const auto worldBounds = [ & ]() -> void
     {
       if ( boundsReady )
         return;
