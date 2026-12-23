@@ -914,7 +914,7 @@ void main()
   auto RendererBasic::modelTransform( const engine::game::ModelEntity& entity ) const -> glm::mat4
   {
     // Centre the original mesh before applying the (possibly interpolated) pose.
-    return glm::translate( entityTransform( entity ), -entity.model().m_localCenter );
+    return glm::translate( entityTransform( entity ), -entity.model().localCenter() );
   }
 
   auto RendererBasic::drawModels( bool shadowPass ) -> void
@@ -923,7 +923,7 @@ void main()
     {
       const auto matrix = modelTransform( *entity );
 
-      for ( const auto& part : entity->model().m_parts )
+      for ( const auto& part : entity->model().data().m_parts )
       {
         const auto* material = entity->materialOverride() ?
             entity->materialOverride() : part.material().get();
@@ -948,7 +948,7 @@ void main()
     std::size_t layers = 1;
 
     for ( const auto* entity : m_models )
-      for ( const auto& part : entity->model().m_parts )
+      for ( const auto& part : entity->model().data().m_parts )
       {
         const auto* material = entity->materialOverride() ?
             entity->materialOverride() : part.material().get();
@@ -976,7 +976,7 @@ void main()
       {
         const auto matrix = modelTransform( *entity );
 
-        for ( const auto& part : entity->model().m_parts )
+        for ( const auto& part : entity->model().data().m_parts )
           for ( const auto& vertex : part.mesh().m_vertices )
           {
             const glm::vec3 p{ matrix * glm::vec4{ vertex.m_position, 1.0F } };

@@ -12,7 +12,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   enum class Projection : std::uint8_t
   {
@@ -46,7 +46,7 @@ namespace engine::game
     [[nodiscard]] auto oldState() const -> const Camera* override;
     auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmission& renderer ) const -> void override;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     auto updateDebugBox() -> void;

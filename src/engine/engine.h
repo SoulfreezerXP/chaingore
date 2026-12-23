@@ -2,22 +2,16 @@
 
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
-#include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <string_view>
-#include <vector>
 
 #include "engine/event_queue.h"
-#include "engine/game/game_context.h"
-#include "engine/game/model.h"
-#include "engine/game/model_shape.h"
+#include "engine/game/asset_manager.h"
+#include "engine/game/engine_tools_interface.h"
 #include "engine/input_processor.h"
-#include "engine/model_loader.h"
 
 namespace engine::game
 {
   class GameInterface;
-  struct Material;
 }
 
 namespace engine::renderer
@@ -32,7 +26,7 @@ namespace engine::platform
 
 namespace engine
 {
-  class Engine final : public game::GameContext
+  class Engine final : public game::EngineToolsInterface
   {
   public:
     explicit Engine( std::filesystem::path assetRoot );
@@ -41,18 +35,12 @@ namespace engine
     // Logical viewport size; zero if the drawing area is unavailable.
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
 
-    auto loadMaterial( std::string_view id )
-        -> std::shared_ptr< const game::Material > override;
-    auto loadModel( std::string_view id ) -> std::shared_ptr< const game::Model > override;
-    auto createModel( std::string_view id, game::ModelShape shape,
-                      glm::vec3 dimensions,
-                      std::shared_ptr< const game::Material > material )
-        -> std::shared_ptr< const game::Model > override;
+    [[nodiscard]] auto assets() -> game::AssetManager& override;
 
     // A null renderer permits simulation-only execution.
     auto run( std::unique_ptr< game::GameInterface > game,
               std::unique_ptr< renderer::RendererInterface > renderer ) -> void;
-    auto terminate() -> void override;
+    auto requestExit() -> void override;
     auto setPaused( bool paused ) -> void;
 
   private:
@@ -61,8 +49,7 @@ namespace engine
     auto loop() -> bool;
     auto shutdown() -> void;
 
-    ModelLoader m_modelLoader;
-    std::vector< std::shared_ptr< const game::Model > > m_models;
+    game::AssetManager m_assets;
 
     std::unique_ptr< game::GameInterface > m_game;
     std::unique_ptr< renderer::RendererInterface > m_renderer;

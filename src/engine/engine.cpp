@@ -2,20 +2,14 @@
 
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
-#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <stdexcept>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include "engine/event_queue.h"
+#include "engine/game/asset_manager.h"
 #include "engine/game/event.h"
-#include "engine/game/model_shape.h"
 #include "engine/game/game_interface.h"
-#include "engine/game/material.h"
-#include "engine/game/model.h"
-#include "engine/model_creator.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/platform/platform.h"
 #include "engine/renderer/renderer_interface.h"
@@ -23,7 +17,7 @@
 namespace engine
 {
   Engine::Engine( std::filesystem::path assetRoot )
-      : m_modelLoader{ std::move( assetRoot ) }
+      : m_assets{ std::move( assetRoot ) }
   {
   }
 
@@ -34,39 +28,9 @@ namespace engine
     return platform::Platform::viewportDimensions();
   }
 
-  auto Engine::loadMaterial( std::string_view id )
-      -> std::shared_ptr< const game::Material >
+  auto Engine::assets() -> game::AssetManager&
   {
-    return m_modelLoader.loadMaterial( id );
-  }
-
-  auto Engine::loadModel( std::string_view id ) -> std::shared_ptr< const game::Model >
-  {
-    for ( const auto& existing : m_models )
-      if ( existing->id() == id )
-        return existing;
-
-    auto model = std::make_shared< const game::Model >( m_modelLoader.load( id ) );
-    m_models.push_back( model );
-
-    return model;
-  }
-
-  auto Engine::createModel( std::string_view id, game::ModelShape shape,
-                            glm::vec3 dimensions,
-                            std::shared_ptr< const game::Material > material )
-      -> std::shared_ptr< const game::Model >
-  {
-    for ( const auto& existing : m_models )
-      if ( existing->id() == id )
-        throw std::invalid_argument( "Model ID already exists" );
-
-    auto model = std::make_shared< const game::Model >(
-        ModelCreator::create( std::string{ id }, shape, dimensions,
-                              std::move( material ) ) );
-    m_models.push_back( model );
-
-    return model;
+    return m_assets;
   }
 
   auto Engine::run( std::unique_ptr< game::GameInterface > game,
@@ -112,7 +76,7 @@ namespace engine
     platform::Platform::run( *this, m_inputQueue );
   }
 
-  auto Engine::terminate() -> void
+  auto Engine::requestExit() -> void
   {
     m_terminationRequested = true;
   }
@@ -224,7 +188,7 @@ namespace engine
       m_game.reset();
     }
 
-    m_models.clear();
+    m_assets.releaseModels();
 
     platform::Platform::terminate();
   }

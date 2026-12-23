@@ -3,11 +3,11 @@
 #include <queue>
 
 #include "engine/game/event.h"
-#include "engine/game/event_reader.h"
+#include "engine/game/event_reader_interface.h"
 
 namespace engine
 {
-  class EventQueue : public game::EventReader
+  class EventQueue : public game::EventReaderInterface
   {
   public:
     auto push( game::Event event ) -> void;

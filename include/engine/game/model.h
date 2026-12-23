@@ -23,7 +23,6 @@ namespace engine::game
       Part( Mesh mesh, std::shared_ptr< const Material > material,
             std::int32_t boneIndex = -1 );
 
-      [[nodiscard]] auto mesh() -> Mesh&;
       [[nodiscard]] auto mesh() const -> const Mesh&;
       [[nodiscard]] auto material() const
           -> const std::shared_ptr< const Material >&;
@@ -35,31 +34,31 @@ namespace engine::game
       std::int32_t m_boneIndex;
     };
 
-    explicit Model( std::string id );
+    // Mutable during assembly. A completed model exposes only a const view.
+    struct Data
+    {
+      std::vector< Part > m_parts;
+      std::vector< Bone > m_bones;
+      std::vector< Animation > m_animations;
+      std::vector< CollisionShape > m_collisionShapes;
+    };
+
+    Model( std::string id, Data data );
     [[nodiscard]] auto id() const -> const std::string&;
-    // Full reference extent derived from mesh vertices; no separate stored dimensions.
+    [[nodiscard]] auto data() const -> const Data&;
+    [[nodiscard]] auto localCenter() const -> glm::vec3;
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
-    // Calculate once after all reference meshes have been loaded or created.
-    auto updateLocalCenter() -> void;
 
     Model( const Model& ) = default;
     Model( Model&& ) noexcept = default;
     auto operator=( const Model& ) -> Model& = delete;
     auto operator=( Model&& ) -> Model& = delete;
 
-    // Public data payload; identity is private and cannot be assigned.
-    // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-    // Centre of the reference bounding box in the original local vertex coordinates.
-    // The renderer subtracts it before rotation and placement, so Entity::position()
-    // places the box centre in the world. Zero for already centred models.
-    glm::vec3 m_localCenter{ 0.0F };
-    std::vector< Part > m_parts;
-    std::vector< Bone > m_bones;
-    std::vector< Animation > m_animations;
-    std::vector< CollisionShape > m_collisionShapes;
-    // NOLINTEND(misc-non-private-member-variables-in-classes)
-
   private:
     std::string m_id;
+    Data m_data;
+    // Reference bounds in original local vertex coordinates.
+    glm::vec3 m_localCenter{ 0.0F };
+    glm::vec3 m_naturalDimensions{ 0.0F };
   };
 }  // namespace engine::game

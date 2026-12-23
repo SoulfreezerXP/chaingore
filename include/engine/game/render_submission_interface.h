@@ -15,10 +15,10 @@ namespace engine::game
   // Game code submits entities; renderer lifecycle remains engine-controlled.
   // Submitted entities are non-null and remain alive until the next beginTick().
   // Rendering reads the current and previous state without changing either.
-  class RenderSubmission
+  class RenderSubmissionInterface
   {
   public:
-    virtual ~RenderSubmission() = default;
+    virtual ~RenderSubmissionInterface() = default;
 
     virtual auto pushCamera( const Camera* entity ) -> void = 0;
     virtual auto pushBox( const Box* entity ) -> void = 0;

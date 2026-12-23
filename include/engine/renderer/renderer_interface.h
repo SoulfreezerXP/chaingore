@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::renderer
 {
@@ -20,7 +20,7 @@ namespace engine::renderer
   // while respecting transparent order.
   // TODO: Cache GPU resources, avoid redundant uploads and release unused
   // resources safely.
-  class RendererInterface : public game::RenderSubmission
+  class RendererInterface : public game::RenderSubmissionInterface
   {
   public:
     ~RendererInterface() override;

@@ -3,7 +3,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -37,7 +37,7 @@ namespace engine::game
   {
   }
 
-  auto Box::draw( RenderSubmission& renderer ) const -> void
+  auto Box::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushBox( this );
   }

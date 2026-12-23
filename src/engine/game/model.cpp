@@ -15,7 +15,7 @@ namespace engine::game
 {
   namespace
   {
-    auto localBounds( const Model& model )
+    auto localBounds( const Model::Data& model )
         -> std::pair< glm::vec3, glm::vec3 >
     {
       glm::vec3 minimum{ 0.0F };
@@ -53,11 +53,6 @@ namespace engine::game
       throw std::invalid_argument( "Model part requires a material" );
   }
 
-  auto Model::Part::mesh() -> Mesh&
-  {
-    return m_mesh;
-  }
-
   auto Model::Part::mesh() const -> const Mesh&
   {
     return m_mesh;
@@ -73,8 +68,22 @@ namespace engine::game
     return m_boneIndex;
   }
 
-  Model::Model( std::string id ) : m_id{ std::move( id ) }
+  Model::Model( std::string id, Data data )
+      : m_id{ std::move( id ) }, m_data{ std::move( data ) }
   {
+    const auto [minimum, maximum] = localBounds( m_data );
+    m_localCenter = ( minimum + maximum ) * 0.5F;
+    m_naturalDimensions = maximum - minimum;
+  }
+
+  auto Model::data() const -> const Data&
+  {
+    return m_data;
+  }
+
+  auto Model::localCenter() const -> glm::vec3
+  {
+    return m_localCenter;
   }
 
   auto Model::id() const -> const std::string&
@@ -84,15 +93,6 @@ namespace engine::game
 
   auto Model::naturalDimensions() const -> glm::vec3
   {
-    const auto [minimum, maximum] = localBounds( *this );
-
-    return maximum - minimum;
-  }
-
-  auto Model::updateLocalCenter() -> void
-  {
-    const auto [minimum, maximum] = localBounds( *this );
-
-    m_localCenter = ( minimum + maximum ) * 0.5F;
+    return m_naturalDimensions;
   }
 }  // namespace engine::game

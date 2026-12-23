@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -25,7 +25,7 @@ namespace engine::game
   {
   }
 
-  auto ParticleBatch::draw( RenderSubmission& renderer ) const -> void
+  auto ParticleBatch::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushParticles( this );
   }

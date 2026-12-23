@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -27,7 +27,7 @@ namespace engine::game
     // blending belong to the renderer.
   }
 
-  auto Decal::draw( RenderSubmission& renderer ) const -> void
+  auto Decal::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushDecal( this );
   }

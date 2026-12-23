@@ -14,7 +14,7 @@
 #include <stdexcept>
 
 #include "engine/game/entity.h"
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -194,7 +194,7 @@ namespace engine::game
     m_debugBox.setColor( glm::vec3{ 1.0F } );
   }
 
-  auto Camera::draw( RenderSubmission& renderer ) const -> void
+  auto Camera::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushBox( &m_debugBox );
     renderer.pushCamera( this );

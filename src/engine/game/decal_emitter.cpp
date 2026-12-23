@@ -24,7 +24,7 @@ namespace engine::game
     // TODO: Emit and age decals at fixed ticks, with bounded lifetime/storage.
   }
 
-  auto DecalEmitter::draw( RenderSubmission& ) const -> void
+  auto DecalEmitter::draw( RenderSubmissionInterface& ) const -> void
   {
     // TODO: Submit owned live decals for batched rendering.
   }

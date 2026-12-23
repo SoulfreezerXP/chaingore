@@ -8,7 +8,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   // Screen-space position (X/Y, normalized viewport coordinates). Z is unused.
   class Text : public Entity
@@ -26,7 +26,7 @@ namespace engine::game
     [[nodiscard]] auto oldState() const -> const Text* override;
     auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmission& renderer ) const -> void override;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     std::unique_ptr< Text > m_oldState;

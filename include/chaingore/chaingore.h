@@ -19,13 +19,13 @@ namespace chaingore
   class ChainGore final : public engine::game::GameInterface
   {
   public:
-    auto initialize( engine::game::GameContext& engine ) -> void override;
+    auto initialize( engine::game::EngineToolsInterface& tools ) -> void override;
     auto saveOldStates() -> void override;
-    auto update( engine::game::GameContext& engine, double deltaTime,
-                 engine::game::EventReader& eventQueue )
+    auto update( engine::game::EngineToolsInterface& tools, double deltaTime,
+                 engine::game::EventReaderInterface& eventQueue )
         -> void override;
-    auto draw( const engine::game::GameContext& engine,
-               engine::game::RenderSubmission& renderer ) const -> void override;
+    auto draw( const engine::game::EngineToolsInterface& tools,
+               engine::game::RenderSubmissionInterface& renderer ) const -> void override;
     auto terminate() -> void override;
 
   private:

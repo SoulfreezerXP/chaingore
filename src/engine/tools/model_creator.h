@@ -12,7 +12,7 @@ namespace engine::game
   struct Material;
 }
 
-namespace engine
+namespace engine::tools
 {
   class ModelCreator
   {
@@ -22,4 +22,4 @@ namespace engine
         std::string id, game::ModelShape shape, glm::vec3 dimensions,
         std::shared_ptr< const game::Material > material ) -> game::Model;
   };
-}  // namespace engine
+}  // namespace engine::tools

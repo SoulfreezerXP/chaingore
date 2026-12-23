@@ -28,7 +28,7 @@ namespace engine::game
       entity->update( deltaTime );
   }
 
-  auto Level::draw( RenderSubmission& renderer ) const -> void
+  auto Level::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     for ( const auto& entity : m_entities )
       if ( entity->isVisible() )

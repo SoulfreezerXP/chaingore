@@ -5,7 +5,7 @@
 #include <utility>
 
 #include "engine/game/model.h"
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -59,7 +59,7 @@ namespace engine::game
     // shared Model data stays immutable.
   }
 
-  auto ModelEntity::draw( RenderSubmission& renderer ) const -> void
+  auto ModelEntity::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushModel( this );
   }

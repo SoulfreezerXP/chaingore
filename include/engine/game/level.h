@@ -7,7 +7,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   class Level
   {
@@ -15,7 +15,7 @@ namespace engine::game
     auto add( std::unique_ptr< Entity > entity ) -> void;
     auto saveOldStates() -> void;
     auto update( double deltaTime ) -> void;
-    auto draw( RenderSubmission& renderer ) const -> void;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void;
 
   private:
     std::vector< std::unique_ptr< Entity > > m_entities;

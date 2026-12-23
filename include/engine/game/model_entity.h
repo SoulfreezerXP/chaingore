@@ -8,7 +8,7 @@ namespace engine::game
 {
   struct Material;
   struct Model;
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   class ModelEntity : public Entity
   {
@@ -28,7 +28,7 @@ namespace engine::game
     [[nodiscard]] auto oldState() const -> const ModelEntity* override;
     auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmission& renderer ) const -> void override;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     std::unique_ptr< ModelEntity > m_oldState;

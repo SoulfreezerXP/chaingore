@@ -33,7 +33,7 @@ namespace engine::game
       activeLevel().update( deltaTime );
   }
 
-  auto World::draw( RenderSubmission& renderer ) const -> void
+  auto World::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     if ( m_activeLevelIndex )
       activeLevel().draw( renderer );

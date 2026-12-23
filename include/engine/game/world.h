@@ -8,7 +8,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   class World
   {
@@ -19,7 +19,7 @@ namespace engine::game
     [[nodiscard]] auto activeLevel() const -> const Level&;
     auto saveOldStates() -> void;
     auto update( double deltaTime ) -> void;
-    auto draw( RenderSubmission& renderer ) const -> void;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void;
 
   private:
     std::vector< Level > m_levels;

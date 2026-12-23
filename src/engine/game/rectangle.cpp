@@ -3,7 +3,7 @@
 #include <glm/ext/vector_float4.hpp>
 #include <memory>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -37,7 +37,7 @@ namespace engine::game
   {
   }
 
-  auto Rectangle::draw( RenderSubmission& renderer ) const -> void
+  auto Rectangle::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushRectangle( this );
   }

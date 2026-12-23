@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -61,7 +61,7 @@ namespace engine::game
   {
   }
 
-  auto Text::draw( RenderSubmission& renderer ) const -> void
+  auto Text::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushText( this );
   }

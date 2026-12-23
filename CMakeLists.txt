@@ -27,6 +27,7 @@ execute_process(
 
 set(SOURCES
   src/main.cpp
+  src/engine/game/asset_manager.cpp
   src/engine/engine.cpp
   src/engine/game/world.cpp
   src/engine/game/level.cpp
@@ -49,8 +50,8 @@ set(SOURCES
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
-  src/engine/model_loader.cpp
-  src/engine/model_creator.cpp
+  src/engine/tools/asset_serializer.cpp
+  src/engine/tools/model_creator.cpp
   src/engine/event_queue.cpp
   src/engine/input_processor.cpp
   src/engine/platform/platform_web.cpp
@@ -58,7 +59,8 @@ set(SOURCES
   src/chaingore/player.cpp
 )
 set(HEADERS
-  include/engine/engine.h
+  include/engine/game/asset_manager.h
+  src/engine/engine.h
   include/engine/game/world.h
   include/engine/game/level.h
   include/engine/game/entity.h
@@ -83,24 +85,24 @@ set(HEADERS
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
-  include/engine/model_loader.h
+  src/engine/tools/asset_serializer.h
   include/engine/game/collision_shape.h
-  include/engine/model_creator.h
-  include/engine/event_queue.h
-  include/engine/input_processor.h
+  src/engine/tools/model_creator.h
+  src/engine/event_queue.h
+  src/engine/input_processor.h
   include/engine/game/game_interface.h
-  include/engine/game/game_context.h
+  include/engine/game/engine_tools_interface.h
   include/engine/game/event.h
-  include/engine/game/event_reader.h
+  include/engine/game/event_reader_interface.h
   include/engine/game/model_shape.h
-  include/engine/game/render_submission.h
-  include/engine/platform/platform.h
+  include/engine/game/render_submission_interface.h
+  src/engine/platform/platform.h
   include/chaingore/chaingore.h
   include/chaingore/player.h
 )
 
 add_executable(chaingore ${SOURCES} ${HEADERS})
-target_include_directories(chaingore PRIVATE include)
+target_include_directories(chaingore PRIVATE include src)
 target_link_libraries(chaingore PRIVATE glm::glm nlohmann_json::nlohmann_json)
 set_target_properties(chaingore PROPERTIES OUTPUT_NAME index SUFFIX ".html")
 target_compile_options(chaingore PRIVATE

@@ -25,7 +25,7 @@ namespace engine::game
     // to avoid allocating a new object for every short-lived particle.
   }
 
-  auto ParticleEmitter::draw( RenderSubmission& ) const -> void
+  auto ParticleEmitter::draw( RenderSubmissionInterface& ) const -> void
   {
     // TODO: Submit live particle batches with previous/current tick states for
     // instancing.

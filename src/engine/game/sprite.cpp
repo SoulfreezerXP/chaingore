@@ -4,7 +4,7 @@
 #include <memory>
 #include <utility>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 #include "engine/game/texture.h"
 
 namespace engine::game
@@ -50,7 +50,7 @@ namespace engine::game
   {
   }
 
-  auto Sprite::draw( RenderSubmission& renderer ) const -> void
+  auto Sprite::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushSprite( this );
   }

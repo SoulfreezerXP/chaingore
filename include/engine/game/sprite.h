@@ -7,7 +7,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
   class Texture;
 
   // Screen-space position (X/Y, normalized viewport coordinates).
@@ -24,7 +24,7 @@ namespace engine::game
     [[nodiscard]] auto oldState() const -> const Sprite* override;
     auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmission& renderer ) const -> void override;
+    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     std::unique_ptr< Sprite > m_oldState;

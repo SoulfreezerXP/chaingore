@@ -6,7 +6,7 @@
 #include <numbers>
 #include <stdexcept>
 
-#include "engine/game/render_submission.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace engine::game
 {
@@ -118,7 +118,7 @@ namespace engine::game
     m_debugBox.setColor( m_color );
   }
 
-  auto Light::draw( RenderSubmission& renderer ) const -> void
+  auto Light::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushLight( this );
 

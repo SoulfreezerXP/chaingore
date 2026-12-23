@@ -1,4 +1,4 @@
-#include "engine/model_loader.h"
+#include "engine/tools/asset_serializer.h"
 
 #include <png.h>
 
@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "engine/game/animation.h"
+#include "engine/game/asset_manager.h"
 #include "engine/game/bone.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
@@ -32,7 +33,7 @@
 #include "engine/game/model.h"
 #include "engine/game/texture.h"
 
-namespace engine
+namespace engine::tools
 {
   namespace
   {
@@ -603,27 +604,21 @@ namespace engine
     }
   }  // namespace
 
-  ModelLoader::ModelLoader( std::filesystem::path rootDirectory )
+  AssetSerializer::AssetSerializer( std::filesystem::path rootDirectory )
       : m_rootDirectory{ std::move( rootDirectory ) }
   {
   }
 
-  auto ModelLoader::loadTexture( std::string_view id )
+  auto AssetSerializer::loadTexture( std::string_view id ) const
       -> std::shared_ptr< const game::Texture >
   {
     const auto key = checkedId( id );
 
-    if ( auto texture = m_textures[ key ].lock() )
-      return texture;
-
-    auto texture = std::make_shared< game::Texture >(
+    return std::make_shared< game::Texture >(
         readPng( m_rootDirectory / "textures" / ( key + ".png" ), key ) );
-    m_textures[ key ] = texture;
-
-    return texture;
   }
 
-  auto ModelLoader::saveTexture( const game::Texture& texture ) const -> void
+  auto AssetSerializer::saveTexture( const game::Texture& texture ) const -> void
   {
     const auto key = checkedId( texture.id() );
     const auto folder = m_rootDirectory / "textures";
@@ -658,13 +653,10 @@ namespace engine
       throw std::runtime_error( "Cannot write PNG: " + name );
   }
 
-  auto ModelLoader::loadMaterial( std::string_view id )
+  auto AssetSerializer::loadMaterial( std::string_view id, game::AssetManager& assets ) const
       -> std::shared_ptr< const game::Material >
   {
     const auto key = checkedId( id );
-
-    if ( auto material = m_materials[ key ].lock() )
-      return material;
 
     const auto folder = m_rootDirectory / "materials" / key;
     const auto json = readJson( folder / "material.json" );
@@ -687,12 +679,12 @@ namespace engine
     {
       auto& layer = material->m_layers.emplace_back();
       const auto loadReference =
-          [ this, &item,
+          [ this, &assets, &item,
             &folder ]( const char* field ) -> std::shared_ptr< const game::Texture >
       {
         const auto& reference = item.at( field );
         return reference.is_null() ? nullptr
-                                   : loadTexture( sharedTextureId(
+                                   : assets.loadTexture( sharedTextureId(
                                          m_rootDirectory, folder,
                                          reference.get< std::string >() ) );
       };
@@ -708,12 +700,10 @@ namespace engine
       layer.m_blendWeight = item.at( "blendWeight" ).get< float >();
     }
 
-    m_materials[ key ] = material;
-
     return material;
   }
 
-  auto ModelLoader::saveMaterial( const game::Material& material ) const -> void
+  auto AssetSerializer::saveMaterial( const game::Material& material ) const -> void
   {
     const auto key = checkedId( material.id() );
     const auto folder = m_rootDirectory / "materials" / key;
@@ -757,14 +747,14 @@ namespace engine
     }
   }
 
-  auto ModelLoader::load( std::string_view id ) -> game::Model
+  auto AssetSerializer::loadModel( std::string_view id, game::AssetManager& assets ) const -> game::Model
   {
     const auto key = checkedId( id );
     const auto folder = m_rootDirectory / "models" / key;
     const auto json = readJson( folder / "model.json" );
     checkManifest( json, key );
 
-    game::Model model{ key };
+    game::Model::Data model;
 
     if ( !json.at( "bones" ).is_null() )
     {
@@ -787,7 +777,7 @@ namespace engine
 
       auto mesh = loadMesh( resolveReference(
           m_rootDirectory, folder, item.at( "mesh" ).get< std::string >() ) );
-      auto material = loadMaterial(
+      auto material = assets.loadMaterial(
           sharedMaterialId( m_rootDirectory, folder,
                             item.at( "material" ).get< std::string >() ) );
       const auto boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
@@ -828,12 +818,10 @@ namespace engine
       shape.m_rotation = { rotation[ 0 ], rotation[ 1 ], rotation[ 2 ] };
     }
 
-    model.updateLocalCenter();
-
-    return model;
+    return game::Model{ key, std::move( model ) };
   }
 
-  auto ModelLoader::save( const game::Model& model ) const -> void
+  auto AssetSerializer::saveModel( const game::Model& model ) const -> void
   {
     const auto key = checkedId( model.id() );
     const auto folder = m_rootDirectory / "models" / key;
@@ -844,7 +832,7 @@ namespace engine
     Json parts = Json::array();
     Json collisions = Json::array();
 
-    for ( const auto& part : model.m_parts )
+    for ( const auto& part : model.data().m_parts )
     {
       if ( !part.material() )
         throw std::runtime_error( "Model part requires a material: " + key );
@@ -854,7 +842,7 @@ namespace engine
 
     std::filesystem::create_directories( folder / "meshes" );
 
-    for ( const auto& part : model.m_parts )
+    for ( const auto& part : model.data().m_parts )
     {
       const auto name = "mesh_" + std::to_string( parts.size() );
       saveMesh( folder / "meshes" / ( name + ".bin" ), part.mesh() );
@@ -865,12 +853,12 @@ namespace engine
                          { "boneIndex", part.boneIndex() } } );
     }
 
-    if ( !model.m_bones.empty() )
-      saveBones( folder / "bones.bin", model.m_bones );
-    if ( !model.m_animations.empty() )
-      saveAnimations( folder / "animations.bin", model.m_animations );
+    if ( !model.data().m_bones.empty() )
+      saveBones( folder / "bones.bin", model.data().m_bones );
+    if ( !model.data().m_animations.empty() )
+      saveAnimations( folder / "animations.bin", model.data().m_animations );
 
-    for ( const auto& shape : model.m_collisionShapes )
+    for ( const auto& shape : model.data().m_collisionShapes )
     {
       collisions.push_back(
           { { "offset",
@@ -887,11 +875,11 @@ namespace engine
                { { "version", 1 },
                  { "id", key },
                  { "parts", parts },
-                 { "bones", model.m_bones.empty() ? Json( nullptr )
+                 { "bones", model.data().m_bones.empty() ? Json( nullptr )
                                                   : Json( "bones.bin" ) },
-                 { "animations", model.m_animations.empty()
+                 { "animations", model.data().m_animations.empty()
                                      ? Json( nullptr )
                                      : Json( "animations.bin" ) },
                  { "collisionShapes", collisions } } );
   }
-}  // namespace engine
+}  // namespace engine::tools

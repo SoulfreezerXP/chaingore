@@ -7,7 +7,7 @@
 
 namespace engine::game
 {
-  class RenderSubmission;
+  class RenderSubmissionInterface;
 
   using EntityId = std::uint64_t;
 
@@ -63,7 +63,7 @@ namespace engine::game
     virtual auto saveOldState() -> void = 0;
 
     virtual auto update( double deltaTime ) -> void = 0;
-    virtual auto draw( RenderSubmission& renderer ) const -> void = 0;
+    virtual auto draw( RenderSubmissionInterface& renderer ) const -> void = 0;
 
   protected:
     [[nodiscard]] auto parent() const -> const Entity*;
