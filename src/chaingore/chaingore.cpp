@@ -25,6 +25,7 @@
 #include "engine/game/level.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
+#include "engine/game/model.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/render_submission_interface.h"
@@ -349,67 +350,105 @@ namespace chaingore
 
     level.add( std::move( light ) );
 
-    // Furniture: centre positions with the bottom on top of the floor.
-    auto bed = std::make_unique< engine::game::ModelEntity >(
+    // Furniture: independent coarse collision boxes from the earlier scene.
+    // Both the visual model and the collision box stand on the floor.
+    auto bed = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "bed" ) );
     bed->setPosition( { 165.0F, 0.03F + bed->dimensions().y * 0.5F, 163.0F } );
 
+    bed->setCollisionShapes( { engine::game::CollisionShape{
+        .m_position = { 0.0F, ( 1.385F - bed->dimensions().y ) * 0.5F, 0.0F },
+        .m_dimensions = { 2.40F, 1.385F, 1.33F } } } );
+
     level.add( std::move( bed ) );
 
-    auto cabinet = std::make_unique< engine::game::ModelEntity >(
+    auto cabinet = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "cabinet" ) );
     cabinet->setPosition( { 173.0F, 0.03F + cabinet->dimensions().y * 0.5F, 164.0F } );
 
+    cabinet->setCollisionShapes( { engine::game::CollisionShape{
+        .m_position = { 0.0F, ( 2.015F - cabinet->dimensions().y ) * 0.5F, 0.0F },
+        .m_dimensions = { 0.99F, 2.015F, 0.884F } } } );
+
     level.add( std::move( cabinet ) );
 
-    auto couch = std::make_unique< engine::game::ModelEntity >(
+    auto couch = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "couch" ) );
     couch->setPosition( { 173.0F, 0.03F + couch->dimensions().y * 0.5F, 157.0F } );
 
+    couch->setCollisionShapes( { engine::game::CollisionShape{
+        .m_position = { 0.0F, ( 1.24F - couch->dimensions().y ) * 0.5F, 0.0F },
+        .m_dimensions = { 2.22F, 1.24F, 1.00F } } } );
+
     level.add( std::move( couch ) );
 
-    auto table = std::make_unique< engine::game::ModelEntity >(
+    auto table = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "table" ) );
     table->setPosition( { 165.0F, 0.03F + table->dimensions().y * 0.5F, 157.0F } );
 
+    table->setCollisionShapes( { engine::game::CollisionShape{
+        .m_position = { 0.0F, ( 0.785F - table->dimensions().y ) * 0.5F, 0.0F },
+        .m_dimensions = { 1.04F, 0.785F, 0.74F } } } );
+
     level.add( std::move( table ) );
 
-    auto stool = std::make_unique< engine::game::ModelEntity >(
+    auto stool = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "stool" ) );
     stool->setPosition( { 166.0F, 0.03F + stool->dimensions().y * 0.5F, 157.5F } );
+
+    stool->setCollisionShapes( { engine::game::CollisionShape{
+        .m_position = { 0.0F, ( 0.70F - stool->dimensions().y ) * 0.5F, 0.0F },
+        .m_dimensions = { 0.80F, 0.70F, 0.70F } } } );
 
     level.add( std::move( stool ) );
 
     // Trees: centre positions with the bottom at ground level.
     const auto treeModel = assets.loadModel( "tree" );
+    // Only the trunk blocks movement, starting at ground level.
+    const std::vector< engine::game::CollisionShape > treeShapes{
+        engine::game::CollisionShape{
+            .m_position = { 0.0F, ( 2.60F - treeModel->naturalDimensions().y ) * 0.5F, 0.0F },
+            .m_dimensions = { 0.52F, 2.60F, 0.52F } } };
 
-    auto tree1 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree1 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree1->setPosition( { 159.0F, tree1->dimensions().y * 0.5F, 149.0F } );
+
+    tree1->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree1 ) );
 
-    auto tree2 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree2 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree2->setPosition( { 157.0F, tree2->dimensions().y * 0.5F, 171.0F } );
+
+    tree2->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree2 ) );
 
-    auto tree3 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree3 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree3->setPosition( { 168.0F, tree3->dimensions().y * 0.5F, 175.0F } );
+
+    tree3->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree3 ) );
 
-    auto tree4 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree4 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree4->setPosition( { 180.0F, tree4->dimensions().y * 0.5F, 168.0F } );
+
+    tree4->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree4 ) );
 
-    auto tree5 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree5 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree5->setPosition( { 179.0F, tree5->dimensions().y * 0.5F, 149.0F } );
+
+    tree5->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree5 ) );
 
-    auto tree6 = std::make_unique< engine::game::ModelEntity >( treeModel );
+    auto tree6 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree6->setPosition( { 149.0F, tree6->dimensions().y * 0.5F, 160.0F } );
+
+    tree6->setCollisionShapes( treeShapes );
 
     level.add( std::move( tree6 ) );
 
