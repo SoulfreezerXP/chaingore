@@ -49,11 +49,10 @@ set(SOURCES
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
-  src/engine/tools/engine_tools.cpp
   src/engine/tools/asset_manager.cpp
   src/engine/tools/asset_serializer.cpp
-  src/engine/event_queue.cpp
-  src/engine/input_processor.cpp
+  src/engine/tools/event_queue.cpp
+  src/engine/tools/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/chaingore/chaingore.cpp
   src/chaingore/player.cpp
@@ -85,12 +84,11 @@ set(HEADERS
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
-  src/engine/tools/engine_tools.h
   src/engine/tools/asset_manager.h
   src/engine/tools/asset_serializer.h
   include/engine/game/collision_shape.h
-  src/engine/event_queue.h
-  src/engine/input_processor.h
+  src/engine/tools/event_queue.h
+  src/engine/tools/input_processor.h
   include/engine/game/game_interface.h
   include/engine/game/engine_tools_interface.h
   include/engine/game/event.h

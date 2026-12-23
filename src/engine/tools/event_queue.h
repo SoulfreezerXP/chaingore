@@ -5,7 +5,7 @@
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
 
-namespace engine
+namespace engine::tools
 {
   class EventQueue : public game::EventReaderInterface
   {
@@ -19,4 +19,4 @@ namespace engine
     std::queue< game::Event > m_current;
     std::queue< game::Event > m_pending;
   };
-}  // namespace engine
+}  // namespace engine::tools

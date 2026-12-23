@@ -10,7 +10,7 @@
 
 #include "../engine.h"
 #include "engine/game/event.h"
-#include "../input_processor.h"
+#include "../tools/input_processor.h"
 #include "platform.h"
 
 namespace engine::platform
@@ -46,7 +46,7 @@ namespace engine::platform
         {
           if ( !event->repeat )
           {
-            static_cast< InputQueue* >( data )->push(
+            static_cast< tools::InputQueue* >( data )->push(
                 { .m_key = key,
                   .m_action = eventType == EMSCRIPTEN_EVENT_KEYDOWN
                                   ? game::KeyAction::Pressed
@@ -70,7 +70,7 @@ namespace engine::platform
 
     auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
     {
-      static_cast< InputQueue* >( data )->push( { .m_key = game::Key::ReleaseAll } );
+      static_cast< tools::InputQueue* >( data )->push( { .m_key = game::Key::ReleaseAll } );
 
       return false;
     }
@@ -100,7 +100,7 @@ namespace engine::platform
     return static_cast< Engine* >( data )->loop();
   }
 
-  auto Platform::run( Engine& engine, InputQueue& inputQueue ) -> void
+  auto Platform::run( Engine& engine, tools::InputQueue& inputQueue ) -> void
   {
     emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW,
                                      &inputQueue, false, onKey );

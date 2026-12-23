@@ -5,7 +5,7 @@
 
 #include "engine/game/event.h"
 
-namespace engine
+namespace engine::tools
 {
   class EventQueue;
 
@@ -20,4 +20,4 @@ namespace engine
     std::map< game::Key, game::KeyAction > m_realKeyStates;
     std::map< game::Key, game::KeyAction > m_virtualKeyStates;
   };
-}  // namespace engine
+}  // namespace engine::tools

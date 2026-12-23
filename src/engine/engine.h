@@ -1,15 +1,17 @@
 #pragma once
 
 #include <filesystem>
+#include <glm/ext/vector_float2.hpp>
 #include <memory>
 
-#include "event_queue.h"
-#include "input_processor.h"
+#include "engine/game/engine_tools_interface.h"
 #include "tools/asset_manager.h"
-#include "tools/engine_tools.h"
+#include "tools/event_queue.h"
+#include "tools/input_processor.h"
 
 namespace engine::game
 {
+  class AssetManagerInterface;
   class GameInterface;
 }
 
@@ -25,11 +27,15 @@ namespace engine::platform
 
 namespace engine
 {
-  class Engine final
+  class Engine final : public game::EngineToolsInterface
   {
   public:
     explicit Engine( std::filesystem::path assetRoot );
-    ~Engine();
+    ~Engine() override;
+
+    [[nodiscard]] auto assets() -> game::AssetManagerInterface& override;
+    [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
+    auto requestExit() -> void override;
 
     // A null renderer permits simulation-only execution.
     auto run( std::unique_ptr< game::GameInterface > game,
@@ -44,14 +50,13 @@ namespace engine
 
     bool m_terminationRequested{};
     tools::AssetManager m_assets;
-    tools::EngineTools m_tools{ m_assets, m_terminationRequested };
 
     std::unique_ptr< game::GameInterface > m_game;
     std::unique_ptr< renderer::RendererInterface > m_renderer;
 
-    InputQueue m_inputQueue;
-    InputProcessor m_inputProcessor;
-    EventQueue m_eventQueue;
+    tools::InputQueue m_inputQueue;
+    tools::InputProcessor m_inputProcessor;
+    tools::EventQueue m_eventQueue;
 
     bool m_paused{};
 

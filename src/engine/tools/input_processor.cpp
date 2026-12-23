@@ -6,7 +6,7 @@
 #include "event_queue.h"
 #include "engine/game/event.h"
 
-namespace engine
+namespace engine::tools
 {
   namespace
   {
@@ -100,4 +100,4 @@ namespace engine
       }
     }
   }
-}  // namespace engine
+}  // namespace engine::tools

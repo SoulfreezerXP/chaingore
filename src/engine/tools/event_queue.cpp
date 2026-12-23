@@ -4,7 +4,7 @@
 
 #include "engine/game/event.h"
 
-namespace engine
+namespace engine::tools
 {
   auto EventQueue::push( game::Event event ) -> void
   {
@@ -29,4 +29,4 @@ namespace engine
 
     m_current.swap( m_pending );
   }
-}  // namespace engine
+}  // namespace engine::tools

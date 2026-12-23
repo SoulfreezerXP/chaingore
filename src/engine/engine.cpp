@@ -1,16 +1,18 @@
 #include "engine.h"
 
 #include <filesystem>
+#include <glm/ext/vector_float2.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
-#include "event_queue.h"
+#include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
 #include "engine/renderer/performance_metrics.h"
-#include "platform/platform.h"
 #include "engine/renderer/renderer_interface.h"
+#include "platform/platform.h"
+#include "tools/event_queue.h"
 
 namespace engine
 {
@@ -20,6 +22,21 @@ namespace engine
   }
 
   Engine::~Engine() = default;
+
+  auto Engine::assets() -> game::AssetManagerInterface&
+  {
+    return m_assets;
+  }
+
+  auto Engine::viewportDimensions() const -> glm::vec2
+  {
+    return platform::Platform::viewportDimensions();
+  }
+
+  auto Engine::requestExit() -> void
+  {
+    m_terminationRequested = true;
+  }
 
   auto Engine::run( std::unique_ptr< game::GameInterface > game,
                     std::unique_ptr< renderer::RendererInterface > renderer ) -> void
@@ -39,7 +56,7 @@ namespace engine
 
     try
     {
-      m_game->initialize( m_tools );
+      m_game->initialize( *this );
     }
     catch ( ... )
     {
@@ -107,10 +124,10 @@ namespace engine
       m_game->saveOldStates();
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
-      m_game->update( m_tools, dt, m_eventQueue );
+      m_game->update( *this, dt, m_eventQueue );
 
       if ( m_renderer && !m_terminationRequested )
-        m_game->draw( m_tools, *m_renderer );
+        m_game->draw( *this, *m_renderer );
 
       if ( m_renderer )
         m_renderer->endTick();
