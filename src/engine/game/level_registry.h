@@ -24,22 +24,27 @@ namespace engine::game
     NonSpatial
   };
 
+  // Non-owning result of a spatial query.
+  struct LevelRegistryEntry
+  {
+    Entity* m_entity;
+    LevelRegistryEntryType m_type;
+  };
+
   // Non-owning index of the entities belonging to one level.
   class LevelRegistry
   {
   public:
-    struct Bounds
-    {
-      glm::vec3 m_minimum;
-      glm::vec3 m_maximum;
-    };
 
     // Classify and register a newly added entity.
     auto add( Entity& entity ) -> void;
     // Refresh the occupied cells and update-policy membership.
     auto update( Entity& entity ) -> void;
-    // Return unique entities overlapping the specified world-space bounds.
-    [[nodiscard]] auto query( const Bounds& bounds ) const -> std::unordered_set< Entity* >;
+    // Return unique candidates from cells overlapping a centred, world-aligned box.
+    // Dimensions are full extents in metres. No exact intersection test is made.
+    // Entities without spatial cells are not included.
+    [[nodiscard]] auto query( glm::vec3 position, glm::vec3 dimensions ) const
+        -> std::vector< LevelRegistryEntry >;
 
     // Independent update and draw candidate lists, in level insertion order.
     [[nodiscard]] auto updateCandidates( const Camera* camera, float aspectRatio ) const
@@ -56,29 +61,41 @@ namespace engine::game
       Cell m_last;
     };
 
-    struct Entry
+    // Internal registration data, keyed by entity pointer.
+    struct EntityRegistration
     {
       LevelRegistryEntryType m_type;
       std::size_t m_order;
       std::optional< CellRange > m_cells;
     };
 
+    // Centred world-space region used by the view and shadow queries.
+    struct SearchRegion
+    {
+      glm::vec3 m_position;
+      glm::vec3 m_dimensions;
+    };
+
     static auto entryType( const Entity& entity ) -> LevelRegistryEntryType;
     static auto cell( glm::vec3 position ) -> Cell;
-    auto removeCells( Entity& entity, const Entry& entry ) -> void;
-    auto addCells( Entity& entity, const Entry& entry ) -> void;
+    auto removeCells( Entity& entity, const EntityRegistration& registration ) -> void;
+    auto addCells( Entity& entity, const EntityRegistration& registration ) -> void;
 
-    [[nodiscard]] auto geometryBounds() const -> std::optional< Bounds >;
+    static auto regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion;
+    static auto viewRegion( const Camera& camera, float aspectRatio,
+                            const SearchRegion& world ) -> std::optional< SearchRegion >;
+    [[nodiscard]] auto geometryRegion() const -> std::optional< SearchRegion >;
     [[nodiscard]] auto viewCandidates( const Camera* camera, float aspectRatio,
                                       float padding ) const -> std::unordered_set< Entity* >;
     auto includeShadowCasters( std::unordered_set< Entity* >& candidates,
-                               const Bounds& view, const Bounds& world ) const -> void;
+                               const SearchRegion& view, const SearchRegion& world ) const -> void;
     [[nodiscard]] auto ordered( const std::unordered_set< Entity* >& candidates ) const
         -> std::vector< Entity* >;
 
     static constexpr float cellSize{ 4.0F };
+    // Sparse cells and the registration data of each entity.
     std::map< Cell, std::vector< Entity* > > m_cells;
-    std::unordered_map< Entity*, Entry > m_entries;
+    std::unordered_map< Entity*, EntityRegistration > m_registrations;
     // Global lights and non-spatial entities are independent of grid queries.
     std::unordered_set< Entity* > m_global;
     std::unordered_set< Entity* > m_always;
