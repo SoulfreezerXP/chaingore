@@ -1,6 +1,13 @@
 #include "engine/game/entity.h"
 
+#include <glm/ext/matrix_float3x3.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/matrix.hpp>
+
+// GLM's Y-X-Z Euler conversions are part of its GTX extension.
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/euler_angles.hpp>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -18,6 +25,30 @@ namespace engine::game
       static EntityId nextId{ 1 };
 
       return nextId++;
+    }
+
+    // Entity hierarchies are shallow; recursion avoids a heap-allocated traversal stack.
+    template< typename Node, typename Children, typename Action >
+    // NOLINTNEXTLINE(misc-no-recursion)
+    auto traverse( Node& root, const Children& children, const Action& action ) -> void
+    {
+      action( root );
+
+      if ( const auto* links = children( root ) )
+        for ( auto* child : *links )
+          traverse( *child, children, action );
+    }
+
+    auto rotationMatrix( glm::vec3 rotation ) -> glm::mat3
+    {
+      return glm::mat3{ glm::eulerAngleYXZ( rotation.y, rotation.x, rotation.z ) };
+    }
+
+    auto rotationAngles( const glm::mat3& matrix ) -> glm::vec3
+    {
+      glm::vec3 rotation{ 0.0F };
+      glm::extractEulerAngleYXZ( glm::mat4{ matrix }, rotation.y, rotation.x, rotation.z );
+      return rotation;
     }
   }  // namespace
 
@@ -48,7 +79,7 @@ namespace engine::game
   auto Entity::isVisible() const -> bool
   {
     for ( const auto* entity = this; entity != nullptr;
-          entity = entity->m_parent )
+          entity = entity->m_attachments ? entity->m_attachments->m_parent : nullptr )
     {
       if ( !entity->m_visible )
         return false;
@@ -104,6 +135,9 @@ namespace engine::game
     if ( m_position == position )
       return;
 
+    if ( m_attachments && m_attachments->m_parent )
+      throw std::logic_error( "Detach an attached entity before moving it independently" );
+
     if ( m_level )
     {
       if ( const auto* collidable = dynamic_cast< const Collidable* >( this );
@@ -115,6 +149,7 @@ namespace engine::game
     {
       m_position = position;
       updateLevelRegistry();
+      updateAttachments();
     }
   }
 
@@ -122,8 +157,12 @@ namespace engine::game
   {
     if ( m_rotation != rotation )
     {
+      if ( m_attachments && m_attachments->m_parent )
+        throw std::logic_error( "Detach an attached entity before rotating it independently" );
+
       m_rotation = rotation;
       updateLevelRegistry();
+      updateAttachments();
     }
   }
 
@@ -188,51 +227,84 @@ namespace engine::game
   {
     detachFromParent();
 
-    if ( m_children )
-      for ( auto* child : *m_children ) child->m_parent = nullptr;
-  }
-
-  auto Entity::parent() const -> const Entity*
-  {
-    return m_parent;
+    while ( m_attachments && !m_attachments->m_children.empty() )
+      detachChild( *m_attachments->m_children.back() );
   }
 
   auto Entity::attachChild( Entity& child ) -> void
   {
-    if ( child.m_parent == this )
+    if ( child.m_attachments && child.m_attachments->m_parent == this )
       return;
 
     for ( const auto* ancestor = this; ancestor != nullptr;
-          ancestor = ancestor->m_parent )
-    {
+          ancestor = ancestor->m_attachments ? ancestor->m_attachments->m_parent : nullptr )
       if ( ancestor == &child )
         return;
-    }
 
-    if ( !m_children )
-      m_children = std::make_unique< std::vector< Entity* > >();
+    if ( !m_level || child.m_level != m_level )
+      throw std::invalid_argument( "Attached entities must belong to the same level" );
 
-    m_children->push_back( &child );
+    const auto inverse = glm::transpose( rotationMatrix( m_rotation ) );
+    const auto relativePosition = inverse * ( child.m_position - m_position );
+    const auto relativeRotation = rotationAngles( inverse * rotationMatrix( child.m_rotation ) );
 
     child.detachFromParent();
-    child.m_parent = this;
+
+    if ( !m_attachments )
+      m_attachments = std::make_unique< Attachments >();
+    if ( !child.m_attachments )
+      child.m_attachments = std::make_unique< Attachments >();
+
+    m_attachments->m_children.push_back( &child );
+    child.m_attachments->m_parent = this;
+    child.m_attachments->m_relativePosition = relativePosition;
+    child.m_attachments->m_relativeRotation = relativeRotation;
   }
 
   auto Entity::detachChild( Entity& child ) -> void
   {
-    if ( child.m_parent != this )
+    if ( !child.m_attachments || child.m_attachments->m_parent != this )
       return;
 
-    std::erase( *m_children, &child );
-    child.m_parent = nullptr;
+    std::erase( m_attachments->m_children, &child );
+    child.m_attachments->m_parent = nullptr;
 
-    if ( m_children->empty() )
-      m_children.reset();
+    if ( child.m_attachments->m_children.empty() )
+      child.m_attachments.reset();
+
+    if ( !m_attachments->m_parent && m_attachments->m_children.empty() )
+      m_attachments.reset();
   }
 
   auto Entity::detachFromParent() -> void
   {
-    if ( m_parent != nullptr )
-      m_parent->detachChild( *this );
+    if ( m_attachments && m_attachments->m_parent )
+      m_attachments->m_parent->detachChild( *this );
+  }
+
+  auto Entity::updateAttachments() -> void
+  {
+    if ( !m_attachments || m_attachments->m_children.empty() )
+      return;
+
+    traverse( *this,
+              []( const Entity& node )
+              {
+                return node.m_attachments ? &node.m_attachments->m_children : nullptr;
+              },
+              []( Entity& node )
+              {
+                if ( !node.m_attachments || !node.m_attachments->m_parent )
+                  return;
+
+                const auto& link = *node.m_attachments;
+                const auto& parent = *link.m_parent;
+                const auto matrix = rotationMatrix( parent.m_rotation );
+                node.m_position = parent.m_position + matrix * link.m_relativePosition;
+                node.m_rotation = rotationAngles( matrix * rotationMatrix( link.m_relativeRotation ) );
+
+                // Inherited movement is kinematic, without independent collision resolution.
+                node.updateLevelRegistry();
+              } );
   }
 }  // namespace engine::game

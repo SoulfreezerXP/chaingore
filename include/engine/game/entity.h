@@ -73,6 +73,8 @@ namespace engine::game
     auto setDimensions( glm::vec3 dimensions ) -> void;
     auto setVisible( bool visible ) -> void;
 
+    // Both entities must belong to the same level. Preserve the world transform.
+    // Attached children inherit transforms; detach before moving independently.
     auto attachChild( Entity& child ) -> void;
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;
@@ -91,8 +93,6 @@ namespace engine::game
     virtual auto draw( RenderSubmissionInterface& renderer ) const -> void = 0;
 
   protected:
-    [[nodiscard]] auto parent() const -> const Entity*;
-
     // Refresh the level registration after changing visual bounds, collision shapes or update policy.
     // Does nothing when the entity does not belong to a level.
     auto updateLevelRegistry() -> void;
@@ -118,7 +118,17 @@ namespace engine::game
     glm::vec3 m_angularVelocity{ 0.0F };
     float m_mass{ 0.0F };
 
-    Entity* m_parent{};
-    std::unique_ptr< std::vector< Entity* > > m_children;
+    // Non-owning hierarchy links; allocated only for linked entities.
+    struct Attachments
+    {
+      Entity* m_parent{};
+      std::vector< Entity* > m_children;
+      glm::vec3 m_relativePosition{ 0.0F };
+      glm::vec3 m_relativeRotation{ 0.0F };
+    };
+
+    std::unique_ptr< Attachments > m_attachments;
+
+    auto updateAttachments() -> void;
   };
 }  // namespace engine::game

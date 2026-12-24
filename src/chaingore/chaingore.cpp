@@ -25,7 +25,6 @@
 #include "engine/game/level.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
-#include "engine/game/model.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/render_submission_interface.h"
@@ -404,13 +403,14 @@ namespace chaingore
 
     // Trees: centre positions with the bottom at ground level.
     const auto treeModel = assets.loadModel( "tree" );
+    auto tree1 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
+
     // Only the trunk blocks movement, starting at ground level.
     const std::vector< engine::game::CollisionShape > treeShapes{
         engine::game::CollisionShape{
-            .m_position = { 0.0F, ( 2.60F - treeModel->naturalDimensions().y ) * 0.5F, 0.0F },
+            .m_position = { 0.0F, ( 2.60F - tree1->dimensions().y ) * 0.5F, 0.0F },
             .m_dimensions = { 0.52F, 2.60F, 0.52F } } };
 
-    auto tree1 = std::make_unique< engine::game::CollidableModelEntity >( treeModel );
     tree1->setPosition( { 159.0F, tree1->dimensions().y * 0.5F, 149.0F } );
 
     tree1->setCollisionShapes( treeShapes );

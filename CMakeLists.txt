@@ -72,6 +72,7 @@ set(HEADERS
   include/engine/game/collidable_model_entity.h
   include/engine/game/trigger.h
   include/engine/game/entity.h
+  include/engine/game/group_entity.h
   include/engine/renderer/renderer_interface.h
   include/engine/renderer/performance_metrics.h
   include/renderer/renderer_rich.h

@@ -21,6 +21,7 @@
 #include "engine/game/camera.h"
 #include "engine/game/collidable.h"
 #include "engine/game/entity.h"
+#include "engine/game/group_entity.h"
 #include "engine/game/light.h"
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
@@ -124,7 +125,8 @@ namespace engine::game
     if ( dynamic_cast< const Light* >( &entity ) )
       return LevelRegistryEntryType::Light;
 
-    if ( dynamic_cast< const Camera* >( &entity ) ||
+    if ( dynamic_cast< const GroupEntity* >( &entity ) ||
+         dynamic_cast< const Camera* >( &entity ) ||
          dynamic_cast< const Sprite* >( &entity ) ||
          dynamic_cast< const Rectangle* >( &entity ) ||
          dynamic_cast< const Text* >( &entity ) )
