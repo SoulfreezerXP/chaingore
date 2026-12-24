@@ -32,6 +32,6 @@ namespace engine::game
           throw std::invalid_argument( "Collision shapes require finite positive dimensions" );
 
     m_collisionShapes = std::move( shapes );
-    updateLevelRegistry();
+    updateCollisionState();
   }
 }  // namespace engine::game

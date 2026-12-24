@@ -86,7 +86,7 @@ namespace engine::game
 
     // Queue a same-level notification; process the batch after all updates.
     auto trigger( Entity& target, TriggerType type ) -> void;
-    // React to this tick's contacts and signals; prepare movement for the next update.
+    // React to queued triggers after all entity updates have completed.
     virtual auto onTrigger( const std::vector< Trigger >& triggers ) -> void;
 
     virtual auto update( double deltaTime ) -> void = 0;
@@ -96,6 +96,8 @@ namespace engine::game
     // Refresh the level registration after changing visual bounds, collision shapes or update policy.
     // Does nothing when the entity does not belong to a level.
     auto updateLevelRegistry() -> void;
+    // Notify the level after changing a collider's actual pose or shapes.
+    auto updateCollisionState() -> void;
 
   private:
     friend class Level;

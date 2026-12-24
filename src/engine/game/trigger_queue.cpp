@@ -27,6 +27,7 @@ namespace engine::game
 
   auto TriggerQueue::dispatch() -> void
   {
+    // Notifications queued during callbacks belong to the next tick.
     const auto current = std::exchange( m_pending, {} );
     for ( const auto& entry : current )
       entry.second.m_target->onTrigger( entry.second.m_triggers );

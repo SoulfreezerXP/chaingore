@@ -118,6 +118,12 @@ namespace engine::game
       m_level->updateLevelRegistry( *this );
   }
 
+  auto Entity::updateCollisionState() -> void
+  {
+    if ( m_level )
+      m_level->updateCollisionState( *this );
+  }
+
   auto Entity::trigger( Entity& target, TriggerType type ) -> void
   {
     if ( !m_level || target.m_level != m_level )
@@ -148,7 +154,7 @@ namespace engine::game
     if ( m_position != position )
     {
       m_position = position;
-      updateLevelRegistry();
+      updateCollisionState();
       updateAttachments();
     }
   }
@@ -160,8 +166,9 @@ namespace engine::game
       if ( m_attachments && m_attachments->m_parent )
         throw std::logic_error( "Detach an attached entity before rotating it independently" );
 
+      // Rotation is not physically constrained; still detect Enter/Exit.
       m_rotation = rotation;
-      updateLevelRegistry();
+      updateCollisionState();
       updateAttachments();
     }
   }
@@ -288,11 +295,11 @@ namespace engine::game
       return;
 
     traverse( *this,
-              []( const Entity& node )
+              []( const Entity& node ) -> const std::vector< Entity* >*
               {
                 return node.m_attachments ? &node.m_attachments->m_children : nullptr;
               },
-              []( Entity& node )
+              []( Entity& node ) -> void
               {
                 if ( !node.m_attachments || !node.m_attachments->m_parent )
                   return;
@@ -304,7 +311,7 @@ namespace engine::game
                 node.m_rotation = rotationAngles( matrix * rotationMatrix( link.m_relativeRotation ) );
 
                 // Inherited movement is kinematic, without independent collision resolution.
-                node.updateLevelRegistry();
+                node.updateCollisionState();
               } );
   }
 }  // namespace engine::game

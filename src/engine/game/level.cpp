@@ -16,7 +16,8 @@ namespace engine::game
 {
   Level::Level()
       : m_levelRegistry{ std::make_unique< LevelRegistry >() },
-        m_triggerQueue{ std::make_unique< TriggerQueue >() }
+        m_triggerQueue{ std::make_unique< TriggerQueue >() },
+        m_collisionHandler{ std::make_unique< CollisionHandler >( *m_levelRegistry, *m_triggerQueue ) }
   {
   }
 
@@ -26,6 +27,7 @@ namespace engine::game
       : m_entities{ std::move( other.m_entities ) },
         m_levelRegistry{ std::move( other.m_levelRegistry ) },
         m_triggerQueue{ std::move( other.m_triggerQueue ) },
+        m_collisionHandler{ std::move( other.m_collisionHandler ) },
         m_oldStatesToSave{ std::move( other.m_oldStatesToSave ) }
   {
     for ( const auto& entity : m_entities )
@@ -37,6 +39,7 @@ namespace engine::game
     if ( this != &other )
     {
       m_entities = std::move( other.m_entities );
+      m_collisionHandler = std::move( other.m_collisionHandler );
       m_levelRegistry = std::move( other.m_levelRegistry );
       m_triggerQueue = std::move( other.m_triggerQueue );
       m_oldStatesToSave = std::move( other.m_oldStatesToSave );
@@ -57,6 +60,7 @@ namespace engine::game
     added.m_level = this;
     m_levelRegistry->add( added );
     m_oldStatesToSave.insert( &added );
+    m_collisionHandler->updateCollisions( added );
   }
 
   auto Level::updateLevelRegistry( Entity& entity ) -> void
@@ -65,11 +69,16 @@ namespace engine::game
     m_oldStatesToSave.insert( &entity );
   }
 
+  auto Level::updateCollisionState( Entity& entity ) -> void
+  {
+    updateLevelRegistry( entity );
+    m_collisionHandler->updateCollisions( entity );
+  }
+
   auto Level::resolveMovement( Entity& entity, const Collidable& collidable,
                                glm::vec3 targetPosition ) -> glm::vec3
   {
-    const auto result = CollisionHandler::resolveMovement(
-        *m_levelRegistry, *m_triggerQueue, entity, collidable, targetPosition );
+    const auto result = m_collisionHandler->resolveMovement( entity, collidable, targetPosition );
 
     entity.setVelocity( result.m_velocity );
 
@@ -97,6 +106,7 @@ namespace engine::game
       m_oldStatesToSave.insert( entity );
     }
 
+    // Deliver queued triggers only after all entity updates have completed.
     m_triggerQueue->dispatch();
   }
 

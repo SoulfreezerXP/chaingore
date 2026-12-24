@@ -8,8 +8,10 @@ namespace engine::game
 
   enum class TriggerType : std::uint8_t
   {
-    Contact,
-    Signal
+    Contact, // Blocking shapes touch; movement does not enter the obstacle.
+    Signal,  // Explicit notification independent of collision shapes.
+    Enter,   // Non-blocking shapes begin to overlap in volume.
+    Exit     // Non-blocking shapes cease to overlap in volume.
   };
 
   // Non-owning source reference, valid during trigger delivery.

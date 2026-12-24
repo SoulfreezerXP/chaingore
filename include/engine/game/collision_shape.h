@@ -11,5 +11,7 @@ namespace engine::game
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_dimensions{ 1.0F };
     glm::vec3 m_rotation{ 0.0F };
+    // If either shape is non-blocking, the pair generates Enter/Exit instead of Contact.
+    bool m_blocking{ true };
   };
 }  // namespace engine::game

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <glm/ext/vector_float3.hpp>
+#include <utility>
+#include <vector>
 
 namespace engine::game
 {
@@ -16,18 +18,41 @@ namespace engine::game
     glm::vec3 m_velocity;
   };
 
-  // Continuous translation of oriented collision boxes at fixed orientation.
+  // Actual volume intersections, grouped by collision partner.
+  struct Collision
+  {
+    Entity* m_entity;
+    bool m_blocking;
+    bool m_nonBlocking;
+  };
+
+  // Continuous translation and intersection tests for oriented collision boxes.
   class CollisionHandler
   {
   public:
+    CollisionHandler( const LevelRegistry& registry, TriggerQueue& triggerQueue );
+
     // Centred world-axis half extent enclosing all collision shapes.
     [[nodiscard]] static auto collisionExtent( const Entity& entity,
                                                 const Collidable& collidable ) -> glm::vec3;
 
+    // Test a pose, not a movement path; no state changes or trigger generation.
+    [[nodiscard]] auto checkCollisions( const Entity& entity, const Collidable& source,
+                                        glm::vec3 position, glm::vec3 rotation ) const
+        -> std::vector< Collision >;
+
+    // After a collider changes, queue Enter/Exit for its actual intersections.
+    auto updateCollisions( Entity& entity ) -> void;
+
     // Resolve translation and sliding, queue reciprocal contacts; do not move entities.
-    [[nodiscard]] static auto resolveMovement( const LevelRegistry& registry,
-                                               TriggerQueue& triggers, Entity& entity,
-                                               const Collidable& source,
-                                               glm::vec3 targetPosition ) -> MovementResult;
+    [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& source,
+                                        glm::vec3 targetPosition ) const -> MovementResult;
+
+  private:
+    const LevelRegistry& m_registry;
+    TriggerQueue& m_triggerQueue;
+
+    // Non-owning entity pairs with an Enter event and a pending Exit event.
+    std::vector< std::pair< Entity*, Entity* > > m_enterExitRelations;
   };
 }  // namespace engine::game

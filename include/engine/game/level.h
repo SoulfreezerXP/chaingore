@@ -12,6 +12,7 @@ namespace engine::game
 {
   class Camera;
   class Collidable;
+  class CollisionHandler;
   class LevelRegistry;
   class RenderSubmissionInterface;
   class TriggerQueue;
@@ -38,6 +39,8 @@ namespace engine::game
 
     // Refresh registration when an owned entity changes its bounds, shapes or policy.
     auto updateLevelRegistry( Entity& entity ) -> void;
+    // Refresh spatial membership before notifying the collision handler.
+    auto updateCollisionState( Entity& entity ) -> void;
 
     // Resolve movement for an owned collidable entity before changing its position.
     [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& collidable,
@@ -48,6 +51,7 @@ namespace engine::game
     std::vector< std::unique_ptr< Entity > > m_entities;
     std::unique_ptr< LevelRegistry > m_levelRegistry;
     std::unique_ptr< TriggerQueue > m_triggerQueue;
+    std::unique_ptr< CollisionHandler > m_collisionHandler;
     // Entities whose old states must be saved at the beginning of the next tick.
     mutable std::unordered_set< Entity* > m_oldStatesToSave;
   };
