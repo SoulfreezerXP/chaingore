@@ -49,7 +49,6 @@ namespace engine::game
     [[nodiscard]] auto id() const -> const std::string&;
     [[nodiscard]] auto data() const -> const Data&;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
-    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
 
     Model( const Model& ) = delete;
     Model( Model&& ) = delete;
@@ -58,6 +57,9 @@ namespace engine::game
 
   private:
     friend class tools::AssetManager;
+    friend class ModelEntity;
+
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
     Model( std::string id, Data data );
 
     std::string m_id;
