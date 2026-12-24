@@ -16,13 +16,13 @@
 
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
+#include "engine/game/collidable.h"
 #include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
-#include "engine/game/group_entity.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
@@ -38,11 +38,62 @@ namespace chaingore
 {
   namespace
   {
+    // A stationary roof is one world object with three privately owned models.
+    class Roof final : public engine::game::Entity, public engine::game::Collidable
+    {
+    public:
+      Roof( glm::vec3 houseCenter, std::shared_ptr< const engine::game::Model > front,
+            std::shared_ptr< const engine::game::Model > back,
+            std::shared_ptr< const engine::game::Model > chimney )
+          : m_front{ std::move( front ) }, m_back{ std::move( back ) },
+            m_chimney{ std::move( chimney ) }
+      {
+        // Conservative bounds enclosing the two sloped panels and chimney.
+        setPosition( houseCenter + glm::vec3{ 0.0F, 4.35F, 0.0F } );
+        setDimensions( { 12.7F, 3.5F, 12.6F } );
+        setUpdatePolicy( engine::game::UpdatePolicy::Never );
+
+        m_front.setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, -3.1F } );
+        m_front.setRotation( { -0.37F, 0.0F, 0.0F } );
+        m_back.setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, 3.1F } );
+        m_back.setRotation( { 0.37F, 0.0F, 0.0F } );
+        m_chimney.setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
+
+        // The level sees one collider, containing the original three shapes.
+        for ( const auto* part : std::array{ &m_front, &m_back, &m_chimney } )
+          m_collisionShapes.push_back( engine::game::CollisionShape{
+              .m_position = part->position() - position(),
+              .m_dimensions = part->dimensions(),
+              .m_rotation = part->rotation() } );
+      }
+
+      [[nodiscard]] auto collisionShapes() const
+          -> const std::vector< engine::game::CollisionShape >& override
+      {
+        return m_collisionShapes;
+      }
+
+      auto update( double ) -> void override {}
+
+      auto draw( engine::game::RenderSubmissionInterface& renderer ) const -> void override
+      {
+        m_front.draw( renderer );
+        m_back.draw( renderer );
+        m_chimney.draw( renderer );
+      }
+
+    private:
+      engine::game::ModelEntity m_front;
+      engine::game::ModelEntity m_back;
+      engine::game::ModelEntity m_chimney;
+      std::vector< engine::game::CollisionShape > m_collisionShapes;
+    };
+
     class HouseFloor : public engine::game::CollidableModelEntity
     {
     public:
       HouseFloor( std::shared_ptr< const engine::game::Model > model,
-                  engine::game::GroupEntity& roof, const Player& player )
+                  Roof& roof, const Player& player )
           : CollidableModelEntity{ std::move( model ) }, m_roof{ roof }, m_player{ player }
       {
       }
@@ -62,7 +113,7 @@ namespace chaingore
       }
 
     private:
-      engine::game::GroupEntity& m_roof;
+      Roof& m_roof;
       const Player& m_player;
     };
   }  // namespace
@@ -192,25 +243,21 @@ namespace chaingore
     constexpr float wallThickness{ 0.34F };
     constexpr float quarterTurn{ 1.57079632679F };
 
-    // The level owns and updates every entity, including attached children.
-    auto houseGroup = std::make_unique< engine::game::GroupEntity >();
-    houseGroup->setPosition( houseCenter );
-    auto& house = *houseGroup;
-    level.add( std::move( houseGroup ) );
+    // Roof composition: only the roof itself belongs to the level.
+    const auto frontRoofModel = assets.createModel(
+        "house_roof_front", engine::game::ModelShape::Box,
+        { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
+    const auto backRoofModel = assets.createModel(
+        "house_roof_back", engine::game::ModelShape::Box,
+        { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
+    const auto chimneyModel = assets.createModel(
+        "house_chimney", engine::game::ModelShape::Box,
+        { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
 
-    auto roofGroup = std::make_unique< engine::game::GroupEntity >();
-    roofGroup->setPosition( houseCenter );
-    auto& roof = *roofGroup;
-    level.add( std::move( roofGroup ) );
-    house.attachChild( roof );
-
-    const auto addPart = [ &level ]( engine::game::GroupEntity& group,
-                                   std::unique_ptr< engine::game::Entity > part ) -> void
-    {
-      auto& child = *part;
-      level.add( std::move( part ) );
-      group.attachChild( child );
-    };
+    auto roofEntity = std::make_unique< Roof >(
+        houseCenter, frontRoofModel, backRoofModel, chimneyModel );
+    auto& roof = *roofEntity;
+    level.add( std::move( roofEntity ) );
 
     // Floor
     const auto floorModel = assets.createModel(
@@ -229,7 +276,7 @@ namespace chaingore
     floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
     floor->setRotation( glm::vec3{ 0.0F } );
 
-    addPart( house, std::move( floor ) );
+    level.add( std::move( floor ) );
 
     const auto createWallMaterial =
         [ &assets, &wallMaterial ]( std::string_view id, float width )
@@ -252,7 +299,7 @@ namespace chaingore
     westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
     westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    addPart( house, std::move( westWall ) );
+    level.add( std::move( westWall ) );
 
     const auto eastWallMaterial =
         createWallMaterial( "house_wall_east_material", 12.0F );
@@ -265,7 +312,7 @@ namespace chaingore
     eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
     eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    addPart( house, std::move( eastWall ) );
+    level.add( std::move( eastWall ) );
 
     const auto northWallMaterial =
         createWallMaterial( "house_wall_north_material", 12.0F );
@@ -278,7 +325,7 @@ namespace chaingore
     northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
     northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    addPart( house, std::move( northWall ) );
+    level.add( std::move( northWall ) );
 
     const auto southLeftWallMaterial =
         createWallMaterial( "house_wall_south_left_material", 5.0F );
@@ -291,7 +338,7 @@ namespace chaingore
     southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
     southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    addPart( house, std::move( southLeftWall ) );
+    level.add( std::move( southLeftWall ) );
 
     const auto southRightWallMaterial =
         createWallMaterial( "house_wall_south_right_material", 5.0F );
@@ -304,7 +351,7 @@ namespace chaingore
     southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
     southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    addPart( house, std::move( southRightWall ) );
+    level.add( std::move( southRightWall ) );
 
     // Interior partitions with door openings.
     const auto leftPartitionMaterial =
@@ -318,7 +365,7 @@ namespace chaingore
     leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
     leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    addPart( house, std::move( leftPartition ) );
+    level.add( std::move( leftPartition ) );
 
     const auto rightPartitionMaterial =
         createWallMaterial( "house_partition_right_material", 6.0F );
@@ -331,7 +378,7 @@ namespace chaingore
     rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
     rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    addPart( house, std::move( rightPartition ) );
+    level.add( std::move( rightPartition ) );
 
     const auto frontPartitionMaterial =
         createWallMaterial( "house_partition_front_material", 2.0F );
@@ -344,7 +391,7 @@ namespace chaingore
     frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
     frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    addPart( house, std::move( frontPartition ) );
+    level.add( std::move( frontPartition ) );
 
     const auto backPartitionMaterial =
         createWallMaterial( "house_partition_back_material", 2.0F );
@@ -357,42 +404,7 @@ namespace chaingore
     backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
     backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    addPart( house, std::move( backPartition ) );
-
-    // Roof panels share the roof group's visibility; gable infills are deferred.
-    const auto frontRoofModel = assets.createModel(
-        "house_roof_front", engine::game::ModelShape::Box,
-        { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
-
-    auto frontRoof = std::make_unique< engine::game::CollidableModelEntity >( frontRoofModel );
-    frontRoof->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = frontRoof->dimensions() } } );
-    frontRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, -3.1F } );
-    frontRoof->setRotation( { -0.37F, 0.0F, 0.0F } );
-
-    addPart( roof, std::move( frontRoof ) );
-
-    const auto backRoofModel = assets.createModel(
-        "house_roof_back", engine::game::ModelShape::Box,
-        { 12.7F, 0.20F, 6.65F }, backRoofMaterial );
-
-    auto backRoof = std::make_unique< engine::game::CollidableModelEntity >( backRoofModel );
-    backRoof->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = backRoof->dimensions() } } );
-    backRoof->setPosition( houseCenter + glm::vec3{ 0.0F, 3.95F, 3.1F } );
-    backRoof->setRotation( { 0.37F, 0.0F, 0.0F } );
-
-    addPart( roof, std::move( backRoof ) );
-
-    // Chimney
-    const auto chimneyModel = assets.createModel(
-        "house_chimney", engine::game::ModelShape::Box,
-        { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
-
-    auto chimney = std::make_unique< engine::game::CollidableModelEntity >( chimneyModel );
-    chimney->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = chimney->dimensions() } } );
-    chimney->setPosition( houseCenter + glm::vec3{ 3.0F, 4.81F, 2.0F } );
-    chimney->setRotation( glm::vec3{ 0.0F } );
-
-    addPart( roof, std::move( chimney ) );
+    level.add( std::move( backPartition ) );
 
     // Ambient light
     auto ambientLight = std::make_unique< engine::game::Light >();
@@ -407,7 +419,7 @@ namespace chaingore
     light->setColor( { 1.0F, 1.0F, 1.0F } );
     light->setRadius( 10.0F );
 
-    addPart( house, std::move( light ) );
+    level.add( std::move( light ) );
 
     // Furniture: independent coarse collision boxes from the earlier scene.
     // Both the visual model and the collision box stand on the floor.
@@ -419,7 +431,7 @@ namespace chaingore
         .m_position = { 0.0F, ( 1.385F - bed->dimensions().y ) * 0.5F, 0.0F },
         .m_dimensions = { 2.40F, 1.385F, 1.33F } } } );
 
-    addPart( house, std::move( bed ) );
+    level.add( std::move( bed ) );
 
     auto cabinet = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "cabinet" ) );
@@ -429,7 +441,7 @@ namespace chaingore
         .m_position = { 0.0F, ( 2.015F - cabinet->dimensions().y ) * 0.5F, 0.0F },
         .m_dimensions = { 0.99F, 2.015F, 0.884F } } } );
 
-    addPart( house, std::move( cabinet ) );
+    level.add( std::move( cabinet ) );
 
     auto couch = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "couch" ) );
@@ -439,7 +451,7 @@ namespace chaingore
         .m_position = { 0.0F, ( 1.24F - couch->dimensions().y ) * 0.5F, 0.0F },
         .m_dimensions = { 2.22F, 1.24F, 1.00F } } } );
 
-    addPart( house, std::move( couch ) );
+    level.add( std::move( couch ) );
 
     auto table = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "table" ) );
@@ -449,7 +461,7 @@ namespace chaingore
         .m_position = { 0.0F, ( 0.785F - table->dimensions().y ) * 0.5F, 0.0F },
         .m_dimensions = { 1.04F, 0.785F, 0.74F } } } );
 
-    addPart( house, std::move( table ) );
+    level.add( std::move( table ) );
 
     auto stool = std::make_unique< engine::game::CollidableModelEntity >(
         assets.loadModel( "stool" ) );
@@ -459,7 +471,7 @@ namespace chaingore
         .m_position = { 0.0F, ( 0.70F - stool->dimensions().y ) * 0.5F, 0.0F },
         .m_dimensions = { 0.80F, 0.70F, 0.70F } } } );
 
-    addPart( house, std::move( stool ) );
+    level.add( std::move( stool ) );
 
     // Trees: centre positions with the bottom at ground level.
     const auto treeModel = assets.loadModel( "tree" );
