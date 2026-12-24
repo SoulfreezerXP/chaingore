@@ -781,18 +781,18 @@ void main()
 
   auto RendererRich::pushCamera( const engine::game::Camera* entity ) -> void
   {
-    m_cameras.push_back( { entity, recordPose( *entity,
+    m_cameras.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity,
         glm::quat_cast( glm::mat3{ entity->viewMatrix() } ) ) } );
   }
 
   auto RendererRich::pushBox( const engine::game::Box* entity ) -> void
   {
-    m_boxes.push_back( { entity, recordPose( *entity ) } );
+    m_boxes.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
   }
 
   auto RendererRich::pushLight( const engine::game::Light* entity ) -> void
   {
-    m_lights.push_back( { entity, recordPose( *entity ) } );
+    m_lights.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
   }
 
   auto RendererRich::pushParticles( const engine::game::ParticleBatch* entity ) -> void
@@ -807,7 +807,7 @@ void main()
 
   auto RendererRich::pushModel( const engine::game::ModelEntity* entity ) -> void
   {
-    m_models.push_back( { entity, recordPose( *entity ) } );
+    m_models.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
   }
 
   auto RendererRich::pushSprite( const engine::game::Sprite* entity ) -> void
