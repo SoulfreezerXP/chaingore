@@ -18,6 +18,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
@@ -65,6 +66,10 @@ namespace renderer
   {
     try
     {
+      // Retain capacity across ticks; grow only when the scene exceeds it.
+      constexpr std::size_t initialPoseCapacity{ 1024 };
+      m_previousPoses.reserve( initialPoseCapacity );
+      m_currentPoses.reserve( initialPoseCapacity );
       initialize();
     }
     catch ( ... )
@@ -593,61 +598,75 @@ void main()
     return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
   }
 
-  auto RendererRich::poseVariesWithinTick( const engine::game::Entity& entity ) const -> bool
+  auto RendererRich::recordPose( const engine::game::Entity& entity ) -> std::size_t
   {
-    const auto* old = entity.oldState();
-
-    return old->position() != entity.position() ||
-           old->rotation() != entity.rotation();
+    return recordPose( entity, glm::quat_cast(
+        glm::mat3{ transform( glm::vec3{ 0.0F }, entity.rotation() ) } ) );
   }
 
-  auto RendererRich::entityTransform( const engine::game::Entity& entity ) const -> glm::mat4
+  auto RendererRich::recordPose( const engine::game::Entity& entity,
+                                 glm::quat orientation ) -> std::size_t
   {
-    const auto* old = entity.oldState();
-    const auto currentPosition = entity.position();
-    const auto currentRotation = entity.rotation();
-
-    if ( m_alpha >= 1.0F || old == &entity ||
-         ( old->position() == currentPosition && old->rotation() == currentRotation ) )
-      return transform( currentPosition, currentRotation );
-
-    if ( m_alpha <= 0.0F )
-      return transform( old->position(), old->rotation() );
-
-    const auto position = glm::mix( old->position(), currentPosition, m_alpha );
-
-    if ( old->rotation() == currentRotation )
-      return transform( position, currentRotation );
-
-    // Spherical interpolation follows the shortest rotation, including
-    // wraparound at +/- pi. Preserve the existing Y/X/Z Euler convention.
-    const auto from = glm::quat_cast( glm::mat3{ transform( glm::vec3{ 0.0F }, old->rotation() ) } );
-    const auto to = glm::quat_cast( glm::mat3{ transform( glm::vec3{ 0.0F }, currentRotation ) } );
-    return glm::translate( glm::mat4{ 1.0F }, position ) *
-           glm::mat4_cast( glm::slerp( from, to, m_alpha ) );
+    // Match once per tick, never during frame rendering. IDs survive address reuse.
+    const auto previous = std::ranges::lower_bound( m_previousPoses, entity.id(), {}, &Pose::m_id );
+    const auto previousIndex = previous != m_previousPoses.end() && previous->m_id == entity.id()
+        ? static_cast< std::size_t >( previous - m_previousPoses.begin() )
+        : m_previousPoses.size();
+    const auto index = m_currentPoses.size();
+    m_currentPoses.push_back( Pose{ .m_id = entity.id(), .m_position = entity.position(),
+                                   .m_orientation = orientation, .m_previousIndex = previousIndex } );
+    return index;
   }
 
-  auto RendererRich::cameraView( const engine::game::Camera& camera ) const -> glm::mat4
+  auto RendererRich::previousPose( std::size_t index ) const -> const Pose&
   {
-    const auto* old = camera.oldState();
-    const auto currentView = camera.viewMatrix();
+    const auto& current = m_currentPoses[ index ];
+    // New or newly visible submissions start at their current pose.
+    return current.m_previousIndex < m_previousPoses.size()
+        ? m_previousPoses[ current.m_previousIndex ] : current;
+  }
 
-    if ( m_alpha >= 1.0F || old == &camera )
-      return currentView;
+  auto RendererRich::poseVariesWithinTick( std::size_t index ) const -> bool
+  {
+    const auto& old = previousPose( index );
+    const auto& current = m_currentPoses[ index ];
+    return old.m_position != current.m_position || old.m_orientation != current.m_orientation;
+  }
 
-    const auto oldView = old->viewMatrix();
-
+  auto RendererRich::presentationPosition( std::size_t index ) const -> glm::vec3
+  {
+    const auto& old = previousPose( index );
+    const auto& current = m_currentPoses[ index ];
+    if ( m_alpha >= 1.0F || old.m_position == current.m_position )
+      return current.m_position;
     if ( m_alpha <= 0.0F )
-      return oldView;
+      return old.m_position;
+    return glm::mix( old.m_position, current.m_position, m_alpha );
+  }
 
-    // Interpolate the optical orientation rather than matrix entries or
-    // Euler angles. This also handles follow cameras and vertical views.
-    const auto from = glm::quat_cast( glm::mat3{ oldView } );
-    const auto to = glm::quat_cast( glm::mat3{ currentView } );
-    const auto position = glm::mix( old->position(), camera.position(), m_alpha );
+  auto RendererRich::presentationOrientation( std::size_t index ) const -> glm::quat
+  {
+    const auto& old = previousPose( index );
+    const auto& current = m_currentPoses[ index ];
+    if ( m_alpha >= 1.0F || old.m_orientation == current.m_orientation )
+      return current.m_orientation;
+    if ( m_alpha <= 0.0F )
+      return old.m_orientation;
+    return glm::slerp( old.m_orientation, current.m_orientation, m_alpha );
+  }
 
-    return glm::mat4_cast( glm::slerp( from, to, m_alpha ) ) *
-           glm::translate( glm::mat4{ 1.0F }, -position );
+  auto RendererRich::entityTransform( std::size_t index ) const -> glm::mat4
+  {
+    auto matrix = glm::mat4_cast( presentationOrientation( index ) );
+    matrix[ 3 ] = glm::vec4{ presentationPosition( index ), 1.0F };
+    return matrix;
+  }
+
+  auto RendererRich::cameraView( std::size_t index ) const -> glm::mat4
+  {
+    // Camera submissions store optical view orientation, not entity Euler angles.
+    return glm::translate( glm::mat4_cast( presentationOrientation( index ) ),
+                           -presentationPosition( index ) );
   }
 
   auto RendererRich::drawMesh(
@@ -714,8 +733,9 @@ void main()
   {
     engine::game::Material::Data material;
 
-    for ( const auto* box : m_boxes )
+    for ( const auto& submission : m_boxes )
     {
+      const auto* box = submission.m_entity;
       const auto dimensions = box->dimensions();
 
       if ( dimensions.x <= 0.0F || dimensions.y <= 0.0F ||
@@ -723,7 +743,7 @@ void main()
         continue;
 
       material.m_color = glm::vec4{ box->color(), 1.0F };
-      const auto matrix = glm::scale( entityTransform( *box ), dimensions );
+      const auto matrix = glm::scale( entityTransform( submission.m_poseIndex ), dimensions );
       const auto mvp = m_viewProjection * matrix;
       const auto& buffers = meshBuffers( m_boxMesh );
       if ( intersectsClip( buffers, mvp ) )
@@ -733,7 +753,10 @@ void main()
 
   auto RendererRich::beginTick() -> void
   {
-    // All submitted transforms are fixed until the next tick.
+    // Swap only compact value snapshots; no previous-tick entity pointers survive.
+    m_previousPoses.swap( m_currentPoses );
+    m_currentPoses.clear();
+    std::ranges::sort( m_previousPoses, {}, &Pose::m_id );
     m_shadowDirty = true;
     m_cameras.clear();
     m_boxes.clear();
@@ -758,17 +781,18 @@ void main()
 
   auto RendererRich::pushCamera( const engine::game::Camera* entity ) -> void
   {
-    m_cameras.push_back( entity );
+    m_cameras.push_back( { entity, recordPose( *entity,
+        glm::quat_cast( glm::mat3{ entity->viewMatrix() } ) ) } );
   }
 
   auto RendererRich::pushBox( const engine::game::Box* entity ) -> void
   {
-    m_boxes.push_back( entity );
+    m_boxes.push_back( { entity, recordPose( *entity ) } );
   }
 
   auto RendererRich::pushLight( const engine::game::Light* entity ) -> void
   {
-    m_lights.push_back( entity );
+    m_lights.push_back( { entity, recordPose( *entity ) } );
   }
 
   auto RendererRich::pushParticles( const engine::game::ParticleBatch* entity ) -> void
@@ -783,7 +807,7 @@ void main()
 
   auto RendererRich::pushModel( const engine::game::ModelEntity* entity ) -> void
   {
-    m_models.push_back( entity );
+    m_models.push_back( { entity, recordPose( *entity ) } );
   }
 
   auto RendererRich::pushSprite( const engine::game::Sprite* entity ) -> void
@@ -972,10 +996,11 @@ void main()
     return false;
   }
 
-  auto RendererRich::modelTransform( const engine::game::ModelEntity& entity ) const -> glm::mat4
+  auto RendererRich::modelTransform( const Submission< engine::game::ModelEntity >& submission ) const -> glm::mat4
   {
     // Centre the original mesh before applying the (possibly interpolated) pose.
-    return glm::translate( entityTransform( entity ), -entity.model().localCenter() );
+    return glm::translate( entityTransform( submission.m_poseIndex ),
+                           -submission.m_entity->model().localCenter() );
   }
 
   auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
@@ -983,7 +1008,7 @@ void main()
   {
     for ( std::size_t i = 0; i < m_models.size(); ++i )
     {
-      const auto* entity = m_models[ i ];
+      const auto* entity = m_models[ i ].m_entity;
       if ( shadowPass && !entity->castsShadow() )
         continue;
 
@@ -1006,17 +1031,20 @@ void main()
     }
   }
 
-  auto RendererRich::drawScene( const engine::game::Camera& camera, int width, int height ) -> void
+  auto RendererRich::drawScene( const Submission< engine::game::Camera >& submission,
+                                 int width, int height ) -> void
   {
-    const auto cameraPosition = glm::vec3{ entityTransform( camera )[ 3 ] };
+    const auto& camera = *submission.m_entity;
+    const auto cameraPosition = presentationPosition( submission.m_poseIndex );
     std::size_t layers = 1;
     // The presentation pose is identical for every pass within this frame.
     std::vector< glm::mat4 > matrices;
     matrices.reserve( m_models.size() );
 
-    for ( const auto* entity : m_models )
+    for ( const auto& model : m_models )
     {
-      matrices.push_back( modelTransform( *entity ) );
+      const auto* entity = model.m_entity;
+      matrices.push_back( modelTransform( model ) );
       const auto* materialOverride = entity->materialOverride();
       for ( const auto& part : entity->model().data().m_parts )
       {
@@ -1026,7 +1054,7 @@ void main()
     }
 
     glm::vec3 ambient{ 0.0F };
-    std::vector< const engine::game::Light* > lights;
+    std::vector< const Submission< engine::game::Light >* > lights;
     std::vector< glm::mat4 > lightTransforms;
     std::vector< glm::mat4 > shadowMatrices;
     std::vector< GLint > shadowIndices;
@@ -1047,7 +1075,7 @@ void main()
       {
         const auto& matrix = matrices[ i ];
 
-        for ( const auto& part : m_models[ i ]->model().data().m_parts )
+        for ( const auto& part : m_models[ i ].m_entity->model().data().m_parts )
           for ( const auto& vertex : part.mesh()->m_vertices )
           {
             const glm::vec3 p{ matrix * glm::vec4{ vertex.m_position, 1.0F } };
@@ -1072,8 +1100,9 @@ void main()
         glm::vec3{ 0, 0, 1 }, glm::vec3{ 0, 0, -1 },
         glm::vec3{ 0, -1, 0 }, glm::vec3{ 0, -1, 0 } };
 
-    for ( const auto* light : m_lights )
+    for ( const auto& lightSubmission : m_lights )
     {
+      const auto* light = lightSubmission.m_entity;
       if ( light->type() == engine::game::LightType::Ambient )
       {
         ambient += light->color() * light->intensity();
@@ -1085,8 +1114,8 @@ void main()
            ( light->type() == engine::game::LightType::Spot && light->openingAngle() <= 0.0F ) )
         continue;
 
-      lights.push_back( light );
-      lightTransforms.push_back( entityTransform( *light ) );
+      lights.push_back( &lightSubmission );
+      lightTransforms.push_back( entityTransform( lightSubmission.m_poseIndex ) );
       shadowIndices.push_back( -1 );
 
       if ( !light->considersLightBlocking() || m_models.empty() )
@@ -1167,10 +1196,11 @@ void main()
     // Interpolated moving casters/lights require depth maps at the same
     // presentation time as the camera pass. Static poses retain the tick cache.
     const bool animatedShadows = !shadowMatrices.empty() && !m_shadowDirty &&
-        ( std::ranges::any_of( m_models, [ this ]( const engine::game::ModelEntity* entity ) -> bool
-          { return poseVariesWithinTick( *entity ); } ) ||
-          std::ranges::any_of( lights, [ this ]( const engine::game::Light* light ) -> bool
-          { return light->considersLightBlocking() && poseVariesWithinTick( *light ); } ) );
+        ( std::ranges::any_of( m_models, [ this ]( const auto& model ) -> bool
+          { return poseVariesWithinTick( model.m_poseIndex ); } ) ||
+          std::ranges::any_of( lights, [ this ]( const auto* light ) -> bool
+          { return light->m_entity->considersLightBlocking() &&
+                   poseVariesWithinTick( light->m_poseIndex ); } ) );
 
     if ( ( m_shadowDirty || animatedShadows ) && !shadowMatrices.empty() )
     {
@@ -1217,7 +1247,7 @@ void main()
 
     const auto projection = camera.projectionMatrix(
         static_cast< float >( width ) / static_cast< float >( height ) );
-    const auto view = cameraView( camera );
+    const auto view = cameraView( submission.m_poseIndex );
     m_viewProjection = projection * view;
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
     glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
@@ -1226,7 +1256,7 @@ void main()
 
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
-      const auto* light = lights[ i ];
+      const auto* light = lights[ i ]->m_entity;
       const auto& orientation = lightTransforms[ i ];
       const glm::vec3 position{ orientation[ 3 ] };
       const auto color = light->color() * light->intensity();
@@ -1279,7 +1309,7 @@ void main()
     glDisable( GL_CULL_FACE );
     glClearColor( 0.08F, 0.1F, 0.12F, 1.0F );
     if ( !m_cameras.empty() )
-      drawScene( *m_cameras.back(), width, height );
+      drawScene( m_cameras.back(), width, height );
     else
     {
       glBindFramebuffer( GL_FRAMEBUFFER, 0 );

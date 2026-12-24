@@ -1,7 +1,6 @@
 #include "engine/game/text.h"
 
 #include <glm/ext/vector_float4.hpp>
-#include <memory>
 #include <string>
 #include <utility>
 
@@ -37,24 +36,6 @@ namespace engine::game
   auto Text::setHeight( float height ) -> void
   {
     m_height = height;
-  }
-
-  auto Text::oldState() const -> const Text*
-  {
-    return m_oldState ? m_oldState.get() : this;
-  }
-
-  auto Text::saveOldState() -> void
-  {
-    if ( !m_oldState )
-      m_oldState = std::make_unique< Text >();
-
-    m_oldState->setPosition( position() );
-    m_oldState->setRotation( rotation() );
-    m_oldState->setDimensions( dimensions() );
-    m_oldState->m_color = m_color;
-    m_oldState->m_text = m_text;
-    m_oldState->m_height = m_height;
   }
 
   auto Text::update( double ) -> void

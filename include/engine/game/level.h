@@ -2,7 +2,6 @@
 
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <unordered_set>
 #include <vector>
 
 #include "engine/game/entity.h"
@@ -28,7 +27,6 @@ namespace engine::game
     auto operator=( Level&& other ) noexcept -> Level&;
 
     auto add( std::unique_ptr< Entity > entity ) -> void;
-    auto saveOldStates() -> void;
     auto update( double deltaTime, const Camera* camera = nullptr,
                  float aspectRatio = 0.0F ) -> void;
     auto draw( RenderSubmissionInterface& renderer, const Camera* camera = nullptr,
@@ -52,7 +50,5 @@ namespace engine::game
     std::unique_ptr< LevelRegistry > m_levelRegistry;
     std::unique_ptr< TriggerQueue > m_triggerQueue;
     std::unique_ptr< CollisionHandler > m_collisionHandler;
-    // Entities whose old states must be saved at the beginning of the next tick.
-    mutable std::unordered_set< Entity* > m_oldStatesToSave;
   };
 }  // namespace engine::game

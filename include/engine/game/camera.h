@@ -4,8 +4,6 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <memory>
-#include <optional>
 
 #include "engine/game/box.h"
 #include "engine/game/entity.h"
@@ -45,17 +43,12 @@ namespace engine::game
     [[nodiscard]] auto screenToGroundDirection( glm::vec2 direction ) const
         -> glm::vec2;
 
-    [[nodiscard]] auto oldState() const -> const Camera* override;
-    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     auto updateDebugBox() -> void;
 
-    std::unique_ptr< Camera > m_oldState;
-    // Set only on the old-state object; preserve the actual optical view.
-    std::optional< glm::mat4 > m_snapshotView;
     Box m_debugBox;
     Projection m_projection{ Projection::Orthographic };
     float m_zoom{ 1.0F };

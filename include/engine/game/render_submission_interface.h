@@ -14,7 +14,7 @@ namespace engine::game
 
   // Game code submits entities; renderer lifecycle remains engine-controlled.
   // Submitted entities are non-null and remain alive until the next beginTick().
-  // Rendering reads the current and previous state without changing either.
+  // The renderer captures presentation history internally; submissions do not mutate entities.
   class RenderSubmissionInterface
   {
   public:

@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
-#include <memory>
 
 #include "engine/game/box.h"
 #include "engine/game/entity.h"
@@ -41,15 +40,12 @@ namespace engine::game
     [[nodiscard]] auto radius() const -> float;
     auto setRadius( float radius ) -> void;
 
-    [[nodiscard]] auto oldState() const -> const Light* override;
-    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
     auto updateDebugBox() -> void;
 
-    std::unique_ptr< Light > m_oldState;
     Box m_debugBox;
     // Ambient and directional lights ignore position and radius.
     LightType m_type{ LightType::Point };

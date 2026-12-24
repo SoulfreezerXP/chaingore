@@ -79,11 +79,6 @@ namespace engine::game
     auto detachChild( Entity& child ) -> void;
     auto detachFromParent() -> void;
 
-    // Old state stores rendering properties only, not identity or hierarchy.
-    // Returns this entity before its old state has first been saved.
-    [[nodiscard]] virtual auto oldState() const -> const Entity* = 0;
-    virtual auto saveOldState() -> void = 0;
-
     // Queue a same-level notification; process the batch after all updates.
     auto trigger( Entity& target, TriggerType type ) -> void;
     // React to queued triggers after all entity updates have completed.

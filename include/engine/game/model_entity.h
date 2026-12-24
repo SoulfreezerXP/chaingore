@@ -25,13 +25,10 @@ namespace engine::game
 
     // TODO: Per-instance playback controls (clip, speed, loop, crossfade
     // duration).
-    [[nodiscard]] auto oldState() const -> const ModelEntity* override;
-    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
-    std::unique_ptr< ModelEntity > m_oldState;
     std::shared_ptr< const Model > m_model;
     std::shared_ptr< const Material > m_materialOverride;
   };

@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
-#include <memory>
 #include <numbers>
 #include <stdexcept>
 
@@ -85,30 +84,6 @@ namespace engine::game
       m_radius = radius;
       updateLevelRegistry();
     }
-  }
-
-  auto Light::oldState() const -> const Light*
-  {
-    return m_oldState ? m_oldState.get() : this;
-  }
-
-  auto Light::saveOldState() -> void
-  {
-    if ( !m_oldState )
-      m_oldState = std::make_unique< Light >();
-
-    m_oldState->setPosition( position() );
-    m_oldState->setRotation( rotation() );
-    m_oldState->setDimensions( dimensions() );
-    m_oldState->m_type = m_type;
-    m_oldState->m_intensity = m_intensity;
-    m_oldState->m_openingAngle = m_openingAngle;
-    m_oldState->m_considersLightBlocking = m_considersLightBlocking;
-    m_oldState->m_color = m_color;
-    m_oldState->m_radius = m_radius;
-
-    updateDebugBox();
-    m_debugBox.saveOldState();
   }
 
   auto Light::update( double ) -> void

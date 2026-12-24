@@ -21,12 +21,6 @@ namespace engine::game
     m_activeLevelIndex = index;
   }
 
-  auto World::saveOldStates() -> void
-  {
-    if ( m_activeLevelIndex )
-      activeLevel().saveOldStates();
-  }
-
   auto World::update( double deltaTime, const Camera* camera, float aspectRatio ) -> void
   {
     if ( m_activeLevelIndex )

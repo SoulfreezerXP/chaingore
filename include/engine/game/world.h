@@ -18,7 +18,6 @@ namespace engine::game
     auto activateLevel( std::size_t index ) -> void;
     [[nodiscard]] auto activeLevel() -> Level&;
     [[nodiscard]] auto activeLevel() const -> const Level&;
-    auto saveOldStates() -> void;
     auto update( double deltaTime, const Camera* camera = nullptr,
                  float aspectRatio = 0.0F ) -> void;
     auto draw( RenderSubmissionInterface& renderer, const Camera* camera = nullptr,

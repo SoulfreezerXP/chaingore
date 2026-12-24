@@ -1,7 +1,6 @@
 #pragma once
 
 #include <glm/ext/vector_float4.hpp>
-#include <memory>
 #include <string>
 
 #include "engine/game/entity.h"
@@ -23,13 +22,10 @@ namespace engine::game
     [[nodiscard]] auto height() const -> float;
     auto setHeight( float height ) -> void;
 
-    [[nodiscard]] auto oldState() const -> const Text* override;
-    auto saveOldState() -> void override;
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
-    std::unique_ptr< Text > m_oldState;
     glm::vec4 m_color{ 1.0F };
     std::string m_text;
     float m_height{};

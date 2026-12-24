@@ -27,8 +27,7 @@ namespace engine::game
       : m_entities{ std::move( other.m_entities ) },
         m_levelRegistry{ std::move( other.m_levelRegistry ) },
         m_triggerQueue{ std::move( other.m_triggerQueue ) },
-        m_collisionHandler{ std::move( other.m_collisionHandler ) },
-        m_oldStatesToSave{ std::move( other.m_oldStatesToSave ) }
+        m_collisionHandler{ std::move( other.m_collisionHandler ) }
   {
     for ( const auto& entity : m_entities )
       entity->m_level = this;
@@ -42,7 +41,6 @@ namespace engine::game
       m_collisionHandler = std::move( other.m_collisionHandler );
       m_levelRegistry = std::move( other.m_levelRegistry );
       m_triggerQueue = std::move( other.m_triggerQueue );
-      m_oldStatesToSave = std::move( other.m_oldStatesToSave );
       for ( const auto& entity : m_entities )
         entity->m_level = this;
     }
@@ -59,14 +57,12 @@ namespace engine::game
     auto& added = *m_entities.back();
     added.m_level = this;
     m_levelRegistry->add( added );
-    m_oldStatesToSave.insert( &added );
     m_collisionHandler->updateCollisions( added );
   }
 
   auto Level::updateLevelRegistry( Entity& entity ) -> void
   {
     m_levelRegistry->update( entity );
-    m_oldStatesToSave.insert( &entity );
   }
 
   auto Level::updateCollisionState( Entity& entity ) -> void
@@ -90,21 +86,10 @@ namespace engine::game
     m_triggerQueue->push( source, target, type );
   }
 
-  auto Level::saveOldStates() -> void
-  {
-    for ( auto* entity : m_oldStatesToSave )
-      entity->saveOldState();
-
-    m_oldStatesToSave.clear();
-  }
-
   auto Level::update( double deltaTime, const Camera* camera, float aspectRatio ) -> void
   {
     for ( auto* entity : m_levelRegistry->updateCandidates( camera, aspectRatio ) )
-    {
       entity->update( deltaTime );
-      m_oldStatesToSave.insert( entity );
-    }
 
     // Deliver queued triggers only after all entity updates have completed.
     m_triggerQueue->dispatch();
@@ -115,9 +100,6 @@ namespace engine::game
   {
     for ( auto* entity : m_levelRegistry->drawCandidates( camera, aspectRatio ) )
       if ( entity->isVisible() )
-      {
         entity->draw( renderer );
-        m_oldStatesToSave.insert( entity );
-      }
   }
 }  // namespace engine::game

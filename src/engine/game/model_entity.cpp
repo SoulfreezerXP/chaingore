@@ -36,23 +36,6 @@ namespace engine::game
     m_materialOverride = std::move( material );
   }
 
-  auto ModelEntity::oldState() const -> const ModelEntity*
-  {
-    return m_oldState ? m_oldState.get() : this;
-  }
-
-  auto ModelEntity::saveOldState() -> void
-  {
-    if ( !m_oldState )
-      m_oldState = std::make_unique< ModelEntity >( m_model );
-
-    m_oldState->setPosition( position() );
-    m_oldState->setRotation( rotation() );
-    m_oldState->setDimensions( dimensions() );
-    m_oldState->m_model = m_model;
-    m_oldState->m_materialOverride = m_materialOverride;
-  }
-
   auto ModelEntity::update( double ) -> void
   {
     // TODO: Advance clip time, sample keyframes and blend clip transitions at

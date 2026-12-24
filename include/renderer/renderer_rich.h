@@ -4,6 +4,7 @@
 #include <emscripten/html5_webgl.h>
 
 #include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <cstddef>
 #include <map>
@@ -12,13 +13,13 @@
 #include <unordered_map>
 #include <vector>
 
+#include "engine/game/entity.h"
 #include "engine/game/material.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 
 namespace engine::game
 {
-  class Entity;
   class Texture;
   struct Mesh;
   class Camera;
@@ -63,11 +64,31 @@ namespace renderer
     auto pushText( const engine::game::Text* entity ) -> void override;
 
   private:
-    // Presentation sampling never modifies simulation state.
+    // Compact visual state, independent of simulation ownership and update policy.
+    struct Pose
+    {
+      engine::game::EntityId m_id;
+      glm::vec3 m_position;
+      glm::quat m_orientation;
+      std::size_t m_previousIndex;
+    };
+
+    template< typename T >
+    struct Submission
+    {
+      const T* m_entity;
+      std::size_t m_poseIndex;
+    };
+
     static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
-    [[nodiscard]] auto entityTransform( const engine::game::Entity& entity ) const -> glm::mat4;
-    [[nodiscard]] auto cameraView( const engine::game::Camera& camera ) const -> glm::mat4;
-    [[nodiscard]] auto poseVariesWithinTick( const engine::game::Entity& entity ) const -> bool;
+    auto recordPose( const engine::game::Entity& entity ) -> std::size_t;
+    auto recordPose( const engine::game::Entity& entity, glm::quat orientation ) -> std::size_t;
+    [[nodiscard]] auto previousPose( std::size_t index ) const -> const Pose&;
+    [[nodiscard]] auto presentationPosition( std::size_t index ) const -> glm::vec3;
+    [[nodiscard]] auto presentationOrientation( std::size_t index ) const -> glm::quat;
+    [[nodiscard]] auto entityTransform( std::size_t index ) const -> glm::mat4;
+    [[nodiscard]] auto cameraView( std::size_t index ) const -> glm::mat4;
+    [[nodiscard]] auto poseVariesWithinTick( std::size_t index ) const -> bool;
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
     struct MeshBuffers
@@ -88,12 +109,12 @@ namespace renderer
     auto prepareProgram( std::size_t layers, std::size_t lights,
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
-    [[nodiscard]] auto modelTransform( const engine::game::ModelEntity& entity ) const -> glm::mat4;
+    [[nodiscard]] auto modelTransform( const Submission< engine::game::ModelEntity >& submission ) const -> glm::mat4;
     // Reuse presentation matrices across camera and shadow passes.
     auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass ) -> void;
     static auto intersectsClip( const MeshBuffers& buffers,
                                 const glm::mat4& mvp ) -> bool;
-    auto drawScene( const engine::game::Camera& camera, int width, int height ) -> void;
+    auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
     static auto bindAttributes() -> void;
     auto meshBuffers( const std::shared_ptr< const engine::game::Mesh >& mesh )
@@ -127,12 +148,15 @@ namespace renderer
     glm::mat4 m_viewProjection{ 1.0F };
     float m_alpha{ 1.0F };
 
-    std::vector< const engine::game::Camera* > m_cameras;
-    std::vector< const engine::game::Box* > m_boxes;
-    std::vector< const engine::game::Light* > m_lights;
+    // Only the immediately preceding tick is eligible for interpolation.
+    std::vector< Pose > m_previousPoses;
+    std::vector< Pose > m_currentPoses;
+    std::vector< Submission< engine::game::Camera > > m_cameras;
+    std::vector< Submission< engine::game::Box > > m_boxes;
+    std::vector< Submission< engine::game::Light > > m_lights;
     std::vector< const engine::game::ParticleBatch* > m_particles;
     std::vector< const engine::game::Decal* > m_decals;
-    std::vector< const engine::game::ModelEntity* > m_models;
+    std::vector< Submission< engine::game::ModelEntity > > m_models;
     std::vector< const engine::game::Sprite* > m_sprites;
     std::vector< const engine::game::Rectangle* > m_rectangles;
     std::vector< const engine::game::Text* > m_texts;

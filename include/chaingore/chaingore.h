@@ -20,7 +20,6 @@ namespace chaingore
   {
   public:
     auto initialize( engine::game::EngineToolsInterface& tools ) -> void override;
-    auto saveOldStates() -> void override;
     auto update( engine::game::EngineToolsInterface& tools, double deltaTime,
                  engine::game::EventReaderInterface& eventQueue )
         -> void override;

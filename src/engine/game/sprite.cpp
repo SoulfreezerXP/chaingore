@@ -29,23 +29,6 @@ namespace engine::game
     m_texture = std::move( texture );
   }
 
-  auto Sprite::oldState() const -> const Sprite*
-  {
-    return m_oldState ? m_oldState.get() : this;
-  }
-
-  auto Sprite::saveOldState() -> void
-  {
-    if ( !m_oldState )
-      m_oldState = std::make_unique< Sprite >();
-
-    m_oldState->setPosition( position() );
-    m_oldState->setRotation( rotation() );
-    m_oldState->setDimensions( dimensions() );
-    m_oldState->m_color = m_color;
-    m_oldState->m_texture = m_texture;
-  }
-
   auto Sprite::update( double ) -> void
   {
   }

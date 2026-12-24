@@ -517,11 +517,6 @@ namespace chaingore
     m_world.activateLevel( 0 );
   }
 
-  auto ChainGore::saveOldStates() -> void
-  {
-    m_world.saveOldStates();
-  }
-
   auto ChainGore::update( engine::game::EngineToolsInterface& tools, double deltaTime,
                      engine::game::EventReaderInterface& eventQueue ) -> void
   {

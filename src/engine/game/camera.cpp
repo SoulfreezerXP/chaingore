@@ -10,7 +10,6 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
-#include <memory>
 #include <stdexcept>
 
 #include "engine/game/entity.h"
@@ -79,9 +78,6 @@ namespace engine::game
 
   auto Camera::viewMatrix() const -> glm::mat4
   {
-    if ( m_snapshotView )
-      return *m_snapshotView;
-
     const auto eye = position();
 
     if ( m_followTarget )
@@ -160,27 +156,6 @@ namespace engine::game
              std::min( glm::length( direction ), 1.0F );
 
     return {};
-  }
-
-  auto Camera::oldState() const -> const Camera*
-  {
-    return m_oldState ? m_oldState.get() : this;
-  }
-
-  auto Camera::saveOldState() -> void
-  {
-    if ( !m_oldState )
-      m_oldState = std::make_unique< Camera >();
-
-    m_oldState->setPosition( position() );
-    m_oldState->setRotation( rotation() );
-    m_oldState->setDimensions( dimensions() );
-    m_oldState->m_projection = m_projection;
-    m_oldState->m_zoom = m_zoom;
-    m_oldState->m_snapshotView = viewMatrix();
-
-    updateDebugBox();
-    m_debugBox.saveOldState();
   }
 
   auto Camera::update( double ) -> void

@@ -11,8 +11,6 @@ namespace engine::game
   class GroupEntity : public Entity
   {
   public:
-    [[nodiscard]] auto oldState() const -> const GroupEntity* override { return this; }
-    auto saveOldState() -> void override {}
     auto update( double ) -> void override {}
     auto draw( RenderSubmissionInterface& ) const -> void override {}
   };
