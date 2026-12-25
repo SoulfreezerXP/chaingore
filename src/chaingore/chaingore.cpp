@@ -8,6 +8,7 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <numbers>
 #include <random>
 #include <string>
 #include <string_view>
@@ -23,6 +24,7 @@
 #include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
+#include "engine/game/group_entity.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
@@ -89,11 +91,25 @@ namespace chaingore
       std::vector< engine::game::CollisionShape > m_collisionShapes;
     };
 
+    // Exercise inherited transforms independently of the composed roof.
+    class RotatingHouse final : public engine::game::GroupEntity
+    {
+    public:
+      auto update( double deltaTime ) -> void override
+      {
+        auto angles = rotation();
+        constexpr float angularSpeed{ 0.05F };
+        angles.y = std::remainder( angles.y + angularSpeed * static_cast< float >( deltaTime ),
+                                   2.0F * std::numbers::pi_v< float > );
+        setRotation( angles );
+      }
+    };
+
     class HouseFloor : public engine::game::CollidableModelEntity
     {
     public:
       HouseFloor( std::shared_ptr< const engine::game::Model > model,
-                  Roof& roof, const Player& player )
+                  engine::game::Entity& roof, const Player& player )
           : CollidableModelEntity{ std::move( model ) }, m_roof{ roof }, m_player{ player }
       {
       }
@@ -113,7 +129,7 @@ namespace chaingore
       }
 
     private:
-      Roof& m_roof;
+      engine::game::Entity& m_roof;
       const Player& m_player;
     };
   }  // namespace
@@ -232,7 +248,6 @@ namespace chaingore
     }
 
     // House
-    const glm::vec3 houseCenter{ 169.0F, 0.0F, 160.0F };
     const auto wallMaterial = assets.loadMaterial( "wall" );
     const auto floorMaterial = assets.loadMaterial( "floor" );
     const auto frontRoofMaterial = assets.loadMaterial( "roof_front" );
@@ -243,7 +258,7 @@ namespace chaingore
     constexpr float wallThickness{ 0.34F };
     constexpr float quarterTurn{ 1.57079632679F };
 
-    // Roof composition: only the roof itself belongs to the level.
+    // Share models and materials between the two houses.
     const auto frontRoofModel = assets.createModel(
         "house_roof_front", engine::game::ModelShape::Box,
         { 12.7F, 0.20F, 6.65F }, frontRoofMaterial );
@@ -254,30 +269,6 @@ namespace chaingore
         "house_chimney", engine::game::ModelShape::Box,
         { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
 
-    auto roofEntity = std::make_unique< Roof >(
-        houseCenter, frontRoofModel, backRoofModel, chimneyModel );
-    auto& roof = *roofEntity;
-    level.add( std::move( roofEntity ) );
-
-    // Floor
-    const auto floorModel = assets.createModel(
-        "house_floor", engine::game::ModelShape::Box,
-        { 12.0F, 0.03F, 12.0F }, floorMaterial );
-
-    auto floor = std::make_unique< HouseFloor >( floorModel, roof, *m_player );
-    // Solid floor plus a non-blocking volume spanning the interior above it.
-    floor->setCollisionShapes( {
-        engine::game::CollisionShape{ .m_dimensions = floor->dimensions() },
-        engine::game::CollisionShape{
-            .m_position = { 0.0F, ( floor->dimensions().y + wallHeight ) * 0.5F, 0.0F },
-            .m_dimensions = { floor->dimensions().x - wallThickness, wallHeight,
-                              floor->dimensions().z - wallThickness },
-            .m_blocking = false } } );
-    floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
-    floor->setRotation( glm::vec3{ 0.0F } );
-
-    level.add( std::move( floor ) );
-
     const auto createWallMaterial =
         [ &assets, &wallMaterial ]( std::string_view id, float width )
         -> std::shared_ptr< const engine::game::Material >
@@ -287,19 +278,15 @@ namespace chaingore
       return assets.createMaterial( id, std::move( data ) );
     };
 
-    // Exterior walls with a two-metre entrance on the south side.
+    const auto floorModel = assets.createModel(
+        "house_floor", engine::game::ModelShape::Box,
+        { 12.0F, 0.03F, 12.0F }, floorMaterial );
+
     const auto westWallMaterial =
         createWallMaterial( "house_wall_west_material", 12.0F );
     const auto westWallModel = assets.createModel(
         "house_wall_west", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, westWallMaterial );
-
-    auto westWall = std::make_unique< engine::game::CollidableModelEntity >( westWallModel );
-    westWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = westWall->dimensions() } } );
-    westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
-    westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
-
-    level.add( std::move( westWall ) );
 
     const auto eastWallMaterial =
         createWallMaterial( "house_wall_east_material", 12.0F );
@@ -307,25 +294,11 @@ namespace chaingore
         "house_wall_east", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, eastWallMaterial );
 
-    auto eastWall = std::make_unique< engine::game::CollidableModelEntity >( eastWallModel );
-    eastWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = eastWall->dimensions() } } );
-    eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
-    eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
-
-    level.add( std::move( eastWall ) );
-
     const auto northWallMaterial =
         createWallMaterial( "house_wall_north_material", 12.0F );
     const auto northWallModel = assets.createModel(
         "house_wall_north", engine::game::ModelShape::Box,
         { 12.0F, wallHeight, wallThickness }, northWallMaterial );
-
-    auto northWall = std::make_unique< engine::game::CollidableModelEntity >( northWallModel );
-    northWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = northWall->dimensions() } } );
-    northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
-    northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-
-    level.add( std::move( northWall ) );
 
     const auto southLeftWallMaterial =
         createWallMaterial( "house_wall_south_left_material", 5.0F );
@@ -333,39 +306,17 @@ namespace chaingore
         "house_wall_south_left", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southLeftWallMaterial );
 
-    auto southLeftWall = std::make_unique< engine::game::CollidableModelEntity >( southLeftWallModel );
-    southLeftWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southLeftWall->dimensions() } } );
-    southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
-    southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-
-    level.add( std::move( southLeftWall ) );
-
     const auto southRightWallMaterial =
         createWallMaterial( "house_wall_south_right_material", 5.0F );
     const auto southRightWallModel = assets.createModel(
         "house_wall_south_right", engine::game::ModelShape::Box,
         { 5.0F, wallHeight, wallThickness }, southRightWallMaterial );
 
-    auto southRightWall = std::make_unique< engine::game::CollidableModelEntity >( southRightWallModel );
-    southRightWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southRightWall->dimensions() } } );
-    southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
-    southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
-
-    level.add( std::move( southRightWall ) );
-
-    // Interior partitions with door openings.
     const auto leftPartitionMaterial =
         createWallMaterial( "house_partition_left_material", 4.0F );
     const auto leftPartitionModel = assets.createModel(
         "house_partition_left", engine::game::ModelShape::Box,
         { 4.0F, wallHeight, wallThickness }, leftPartitionMaterial );
-
-    auto leftPartition = std::make_unique< engine::game::CollidableModelEntity >( leftPartitionModel );
-    leftPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = leftPartition->dimensions() } } );
-    leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
-    leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
-
-    level.add( std::move( leftPartition ) );
 
     const auto rightPartitionMaterial =
         createWallMaterial( "house_partition_right_material", 6.0F );
@@ -373,25 +324,11 @@ namespace chaingore
         "house_partition_right", engine::game::ModelShape::Box,
         { 6.0F, wallHeight, wallThickness }, rightPartitionMaterial );
 
-    auto rightPartition = std::make_unique< engine::game::CollidableModelEntity >( rightPartitionModel );
-    rightPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = rightPartition->dimensions() } } );
-    rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
-    rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
-
-    level.add( std::move( rightPartition ) );
-
     const auto frontPartitionMaterial =
         createWallMaterial( "house_partition_front_material", 2.0F );
     const auto frontPartitionModel = assets.createModel(
         "house_partition_front", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, frontPartitionMaterial );
-
-    auto frontPartition = std::make_unique< engine::game::CollidableModelEntity >( frontPartitionModel );
-    frontPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = frontPartition->dimensions() } } );
-    frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
-    frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
-
-    level.add( std::move( frontPartition ) );
 
     const auto backPartitionMaterial =
         createWallMaterial( "house_partition_back_material", 2.0F );
@@ -399,79 +336,203 @@ namespace chaingore
         "house_partition_back", engine::game::ModelShape::Box,
         { 2.0F, wallHeight, wallThickness }, backPartitionMaterial );
 
-    auto backPartition = std::make_unique< engine::game::CollidableModelEntity >( backPartitionModel );
-    backPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = backPartition->dimensions() } } );
-    backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
-    backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
-
-    level.add( std::move( backPartition ) );
-
     // Ambient light
     auto ambientLight = std::make_unique< engine::game::Light >();
     ambientLight->setType( engine::game::LightType::Ambient );
     ambientLight->setIntensity( 1.0F );
     level.add( std::move( ambientLight ) );
 
-    // Point light inside the house
-    auto light = std::make_unique< engine::game::Light >();
-    light->setType( engine::game::LightType::Point );
-    light->setPosition( { 169.0F, 2.5F, 160.0F } );
-    light->setColor( { 1.0F, 1.0F, 1.0F } );
-    light->setRadius( 10.0F );
+    // Register independent entities, optionally linking them to the test hierarchy.
+    const auto addPart = [ &level ]( std::unique_ptr< engine::game::Entity > part,
+                                    engine::game::Entity* parent ) -> void
+    {
+      auto& child = *part;
+      level.add( std::move( part ) );
+      if ( parent )
+        parent->attachChild( child );
+    };
 
-    level.add( std::move( light ) );
+    for ( const bool attached : std::array{ false, true } )
+    {
+      const auto houseCenter = attached ? glm::vec3{ 192.0F, 0.0F, 158.0F }
+                                        : glm::vec3{ 169.0F, 0.0F, 160.0F };
+      engine::game::Entity* house = nullptr;
+      engine::game::Entity* roof = nullptr;
 
-    // Furniture: independent coarse collision boxes from the earlier scene.
-    // Both the visual model and the collision box stand on the floor.
-    auto bed = std::make_unique< engine::game::CollidableModelEntity >(
-        assets.loadModel( "bed" ) );
-    bed->setPosition( { 165.0F, 0.03F + bed->dimensions().y * 0.5F, 163.0F } );
+      if ( attached )
+      {
+        auto root = std::make_unique< RotatingHouse >();
+        root->setPosition( houseCenter );
+        house = root.get();
+        level.add( std::move( root ) );
 
-    bed->setCollisionShapes( { engine::game::CollisionShape{
-        .m_position = { 0.0F, ( 1.385F - bed->dimensions().y ) * 0.5F, 0.0F },
-        .m_dimensions = { 2.40F, 1.385F, 1.33F } } } );
+        auto roofGroup = std::make_unique< engine::game::GroupEntity >();
+        roofGroup->setPosition( houseCenter );
+        roof = roofGroup.get();
+        addPart( std::move( roofGroup ), house );
 
-    level.add( std::move( bed ) );
+        const auto addRoofPart = [ & ]( const std::shared_ptr< const engine::game::Model >& model,
+                                        glm::vec3 offset, glm::vec3 rotation ) -> void
+        {
+          auto part = std::make_unique< engine::game::CollidableModelEntity >( model );
+          part->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = part->dimensions() } } );
+          part->setPosition( houseCenter + offset );
+          part->setRotation( rotation );
+          addPart( std::move( part ), roof );
+        };
+        addRoofPart( frontRoofModel, { 0.0F, 3.95F, -3.1F }, { -0.37F, 0.0F, 0.0F } );
+        addRoofPart( backRoofModel, { 0.0F, 3.95F, 3.1F }, { 0.37F, 0.0F, 0.0F } );
+        addRoofPart( chimneyModel, { 3.0F, 4.81F, 2.0F }, glm::vec3{ 0.0F } );
+      }
+      else
+      {
+        auto roofEntity = std::make_unique< Roof >(
+            houseCenter, frontRoofModel, backRoofModel, chimneyModel );
+        roof = roofEntity.get();
+        level.add( std::move( roofEntity ) );
+      }
 
-    auto cabinet = std::make_unique< engine::game::CollidableModelEntity >(
-        assets.loadModel( "cabinet" ) );
-    cabinet->setPosition( { 173.0F, 0.03F + cabinet->dimensions().y * 0.5F, 164.0F } );
+      // Floor
+      auto floor = std::make_unique< HouseFloor >( floorModel, *roof, *m_player );
+      // Solid floor plus a non-blocking volume spanning the interior above it.
+      floor->setCollisionShapes( {
+          engine::game::CollisionShape{ .m_dimensions = floor->dimensions() },
+          engine::game::CollisionShape{
+              .m_position = { 0.0F, ( floor->dimensions().y + wallHeight ) * 0.5F, 0.0F },
+              .m_dimensions = { floor->dimensions().x - wallThickness, wallHeight,
+                                floor->dimensions().z - wallThickness },
+              .m_blocking = false } } );
+      floor->setPosition( houseCenter + glm::vec3{ 0.0F, 0.015F, 0.0F } );
+      floor->setRotation( glm::vec3{ 0.0F } );
 
-    cabinet->setCollisionShapes( { engine::game::CollisionShape{
-        .m_position = { 0.0F, ( 2.015F - cabinet->dimensions().y ) * 0.5F, 0.0F },
-        .m_dimensions = { 0.99F, 2.015F, 0.884F } } } );
+      addPart( std::move( floor ), house );
 
-    level.add( std::move( cabinet ) );
+      // Exterior walls with a two-metre entrance on the south side.
+      auto westWall = std::make_unique< engine::game::CollidableModelEntity >( westWallModel );
+      westWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = westWall->dimensions() } } );
+      westWall->setPosition( houseCenter + glm::vec3{ -6.0F, 1.4F, 0.0F } );
+      westWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    auto couch = std::make_unique< engine::game::CollidableModelEntity >(
-        assets.loadModel( "couch" ) );
-    couch->setPosition( { 173.0F, 0.03F + couch->dimensions().y * 0.5F, 157.0F } );
+      addPart( std::move( westWall ), house );
 
-    couch->setCollisionShapes( { engine::game::CollisionShape{
-        .m_position = { 0.0F, ( 1.24F - couch->dimensions().y ) * 0.5F, 0.0F },
-        .m_dimensions = { 2.22F, 1.24F, 1.00F } } } );
+      auto eastWall = std::make_unique< engine::game::CollidableModelEntity >( eastWallModel );
+      eastWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = eastWall->dimensions() } } );
+      eastWall->setPosition( houseCenter + glm::vec3{ 6.0F, 1.4F, 0.0F } );
+      eastWall->setRotation( { 0.0F, quarterTurn, 0.0F } );
 
-    level.add( std::move( couch ) );
+      addPart( std::move( eastWall ), house );
 
-    auto table = std::make_unique< engine::game::CollidableModelEntity >(
-        assets.loadModel( "table" ) );
-    table->setPosition( { 165.0F, 0.03F + table->dimensions().y * 0.5F, 157.0F } );
+      auto northWall = std::make_unique< engine::game::CollidableModelEntity >( northWallModel );
+      northWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = northWall->dimensions() } } );
+      northWall->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 6.0F } );
+      northWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    table->setCollisionShapes( { engine::game::CollisionShape{
-        .m_position = { 0.0F, ( 0.785F - table->dimensions().y ) * 0.5F, 0.0F },
-        .m_dimensions = { 1.04F, 0.785F, 0.74F } } } );
+      addPart( std::move( northWall ), house );
 
-    level.add( std::move( table ) );
+      auto southLeftWall = std::make_unique< engine::game::CollidableModelEntity >( southLeftWallModel );
+      southLeftWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southLeftWall->dimensions() } } );
+      southLeftWall->setPosition( houseCenter + glm::vec3{ -3.5F, 1.4F, -6.0F } );
+      southLeftWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    auto stool = std::make_unique< engine::game::CollidableModelEntity >(
-        assets.loadModel( "stool" ) );
-    stool->setPosition( { 166.0F, 0.03F + stool->dimensions().y * 0.5F, 157.5F } );
+      addPart( std::move( southLeftWall ), house );
 
-    stool->setCollisionShapes( { engine::game::CollisionShape{
-        .m_position = { 0.0F, ( 0.70F - stool->dimensions().y ) * 0.5F, 0.0F },
-        .m_dimensions = { 0.80F, 0.70F, 0.70F } } } );
+      auto southRightWall = std::make_unique< engine::game::CollidableModelEntity >( southRightWallModel );
+      southRightWall->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = southRightWall->dimensions() } } );
+      southRightWall->setPosition( houseCenter + glm::vec3{ 3.5F, 1.4F, -6.0F } );
+      southRightWall->setRotation( { 0.0F, 0.0F, 0.0F } );
 
-    level.add( std::move( stool ) );
+      addPart( std::move( southRightWall ), house );
+
+      // Interior partitions with door openings.
+      auto leftPartition = std::make_unique< engine::game::CollidableModelEntity >( leftPartitionModel );
+      leftPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = leftPartition->dimensions() } } );
+      leftPartition->setPosition( houseCenter + glm::vec3{ -4.0F, 1.4F, 0.0F } );
+      leftPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
+
+      addPart( std::move( leftPartition ), house );
+
+      auto rightPartition = std::make_unique< engine::game::CollidableModelEntity >( rightPartitionModel );
+      rightPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = rightPartition->dimensions() } } );
+      rightPartition->setPosition( houseCenter + glm::vec3{ 3.0F, 1.4F, 0.0F } );
+      rightPartition->setRotation( { 0.0F, 0.0F, 0.0F } );
+
+      addPart( std::move( rightPartition ), house );
+
+      auto frontPartition = std::make_unique< engine::game::CollidableModelEntity >( frontPartitionModel );
+      frontPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = frontPartition->dimensions() } } );
+      frontPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 1.0F } );
+      frontPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
+
+      addPart( std::move( frontPartition ), house );
+
+      auto backPartition = std::make_unique< engine::game::CollidableModelEntity >( backPartitionModel );
+      backPartition->setCollisionShapes( { engine::game::CollisionShape{ .m_dimensions = backPartition->dimensions() } } );
+      backPartition->setPosition( houseCenter + glm::vec3{ 0.0F, 1.4F, 5.0F } );
+      backPartition->setRotation( { 0.0F, quarterTurn, 0.0F } );
+
+      addPart( std::move( backPartition ), house );
+
+      // Point light inside the house
+      auto light = std::make_unique< engine::game::Light >();
+      light->setType( engine::game::LightType::Point );
+      light->setPosition( houseCenter + glm::vec3{ 0.0F, 2.5F, 0.0F } );
+      light->setColor( { 1.0F, 1.0F, 1.0F } );
+      light->setRadius( 10.0F );
+
+      addPart( std::move( light ), house );
+
+      // Furniture: independent coarse collision boxes from the earlier scene.
+      // Both the visual model and the collision box stand on the floor.
+      auto bed = std::make_unique< engine::game::CollidableModelEntity >(
+          assets.loadModel( "bed" ) );
+      bed->setPosition( houseCenter + glm::vec3{ -4.0F, 0.03F + bed->dimensions().y * 0.5F, 3.0F } );
+
+      bed->setCollisionShapes( { engine::game::CollisionShape{
+          .m_position = { 0.0F, ( 1.385F - bed->dimensions().y ) * 0.5F, 0.0F },
+          .m_dimensions = { 2.40F, 1.385F, 1.33F } } } );
+
+      addPart( std::move( bed ), house );
+
+      auto cabinet = std::make_unique< engine::game::CollidableModelEntity >(
+          assets.loadModel( "cabinet" ) );
+      cabinet->setPosition( houseCenter + glm::vec3{ 4.0F, 0.03F + cabinet->dimensions().y * 0.5F, 4.0F } );
+
+      cabinet->setCollisionShapes( { engine::game::CollisionShape{
+          .m_position = { 0.0F, ( 2.015F - cabinet->dimensions().y ) * 0.5F, 0.0F },
+          .m_dimensions = { 0.99F, 2.015F, 0.884F } } } );
+
+      addPart( std::move( cabinet ), house );
+
+      auto couch = std::make_unique< engine::game::CollidableModelEntity >(
+          assets.loadModel( "couch" ) );
+      couch->setPosition( houseCenter + glm::vec3{ 4.0F, 0.03F + couch->dimensions().y * 0.5F, -3.0F } );
+
+      couch->setCollisionShapes( { engine::game::CollisionShape{
+          .m_position = { 0.0F, ( 1.24F - couch->dimensions().y ) * 0.5F, 0.0F },
+          .m_dimensions = { 2.22F, 1.24F, 1.00F } } } );
+
+      addPart( std::move( couch ), house );
+
+      auto table = std::make_unique< engine::game::CollidableModelEntity >(
+          assets.loadModel( "table" ) );
+      table->setPosition( houseCenter + glm::vec3{ -4.0F, 0.03F + table->dimensions().y * 0.5F, -3.0F } );
+
+      table->setCollisionShapes( { engine::game::CollisionShape{
+          .m_position = { 0.0F, ( 0.785F - table->dimensions().y ) * 0.5F, 0.0F },
+          .m_dimensions = { 1.04F, 0.785F, 0.74F } } } );
+
+      addPart( std::move( table ), house );
+
+      auto stool = std::make_unique< engine::game::CollidableModelEntity >(
+          assets.loadModel( "stool" ) );
+      stool->setPosition( houseCenter + glm::vec3{ -3.0F, 0.03F + stool->dimensions().y * 0.5F, -2.5F } );
+
+      stool->setCollisionShapes( { engine::game::CollisionShape{
+          .m_position = { 0.0F, ( 0.70F - stool->dimensions().y ) * 0.5F, 0.0F },
+          .m_dimensions = { 0.80F, 0.70F, 0.70F } } } );
+
+      addPart( std::move( stool ), house );
+    }
 
     // Trees: centre positions with the bottom at ground level.
     const auto treeModel = assets.loadModel( "tree" );
