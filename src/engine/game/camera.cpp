@@ -107,7 +107,7 @@ namespace engine::game
 
     if ( m_projection == Projection::Orthographic )
     {
-      constexpr float orthographicHeight = 16.0F;
+      constexpr float orthographicHeight = 11.0F;
       const auto halfHeight = orthographicHeight * 0.5F / m_zoom;
       const auto halfWidth = halfHeight * aspectRatio;
 
