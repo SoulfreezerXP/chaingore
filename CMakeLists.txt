@@ -135,9 +135,14 @@ target_link_options(chaingore PRIVATE
   -sEXIT_RUNTIME=0
   -sALLOW_MEMORY_GROWTH=1
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
-  "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
 )
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
+# The executable can be built while the runtime asset library is being rebuilt.
+if(RUNTIME_ASSETS)
+  target_link_options(chaingore PRIVATE
+    "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets\""
+  )
+endif()
 set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}

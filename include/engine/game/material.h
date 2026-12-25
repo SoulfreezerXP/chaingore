@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <memory>
 #include <string>
@@ -36,16 +35,14 @@ namespace engine::game
       std::shared_ptr< const Texture > m_colorTexture;
       std::shared_ptr< const Texture > m_normalTexture;
 
-      // Both surface textures sample mesh UVs * surface UV scale.
-      glm::vec2 m_surfaceUvScale{ 1.0F };
+      // Both surface textures sample the vertex surface UVs.
       TextureWrap m_surfaceWrap{ TextureWrap::ClampToEdge };
       float m_normalScale{ 1.0F };
 
-      // Sample the optional mask linearly at mesh UVs * blend mask UV scale.
+      // Sample the optional mask linearly at the vertex mask UVs.
       // Red channel: 0 = no contribution, 1 = full contribution.
       // A null mask has a value of 1 everywhere.
       std::shared_ptr< const Texture > m_blendMaskTexture;
-      glm::vec2 m_blendMaskUvScale{ 1.0F };
       TextureWrap m_blendMaskWrap{ TextureWrap::ClampToEdge };
 
       // Global blend factor in [0, 1]. Effective blend = mask value * blend weight.

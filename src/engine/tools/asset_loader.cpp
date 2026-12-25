@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <glm/ext/vector_float2.hpp>
 #include <ios>
 #include <istream>
 #include <memory>
@@ -38,9 +37,9 @@ namespace engine::tools
 
     auto checkedId( std::string_view id ) -> std::string
     {
-      if ( id.empty() || id.size() > 128 ||
+      if ( id.empty() || id.size() > 128 || id.front() == '.' || id.back() == '.' ||
            id.find_first_not_of( "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
-                                 "TUVWXYZ0123456789_-" ) !=
+                                 "TUVWXYZ0123456789_.-" ) !=
                std::string_view::npos )
       {
         throw std::invalid_argument( "Invalid asset ID: " + std::string{ id } );
@@ -132,7 +131,7 @@ namespace engine::tools
 
     auto checkManifest( const Json& json, const std::string& id ) -> void
     {
-      if ( json.at( "version" ) != 1 || json.at( "id" ) != id )
+      if ( json.at( "version" ) != 2 || json.at( "id" ) != id )
         throw std::runtime_error( "Invalid native asset manifest: " + id );
     }
 
@@ -196,11 +195,12 @@ namespace engine::tools
       return value;
     }
 
-    auto openRead( const Path& path, std::uint32_t magic ) -> std::ifstream
+    auto openRead( const Path& path, std::uint32_t magic,
+                   std::uint32_t version ) -> std::ifstream
     {
       std::ifstream in{ path, std::ios::binary };
 
-      if ( !in || readU32( in ) != magic || readU32( in ) != 1 )
+      if ( !in || readU32( in ) != magic || readU32( in ) != version )
       {
         throw std::runtime_error( "Invalid binary asset: " +
                                   path.generic_string() );
@@ -221,12 +221,12 @@ namespace engine::tools
 
     auto loadMesh( const Path& path ) -> game::Mesh
     {
-      auto in = openRead( path, meshMagic );
+      auto in = openRead( path, meshMagic, 2 );
       const auto vertexCount = readCount( in, 10000000 );
       const auto indexCount = readCount( in, 30000000 );
 
       if ( std::filesystem::file_size( path ) !=
-               16ULL + 80ULL * vertexCount + 4ULL * indexCount ||
+               16ULL + 88ULL * vertexCount + 4ULL * indexCount ||
            indexCount % 3 != 0 )
       {
         throw std::runtime_error( "Invalid mesh binary size or topology" );
@@ -240,11 +240,12 @@ namespace engine::tools
       {
         v.m_position = { readFloat( in ), readFloat( in ), readFloat( in ) };
         v.m_normal = { readFloat( in ), readFloat( in ), readFloat( in ) };
-        v.m_uv = { readFloat( in ), readFloat( in ) };
+        v.m_surfaceUv = { readFloat( in ), readFloat( in ) };
         v.m_color = { readFloat( in ), readFloat( in ), readFloat( in ),
                       readFloat( in ) };
         for ( auto& joint : v.m_joints ) joint = readU32( in );
         v.m_weights = readArray< 4 >( in );
+        v.m_maskUv = { readFloat( in ), readFloat( in ) };
       }
 
       for ( auto& i : mesh.m_indices )
@@ -261,7 +262,7 @@ namespace engine::tools
 
     auto loadBones( const Path& path ) -> std::vector< game::Bone >
     {
-      auto in = openRead( path, boneMagic );
+      auto in = openRead( path, boneMagic, 1 );
       std::vector< game::Bone > bones( readCount( in, 65536 ) );
 
       for ( auto& bone : bones )
@@ -290,7 +291,7 @@ namespace engine::tools
     auto loadAnimations( const Path& path, std::size_t boneCount )
         -> std::vector< game::Animation >
     {
-      auto in = openRead( path, animationMagic );
+      auto in = openRead( path, animationMagic, 1 );
       std::vector< game::Animation > animations( readCount( in, 4096 ) );
 
       for ( auto& animation : animations )
@@ -327,24 +328,6 @@ namespace engine::tools
       finishRead( in );
 
       return animations;
-    }
-
-    auto readUvScale( const Json& item, const char* field ) -> glm::vec2
-    {
-      if ( !item.contains( field ) )
-        return glm::vec2{ 1.0F };
-
-      const auto& value = item.at( field );
-
-      if ( !value.is_array() || value.size() != 2 )
-        throw std::runtime_error( "Invalid UV scale" );
-
-      const auto scale = value.get< std::array< float, 2 > >();
-      if ( !std::isfinite( scale[ 0 ] ) || !std::isfinite( scale[ 1 ] ) ||
-           scale[ 0 ] <= 0.0F || scale[ 1 ] <= 0.0F )
-        throw std::runtime_error( "Invalid UV scale" );
-
-      return { scale[ 0 ], scale[ 1 ] };
     }
 
     auto readTextureWrap( const Json& item, const char* field ) -> game::TextureWrap
@@ -471,9 +454,9 @@ namespace engine::tools
       layer.m_colorTexture = loadReference( "colorTexture" );
       layer.m_normalTexture = loadReference( "normalTexture" );
       layer.m_blendMaskTexture = loadReference( "blendMaskTexture" );
-      layer.m_surfaceUvScale = readUvScale( item, "surfaceUvScale" );
+      if ( item.contains( "surfaceUvScale" ) || item.contains( "blendMaskUvScale" ) )
+        throw std::runtime_error( "Obsolete UV scale in material: " + key );
       layer.m_surfaceWrap = readTextureWrap( item, "surfaceWrap" );
-      layer.m_blendMaskUvScale = readUvScale( item, "blendMaskUvScale" );
       layer.m_blendMaskWrap = readTextureWrap( item, "blendMaskWrap" );
       layer.m_normalScale = item.at( "normalScale" ).get< float >();
       layer.m_blendWeight = item.at( "blendWeight" ).get< float >();

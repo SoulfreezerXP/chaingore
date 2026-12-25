@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      has_assets: ${{ steps.runtime-assets.outputs.present }}
     steps:
       - uses: actions/checkout@v6
       - uses: emscripten-core/setup-emsdk@v15
@@ -34,8 +36,16 @@ jobs:
         run: ./build.sh
       - name: Clang-Tidy
         run: ./check.sh
+      - name: Check runtime asset availability
+        id: runtime-assets
+        run: |
+          if [ -f build/index.data ]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Package preview
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.runtime-assets.outputs.present == 'true'
         run: |
           preview=f8c3a97b625e41d08e74ac9f136b52de
           mkdir -p "dist/$preview"
@@ -46,12 +56,12 @@ jobs:
           EOF
           cp build/index.html build/index.js build/index.wasm build/index.data "dist/$preview/"
       - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.runtime-assets.outputs.present == 'true'
         with:
           path: dist
 
   preview:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.build.outputs.has_assets == 'true'
     needs: build
     runs-on: ubuntu-24.04
     concurrency:

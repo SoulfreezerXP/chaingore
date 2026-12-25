@@ -10,7 +10,6 @@
 #include <memory>
 #include <random>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -265,72 +264,45 @@ namespace chaingore
         "house_chimney", engine::game::ModelShape::Box,
         { 0.88F, 2.5F, 0.90F }, chimneyMaterial );
 
-    const auto createWallMaterial =
-        [ &assets, &wallMaterial ]( std::string_view id, float width )
-        -> std::shared_ptr< const engine::game::Material >
-    {
-      auto data = wallMaterial->data();
-      data.m_layers.at( 0 ).m_surfaceUvScale = { width, wallHeight };
-      return assets.createMaterial( id, std::move( data ) );
-    };
-
     const auto floorModel = assets.createModel(
         "house_floor", engine::game::ModelShape::Box,
         { 12.0F, 0.03F, 12.0F }, floorMaterial );
 
-    const auto westWallMaterial =
-        createWallMaterial( "house_wall_west_material", outerWidth );
     const auto westWallModel = assets.createModel(
         "house_wall_west", engine::game::ModelShape::Box,
-        { outerWidth, wallHeight, wallThickness }, westWallMaterial );
+        { outerWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto eastWallMaterial =
-        createWallMaterial( "house_wall_east_material", outerWidth );
     const auto eastWallModel = assets.createModel(
         "house_wall_east", engine::game::ModelShape::Box,
-        { outerWidth, wallHeight, wallThickness }, eastWallMaterial );
+        { outerWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto southWallMaterial =
-        createWallMaterial( "house_wall_south_material", innerWidth );
     const auto southWallModel = assets.createModel(
         "house_wall_south", engine::game::ModelShape::Box,
-        { innerWidth, wallHeight, wallThickness }, southWallMaterial );
+        { innerWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto northLeftWallMaterial =
-        createWallMaterial( "house_wall_north_left_material", entranceWallWidth );
     const auto northLeftWallModel = assets.createModel(
         "house_wall_north_left", engine::game::ModelShape::Box,
-        { entranceWallWidth, wallHeight, wallThickness }, northLeftWallMaterial );
+        { entranceWallWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto northRightWallMaterial =
-        createWallMaterial( "house_wall_north_right_material", entranceWallWidth );
     const auto northRightWallModel = assets.createModel(
         "house_wall_north_right", engine::game::ModelShape::Box,
-        { entranceWallWidth, wallHeight, wallThickness }, northRightWallMaterial );
+        { entranceWallWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto leftPartitionMaterial =
-        createWallMaterial( "house_partition_left_material", leftPartitionWidth );
     const auto leftPartitionModel = assets.createModel(
         "house_partition_left", engine::game::ModelShape::Box,
-        { leftPartitionWidth, wallHeight, wallThickness }, leftPartitionMaterial );
+        { leftPartitionWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto rightPartitionMaterial =
-        createWallMaterial( "house_partition_right_material", rightPartitionWidth );
     const auto rightPartitionModel = assets.createModel(
         "house_partition_right", engine::game::ModelShape::Box,
-        { rightPartitionWidth, wallHeight, wallThickness }, rightPartitionMaterial );
+        { rightPartitionWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto frontPartitionMaterial =
-        createWallMaterial( "house_partition_front_material", frontPartitionWidth );
     const auto frontPartitionModel = assets.createModel(
         "house_partition_front", engine::game::ModelShape::Box,
-        { frontPartitionWidth, wallHeight, wallThickness }, frontPartitionMaterial );
+        { frontPartitionWidth, wallHeight, wallThickness }, wallMaterial );
 
-    const auto backPartitionMaterial =
-        createWallMaterial( "house_partition_back_material", backPartitionWidth );
     const auto backPartitionModel = assets.createModel(
         "house_partition_back", engine::game::ModelShape::Box,
-        { backPartitionWidth, wallHeight, wallThickness }, backPartitionMaterial );
+        { backPartitionWidth, wallHeight, wallThickness }, wallMaterial );
 
     // Ambient light
     auto ambientLight = std::make_unique< engine::game::Light >();

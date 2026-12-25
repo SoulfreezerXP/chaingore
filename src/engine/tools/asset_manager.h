@@ -38,7 +38,9 @@ namespace engine::tools
 
     [[nodiscard]] auto createModel( std::string_view id, game::ModelShape shape,
                                     glm::vec3 dimensions,
-                                    std::shared_ptr< const game::Material > material )
+                                    std::shared_ptr< const game::Material > material,
+                                    glm::vec3 surfaceUvExtents,
+                                    glm::vec3 maskUvExtents )
         -> std::shared_ptr< const game::Model > override;
     [[nodiscard]] auto createMaterial( std::string_view id,
                                        game::Material::Data data )
@@ -53,7 +55,9 @@ namespace engine::tools
     ~AssetManager() override = default;
 
     static auto buildModelData( game::ModelShape shape, glm::vec3 dimensions,
-                                std::shared_ptr< const game::Material > material )
+                                std::shared_ptr< const game::Material > material,
+                                glm::vec3 surfaceUvExtents,
+                                glm::vec3 maskUvExtents )
         -> game::Model::Data;
     auto storeModel( const std::string& id, game::Model::Data data )
         -> std::shared_ptr< const game::Model >;

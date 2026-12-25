@@ -193,28 +193,31 @@ namespace renderer
     if ( units < 1 || layers > static_cast< std::size_t >( units - 1 ) / texturesPerLayer )
       throw std::runtime_error( "Rich renderer: material exceeds texture unit limit" );
 
-    // Conservative uniform budget: one vec4 slot per scalar/vec2 field.
-    if ( vectors < 32 || 32 + layers * 5 + lights * 7 + shadowMaps * 4 >
+    // Conservative uniform budget: one vec4 slot per scalar layer field.
+    if ( vectors < 32 || 32 + layers * 3 + lights * 7 + shadowMaps * 4 >
              static_cast< std::size_t >( vectors ) )
       throw std::runtime_error( "Rich renderer: lights/layers exceed fragment uniform limit" );
 
     constexpr auto* vertex = R"glsl(#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-layout(location=2) in vec2 uv;
+layout(location=2) in vec2 surfaceUv;
 layout(location=3) in vec4 color;
+layout(location=4) in vec2 maskUv;
 uniform mat4 uMatrix;
 uniform mat4 uModel;
 out vec3 worldPosition;
 out vec3 worldNormal;
-out vec2 texcoord;
+out vec2 surfaceTexcoord;
+out vec2 maskTexcoord;
 out vec4 vertexColor;
 void main()
 {
   gl_Position = uMatrix * vec4(position, 1.0);
   worldPosition = (uModel * vec4(position, 1.0)).xyz;
   worldNormal = transpose(inverse(mat3(uModel))) * normal;
-  texcoord = uv;
+  surfaceTexcoord = surfaceUv;
+  maskTexcoord = maskUv;
   vertexColor = color;
 }
 )glsl";
@@ -229,7 +232,8 @@ precision highp int;
 precision highp sampler2DArray;
 in vec3 worldPosition;
 in vec3 worldNormal;
-in vec2 texcoord;
+in vec2 surfaceTexcoord;
+in vec2 maskTexcoord;
 in vec4 vertexColor;
 uniform vec4 uColor;
 uniform float uCutoff;
@@ -319,7 +323,6 @@ float visibility(int index, vec3 n, vec3 l)
     {
       const auto n = std::to_string( i );
       fragment.append( "uniform sampler2D uColorMap" ).append( n ).append( ", uNormalMap" ).append( n ).append( ", uMaskMap" ).append( n ).append( ";\n" );
-      fragment.append( "uniform vec2 uSurfaceScale" ).append( n ).append( ", uMaskScale" ).append( n ).append( ";\n" );
       fragment.append( "uniform float uWeight" ).append( n ).append( ", uNormalScale" ).append( n ).append( ";\n" );
       fragment += "uniform bool uHasNormal" + n + ";\n";
     }
@@ -336,11 +339,10 @@ void main()
     {
       const auto k = std::to_string( i );
       fragment += "  if (uLayerCount > " + k + ") {\n";
-      fragment += "    vec2 uv = texcoord * uSurfaceScale" + k + ";\n";
-      fragment.append( "    float w = clamp(texture(uMaskMap" ).append( k ).append( ", texcoord * uMaskScale" ).append( k ).append( ").r * uWeight" ).append( k ).append( ", 0.0, 1.0);\n" );
-      fragment += "    surface = mix(surface, texture(uColorMap" + k + ", uv), w);\n";
+      fragment.append( "    float w = clamp(texture(uMaskMap" ).append( k ).append( ", maskTexcoord).r * uWeight" ).append( k ).append( ", 0.0, 1.0);\n" );
+      fragment += "    surface = mix(surface, texture(uColorMap" + k + ", surfaceTexcoord), w);\n";
       fragment += "    if (!uShadowPass && !uScreen) {\n";
-      fragment.append( "      vec3 layerNormal = uHasNormal" ).append( k ).append( " ? mappedNormal(geometric, uv, texture(uNormalMap" ).append( k ).append( ", uv).rgb, uNormalScale" ).append( k ).append( ") : geometric;\n" );
+      fragment.append( "      vec3 layerNormal = uHasNormal" ).append( k ).append( " ? mappedNormal(geometric, surfaceTexcoord, texture(uNormalMap" ).append( k ).append( ", surfaceTexcoord).rgb, uNormalScale" ).append( k ).append( ") : geometric;\n" );
       fragment += "      n = safeNormal(mix(n, layerNormal, w), geometric);\n";
       fragment += "    }\n  }\n";
     }
@@ -506,11 +508,15 @@ void main()
 
     glEnableVertexAttribArray( 2 );
     glVertexAttribPointer( 2, 2, GL_FLOAT, GL_FALSE, stride,
-                           std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_uv ) ) );
+                           std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_surfaceUv ) ) );
 
     glEnableVertexAttribArray( 3 );
     glVertexAttribPointer( 3, 4, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_color ) ) );
+
+    glEnableVertexAttribArray( 4 );
+    glVertexAttribPointer( 4, 2, GL_FLOAT, GL_FALSE, stride,
+                           std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_maskUv ) ) );
   }
 
   auto RendererRich::meshBuffers(
@@ -707,10 +713,6 @@ void main()
       bindTexture( layer.m_blendMaskTexture, unit + 2U,
                    layer.m_blendMaskWrap == engine::game::TextureWrap::Repeat );
 
-      glUniform2fv( uniform( layerUniform( "uSurfaceScale", i ).c_str() ), 1,
-                    glm::value_ptr( layer.m_surfaceUvScale ) );
-      glUniform2fv( uniform( layerUniform( "uMaskScale", i ).c_str() ), 1,
-                    glm::value_ptr( layer.m_blendMaskUvScale ) );
       glUniform1f( uniform( layerUniform( "uWeight", i ).c_str() ), layer.m_blendWeight );
       glUniform1f( uniform( layerUniform( "uNormalScale", i ).c_str() ), layer.m_normalScale );
       glUniform1i( uniform( layerUniform( "uHasNormal", i ).c_str() ),
