@@ -354,7 +354,7 @@ namespace chaingore
 
     for ( const bool attached : std::array{ false, true } )
     {
-      const auto houseCenter = attached ? glm::vec3{ 192.0F, 0.0F, 158.0F }
+      const auto houseCenter = attached ? glm::vec3{ 185.0F, 0.0F, 160.0F }
                                         : glm::vec3{ 169.0F, 0.0F, 160.0F };
       engine::game::Entity* house = nullptr;
       engine::game::Entity* roof = nullptr;
