@@ -60,7 +60,7 @@ namespace engine::game
     m_followTarget = &target;
     setPosition( target.position() + offset );
 
-    // Keep the entity's debug orientation consistent with the optical view.
+    // Keep the entity's orientation consistent with the optical view.
     const auto direction = -offset;
 
     setRotation( {
@@ -162,21 +162,10 @@ namespace engine::game
   {
     if ( m_followTarget )
       setPosition( m_followTarget->position() + m_followOffset );
-
-    updateDebugBox();
-  }
-
-  auto Camera::updateDebugBox() -> void
-  {
-    m_debugBox.setPosition( position() );
-    m_debugBox.setRotation( rotation() );
-    m_debugBox.setDimensions( dimensions() );
-    m_debugBox.setColor( glm::vec3{ 1.0F } );
   }
 
   auto Camera::draw( RenderSubmissionInterface& renderer ) const -> void
   {
-    renderer.pushBox( &m_debugBox );
     renderer.pushCamera( this );
   }
 }  // namespace engine::game

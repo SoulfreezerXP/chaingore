@@ -2,6 +2,7 @@
 
 namespace engine::game
 {
+  class Entity;
   class Camera;
   class Box;
   class Light;
@@ -22,6 +23,7 @@ namespace engine::game
 
     virtual auto pushCamera( const Camera* entity ) -> void = 0;
     virtual auto pushBox( const Box* entity ) -> void = 0;
+    virtual auto pushDebug( const Entity* entity ) -> void = 0;
     virtual auto pushLight( const Light* entity ) -> void = 0;
     virtual auto pushParticles( const ParticleBatch* entity ) -> void = 0;
     virtual auto pushDecal( const Decal* entity ) -> void = 0;

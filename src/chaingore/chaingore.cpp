@@ -8,7 +8,6 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <numbers>
 #include <random>
 #include <string>
 #include <string_view>
@@ -40,10 +39,6 @@ namespace chaingore
 {
   namespace
   {
-    constexpr glm::vec3 firstHouseCenter{ 169.0F, 0.0F, 160.0F };
-    constexpr glm::vec3 originalLightOffset{ 0.0F, 2.5F, 0.0F };
-    constexpr glm::vec3 roomLightOffset{ 0.0F, 2.5F, 3.0F };
-
     // A stationary roof is one world object with three privately owned models.
     class Roof final : public engine::game::Entity, public engine::game::Collidable
     {
@@ -93,20 +88,6 @@ namespace chaingore
       engine::game::ModelEntity m_back;
       engine::game::ModelEntity m_chimney;
       std::vector< engine::game::CollisionShape > m_collisionShapes;
-    };
-
-    // Exercise inherited transforms independently of the composed roof.
-    class RotatingHouse final : public engine::game::GroupEntity
-    {
-    public:
-      auto update( double deltaTime ) -> void override
-      {
-        auto angles = rotation();
-        constexpr float angularSpeed{ 0.05F };
-        angles.y = std::remainder( angles.y + angularSpeed * static_cast< float >( deltaTime ),
-                                   2.0F * std::numbers::pi_v< float > );
-        setRotation( angles );
-      }
     };
 
     class HouseFloor : public engine::game::CollidableModelEntity
@@ -369,14 +350,14 @@ namespace chaingore
 
     for ( const bool attached : std::array{ false, true } )
     {
-      const auto houseCenter = attached ? glm::vec3{ 185.0F, 0.0F, 160.0F }
-                                        : firstHouseCenter;
+      const auto houseCenter = attached ? glm::vec3{ 201.0F, 0.0F, 160.0F }
+                                        : glm::vec3{ 169.0F, 0.0F, 160.0F };
       engine::game::Entity* house = nullptr;
       engine::game::Entity* roof = nullptr;
 
       if ( attached )
       {
-        auto root = std::make_unique< RotatingHouse >();
+        auto root = std::make_unique< engine::game::GroupEntity >();
         root->setPosition( houseCenter );
         house = root.get();
         level.add( std::move( root ) );
@@ -491,14 +472,11 @@ namespace chaingore
       // Point light inside the house
       auto light = std::make_unique< engine::game::Light >();
       light->setType( engine::game::LightType::Point );
-      // Keep the source out of solid wall geometry. The original position
-      // remains reproducible in the stationary house via the G key.
-      light->setPosition( houseCenter + roomLightOffset );
+      // Keep the source out of solid wall geometry.
+      light->setPosition( houseCenter + glm::vec3{ 0.0F, 2.5F, 3.0F } );
       light->setColor( { 1.0F, 1.0F, 1.0F } );
       light->setRadius( 10.0F );
-      light->setDimensions( { 0.12F, 0.12F, 0.12F } );
 
-      m_houseLights[ attached ? 1U : 0U ] = light.get();
       addPart( std::move( light ), house );
 
       // Furniture: independent coarse collision boxes from the earlier scene.
@@ -625,20 +603,6 @@ namespace chaingore
 
         return;
       }
-      // Temporary reference-level diagnostics. Release avoids key-repeat toggles.
-      else if ( event.m_key == engine::game::Key::V && !pressed )
-      {
-        for ( auto* light : m_houseLights )
-          if ( light )
-            light->setConsidersLightBlocking( !light->considersLightBlocking() );
-      }
-      else if ( event.m_key == engine::game::Key::G && !pressed && m_houseLights.front() )
-      {
-        auto& light = *m_houseLights.front();
-        light.setPosition( light.position() == firstHouseCenter + roomLightOffset
-                               ? firstHouseCenter + originalLightOffset
-                               : firstHouseCenter + roomLightOffset );
-      }
       else if ( event.m_key == engine::game::Key::ReleaseAll )
         m_playerMovement = glm::vec2{ 0.0F };
       else if ( event.m_key == engine::game::Key::Left )
@@ -674,7 +638,6 @@ namespace chaingore
     // Player
     m_player = nullptr;
     m_camera = nullptr;
-    m_houseLights.fill( nullptr );
     m_playerMovement = glm::vec2{ 0.0F };
   }
 }  // namespace chaingore

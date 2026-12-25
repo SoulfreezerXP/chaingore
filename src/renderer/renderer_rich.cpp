@@ -749,6 +749,18 @@ void main()
       if ( intersectsClip( buffers, mvp ) )
         drawMesh( buffers, matrix, mvp, material );
     }
+
+    // Explicit debug submissions show simulation bounds, with a minimum marker size.
+    for ( const auto* entity : m_debugEntities )
+    {
+      const auto dimensions = glm::max( entity->dimensions(), glm::vec3{ 0.12F } );
+      const auto matrix = glm::scale( transform( entity->position(), entity->rotation() ), dimensions );
+      const auto mvp = m_viewProjection * matrix;
+      const auto& buffers = meshBuffers( m_boxMesh );
+      material.m_color = glm::vec4{ 1.0F };
+      if ( intersectsClip( buffers, mvp ) )
+        drawMesh( buffers, matrix, mvp, material );
+    }
   }
 
   auto RendererRich::beginTick() -> void
@@ -760,6 +772,7 @@ void main()
     m_shadowDirty = true;
     m_cameras.clear();
     m_boxes.clear();
+    m_debugEntities.clear();
     m_lights.clear();
     m_particles.clear();
     m_decals.clear();
@@ -788,6 +801,11 @@ void main()
   auto RendererRich::pushBox( const engine::game::Box* entity ) -> void
   {
     m_boxes.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
+  }
+
+  auto RendererRich::pushDebug( const engine::game::Entity* entity ) -> void
+  {
+    m_debugEntities.push_back( entity );
   }
 
   auto RendererRich::pushLight( const engine::game::Light* entity ) -> void

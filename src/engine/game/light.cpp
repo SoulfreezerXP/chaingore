@@ -90,22 +90,10 @@ namespace engine::game
   {
     // TODO: Update dynamic light behavior when needed, independently of
     // shading.
-    updateDebugBox();
-  }
-
-  auto Light::updateDebugBox() -> void
-  {
-    m_debugBox.setPosition( position() );
-    m_debugBox.setRotation( rotation() );
-    m_debugBox.setDimensions( dimensions() );
-    m_debugBox.setColor( m_color );
   }
 
   auto Light::draw( RenderSubmissionInterface& renderer ) const -> void
   {
     renderer.pushLight( this );
-
-    // TODO: Keep the light's box only as optional debug visualization.
-    renderer.pushBox( &m_debugBox );
   }
 }  // namespace engine::game

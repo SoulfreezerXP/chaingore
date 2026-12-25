@@ -5,7 +5,6 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 
-#include "engine/game/box.h"
 #include "engine/game/entity.h"
 
 namespace engine::game
@@ -47,9 +46,6 @@ namespace engine::game
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
-    auto updateDebugBox() -> void;
-
-    Box m_debugBox;
     Projection m_projection{ Projection::Orthographic };
     float m_zoom{ 1.0F };
 

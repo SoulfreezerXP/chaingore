@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <glm/ext/vector_float2.hpp>
 
 #include "engine/game/game_interface.h"
@@ -9,7 +8,6 @@
 namespace engine::game
 {
   class Camera;
-  class Light;
 }
 
 namespace chaingore
@@ -31,9 +29,6 @@ namespace chaingore
 
   private:
     engine::game::World m_world;
-
-    // Non-owning references for the reference level's lighting comparison.
-    std::array< engine::game::Light*, 2 > m_houseLights{};
 
     // Player
     Player* m_player{};

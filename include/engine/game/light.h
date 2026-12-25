@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 
-#include "engine/game/box.h"
 #include "engine/game/entity.h"
 
 namespace engine::game
@@ -44,9 +43,6 @@ namespace engine::game
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   private:
-    auto updateDebugBox() -> void;
-
-    Box m_debugBox;
     // Ambient and directional lights ignore position and radius.
     LightType m_type{ LightType::Point };
     float m_intensity{ 1.0F };

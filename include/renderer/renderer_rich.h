@@ -55,6 +55,7 @@ namespace renderer
 
     auto pushCamera( const engine::game::Camera* entity ) -> void override;
     auto pushBox( const engine::game::Box* entity ) -> void override;
+    auto pushDebug( const engine::game::Entity* entity ) -> void override;
     auto pushLight( const engine::game::Light* entity ) -> void override;
     auto pushParticles( const engine::game::ParticleBatch* entity ) -> void override;
     auto pushDecal( const engine::game::Decal* entity ) -> void override;
@@ -153,6 +154,7 @@ namespace renderer
     std::vector< Pose > m_currentPoses;
     std::vector< Submission< engine::game::Camera > > m_cameras;
     std::vector< Submission< engine::game::Box > > m_boxes;
+    std::vector< const engine::game::Entity* > m_debugEntities;
     std::vector< Submission< engine::game::Light > > m_lights;
     std::vector< const engine::game::ParticleBatch* > m_particles;
     std::vector< const engine::game::Decal* > m_decals;
