@@ -24,6 +24,7 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/matrix.hpp>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -60,6 +61,57 @@ namespace renderer
     auto lightUniform( std::size_t index, const char* field ) -> std::string
     {
       return "uLights[" + std::to_string( index ) + "]." + field;
+    }
+
+    auto directionalShadowMatrix( const glm::mat4& projection,
+                                  const glm::mat4& view, glm::vec3 eye,
+                                  glm::vec3 direction, glm::vec3 up,
+                                  glm::vec3 lower, glm::vec3 upper )
+        -> glm::mat4
+    {
+      const auto sceneCenter = ( lower + upper ) * 0.5F;
+      const auto half = ( upper - lower ) * 0.5F;
+      auto center = sceneCenter;
+      auto radius = glm::length( half );
+
+      // Bound the visible part of an orthographic view by the scene's height.
+      // A horizontal or perspective view retains the full submission bounds.
+      const auto axes = glm::transpose( glm::mat3{ view } );
+      const auto forward = -axes[ 2 ];
+      if ( projection[ 3 ][ 3 ] == 1.0F && std::abs( forward.y ) > 0.0F )
+      {
+        const auto halfWidth = 1.0F / projection[ 0 ][ 0 ];
+        const auto halfHeight = 1.0F / projection[ 1 ][ 1 ];
+        const auto halfDepth = ( half.y + std::abs( axes[ 0 ].y ) * halfWidth +
+                                 std::abs( axes[ 1 ].y ) * halfHeight ) /
+                               std::abs( forward.y );
+        const auto viewRadius =
+            glm::length( glm::vec3{ halfWidth, halfHeight, halfDepth } );
+        if ( viewRadius < radius )
+        {
+          center = eye + forward * ( ( sceneCenter.y - eye.y ) / forward.y );
+          radius = viewRadius;
+        }
+      }
+
+      // Keep a world-anchored texel grid as submissions enter and leave.
+      // Leave space for rounding the centre and the shadow filter footprint.
+      constexpr float usable = 1.0F - 4.0F / shadowSize;
+      radius = std::exp2(
+          std::ceil( std::log2( std::max( radius / usable, 1.0F ) ) ) );
+      const auto texel = 2.0F * radius / shadowSize;
+      const auto lightView = glm::lookAtRH( glm::vec3{ 0.0F }, direction, up );
+      const auto origin =
+          glm::round( glm::mat3{ lightView } * center / texel ) * texel;
+
+      // Off-camera casters still need the entire depth along the light ray.
+      const auto distance =
+          std::abs( glm::dot( direction, sceneCenter - center ) ) +
+          glm::dot( glm::abs( direction ), half );
+      const auto depth = std::ceil( ( distance + texel ) / radius ) * radius;
+      const auto ortho =
+          glm::orthoRH_NO( -radius, radius, -radius, radius, -depth, depth );
+      return glm::translate( ortho, -origin ) * lightView;
     }
   }  // namespace
 
@@ -1163,6 +1215,9 @@ void main()
   {
     const auto& camera = *submission.m_entity;
     const auto cameraPosition = presentationPosition( submission.m_poseIndex );
+    const auto cameraProjection = camera.projectionMatrix(
+        static_cast< float >( width ) / static_cast< float >( height ) );
+    const auto view = cameraView( submission.m_poseIndex );
     std::size_t layers = 1;
     // The presentation pose is identical for every pass within this frame.
     prepareSkinning();
@@ -1187,8 +1242,7 @@ void main()
     std::vector< glm::mat4 > shadowMatrices;
     std::vector< GLint > shadowIndices;
 
-    // Directional shadows cover all submitted model geometry. Unlike a
-    // camera-relative light this remains independent of camera orientation.
+    // Transform each entity's local visual bounds at its presentation pose.
     glm::vec3 lower{ std::numeric_limits< float >::max() };
     glm::vec3 upper{ std::numeric_limits< float >::lowest() };
     bool boundsReady = false;
@@ -1201,21 +1255,15 @@ void main()
 
       for ( std::size_t i = 0; i < m_models.size(); ++i )
       {
-        const auto& matrix = matrices[ i ];
-
-        for ( const auto& part : m_models[ i ].m_entity->model().data().m_parts )
-          for ( const auto& vertex : part.mesh()->m_vertices )
-          {
-            const glm::vec3 p{ matrix * glm::vec4{ vertex.m_position, 1.0F } };
-            lower = glm::min( lower, p );
-            upper = glm::max( upper, p );
-          }
-      }
-
-      if ( lower.x > upper.x )
-      {
-        lower = cameraPosition - glm::vec3{ 1.0F };
-        upper = cameraPosition + glm::vec3{ 1.0F };
+        const auto& model = m_models[ i ];
+        const auto center = presentationPosition( model.m_poseIndex );
+        const auto half = glm::abs( model.m_entity->dimensions() ) * 0.5F;
+        const auto axes = glm::mat3{ matrices[ i ] };
+        const auto extent = glm::abs( axes[ 0 ] ) * half.x +
+                            glm::abs( axes[ 1 ] ) * half.y +
+                            glm::abs( axes[ 2 ] ) * half.z;
+        lower = glm::min( lower, center - extent );
+        upper = glm::max( upper, center + extent );
       }
     };
 
@@ -1280,12 +1328,9 @@ void main()
         case engine::game::LightType::Directional:
         {
           worldBounds();
-          const auto center = ( lower + upper ) * 0.5F;
-          const auto radius = std::max( 1.0F, glm::length( upper - lower ) * 0.5F + 1.0F );
-          const auto eye = center - direction * ( radius + 1.0F );
-          const auto projection = glm::orthoRH_NO( -radius, radius, -radius, radius,
-                                                   0.1F, radius * 2.0F + 2.0F );
-          shadowMatrices.push_back( projection * glm::lookAtRH( eye, center, up ) );
+          shadowMatrices.push_back(
+              directionalShadowMatrix( cameraProjection, view, cameraPosition,
+                                       direction, up, lower, upper ) );
           break;
         }
         case engine::game::LightType::Ambient:
@@ -1321,18 +1366,20 @@ void main()
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
 
-    // Interpolated moving casters/lights require depth maps at the same
-    // presentation time as the camera pass. Static poses retain the tick cache.
-    const bool animatedShadows = !shadowMatrices.empty() && !m_shadowDirty &&
-        ( std::ranges::any_of( m_models, [ this ]( const auto& model ) -> bool
-          { return model.m_entity->castsShadow() &&
-                   ( m_currentPoses[ model.m_poseIndex ].m_boneCount != 0 ||
-                     poseVariesWithinTick( model.m_poseIndex ) ); } ) ||
-          std::ranges::any_of( lights, [ this ]( const auto* light ) -> bool
-          { return light->m_entity->considersLightBlocking() &&
-                   poseVariesWithinTick( light->m_poseIndex ); } ) );
+    // A cached depth map must match both its projection and its casters.
+    const bool redrawShadows =
+        !shadowMatrices.empty() &&
+        ( m_shadowDirty || shadowMatrices != m_cachedShadowMatrices ||
+          std::ranges::any_of(
+              m_models,
+              [ this ]( const auto& model ) -> bool
+              {
+                return model.m_entity->castsShadow() &&
+                       ( m_currentPoses[ model.m_poseIndex ].m_boneCount != 0 ||
+                         poseVariesWithinTick( model.m_poseIndex ) );
+              } ) );
 
-    if ( ( m_shadowDirty || animatedShadows ) && !shadowMatrices.empty() )
+    if ( redrawShadows )
     {
       glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
       constexpr GLenum none = GL_NONE;
@@ -1375,14 +1422,12 @@ void main()
     glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
     glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambient ) );
 
-    const auto projection = camera.projectionMatrix(
-        static_cast< float >( width ) / static_cast< float >( height ) );
-    const auto view = cameraView( submission.m_poseIndex );
-    m_viewProjection = projection * view;
+    m_viewProjection = cameraProjection * view;
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
     glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
     glUniform3fv( uniform( "uViewDirection" ), 1, glm::value_ptr( viewDirection ) );
-    glUniform1i( uniform( "uPerspective" ), projection[ 3 ][ 3 ] == 0.0F ? GL_TRUE : GL_FALSE );
+    glUniform1i( uniform( "uPerspective" ),
+                 cameraProjection[ 3 ][ 3 ] == 0.0F ? GL_TRUE : GL_FALSE );
 
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
@@ -1408,6 +1453,7 @@ void main()
                           glm::value_ptr( shadowMatrices[ i ] ) );
     }
 
+    m_cachedShadowMatrices = std::move( shadowMatrices );
     drawModels( matrices, false );
     drawBoxes();
   }

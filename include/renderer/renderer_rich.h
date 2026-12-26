@@ -146,6 +146,7 @@ namespace renderer
     std::size_t m_shadowSlots{};
     std::size_t m_allocatedShadowMaps{};
     bool m_shadowDirty{ true };
+    std::vector< glm::mat4 > m_cachedShadowMatrices;
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
     GLuint m_boneBuffer{};
