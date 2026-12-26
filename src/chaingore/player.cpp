@@ -62,7 +62,7 @@ namespace chaingore
     }
 
     const auto dt = static_cast< float >( deltaTime );
-    const auto currentVelocity = velocity();
+    auto currentVelocity = velocity();
 
     auto direction = m_walkDirection;
     const auto directionLength = glm::length( direction );
@@ -72,9 +72,25 @@ namespace chaingore
 
     // Walking controls XZ only. The vertical velocity and acceleration are
     // independent of movement input, ready for gravity and jumping.
-    const glm::vec2 horizontalVelocity{ currentVelocity.x, currentVelocity.z };
+    glm::vec2 horizontalVelocity{ currentVelocity.x, currentVelocity.z };
     const glm::vec2 targetVelocity{ direction.x * m_walkSpeed,
                                     -direction.y * m_walkSpeed };
+    const float previousSpeed = glm::length( horizontalVelocity );
+    const float targetSpeed = glm::length( targetVelocity );
+    constexpr float movingThreshold = 0.05F;
+
+    // Cancel momentum opposing the input, preserving motion along a wall.
+    if ( targetSpeed >= movingThreshold )
+    {
+      const auto heading = targetVelocity / targetSpeed;
+      const float forwardSpeed = glm::dot( horizontalVelocity, heading );
+      if ( forwardSpeed < 0.0F )
+      {
+        horizontalVelocity -= heading * forwardSpeed;
+        currentVelocity.x = horizontalVelocity.x;
+        currentVelocity.z = horizontalVelocity.y;
+      }
+    }
 
     const auto difference = targetVelocity - horizontalVelocity;
     const auto distance = glm::length( difference );
@@ -87,8 +103,6 @@ namespace chaingore
     }
 
     auto currentAcceleration = acceleration();
-    const glm::vec2 previousAcceleration{ currentAcceleration.x,
-                                          currentAcceleration.z };
     currentAcceleration.x = walkAcceleration.x;
     currentAcceleration.z = walkAcceleration.y;
 
@@ -101,41 +115,31 @@ namespace chaingore
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
 
-    // Use the velocity left by collision resolution, including wall sliding.
-    const auto motion = velocity();
-    const float speed = std::hypot( motion.x, motion.z );
-    constexpr float movingThreshold = 0.05F;
-    if ( speed >= movingThreshold )
+    // Turn with the input, independently of braking and contact normals.
+    if ( targetSpeed >= movingThreshold )
     {
-      constexpr float turnRate = 12.0F;
+      constexpr float turnRate = std::numbers::pi_v< float > / 0.10F;
       constexpr float fullTurn = 2.0F * std::numbers::pi_v< float >;
       const float yaw = rotation().y;
-      const float turn =
-          std::remainder( std::atan2( motion.x, motion.z ) - yaw, fullTurn );
+      const float turn = std::remainder(
+          std::atan2( targetVelocity.x, targetVelocity.y ) - yaw, fullTurn );
       const float step = std::clamp( turn, -turnRate * dt, turnRate * dt );
       setRotation( { 0.0F, std::remainder( yaw + step, fullTurn ), 0.0F } );
     }
 
     // Choose the gait from intent. Only the stride rate follows actual speed.
-    const float targetSpeed = glm::length( targetVelocity );
-    const float previousSpeed = glm::length( horizontalVelocity );
-    // A tiny residual velocity after contact is not a change of direction.
-    const bool reversing =
-        previousSpeed >= movingThreshold &&
-        glm::dot( horizontalVelocity, targetVelocity ) < 0.0F;
-    if ( targetSpeed < movingThreshold ||
-         ( speed < movingThreshold && !reversing ) )
+    const auto motion = velocity();
+    const float speed = std::hypot( motion.x, motion.z );
+    if ( targetSpeed < movingThreshold || speed < movingThreshold )
     {
-      // Releasing exactly at the zero-speed tick of a turn also ends a stride.
-      if ( previousSpeed >= movingThreshold ||
-           glm::length( previousAcceleration ) * dt >= movingThreshold )
+      if ( previousSpeed >= movingThreshold )
       {
         // Fade straight into idle over the braking time, even from a sprint.
         const float brakingTime =
             speed >= movingThreshold && m_walkAcceleration > 0.0F
                 ? previousSpeed / m_walkAcceleration
                 : 0.0F;
-        setAnimation( "Idle_Loop", std::max( 0.15F, brakingTime ) );
+        setAnimation( "Idle_Loop", std::max( 0.10F, brakingTime ) );
         setAnimationSpeed( 1.0F );
       }
     }
