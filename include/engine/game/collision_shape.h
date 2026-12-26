@@ -13,5 +13,7 @@ namespace engine::game
     glm::vec3 m_rotation{ 0.0F };
     // If either shape is non-blocking, the pair generates Enter/Exit instead of Contact.
     bool m_blocking{ true };
+    // Disable to keep the offset and box orientation fixed in world axes.
+    bool m_rotateWithEntity{ true };
   };
 }  // namespace engine::game

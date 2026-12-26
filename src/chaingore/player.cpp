@@ -19,9 +19,10 @@ namespace chaingore
   Player::Player( std::shared_ptr< const engine::game::Model > model )
       : CollidableModelEntity{ std::move( model ) }
   {
-    // Character body, independent of the animated mesh dimensions.
-    setCollisionShapes( { engine::game::CollisionShape{
-        .m_dimensions = { 0.56F, 1.50F, 0.44F } } } );
+    // Turning the character must not change its footprint against a wall.
+    setCollisionShapes(
+        { engine::game::CollisionShape{ .m_dimensions = { 0.56F, 1.50F, 0.44F },
+                                        .m_rotateWithEntity = false } } );
     setAnimation( "Idle_Loop" );
   }
 

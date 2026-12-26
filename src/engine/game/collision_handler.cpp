@@ -61,7 +61,9 @@ namespace engine::game
     auto makeBox( glm::vec3 position, glm::vec3 rotation,
                   const CollisionShape& shape ) -> CollisionBox
     {
-      const auto orientation = rotationMatrix( rotation );
+      const auto orientation = shape.m_rotateWithEntity
+                                   ? rotationMatrix( rotation )
+                                   : glm::mat4{ 1.0F };
       const auto local = orientation * rotationMatrix( shape.m_rotation );
       return CollisionBox{
           .m_center = position +
