@@ -31,6 +31,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/game/bone.h"
 #include "engine/game/box.h"
 #include "engine/game/camera.h"
 #include "engine/game/entity.h"
@@ -123,6 +124,14 @@ namespace renderer
              EMSCRIPTEN_RESULT_SUCCESS )
       throw std::runtime_error( "Cannot initialize WebGL2" );
 
+    // A uniform block fits larger rigs than the minimum WebGL2 vertex uniforms.
+    GLint blockBytes{};
+    glGetIntegerv( GL_MAX_UNIFORM_BLOCK_SIZE, &blockBytes );
+    m_boneCapacity = static_cast< std::size_t >( blockBytes ) / sizeof( glm::mat4 );
+    glGenBuffers( 1, &m_boneBuffer );
+    glBindBufferBase( GL_UNIFORM_BUFFER, 0, m_boneBuffer );
+    glBufferData( GL_UNIFORM_BUFFER, blockBytes, nullptr, GL_DYNAMIC_DRAW );
+
     glGenTextures( 1, &m_whiteTexture );
     glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
     constexpr std::array< unsigned char, 4 > white{ 255, 255, 255, 255 };
@@ -198,12 +207,19 @@ namespace renderer
              static_cast< std::size_t >( vectors ) )
       throw std::runtime_error( "Rich renderer: lights/layers exceed fragment uniform limit" );
 
-    constexpr auto* vertex = R"glsl(#version 300 es
+    std::string vertex = "#version 300 es\n";
+    vertex += "#define BONE_CAPACITY " + std::to_string( m_boneCapacity ) + "\n";
+    vertex += R"glsl(
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec2 surfaceUv;
 layout(location=3) in vec4 color;
 layout(location=4) in vec2 maskUv;
+layout(location=5) in uvec4 joints;
+layout(location=6) in vec4 weights;
+layout(std140) uniform Skeleton { mat4 bones[BONE_CAPACITY]; };
+uniform bool uAnimated;
+uniform int uPartBone;
 uniform mat4 uMatrix;
 uniform mat4 uModel;
 out vec3 worldPosition;
@@ -213,9 +229,22 @@ out vec2 maskTexcoord;
 out vec4 vertexColor;
 void main()
 {
-  gl_Position = uMatrix * vec4(position, 1.0);
-  worldPosition = (uModel * vec4(position, 1.0)).xyz;
-  worldNormal = transpose(inverse(mat3(uModel))) * normal;
+  vec4 p = vec4(position, 1.0);
+  mat3 basis = mat3(uModel);
+  if (uAnimated)
+  {
+    mat4 skin = mat4(0.0);
+    for (int i = 0; i < 4; ++i)
+      if (weights[i] > 0.0)
+        skin += weights[i] * bones[joints[i]];
+    if (skin[3][3] == 0.0)
+      skin = uPartBone >= 0 ? bones[uPartBone] : mat4(1.0);
+    p = skin * p;
+    basis *= mat3(skin);
+  }
+  gl_Position = uMatrix * p;
+  worldPosition = (uModel * p).xyz;
+  worldNormal = transpose(inverse(basis)) * normal;
   surfaceTexcoord = surfaceUv;
   maskTexcoord = maskUv;
   vertexColor = color;
@@ -384,7 +413,7 @@ void main()
 }
 )glsl";
 
-    const auto vs = compile( GL_VERTEX_SHADER, vertex );
+    const auto vs = compile( GL_VERTEX_SHADER, vertex.c_str() );
     GLuint fs{};
 
     try
@@ -418,6 +447,7 @@ void main()
       throw std::runtime_error( std::string{ "Rich renderer shader: " } + log.data() );
     }
 
+    glUniformBlockBinding( program, glGetUniformBlockIndex( program, "Skeleton" ), 0 );
     glDeleteProgram( m_program );
     m_program = program;
     m_uniforms.clear();
@@ -477,6 +507,7 @@ void main()
       glDeleteSamplers( 1, &m_clampSampler );
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
+      glDeleteBuffers( 1, &m_boneBuffer );
       glDeleteProgram( m_program );
     }
 
@@ -517,6 +548,13 @@ void main()
     glEnableVertexAttribArray( 4 );
     glVertexAttribPointer( 4, 2, GL_FLOAT, GL_FALSE, stride,
                            std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_maskUv ) ) );
+
+    glEnableVertexAttribArray( 5 );
+    glVertexAttribIPointer( 5, 4, GL_UNSIGNED_INT, stride,
+                            std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_joints ) ) );
+    glEnableVertexAttribArray( 6 );
+    glVertexAttribPointer( 6, 4, GL_FLOAT, GL_FALSE, stride,
+                           std::bit_cast< const void* >( offsetof( engine::game::Vertex, m_weights ) ) );
   }
 
   auto RendererRich::meshBuffers(
@@ -770,6 +808,8 @@ void main()
     // Swap only compact value snapshots; no previous-tick entity pointers survive.
     m_previousPoses.swap( m_currentPoses );
     m_currentPoses.clear();
+    m_previousBones.swap( m_currentBones );
+    m_currentBones.clear();
     std::ranges::sort( m_previousPoses, {}, &Pose::m_id );
     m_shadowDirty = true;
     m_cameras.clear();
@@ -827,7 +867,17 @@ void main()
 
   auto RendererRich::pushModel( const engine::game::ModelEntity* entity ) -> void
   {
-    m_models.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
+    const auto index = recordPose( *entity );
+    const auto bones = entity->bonePose();
+    if ( !bones.empty() )
+    {
+      if ( bones.size() > m_boneCapacity )
+        throw std::runtime_error( "Skeleton exceeds WebGL2 uniform block size" );
+      m_currentPoses[ index ].m_boneOffset = m_currentBones.size();
+      m_currentPoses[ index ].m_boneCount = bones.size();
+      m_currentBones.insert( m_currentBones.end(), bones.begin(), bones.end() );
+    }
+    m_models.push_back( { .m_entity = entity, .m_poseIndex = index } );
   }
 
   auto RendererRich::pushSprite( const engine::game::Sprite* entity ) -> void
@@ -1023,6 +1073,45 @@ void main()
                            -submission.m_entity->model().localCenter() );
   }
 
+  auto RendererRich::prepareSkinning() -> void
+  {
+    m_skinMatrices.resize( m_currentBones.size() );
+    m_uploadedBoneOffset = m_skinMatrices.size();
+    if ( m_currentBones.empty() )
+      return;
+
+    for ( const auto& model : m_models )
+    {
+      const auto& pose = m_currentPoses[ model.m_poseIndex ];
+      if ( pose.m_boneCount == 0 )
+        continue;
+
+      const auto& old = previousPose( model.m_poseIndex );
+      const bool hasPrevious = pose.m_previousIndex < m_previousPoses.size() &&
+                               old.m_boneCount == pose.m_boneCount;
+      const auto& asset = model.m_entity->model();
+      const auto& bones = asset.data().m_bones;
+      const auto offset = pose.m_boneOffset;
+      for ( const auto i : asset.boneOrder() )
+      {
+        auto local = m_currentBones[ offset + i ];
+        if ( hasPrevious )
+          local = engine::game::interpolate(
+              m_previousBones[ old.m_boneOffset + i ], local, m_alpha );
+
+        auto matrix = glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
+        matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
+        if ( bones[ i ].m_parent >= 0 )
+          matrix = m_skinMatrices[ offset + static_cast< std::size_t >( bones[ i ].m_parent ) ] * matrix;
+        m_skinMatrices[ offset + i ] = matrix;
+      }
+
+      // Children need the parent's global transform before inverse bind is applied.
+      for ( std::size_t i = 0; i < bones.size(); ++i )
+        m_skinMatrices[ offset + i ] *= glm::make_mat4( bones[ i ].m_inverseBind.data() );
+    }
+  }
+
   auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
                                  bool shadowPass ) -> void
   {
@@ -1035,6 +1124,19 @@ void main()
       const auto& matrix = matrices[ i ];
       const auto mvp = m_viewProjection * matrix;
       const auto* materialOverride = entity->materialOverride();
+      const auto& pose = m_currentPoses[ m_models[ i ].m_poseIndex ];
+      const bool animated = pose.m_boneCount != 0;
+      if ( animated )
+      {
+        if ( m_uploadedBoneOffset != pose.m_boneOffset )
+        {
+          glBufferSubData( GL_UNIFORM_BUFFER, 0,
+                           static_cast< GLsizeiptr >( pose.m_boneCount * sizeof( glm::mat4 ) ),
+                           &m_skinMatrices[ pose.m_boneOffset ] );
+          m_uploadedBoneOffset = pose.m_boneOffset;
+        }
+        glUniform1i( uniform( "uAnimated" ), GL_TRUE );
+      }
 
       for ( const auto& part : entity->model().data().m_parts )
       {
@@ -1043,11 +1145,16 @@ void main()
         if ( shadowPass && material->data().m_alphaMode == engine::game::AlphaMode::Blend )
           continue;
 
-        // Reject off-pass meshes before issuing material uniforms or draw calls.
+        // Bind-pose bounds can exclude animated limbs.
         const auto& buffers = meshBuffers( part.mesh() );
-        if ( intersectsClip( buffers, mvp ) )
-          drawMesh( buffers, matrix, mvp, material->data(), shadowPass );
+        if ( animated )
+          glUniform1i( uniform( "uPartBone" ), part.boneIndex() );
+        else if ( !intersectsClip( buffers, mvp ) )
+          continue;
+        drawMesh( buffers, matrix, mvp, material->data(), shadowPass );
       }
+      if ( animated )
+        glUniform1i( uniform( "uAnimated" ), GL_FALSE );
     }
   }
 
@@ -1058,6 +1165,7 @@ void main()
     const auto cameraPosition = presentationPosition( submission.m_poseIndex );
     std::size_t layers = 1;
     // The presentation pose is identical for every pass within this frame.
+    prepareSkinning();
     std::vector< glm::mat4 > matrices;
     matrices.reserve( m_models.size() );
 
@@ -1217,7 +1325,9 @@ void main()
     // presentation time as the camera pass. Static poses retain the tick cache.
     const bool animatedShadows = !shadowMatrices.empty() && !m_shadowDirty &&
         ( std::ranges::any_of( m_models, [ this ]( const auto& model ) -> bool
-          { return poseVariesWithinTick( model.m_poseIndex ); } ) ||
+          { return model.m_entity->castsShadow() &&
+                   ( m_currentPoses[ model.m_poseIndex ].m_boneCount != 0 ||
+                     poseVariesWithinTick( model.m_poseIndex ) ); } ) ||
           std::ranges::any_of( lights, [ this ]( const auto* light ) -> bool
           { return light->m_entity->considersLightBlocking() &&
                    poseVariesWithinTick( light->m_poseIndex ); } ) );

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "couch_material_4",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 1,
+  "layers": [
+    {
+      "colorTexture": "/textures/couch_image_8_color.png",
+      "normalTexture": "/textures/couch_image_9_normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.75,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

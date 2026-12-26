@@ -6,6 +6,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 
@@ -21,6 +22,7 @@ namespace chaingore
     // Character body, independent of the animated mesh dimensions.
     setCollisionShapes( { engine::game::CollisionShape{
         .m_dimensions = { 0.56F, 1.50F, 0.44F } } } );
+    setAnimation( "Idle_Loop" );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void
@@ -96,7 +98,46 @@ namespace chaingore
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
 
-    // TODO: Smoothly turn toward movement and select animation clip/speed.
+    // Use the velocity left by collision resolution, including wall sliding.
+    const auto motion = velocity();
+    const float speed = std::hypot( motion.x, motion.z );
+    constexpr float movingThreshold = 0.05F;
+    if ( speed < movingThreshold )
+    {
+      // Only select idle when stopping. A standing action can play uninterrupted.
+      if ( glm::length( horizontalVelocity ) >= movingThreshold )
+      {
+        setAnimation( "Idle_Loop" );
+        setAnimationSpeed( 1.0F );
+      }
+    }
+    else
+    {
+      constexpr float turnRate = 12.0F;
+      constexpr float fullTurn = 2.0F * std::numbers::pi_v< float >;
+      const float yaw = rotation().y;
+      const float turn =
+          std::remainder( std::atan2( motion.x, motion.z ) - yaw, fullTurn );
+      const float step = std::clamp( turn, -turnRate * dt, turnRate * dt );
+      setRotation( { 0.0F, std::remainder( yaw + step, fullTurn ), 0.0F } );
+
+      // Match the planted foot's backwards speed to the body's forward speed.
+      if ( speed < 2.0F )
+      {
+        setAnimation( "Walk_Loop", 0.10F );
+        setAnimationSpeed( speed );
+      }
+      else if ( speed < 6.5F )
+      {
+        setAnimation( "Jog_Fwd_Loop", 0.12F );
+        setAnimationSpeed( speed / 5.8F );
+      }
+      else
+      {
+        setAnimation( "Sprint_Loop", 0.12F );
+        setAnimationSpeed( speed / 8.9F );
+      }
+    }
     ModelEntity::update( deltaTime );
   }
 }  // namespace chaingore

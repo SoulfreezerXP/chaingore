@@ -49,6 +49,7 @@ namespace engine::game
     [[nodiscard]] auto id() const -> const std::string&;
     [[nodiscard]] auto data() const -> const Data&;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
+    [[nodiscard]] auto boneOrder() const -> const std::vector< std::uint32_t >&;
 
     Model( const Model& ) = delete;
     Model( Model&& ) = delete;
@@ -64,6 +65,7 @@ namespace engine::game
 
     std::string m_id;
     Data m_data;
+    std::vector< std::uint32_t > m_boneOrder;
     // Reference bounds in original local vertex coordinates.
     glm::vec3 m_localCenter{ 0.0F };
     glm::vec3 m_naturalDimensions{ 0.0F };

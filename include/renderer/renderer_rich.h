@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "engine/game/bone.h"
 #include "engine/game/entity.h"
 #include "engine/game/material.h"
 #include "engine/renderer/performance_metrics.h"
@@ -72,6 +73,8 @@ namespace renderer
       glm::vec3 m_position;
       glm::quat m_orientation;
       std::size_t m_previousIndex;
+      std::size_t m_boneOffset{};
+      std::size_t m_boneCount{};
     };
 
     template< typename T >
@@ -111,6 +114,7 @@ namespace renderer
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
     [[nodiscard]] auto modelTransform( const Submission< engine::game::ModelEntity >& submission ) const -> glm::mat4;
+    auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
     auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass ) -> void;
     static auto intersectsClip( const MeshBuffers& buffers,
@@ -144,6 +148,9 @@ namespace renderer
     bool m_shadowDirty{ true };
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
+    GLuint m_boneBuffer{};
+    std::size_t m_boneCapacity{};
+    std::size_t m_uploadedBoneOffset{};
 
     std::shared_ptr< const engine::game::Mesh > m_boxMesh;
     glm::mat4 m_viewProjection{ 1.0F };
@@ -152,6 +159,9 @@ namespace renderer
     // Only the immediately preceding tick is eligible for interpolation.
     std::vector< Pose > m_previousPoses;
     std::vector< Pose > m_currentPoses;
+    std::vector< engine::game::BonePose > m_previousBones;
+    std::vector< engine::game::BonePose > m_currentBones;
+    std::vector< glm::mat4 > m_skinMatrices;
     std::vector< Submission< engine::game::Camera > > m_cameras;
     std::vector< Submission< engine::game::Box > > m_boxes;
     std::vector< const engine::game::Entity* > m_debugEntities;

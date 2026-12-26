@@ -37,5 +37,6 @@ namespace engine::game
   {
     std::string m_name;
     std::vector< AnimationTrack > m_tracks;
+    float m_duration{};
   };
 }  // namespace engine::game

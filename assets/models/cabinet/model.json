@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "id": "cabinet",
+  "parts": [
+    {
+      "mesh": "meshes/mesh_0.bin",
+      "material": "/materials/cabinet_material_0/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_1.bin",
+      "material": "/materials/cabinet_material_1/",
+      "boneIndex": -1
+    },
+    {
+      "mesh": "meshes/mesh_2.bin",
+      "material": "/materials/cabinet_material_2/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "id": "terrain",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.8,
+  "layers": [
+    {
+      "colorTexture": "/textures/grass-color.png",
+      "normalTexture": "/textures/grass-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 1,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/soil-color.png",
+      "normalTexture": "/textures/soil-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 1,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0
+    }
+  ]
+}
