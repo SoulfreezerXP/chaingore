@@ -32,6 +32,11 @@ namespace engine::game
     auto setAnimation( std::string_view name, float blendSeconds = 0.15F,
                        bool repeat = true ) -> void;
     auto setAnimationSpeed( float speed ) -> void;
+    // A one-shot overrides only authored channels. An optional replacement
+    // loop inherits the current phase while the overlay fades in and out.
+    auto playOverlay( std::string_view name, float blendSeconds = 0.06F,
+                      std::string_view synchronizedLoop = {} ) -> void;
+    [[nodiscard]] auto activeOverlay() const -> std::string_view;
     auto stopAnimation() -> void;
     [[nodiscard]] auto bonePose() const -> std::span< const BonePose >;
 

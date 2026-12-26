@@ -19,6 +19,7 @@ namespace engine::tools
   class AssetLoader
   {
   public:
+    [[nodiscard]] auto soundPath( std::string_view id ) const -> std::filesystem::path;
     [[nodiscard]] auto hasModel( std::string_view id ) const -> bool;
     [[nodiscard]] auto hasMaterial( std::string_view id ) const -> bool;
     [[nodiscard]] auto hasTexture( std::string_view id ) const -> bool;

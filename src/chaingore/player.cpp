@@ -15,7 +15,6 @@
 #include <string_view>
 #include <utility>
 
-#include "engine/game/animation.h"
 #include "engine/game/bone.h"
 #include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
@@ -34,36 +33,68 @@ namespace chaingore
     const auto& nodes = this->model().data().m_bones;
     const auto grip =
         std::ranges::find( nodes, "ToolGrip", &engine::game::Bone::m_name );
-    if ( grip == nodes.end() || grip->m_parent >= 0 )
-      throw std::invalid_argument( "Expected a model-space ToolGrip" );
+    if ( grip == nodes.end() || grip->m_parent < 0 )
+      throw std::invalid_argument( "Expected a parented ToolGrip" );
 
     m_grip = static_cast< std::size_t >( grip - nodes.begin() );
-    setAnimation( "Idle_Loop" );
+    setAnimation( m_freeLoop );
   }
 
   auto Player::toggleChainsaw() -> void
   {
-    if ( m_transitionTime > 0.0 )
+    if ( !activeOverlay().empty() )
       return;
 
-    const std::string_view action = m_inHands ? "Stow" : "Draw";
-    const auto& clips = model().data().m_animations;
-    const auto clip =
-        std::ranges::find( clips, action, &engine::game::Animation::m_name );
-    if ( clip == clips.end() )
-      throw std::invalid_argument( "Missing chainsaw transition" );
-
-    setAnimation( action, 0.12F, false );
-    setAnimationSpeed( 1.0F );
-    m_transitionTime = static_cast< double >( clip->m_duration );
+    playOverlay( m_inHands ? "Stow" : "Draw", 0.06F,
+                 m_inHands ? m_freeLoop : m_carryLoop );
     m_inHands = !m_inHands;
+  }
+
+  auto Player::trySwing() -> bool
+  {
+    if ( !activeOverlay().empty() )
+      return false;
+
+    if ( !m_inHands )
+    {
+      toggleChainsaw();
+      return false;
+    }
+
+    playOverlay( "Swing_Left_Right", 0.08F );
+    return true;
+  }
+
+  auto Player::swinging() const -> bool
+  {
+    return activeOverlay() == "Swing_Left_Right";
+  }
+
+  auto Player::setGait( std::string_view free, std::string_view carrying,
+                        float fade, float rate ) -> void
+  {
+    m_freeLoop = free;
+    m_carryLoop = carrying;
+    setAnimation( m_inHands ? carrying : free, fade );
+    setAnimationSpeed( rate );
   }
 
   auto Player::placeChainsaw( engine::game::ModelEntity& saw ) const -> void
   {
-    // The marker is authored in model space. The saw's origin is its rear grip.
-    // Both entities are placed by the centre of their reference bounds.
-    const auto& grip = bonePose()[ m_grip ];
+    // Follow the marker through its animated ancestors, including gait bob.
+    const auto pose = bonePose();
+    const auto& bones = model().data().m_bones;
+    auto grip = pose[ m_grip ];
+    auto parent = bones[ m_grip ].m_parent;
+    while ( parent >= 0 )
+    {
+      const auto index = static_cast< std::size_t >( parent );
+      const auto& joint = pose[ index ];
+      grip.m_translation = joint.m_translation +
+                           joint.m_rotation * ( joint.m_scale * grip.m_translation );
+      grip.m_rotation = joint.m_rotation * grip.m_rotation;
+      parent = bones[ index ].m_parent;
+    }
     const auto angles = rotation();
     const auto body = glm::eulerAngleYXZ( angles.y, angles.x, angles.z );
     const auto tool = body * glm::mat4_cast( grip.m_rotation );
@@ -108,18 +139,6 @@ namespace chaingore
     {
       ModelEntity::update( deltaTime );
 
-      return;
-    }
-
-    // Plant the feet while the player moves the saw around the shoulder.
-    if ( m_transitionTime > 0.0 )
-    {
-      setVelocity( { 0.0F, velocity().y, 0.0F } );
-      setAcceleration( { 0.0F, acceleration().y, 0.0F } );
-      ModelEntity::update( deltaTime );
-      m_transitionTime -= deltaTime;
-      if ( m_transitionTime <= 0.0 )
-        setAnimation( m_inHands ? "Carry_Idle" : "Idle_Loop", 0.06F );
       return;
     }
 
@@ -201,25 +220,20 @@ namespace chaingore
             speed >= movingThreshold && m_walkAcceleration > 0.0F
                 ? previousSpeed / m_walkAcceleration
                 : 0.0F;
-        setAnimation( m_inHands ? "Carry_Idle" : "Idle_Loop",
-                      std::max( 0.10F, brakingTime ) );
-        setAnimationSpeed( 1.0F );
+        setGait( "Idle_Loop", "Carry_Idle", std::max( 0.10F, brakingTime ), 1.0F );
       }
     }
     else if ( targetSpeed < 2.0F )
     {
-      setAnimation( m_inHands ? "Carry_Walk" : "Walk_Loop", 0.10F );
-      setAnimationSpeed( speed );
+      setGait( "Walk_Loop", "Carry_Walk", 0.10F, speed );
     }
-    else if ( targetSpeed < 6.5F )
+    else if ( targetSpeed < 5.0F )
     {
-      setAnimation( m_inHands ? "Carry_Jog" : "Jog_Fwd_Loop", 0.12F );
-      setAnimationSpeed( speed / 5.8F );
+      setGait( "Jog_Fwd_Loop", "Carry_Jog", 0.12F, speed / 5.8F );
     }
     else
     {
-      setAnimation( m_inHands ? "Carry_Sprint" : "Sprint_Loop", 0.12F );
-      setAnimationSpeed( speed / 8.9F );
+      setGait( "Sprint_Loop", "Carry_Sprint", 0.12F, speed / 8.9F );
     }
     ModelEntity::update( deltaTime );
   }

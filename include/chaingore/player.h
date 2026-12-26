@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
+#include <string_view>
 
 #include "engine/game/collidable_model_entity.h"
 
@@ -26,12 +27,22 @@ namespace chaingore
     auto setWalkDirection( glm::vec2 direction ) -> void;
 
     auto toggleChainsaw() -> void;
+    [[nodiscard]] auto trySwing() -> bool;
+    [[nodiscard]] auto chainsawReady() const -> bool
+    {
+      return m_inHands && activeOverlay().empty();
+    }
+    [[nodiscard]] auto swinging() const -> bool;
     auto placeChainsaw( engine::game::ModelEntity& saw ) const -> void;
     auto update( double deltaTime ) -> void override;
 
   private:
+    auto setGait( std::string_view free, std::string_view carrying, float fade,
+                  float rate ) -> void;
+
     std::size_t m_grip{};
-    double m_transitionTime{};
+    std::string_view m_freeLoop{ "Idle_Loop" };
+    std::string_view m_carryLoop{ "Carry_Idle" };
     bool m_inHands{};
     float m_walkSpeed{ 0.0F };
     float m_walkAcceleration{ 0.0F };

@@ -5,7 +5,7 @@
     {
       "mesh": "meshes/mesh-0.bin",
       "material": "/materials/player-material-0/",
-      "boneIndex": 22
+      "boneIndex": 28
     }
   ],
   "bones": "bones.bin",
@@ -20,6 +20,7 @@
     "Carry_Jog",
     "Carry_Sprint",
     "Draw",
-    "Stow"
+    "Stow",
+    "Swing_Left_Right"
   ]
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/ext/vector_float2.hpp>
+#include <string_view>
 
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
@@ -35,6 +36,12 @@ namespace chaingore
     Player* m_player{};
     engine::game::ModelEntity* m_chainsaw{};
     engine::game::Camera* m_camera{};
+    bool m_walkHeld{};
+    bool m_runHeld{};
+    bool m_extended{};
+    bool m_attackHeld{};
+    bool m_attackQueued{};
+    std::string_view m_motorLoop{};
     glm::vec2 m_playerMovement{ 0.0F };
   };
 }  // namespace chaingore

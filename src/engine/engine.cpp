@@ -10,6 +10,7 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
+#include "engine/game/sound_manager_interface.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 #include "platform/platform.h"
@@ -18,7 +19,7 @@
 namespace engine
 {
   Engine::Engine( std::filesystem::path assetRoot )
-      : m_assets{ std::move( assetRoot ) }
+      : m_assets{ std::move( assetRoot ) }, m_sounds{ m_assets.m_loader }
   {
   }
 
@@ -27,6 +28,11 @@ namespace engine
   auto Engine::assets() -> game::AssetManagerInterface&
   {
     return m_assets;
+  }
+
+  auto Engine::sounds() -> game::SoundManagerInterface&
+  {
+    return m_sounds;
   }
 
   auto Engine::viewportDimensions() const -> glm::vec2
@@ -85,6 +91,7 @@ namespace engine
   auto Engine::setPaused( bool paused ) -> void
   {
     m_paused = paused;
+    platform::Platform::pauseSounds( paused );
     m_currentTime = platform::Platform::time();
 
     m_sampleStart = m_currentTime;

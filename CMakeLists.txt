@@ -52,6 +52,7 @@ set(SOURCES
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
+  src/engine/tools/sound_manager.cpp
   src/engine/tools/asset_manager.cpp
   src/engine/tools/asset_loader.cpp
   src/engine/tools/event_queue.cpp
@@ -61,6 +62,7 @@ set(SOURCES
   src/chaingore/player.cpp
 )
 set(HEADERS
+  include/engine/game/sound_manager_interface.h
   include/engine/game/asset_manager_interface.h
   src/engine/engine.h
   include/engine/game/world.h
@@ -93,6 +95,7 @@ set(HEADERS
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
+  src/engine/tools/sound_manager.h
   src/engine/tools/asset_manager.h
   src/engine/tools/asset_loader.h
   include/engine/game/collision_shape.h
@@ -134,6 +137,7 @@ target_link_options(chaingore PRIVATE
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
   -sALLOW_MEMORY_GROWTH=1
+  --js-library "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js"
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
@@ -144,6 +148,7 @@ if(RUNTIME_ASSETS)
   )
 endif()
 set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )

@@ -81,6 +81,31 @@ namespace engine::game
       bool m_repeat{ true };
     };
 
+    auto applyTracks( const Animation& animation, float time,
+                      std::span< BonePose > pose, float weight ) -> void
+    {
+      for ( const auto& track : animation.m_tracks )
+      {
+        const auto value = sample( track, time );
+        auto& bone = pose[ track.m_bone ];
+        switch ( track.m_path )
+        {
+          case AnimationPath::Translation:
+            bone.m_translation = weight == 1.0F ? glm::vec3{ value }
+                : glm::mix( bone.m_translation, glm::vec3{ value }, weight );
+            break;
+          case AnimationPath::Rotation:
+            bone.m_rotation = weight == 1.0F ? rotation( value )
+                : glm::slerp( bone.m_rotation, rotation( value ), weight );
+            break;
+          case AnimationPath::Scale:
+            bone.m_scale = weight == 1.0F ? glm::vec3{ value }
+                : glm::mix( bone.m_scale, glm::vec3{ value }, weight );
+            break;
+        }
+      }
+    }
+
     auto advance( Clip& clip, float dt, const std::vector< Bone >& bones,
                   std::vector< BonePose >& pose ) -> void
     {
@@ -101,23 +126,7 @@ namespace engine::game
                       .m_scale = glm::make_vec3( b.m_scale.data() ) };
       }
 
-      for ( const auto& track : animation.m_tracks )
-      {
-        const auto value = sample( track, clip.m_time );
-        auto& bone = pose[ track.m_bone ];
-        switch ( track.m_path )
-        {
-          case AnimationPath::Translation:
-            bone.m_translation = glm::vec3{ value };
-            break;
-          case AnimationPath::Rotation:
-            bone.m_rotation = rotation( value );
-            break;
-          case AnimationPath::Scale:
-            bone.m_scale = glm::vec3{ value };
-            break;
-        }
-      }
+      applyTracks( animation, clip.m_time, pose, 1.0F );
     }
   }  // namespace
 
@@ -125,6 +134,10 @@ namespace engine::game
   {
     Clip m_current;
     Clip m_outgoing;
+    const Animation* m_overlay{};
+    double m_overlayTime{};
+    float m_fade{};
+    std::vector< BonePose > m_composed;
     std::vector< BonePose > m_pose;
     std::vector< BonePose > m_from;
     float m_elapsed{};
@@ -184,8 +197,12 @@ namespace engine::game
       m_playback = std::make_unique< Playback >();
 
     auto& p = *m_playback;
-    // On interruption, start from the actual mixed pose, not either endpoint.
-    p.m_outgoing = p.m_elapsed < p.m_blendSeconds ? Clip{} : p.m_current;
+    // Two changes before the first tick still share the same outgoing clip.
+    // Once blending has begun, interrupt from the actual mixed pose.
+    if ( p.m_elapsed >= p.m_blendSeconds )
+      p.m_outgoing = p.m_current;
+    else if ( p.m_elapsed > 0.0F )
+      p.m_outgoing = {};
     p.m_blendSeconds = p.m_pose.empty() ? 0.0F : blendSeconds;
     p.m_elapsed = 0.0F;
     p.m_current = { .m_animation = &*clip,
@@ -207,6 +224,41 @@ namespace engine::game
     m_playback->m_current.m_speed = speed;
   }
 
+  auto ModelEntity::playOverlay( std::string_view name, float blendSeconds,
+                                 std::string_view synchronizedLoop ) -> void
+  {
+    if ( !m_playback || !m_playback->m_current.m_animation )
+      throw std::logic_error( "An overlay requires a base animation" );
+    if ( !std::isfinite( blendSeconds ) || blendSeconds < 0.0F )
+      throw std::invalid_argument( "Invalid overlay fade" );
+
+    const auto& clips = model().data().m_animations;
+    const auto action = std::ranges::find( clips, name, &Animation::m_name );
+    if ( action == clips.end() || !( action->m_duration > 0.0F ) )
+      throw std::invalid_argument( "Expected a non-empty overlay clip" );
+
+    auto& p = *m_playback;
+    if ( !synchronizedLoop.empty() )
+    {
+      const auto duration = p.m_current.m_animation->m_duration;
+      const auto elapsed = p.m_current.m_time;
+      setAnimation( synchronizedLoop, blendSeconds );
+      if ( duration > 0.0F )
+        p.m_current.m_time = elapsed * ( p.m_current.m_animation->m_duration / duration );
+    }
+    p.m_overlay = &*action;
+    p.m_overlayTime = 0.0;
+    p.m_fade = std::min( blendSeconds, 0.5F * action->m_duration );
+    p.m_composed = p.m_pose;
+  }
+
+  auto ModelEntity::activeOverlay() const -> std::string_view
+  {
+    if ( !m_playback || !m_playback->m_overlay )
+      return {};
+    return m_playback->m_overlay->m_name;
+  }
+
   auto ModelEntity::stopAnimation() -> void
   {
     m_playback.reset();
@@ -216,7 +268,7 @@ namespace engine::game
   {
     if ( !m_playback )
       return {};
-    return m_playback->m_pose;
+    return m_playback->m_overlay ? m_playback->m_composed : m_playback->m_pose;
   }
 
   auto ModelEntity::update( double deltaTime ) -> void
@@ -228,15 +280,32 @@ namespace engine::game
     const auto& bones = model().data().m_bones;
     auto& p = *m_playback;
     advance( p.m_current, dt, bones, p.m_pose );
-    if ( p.m_elapsed >= p.m_blendSeconds )
+    if ( p.m_elapsed < p.m_blendSeconds )
+    {
+      p.m_elapsed += dt;
+      if ( p.m_outgoing.m_animation )
+        advance( p.m_outgoing, dt, bones, p.m_from );
+      const float t = glm::smoothstep( 0.0F, p.m_blendSeconds, p.m_elapsed );
+      for ( std::size_t i = 0; i < bones.size(); ++i )
+        p.m_pose[ i ] = interpolate( p.m_from[ i ], p.m_pose[ i ], t );
+    }
+    if ( !p.m_overlay )
       return;
 
-    p.m_elapsed += dt;
-    if ( p.m_outgoing.m_animation )
-      advance( p.m_outgoing, dt, bones, p.m_from );
-    const float t = glm::smoothstep( 0.0F, p.m_blendSeconds, p.m_elapsed );
-    for ( std::size_t i = 0; i < bones.size(); ++i )
-      p.m_pose[ i ] = interpolate( p.m_from[ i ], p.m_pose[ i ], t );
+    // Never feed an overlay back into the next locomotion crossfade.
+    p.m_overlayTime += deltaTime;
+    const auto time = static_cast< float >( p.m_overlayTime );
+    const float remaining = p.m_overlay->m_duration - time;
+    if ( remaining <= 0.0F )
+    {
+      p.m_overlay = nullptr;
+      return;
+    }
+    const float weight = p.m_fade > 0.0F
+                             ? glm::smoothstep( 0.0F, p.m_fade, std::min( time, remaining ) )
+                             : 1.0F;
+    p.m_composed = p.m_pose;
+    applyTracks( *p.m_overlay, time, p.m_composed, weight );
   }
 
   auto ModelEntity::draw( RenderSubmissionInterface& renderer ) const -> void

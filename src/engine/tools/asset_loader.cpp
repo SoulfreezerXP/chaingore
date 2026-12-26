@@ -388,6 +388,11 @@ namespace engine::tools
   {
   }
 
+  auto AssetLoader::soundPath( std::string_view id ) const -> std::filesystem::path
+  {
+    return m_rootDirectory / "sounds" / ( checkedId( id ) + ".mp3" );
+  }
+
   auto AssetLoader::hasModel( std::string_view id ) const -> bool
   {
     return std::filesystem::exists( m_rootDirectory / "models" / checkedId( id ) /

@@ -5,10 +5,15 @@
     {
       "mesh": "meshes/mesh-0.bin",
       "material": "/materials/chainsaw-material-0/",
-      "boneIndex": -1
+      "boneIndex": 0
     }
   ],
-  "bones": null,
-  "animations": null,
-  "animationClips": []
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "animationClips": [
+    "Standard",
+    "Extended",
+    "Cut",
+    "Cut_Extended"
+  ]
 }

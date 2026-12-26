@@ -11,34 +11,8 @@ body { margin: 0; background: #000; overflow: hidden; }
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<audio id="music" autoplay loop></audio>
 <script>
-var Module = {
-  canvas: document.getElementById('canvas'),
-  postRun() {
-    const path = '/assets/sounds/abandoned_silences.mp3';
-    if (typeof FS === 'undefined' || !FS.analyzePath(path).exists) return;
-
-    const music = document.getElementById('music');
-    music.src = URL.createObjectURL(new Blob([FS.readFile(path)], { type: 'audio/mpeg' }));
-
-    // Browsers may require a user gesture before allowing audible playback.
-    function onInput(event) {
-      if (event.code === 'Escape') {
-        window.removeEventListener('keydown', onInput);
-        window.removeEventListener('click', onInput);
-        music.pause();
-        URL.revokeObjectURL(music.src);
-      } else if (music.paused) {
-        music.play().catch(error => {
-          if (error.name !== 'NotAllowedError') console.warn(error);
-        });
-      }
-    }
-    window.addEventListener('keydown', onInput);
-    window.addEventListener('click', onInput);
-  }
-};
+var Module = { canvas: document.getElementById('canvas') };
 </script>
 {{{ SCRIPT }}}
 </body>

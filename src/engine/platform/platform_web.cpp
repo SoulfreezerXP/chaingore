@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <glm/ext/vector_float2.hpp>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -12,6 +13,17 @@
 #include "engine/game/event.h"
 #include "../tools/input_processor.h"
 #include "platform.h"
+
+extern "C"
+{
+  auto webPreloadSound( const char* path ) -> void;
+  auto webPlaySound( const char* path ) -> void;
+  auto webStartSoundLoop( const char* path ) -> void;
+  auto webStopSoundLoop( const char* path ) -> void;
+  auto webPlayMusic( const char* path ) -> void;
+  auto webPauseSounds( int paused ) -> void;
+  auto webReleaseSounds() -> void;
+}
 
 namespace engine::platform
 {
@@ -76,6 +88,36 @@ namespace engine::platform
     }
   }  // namespace
 
+  auto Platform::preloadSound( const std::string& path ) -> void
+  {
+    webPreloadSound( path.c_str() );
+  }
+
+  auto Platform::playSound( const std::string& path ) -> void
+  {
+    webPlaySound( path.c_str() );
+  }
+
+  auto Platform::startSoundLoop( const std::string& path ) -> void
+  {
+    webStartSoundLoop( path.c_str() );
+  }
+
+  auto Platform::stopSoundLoop( const std::string& path ) -> void
+  {
+    webStopSoundLoop( path.c_str() );
+  }
+
+  auto Platform::playMusic( const std::string& path ) -> void
+  {
+    webPlayMusic( path.c_str() );
+  }
+
+  auto Platform::pauseSounds( bool paused ) -> void
+  {
+    webPauseSounds( paused ? 1 : 0 );
+  }
+
   auto Platform::viewportDimensions() -> glm::vec2
   {
     double width{};
@@ -125,6 +167,7 @@ namespace engine::platform
 
   auto Platform::terminate() -> void
   {
+    webReleaseSounds();
     emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                   false, nullptr );
