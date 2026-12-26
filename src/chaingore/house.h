@@ -276,8 +276,9 @@ namespace chaingore
         {
           cover( "iron", { .15F, 2.65F, .15F },
                  { s * ( x - .22F ), 1.31F, z + 3.33F } );
-          m_scene.prop( "fuel-pump", world( { s * 2.28F, .0F, z + 3.26F } ),
-                        m_yaw - 1.26F, {}, { .74F, 1.62F, .74F } );
+          m_scene.prop( "fuel-pump-scripted",
+                        world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw, {},
+                        { .74F, 1.62F, .74F } );
         }
       }
 
