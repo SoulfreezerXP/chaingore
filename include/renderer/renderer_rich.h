@@ -95,6 +95,12 @@ namespace renderer
     [[nodiscard]] auto poseVariesWithinTick( std::size_t index ) const -> bool;
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+    struct TextureBinding
+    {
+      GLuint m_texture{};
+      GLuint m_sampler{};
+    };
+
     struct MeshBuffers
     {
       GLuint m_vao{};
@@ -126,9 +132,9 @@ namespace renderer
         -> const MeshBuffers&;
     auto bindTexture( const std::shared_ptr< const engine::game::Texture >& texture,
                       GLuint unit, bool repeat ) -> void;
+    auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
-                   const glm::mat4& mvp, const engine::game::Material::Data& material,
-                   bool shadowPass = false ) -> void;
+                   const glm::mat4& mvp ) -> void;
     auto drawBoxes() -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
@@ -136,6 +142,7 @@ namespace renderer
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
     GLuint m_program{};
     GLuint m_whiteTexture{};
+    std::vector< TextureBinding > m_bindings;
     GLuint m_repeatSampler{};
     GLuint m_clampSampler{};
     GLuint m_shadowTexture{};

@@ -505,6 +505,7 @@ void main()
     m_uniforms.clear();
     m_shadowDirty = true;
     m_layerSlots = layers;
+    m_bindings.resize( layers * texturesPerLayer );
     m_lightSlots = lights;
     m_shadowSlots = shadowMaps;
   }
@@ -657,31 +658,42 @@ void main()
       const std::shared_ptr< const engine::game::Texture >& texture, GLuint unit,
       bool repeat ) -> void
   {
-    glActiveTexture( GL_TEXTURE0 + unit );
-
+    auto& binding = m_bindings[ unit ];
+    auto handle = m_whiteTexture;
+    bool upload = false;
     if ( texture )
     {
       auto [ entry, inserted ] = m_textures.try_emplace( texture, 0U );
-
       if ( inserted )
-      {
         glGenTextures( 1, &entry->second );
-        glBindTexture( GL_TEXTURE_2D, entry->second );
-        glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA,
-                      static_cast< GLsizei >( texture->width() ),
-                      static_cast< GLsizei >( texture->height() ), 0, GL_RGBA,
-                      GL_UNSIGNED_BYTE, texture->pixels().data() );
-        glGenerateMipmap( GL_TEXTURE_2D );
-        glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
-        glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-      }
-      else
-        glBindTexture( GL_TEXTURE_2D, entry->second );
+      handle = entry->second;
+      upload = inserted;
     }
-    else
-      glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
 
-    glBindSampler( unit, repeat ? m_repeatSampler : m_clampSampler );
+    if ( binding.m_texture != handle )
+    {
+      glActiveTexture( GL_TEXTURE0 + unit );
+      glBindTexture( GL_TEXTURE_2D, handle );
+      binding.m_texture = handle;
+    }
+
+    if ( upload )
+    {
+      glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA,
+                    static_cast< GLsizei >( texture->width() ),
+                    static_cast< GLsizei >( texture->height() ), 0, GL_RGBA,
+                    GL_UNSIGNED_BYTE, texture->pixels().data() );
+      glGenerateMipmap( GL_TEXTURE_2D );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+    }
+
+    const auto sampler = repeat ? m_repeatSampler : m_clampSampler;
+    if ( binding.m_sampler != sampler )
+    {
+      glBindSampler( unit, sampler );
+      binding.m_sampler = sampler;
+    }
   }
 
   auto RendererRich::transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4
@@ -768,12 +780,18 @@ void main()
   }
 
   auto RendererRich::drawMesh(
-      const MeshBuffers& buffers, const glm::mat4& matrix, const glm::mat4& mvp,
-      const engine::game::Material::Data& material, bool shadowPass ) -> void
+      const MeshBuffers& buffers, const glm::mat4& matrix, const glm::mat4& mvp ) -> void
   {
     glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( mvp ) );
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( matrix ) );
 
+    glBindVertexArray( buffers.m_vao );
+    glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
+  }
+
+  auto RendererRich::bindMaterial( const engine::game::Material::Data& material,
+                                   bool shadowPass ) -> void
+  {
     // Opaque shadow casters only need depth, not material samples.
     if ( shadowPass && material.m_alphaMode == engine::game::AlphaMode::Opaque )
     {
@@ -781,8 +799,6 @@ void main()
       glUniform1f( uniform( "uCutoff" ), 0.0F );
       glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
       glDisable( GL_BLEND );
-      glBindVertexArray( buffers.m_vao );
-      glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
       return;
     }
 
@@ -818,9 +834,6 @@ void main()
     }
     else
       glDisable( GL_BLEND );
-
-    glBindVertexArray( buffers.m_vao );
-    glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
   }
 
   auto RendererRich::drawBoxes() -> void
@@ -841,7 +854,10 @@ void main()
       const auto mvp = m_viewProjection * matrix;
       const auto& buffers = meshBuffers( m_boxMesh );
       if ( intersectsClip( buffers, mvp ) )
-        drawMesh( buffers, matrix, mvp, material );
+      {
+        bindMaterial( material, false );
+        drawMesh( buffers, matrix, mvp );
+      }
     }
 
     // Explicit debug submissions show simulation bounds, with a minimum marker size.
@@ -853,7 +869,10 @@ void main()
       const auto& buffers = meshBuffers( m_boxMesh );
       material.m_color = glm::vec4{ 1.0F };
       if ( intersectsClip( buffers, mvp ) )
-        drawMesh( buffers, matrix, mvp, material );
+      {
+        bindMaterial( material, false );
+        drawMesh( buffers, matrix, mvp );
+      }
     }
   }
 
@@ -1191,6 +1210,9 @@ void main()
   auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
                                  bool shadowPass ) -> void
   {
+    // Only immutable model materials are shared. Box colors change per draw.
+    const engine::game::Material* previous = nullptr;
+    bool opaqueDepth = false;
     for ( std::size_t i = 0; i < m_models.size(); ++i )
     {
       const auto* entity = m_models[ i ].m_entity;
@@ -1227,7 +1249,13 @@ void main()
           glUniform1i( uniform( "uPartBone" ), part.boneIndex() );
         else if ( !intersectsClip( buffers, mvp ) )
           continue;
-        drawMesh( buffers, matrix, mvp, material->data(), shadowPass );
+        const bool depthOnly = shadowPass &&
+                               material->data().m_alphaMode == engine::game::AlphaMode::Opaque;
+        if ( material != previous && !( depthOnly && opaqueDepth ) )
+          bindMaterial( material->data(), shadowPass );
+        previous = material;
+        opaqueDepth = depthOnly;
+        drawMesh( buffers, matrix, mvp );
       }
       if ( animated )
         glUniform1i( uniform( "uAnimated" ), GL_FALSE );
@@ -1381,7 +1409,7 @@ void main()
       glUniform1i( uniform( layerUniform( "uMaskMap", i ).c_str() ), unit + 2 );
     }
 
-    // drawMesh binds every material slot. Initialize the fallback bindings
+    // bindMaterial binds every material slot. Initialize the fallback bindings
     // also for scenes that have no meshes (e.g. diagnostic display only).
     for ( std::size_t i = 0; i < m_layerSlots; ++i )
       for ( GLuint slot = 0; slot < texturesPerLayer; ++slot )
@@ -1497,6 +1525,8 @@ void main()
     if ( width != oldWidth || height != oldHeight )
       emscripten_set_canvas_element_size( "#canvas", width, height );
 
+    // Bound names may have been deleted and reused between frames.
+    std::ranges::fill( m_bindings, TextureBinding{} );
     glViewport( 0, 0, width, height );
     glEnable( GL_DEPTH_TEST );
     glDisable( GL_CULL_FACE );
