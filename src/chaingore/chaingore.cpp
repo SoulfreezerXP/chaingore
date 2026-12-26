@@ -32,7 +32,7 @@ namespace chaingore
     auto player =
         std::make_unique< Player >( assets.loadModel( "player-ext" ) );
     player->setPosition( { 150.0F, player->dimensions().y * 0.5F, 150.0F } );
-    player->setWalkSpeed( 8.8F );
+    player->setWalkSpeed( 6.6F );
     player->setWalkAcceleration( 110.0F );
     player->setMass( 80.0F );
     player->setUpdatePolicy( engine::game::UpdatePolicy::Always );

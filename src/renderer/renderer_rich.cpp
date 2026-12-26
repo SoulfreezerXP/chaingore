@@ -223,7 +223,6 @@ namespace renderer
     glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
     glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
     glBindTexture( GL_TEXTURE_2D_ARRAY, 0 );
-    glGenFramebuffers( 1, &m_shadowFramebuffer );
     glGenVertexArrays( 1, &m_screenVao );
     glGenBuffers( 1, &m_screenBuffer );
     glBindVertexArray( m_screenVao );
@@ -241,8 +240,9 @@ namespace renderer
   {
     layers = std::max( layers, std::size_t{ 1 } );
 
-    if ( m_program && m_layerSlots == layers && m_lightSlots == lights &&
-         m_shadowSlots == shadowMaps )
+    // Reuse the compiled shader while the active lights fit its uniform arrays.
+    if ( m_program && m_layerSlots == layers && m_lightSlots >= lights &&
+         m_shadowSlots >= shadowMaps )
       return;
 
     GLint units{};
@@ -304,7 +304,6 @@ void main()
 )glsl";
 
     std::string fragment = "#version 300 es\n";
-    fragment += "#define LIGHT_COUNT " + std::to_string( lights ) + "\n";
     fragment += "#define LIGHT_SLOTS " + std::to_string( std::max( lights, std::size_t{ 1 } ) ) + "\n";
     fragment += "#define SHADOW_SLOTS " + std::to_string( std::max( shadowMaps, std::size_t{ 1 } ) ) + "\n";
     fragment += R"glsl(
@@ -327,6 +326,7 @@ uniform bool uPerspective;
 uniform bool uScreen;
 uniform bool uShadowPass;
 uniform int uLayerCount;
+uniform int uLightCount;
 struct LightData
 {
   int type;
@@ -436,7 +436,7 @@ void main()
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
   float exponent = mix(128.0, 2.0, clamp(uRoughness, 0.0, 1.0));
-  for (int i = 0; i < LIGHT_COUNT; ++i)
+  for (int i = 0; i < uLightCount; ++i)
   {
     LightData light = uLights[i];
     vec3 l = -light.direction;
@@ -554,7 +554,9 @@ void main()
       glDeleteTextures( 1, &m_whiteTexture );
       glDeleteTextures( 1, &m_shadowTexture );
       glDeleteTextures( 1, &m_dummyShadowTexture );
-      glDeleteFramebuffers( 1, &m_shadowFramebuffer );
+      glDeleteFramebuffers(
+          static_cast< GLsizei >( m_shadowFramebuffers.size() ),
+          m_shadowFramebuffers.data() );
       glDeleteSamplers( 1, &m_repeatSampler );
       glDeleteSamplers( 1, &m_clampSampler );
       glDeleteVertexArrays( 1, &m_screenVao );
@@ -1060,7 +1062,7 @@ void main()
 
   auto RendererRich::prepareShadowMaps( std::size_t count ) -> void
   {
-    if ( count == m_allocatedShadowMaps )
+    if ( count == m_shadowFramebuffers.size() )
       return;
 
     GLint maxLayers{};
@@ -1069,9 +1071,11 @@ void main()
     if ( maxLayers < 0 || std::cmp_greater( count, maxLayers ) )
       throw std::runtime_error( "Rich renderer: shadow map array exceeds hardware limit" );
 
+    glDeleteFramebuffers( static_cast< GLsizei >( m_shadowFramebuffers.size() ),
+                          m_shadowFramebuffers.data() );
+    m_shadowFramebuffers.clear();
     glDeleteTextures( 1, &m_shadowTexture );
     m_shadowTexture = 0;
-    m_allocatedShadowMaps = 0;
 
     if ( count == 0 )
       return;
@@ -1085,7 +1089,27 @@ void main()
     glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
     glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
     glBindTexture( GL_TEXTURE_2D_ARRAY, 0 );
-    m_allocatedShadowMaps = count;
+
+    // Each framebuffer keeps its depth layer until the array is replaced.
+    // Validate it here to avoid a synchronous WebGL query on every pass.
+    m_shadowFramebuffers.resize( count );
+    glGenFramebuffers( static_cast< GLsizei >( count ),
+                       m_shadowFramebuffers.data() );
+    for ( std::size_t i = 0; i < count; ++i )
+    {
+      glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ i ] );
+      constexpr GLenum none = GL_NONE;
+      glDrawBuffers( 1, &none );
+      glReadBuffer( GL_NONE );
+      glFramebufferTextureLayer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                 m_shadowTexture, 0,
+                                 static_cast< GLint >( i ) );
+      if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) !=
+           GL_FRAMEBUFFER_COMPLETE )
+        throw std::runtime_error(
+            "Rich renderer: incomplete shadow framebuffer" );
+    }
+    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
     m_shadowDirty = true;
   }
 
@@ -1381,10 +1405,6 @@ void main()
 
     if ( redrawShadows )
     {
-      glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffer );
-      constexpr GLenum none = GL_NONE;
-      glDrawBuffers( 1, &none );
-      glReadBuffer( GL_NONE );
       glViewport( 0, 0, shadowSize, shadowSize );
       glDepthMask( GL_TRUE );
       glEnable( GL_POLYGON_OFFSET_FILL );
@@ -1392,12 +1412,7 @@ void main()
 
       for ( std::size_t i = 0; i < shadowMatrices.size(); ++i )
       {
-        glFramebufferTextureLayer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-                                   m_shadowTexture, 0, static_cast< GLint >( i ) );
-
-        if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
-          throw std::runtime_error( "Rich renderer: incomplete shadow framebuffer" );
-
+        glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ i ] );
         m_viewProjection = shadowMatrices[ i ];
         glClear( GL_DEPTH_BUFFER_BIT );
         drawModels( matrices, true );
@@ -1421,6 +1436,8 @@ void main()
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture ? m_shadowTexture : m_dummyShadowTexture );
     glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
     glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambient ) );
+    glUniform1i( uniform( "uLightCount" ),
+                 static_cast< GLint >( lights.size() ) );
 
     m_viewProjection = cameraProjection * view;
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };

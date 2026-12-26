@@ -79,6 +79,9 @@ namespace engine::game
     static auto cell( glm::vec3 position ) -> Cell;
     auto removeCells( Entity& entity, const EntityRegistration& registration ) -> void;
     auto addCells( Entity& entity, const EntityRegistration& registration ) -> void;
+    auto collectCellCandidates(
+        glm::vec3 position, glm::vec3 dimensions,
+        std::unordered_set< Entity* >& candidates ) const -> void;
 
     static auto regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion;
     static auto viewRegion( const Camera& camera, float aspectRatio,

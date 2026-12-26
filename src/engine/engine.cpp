@@ -1,5 +1,6 @@
 #include "engine.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
@@ -96,13 +97,14 @@ namespace engine
       m_inputQueue.push( { .m_key = game::Key::ReleaseAll } );
   }
 
-  auto Engine::loop() -> bool
+  auto Engine::loop( double frameTime ) -> bool
   {
     if ( m_paused && !m_terminationRequested )
       return true;
 
     constexpr double dt = 1.0 / 50.0;
-    const double newTime = platform::Platform::time();
+    // The first browser frame can predate initialization or a resume.
+    const double newTime = std::max( frameTime, m_currentTime );
 
     double deltaTime = newTime - m_currentTime;
     m_currentTime = newTime;

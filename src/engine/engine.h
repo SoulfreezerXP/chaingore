@@ -45,7 +45,7 @@ namespace engine
   private:
     friend class platform::Platform;
 
-    auto loop() -> bool;
+    auto loop( double frameTime ) -> bool;
     auto shutdown() -> void;
 
     bool m_terminationRequested{};

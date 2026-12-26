@@ -95,9 +95,10 @@ namespace engine::platform
     return emscripten_get_now() / 1000.0;
   }
 
-  auto Platform::onFrame( double, void* data ) -> bool
+  auto Platform::onFrame( double timestampMs, void* data ) -> bool
   {
-    return static_cast< Engine* >( data )->loop();
+    // Use the display timestamp even when the callback itself starts late.
+    return static_cast< Engine* >( data )->loop( timestampMs / 1000.0 );
   }
 
   auto Platform::run( Engine& engine, tools::InputQueue& inputQueue ) -> void

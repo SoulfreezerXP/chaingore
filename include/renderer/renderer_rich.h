@@ -140,11 +140,10 @@ namespace renderer
     GLuint m_clampSampler{};
     GLuint m_shadowTexture{};
     GLuint m_dummyShadowTexture{};
-    GLuint m_shadowFramebuffer{};
+    std::vector< GLuint > m_shadowFramebuffers;
     std::size_t m_layerSlots{};
     std::size_t m_lightSlots{};
     std::size_t m_shadowSlots{};
-    std::size_t m_allocatedShadowMaps{};
     bool m_shadowDirty{ true };
     std::vector< glm::mat4 > m_cachedShadowMatrices;
     GLuint m_screenVao{};

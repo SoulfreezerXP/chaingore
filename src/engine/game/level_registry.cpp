@@ -286,8 +286,9 @@ namespace engine::game
     return regionFromExtrema( minimum, maximum );
   }
 
-  auto LevelRegistry::query( glm::vec3 position, glm::vec3 dimensions ) const
-      -> std::vector< LevelRegistryEntry >
+  auto LevelRegistry::collectCellCandidates(
+      glm::vec3 position, glm::vec3 dimensions,
+      std::unordered_set< Entity* >& candidates ) const -> void
   {
     if ( !std::isfinite( dimensions.x ) || !std::isfinite( dimensions.y ) ||
          !std::isfinite( dimensions.z ) ||
@@ -297,7 +298,6 @@ namespace engine::game
     const auto half = dimensions * 0.5F;
     const auto first = cell( position - half );
     const auto last = cell( position + half );
-    std::unordered_set< Entity* > candidates;
     const auto count =
         ( static_cast< double >( last[ 0 ] ) - static_cast< double >( first[ 0 ] ) + 1.0 ) *
         ( static_cast< double >( last[ 1 ] ) - static_cast< double >( first[ 1 ] ) + 1.0 ) *
@@ -325,7 +325,13 @@ namespace engine::game
             if ( entry != m_cells.end() )
               candidates.insert( entry->second.begin(), entry->second.end() );
           }
+  }
 
+  auto LevelRegistry::query( glm::vec3 position, glm::vec3 dimensions ) const
+      -> std::vector< LevelRegistryEntry >
+  {
+    std::unordered_set< Entity* > candidates;
+    collectCellCandidates( position, dimensions, candidates );
     std::vector< LevelRegistryEntry > result;
     result.reserve( candidates.size() );
     for ( auto* entity : ordered( candidates ) )
@@ -379,11 +385,14 @@ namespace engine::game
         region = regionFromExtrema( minimum, maximum );
       }
 
-      for ( const auto& entry : query( region.m_position, region.m_dimensions ) )
-        if ( entry.m_entity->castsShadow() )
-          casters.insert( entry.m_entity );
+      collectCellCandidates( region.m_position, region.m_dimensions, casters );
     }
 
+    std::erase_if( casters,
+                   []( const Entity* entity ) -> bool
+                   {
+                     return !entity->castsShadow();
+                   } );
     candidates.merge( casters );
   }
 
@@ -406,8 +415,8 @@ namespace engine::game
 
     const auto size = view->m_dimensions * padding;
     view->m_dimensions += glm::vec3{ size.x, 0.0F, size.z } * 2.0F;
-    for ( const auto& entry : query( view->m_position, view->m_dimensions ) )
-      candidates.insert( entry.m_entity );
+    // Merge spatial queries before sorting the final update or draw list.
+    collectCellCandidates( view->m_position, view->m_dimensions, candidates );
     includeShadowCasters( candidates, *view, *world );
     return candidates;
   }
@@ -429,13 +438,14 @@ namespace engine::game
     // Near includes half the visible world width and depth on each side.
     auto candidates = viewCandidates( camera, aspectRatio, 0.5F );
     candidates.insert( m_always.begin(), m_always.end() );
-    auto result = ordered( candidates );
-    std::erase_if( result, []( const Entity* entity ) -> bool
-    {
-      return entity->updatePolicy() == UpdatePolicy::Never;
-    } );
+    std::erase_if( candidates,
+                   []( const Entity* entity ) -> bool
+                   {
+                     return entity->updatePolicy() == UpdatePolicy::Never;
+                   } );
 
     // A following camera must update after its target.
+    auto result = ordered( candidates );
     std::ranges::stable_partition( result, []( const Entity* entity ) -> bool
     {
       return dynamic_cast< const Camera* >( entity ) == nullptr;
