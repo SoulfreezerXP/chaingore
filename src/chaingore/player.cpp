@@ -6,9 +6,6 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/quaternion.hpp>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/euler_angles.hpp>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -81,30 +78,7 @@ namespace chaingore
 
   auto Player::placeChainsaw( engine::game::ModelEntity& saw ) const -> void
   {
-    // Follow the marker through its animated ancestors, including gait bob.
-    const auto pose = bonePose();
-    const auto& bones = model().data().m_bones;
-    auto grip = pose[ m_grip ];
-    auto parent = bones[ m_grip ].m_parent;
-    while ( parent >= 0 )
-    {
-      const auto index = static_cast< std::size_t >( parent );
-      const auto& joint = pose[ index ];
-      grip.m_translation = joint.m_translation +
-                           joint.m_rotation * ( joint.m_scale * grip.m_translation );
-      grip.m_rotation = joint.m_rotation * grip.m_rotation;
-      parent = bones[ index ].m_parent;
-    }
-    const auto angles = rotation();
-    const auto body = glm::eulerAngleYXZ( angles.y, angles.x, angles.z );
-    const auto tool = body * glm::mat4_cast( grip.m_rotation );
-    const auto offset = grip.m_translation - model().localCenter();
-    saw.setPosition( position() + glm::mat3{ body } * offset +
-                     glm::mat3{ tool } * saw.model().localCenter() );
-    glm::vec3 orientation{};
-    glm::extractEulerAngleYXZ( tool, orientation.y, orientation.x,
-                               orientation.z );
-    saw.setRotation( orientation );
+    saw.placeAtBone( *this, m_grip );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void

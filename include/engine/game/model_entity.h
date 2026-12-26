@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -39,6 +40,10 @@ namespace engine::game
     [[nodiscard]] auto activeOverlay() const -> std::string_view;
     auto stopAnimation() -> void;
     [[nodiscard]] auto bonePose() const -> std::span< const BonePose >;
+
+    // Place this model's asset origin at an animated bone once. No persistent
+    // attachment or scale inheritance. Normal movement constraints still apply.
+    auto placeAtBone( const ModelEntity& parent, std::size_t boneIndex ) -> void;
 
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;

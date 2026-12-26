@@ -9,7 +9,11 @@
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <glm/ext/matrix_float3x3.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/euler_angles.hpp>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -269,6 +273,36 @@ namespace engine::game
     if ( !m_playback )
       return {};
     return m_playback->m_overlay ? m_playback->m_composed : m_playback->m_pose;
+  }
+
+  auto ModelEntity::placeAtBone( const ModelEntity& parent, std::size_t boneIndex ) -> void
+  {
+    const auto pose = parent.bonePose();
+    if ( boneIndex >= pose.size() )
+      throw std::out_of_range( "Expected a bone in the current pose" );
+
+    const auto& bones = parent.model().data().m_bones;
+    auto bone = pose[ boneIndex ];
+    auto ancestor = bones[ boneIndex ].m_parent;
+    while ( ancestor >= 0 )
+    {
+      const auto index = static_cast< std::size_t >( ancestor );
+      const auto& joint = pose[ index ];
+      bone.m_translation = joint.m_translation +
+                           joint.m_rotation * ( joint.m_scale * bone.m_translation );
+      bone.m_rotation = joint.m_rotation * bone.m_rotation;
+      ancestor = bones[ index ].m_parent;
+    }
+    const auto angles = parent.rotation();
+    const auto body = glm::eulerAngleYXZ( angles.y, angles.x, angles.z );
+    const auto orientationMatrix = body * glm::mat4_cast( bone.m_rotation );
+    const auto offset = bone.m_translation - parent.model().localCenter();
+    setPosition( parent.position() + glm::mat3{ body } * offset +
+                 glm::mat3{ orientationMatrix } * model().localCenter() );
+    glm::vec3 orientation{};
+    glm::extractEulerAngleYXZ( orientationMatrix, orientation.y, orientation.x,
+                               orientation.z );
+    setRotation( orientation );
   }
 
   auto ModelEntity::update( double deltaTime ) -> void

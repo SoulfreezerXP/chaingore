@@ -59,6 +59,7 @@ set(SOURCES
   src/engine/tools/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/chaingore/chaingore.cpp
+  src/chaingore/chainsaw.cpp
   src/chaingore/player.cpp
 )
 set(HEADERS
@@ -109,6 +110,7 @@ set(HEADERS
   include/engine/game/render_submission_interface.h
   src/engine/platform/platform.h
   include/chaingore/chaingore.h
+  include/chaingore/chainsaw.h
   include/chaingore/player.h
 )
 
