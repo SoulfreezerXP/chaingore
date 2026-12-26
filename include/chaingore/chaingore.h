@@ -8,6 +8,7 @@
 namespace engine::game
 {
   class Camera;
+  class ModelEntity;
 }
 
 namespace chaingore
@@ -32,6 +33,7 @@ namespace chaingore
 
     // Player
     Player* m_player{};
+    engine::game::ModelEntity* m_chainsaw{};
     engine::game::Camera* m_camera{};
     glm::vec2 m_playerMovement{ 0.0F };
   };

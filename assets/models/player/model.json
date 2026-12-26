@@ -9,6 +9,17 @@
     }
   ],
   "bones": "bones.bin",
-  "animations": null,
-  "animationClips": []
+  "animations": "animations.bin",
+  "animationClips": [
+    "Idle_Loop",
+    "Walk_Loop",
+    "Jog_Fwd_Loop",
+    "Sprint_Loop",
+    "Carry_Idle",
+    "Carry_Walk",
+    "Carry_Jog",
+    "Carry_Sprint",
+    "Draw",
+    "Stow"
+  ]
 }

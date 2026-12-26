@@ -13,6 +13,7 @@
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/level.h"
+#include "engine/game/model_entity.h"
 
 namespace chaingore
 {
@@ -30,9 +31,9 @@ namespace chaingore
 
     // Player: position is the centre; the feet start at ground level.
     auto player =
-        std::make_unique< Player >( assets.loadModel( "player-ext" ) );
+        std::make_unique< Player >( assets.loadModel( "player" ) );
     player->setPosition( { 150.0F, player->dimensions().y * 0.5F, 150.0F } );
-    player->setWalkSpeed( 6.6F );
+    player->setWalkSpeed( 1.9F );
     player->setWalkAcceleration( 110.0F );
     player->setMass( 80.0F );
     player->setUpdatePolicy( engine::game::UpdatePolicy::Always );
@@ -42,6 +43,13 @@ namespace chaingore
 
     m_player = player.get();
     level.add( std::move( player ) );
+
+    auto saw = std::make_unique< engine::game::ModelEntity >(
+        assets.loadModel( "chainsaw" ) );
+    saw->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+    m_chainsaw = saw.get();
+    m_player->placeChainsaw( *saw );
+    level.add( std::move( saw ) );
 
     m_camera = camera.get();
     level.add( std::move( camera ) );
@@ -71,6 +79,8 @@ namespace chaingore
       }
       else if ( event.m_key == engine::game::Key::ReleaseAll )
         m_playerMovement = glm::vec2{ 0.0F };
+      else if ( event.m_key == engine::game::Key::E && pressed && m_player )
+        m_player->toggleChainsaw();
       else if ( event.m_key == engine::game::Key::Left )
         m_playerMovement.x = pressed ? -1.0F : 0.0F;
       else if ( event.m_key == engine::game::Key::Right )
@@ -89,6 +99,8 @@ namespace chaingore
     const auto viewport = tools.viewportDimensions();
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_camera, aspectRatio );
+    if ( m_player && m_chainsaw )
+      m_player->placeChainsaw( *m_chainsaw );
   }
 
   auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
@@ -102,6 +114,7 @@ namespace chaingore
   auto ChainGore::terminate() -> void
   {
     // Player
+    m_chainsaw = nullptr;
     m_player = nullptr;
     m_camera = nullptr;
     m_playerMovement = glm::vec2{ 0.0F };
