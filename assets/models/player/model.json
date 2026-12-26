@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "player",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/player-material-0/",
+      "boneIndex": 22
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": null,
+  "animationClips": []
+}
