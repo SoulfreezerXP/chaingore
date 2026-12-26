@@ -86,6 +86,8 @@ namespace chaingore
     }
 
     auto currentAcceleration = acceleration();
+    const glm::vec2 previousAcceleration{ currentAcceleration.x,
+                                          currentAcceleration.z };
     currentAcceleration.x = walkAcceleration.x;
     currentAcceleration.z = walkAcceleration.y;
 
@@ -102,16 +104,7 @@ namespace chaingore
     const auto motion = velocity();
     const float speed = std::hypot( motion.x, motion.z );
     constexpr float movingThreshold = 0.05F;
-    if ( speed < movingThreshold )
-    {
-      // Only select idle when stopping. A standing action can play uninterrupted.
-      if ( glm::length( horizontalVelocity ) >= movingThreshold )
-      {
-        setAnimation( "Idle_Loop" );
-        setAnimationSpeed( 1.0F );
-      }
-    }
-    else
+    if ( speed >= movingThreshold )
     {
       constexpr float turnRate = 12.0F;
       constexpr float fullTurn = 2.0F * std::numbers::pi_v< float >;
@@ -120,23 +113,45 @@ namespace chaingore
           std::remainder( std::atan2( motion.x, motion.z ) - yaw, fullTurn );
       const float step = std::clamp( turn, -turnRate * dt, turnRate * dt );
       setRotation( { 0.0F, std::remainder( yaw + step, fullTurn ), 0.0F } );
+    }
 
-      // Match the planted foot's backwards speed to the body's forward speed.
-      if ( speed < 2.0F )
+    // Choose the gait from intent. Only the stride rate follows actual speed.
+    const float targetSpeed = glm::length( targetVelocity );
+    const float previousSpeed = glm::length( horizontalVelocity );
+    // A tiny residual velocity after contact is not a change of direction.
+    const bool reversing =
+        previousSpeed >= movingThreshold &&
+        glm::dot( horizontalVelocity, targetVelocity ) < 0.0F;
+    if ( targetSpeed < movingThreshold ||
+         ( speed < movingThreshold && !reversing ) )
+    {
+      // Releasing exactly at the zero-speed tick of a turn also ends a stride.
+      if ( previousSpeed >= movingThreshold ||
+           glm::length( previousAcceleration ) * dt >= movingThreshold )
       {
-        setAnimation( "Walk_Loop", 0.10F );
-        setAnimationSpeed( speed );
+        // Fade straight into idle over the braking time, even from a sprint.
+        const float brakingTime =
+            speed >= movingThreshold && m_walkAcceleration > 0.0F
+                ? previousSpeed / m_walkAcceleration
+                : 0.0F;
+        setAnimation( "Idle_Loop", std::max( 0.15F, brakingTime ) );
+        setAnimationSpeed( 1.0F );
       }
-      else if ( speed < 6.5F )
-      {
-        setAnimation( "Jog_Fwd_Loop", 0.12F );
-        setAnimationSpeed( speed / 5.8F );
-      }
-      else
-      {
-        setAnimation( "Sprint_Loop", 0.12F );
-        setAnimationSpeed( speed / 8.9F );
-      }
+    }
+    else if ( targetSpeed < 2.0F )
+    {
+      setAnimation( "Walk_Loop", 0.10F );
+      setAnimationSpeed( speed );
+    }
+    else if ( targetSpeed < 6.5F )
+    {
+      setAnimation( "Jog_Fwd_Loop", 0.12F );
+      setAnimationSpeed( speed / 5.8F );
+    }
+    else
+    {
+      setAnimation( "Sprint_Loop", 0.12F );
+      setAnimationSpeed( speed / 8.9F );
     }
     ModelEntity::update( deltaTime );
   }
