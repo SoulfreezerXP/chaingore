@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "wind-pump",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/wind-pump-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

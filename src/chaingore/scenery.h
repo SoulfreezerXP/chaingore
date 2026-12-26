@@ -1,0 +1,171 @@
+#pragma once
+
+#include <cmath>
+#include <glm/ext/vector_float3.hpp>
+#include <map>
+#include <memory>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+
+#include "engine/game/asset_manager_interface.h"
+#include "engine/game/collidable_model_entity.h"
+#include "engine/game/collision_shape.h"
+#include "engine/game/entity.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/model_shape.h"
+
+namespace chaingore
+{
+  inline constexpr float quarterTurn = std::numbers::pi_v< float > / 2.0F;
+
+  // Construction helpers for this level. The level owns every placed object.
+  class Scenery
+  {
+  public:
+    Scenery( engine::game::Level& level,
+             engine::game::AssetManagerInterface& assets )
+        : m_level{ level }, m_assets{ assets }
+    {
+    }
+
+    auto boxModel( std::string_view surface, glm::vec3 size,
+                   float repeatMetres )
+        -> std::shared_ptr< const engine::game::Model >
+    {
+      const BoxKey key{ surface, size.x, size.y, size.z, repeatMetres };
+      if ( const auto found = m_boxes.find( key ); found != m_boxes.end() )
+        return found->second;
+
+      // Repeat the surface in metres. Each mask spans the entire face once.
+      auto model = m_assets.createModel(
+          "farm-block-" + std::to_string( m_boxes.size() ),
+          engine::game::ModelShape::Box, size, m_assets.loadMaterial( surface ),
+          size / repeatMetres, glm::vec3{ 1.0F } );
+      m_boxes.emplace( key, model );
+      return model;
+    }
+
+    auto box( std::string_view surface, glm::vec3 size, glm::vec3 center,
+              glm::vec3 rotation = {}, float repeatMetres = 2.0F )
+        -> engine::game::ModelEntity&
+    {
+      return place( boxModel( surface, size, repeatMetres ), center, rotation,
+                    {} );
+    }
+
+    auto ground( std::string_view surface, glm::vec3 center, float width,
+                 float yaw ) -> void
+    {
+      const glm::vec3 size{ width, .08F, width };
+      center.y -= size.y * .5F;
+      place( boxModel( surface, size, 2.5F ), center, { 0, yaw, 0 }, size )
+          .setCastsShadow( false );
+    }
+
+    // Prop coordinates refer to the bottom of a static model.
+    auto prop( std::string_view id, glm::vec3 base, float yaw = 0.0F,
+               std::string_view surface = {}, glm::vec3 collider = {},
+               float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
+    {
+      return place( m_assets.loadModel( id ), base, { 0.0F, yaw, 0.0F },
+                    collider, surface, true, colliderYaw );
+    }
+
+    auto light( engine::game::LightType type, glm::vec3 color, float intensity,
+                glm::vec3 position = {}, float radius = 0.0F,
+                glm::vec3 rotation = {}, bool shadow = false )
+        -> engine::game::Light&
+    {
+      auto light = std::make_unique< engine::game::Light >();
+      light->setType( type );
+      light->setPosition( position );
+      light->setRadius( radius );
+      light->setRotation( rotation );
+      light->setIntensity( intensity );
+      light->setColor( color );
+      light->setConsidersLightBlocking( shadow );
+      light->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+      auto& result = *light;
+      m_level.add( std::move( light ) );
+      return result;
+    }
+
+    auto fire( glm::vec3 base ) -> void
+    {
+      prop( "drum", base, 0.0F, {}, { .64F, .94F, .61F } );
+      prop( "embers", base + glm::vec3{ 0, .85F, 0 }, .78F, "bonfire" )
+          .setCastsShadow( false );
+      auto glow = std::make_unique< Firelight >();
+      glow->setColor( { 1, .32F, .085F } );
+      glow->setPosition( base + glm::vec3{ 0, 1.28F, 0 } );
+      glow->setRadius( 4.75F );
+      glow->setConsidersLightBlocking( false );
+      m_level.add( std::move( glow ) );
+    }
+
+    auto level() -> engine::game::Level&
+    {
+      return m_level;
+    }
+
+  private:
+    class Firelight final : public engine::game::Light
+    {
+    public:
+      auto update( double deltaTime ) -> void override
+      {
+        m_time += deltaTime;
+        setIntensity( static_cast< float >( 2.35 +
+                                            .18 * std::sin( m_time * 8.7 ) +
+                                            .13 * std::sin( m_time * 17.3 ) ) );
+      }
+
+    private:
+      double m_time{};
+    };
+
+    using BoxKey = std::tuple< std::string, float, float, float, float >;
+    engine::game::Level& m_level;
+    engine::game::AssetManagerInterface& m_assets;
+    std::map< BoxKey, std::shared_ptr< const engine::game::Model > > m_boxes;
+
+    auto place( std::shared_ptr< const engine::game::Model > model,
+                glm::vec3 center, glm::vec3 rotation, glm::vec3 collider,
+                std::string_view surface = {}, bool alignBase = false,
+                float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
+    {
+      std::unique_ptr< engine::game::ModelEntity > item;
+      if ( collider.x > 0.0F )
+      {
+        auto body = std::make_unique< engine::game::CollidableModelEntity >(
+            std::move( model ) );
+        // Trunks and other short shapes start at the foot of a prop.
+        const float y =
+            alignBase ? ( collider.y - body->dimensions().y ) * .5F : 0.0F;
+        body->setCollisionShapes( { engine::game::CollisionShape{
+            .m_position = { 0, y, 0 },
+            .m_dimensions = collider,
+            .m_rotation = { 0, colliderYaw, 0 } } } );
+        item = std::move( body );
+      }
+      else
+        item =
+            std::make_unique< engine::game::ModelEntity >( std::move( model ) );
+      if ( !surface.empty() )
+        item->setMaterialOverride( m_assets.loadMaterial( surface ) );
+      if ( alignBase )
+        center.y += item->dimensions().y * .5F;
+      item->setPosition( center );
+      item->setRotation( rotation );
+      item->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+      auto& result = *item;
+      m_level.add( std::move( item ) );
+      return result;
+    }
+  };
+}  // namespace chaingore

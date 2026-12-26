@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "sapling",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/sapling-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

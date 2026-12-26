@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "rag",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/rag-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

@@ -1,0 +1,248 @@
+#pragma once
+
+#include <cmath>
+#include <random>
+
+#include "chaingore/player.h"
+#include "engine/game/asset_manager_interface.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
+#include "house.h"
+#include "scenery.h"
+
+namespace chaingore
+{
+  class District
+  {
+  public:
+    District( engine::game::Level& level,
+              engine::game::AssetManagerInterface& assets, const Player& player,
+              std::mt19937::result_type seed )
+        : m_scene{ level, assets }, m_player{ player }, m_random{ seed }
+    {
+    }
+
+    auto build() -> void
+    {
+      using engine::game::LightType;
+      m_scene.light( LightType::Ambient, { .60F, .66F, .86F }, .54F );
+      m_scene.light( LightType::Directional, { .69F, .8F, 1 }, .65F, {}, 0,
+                     { 1.53F, -.42F, 0 }, true );
+      landscape();
+      farmyard();
+      hamlets();
+    }
+
+  private:
+    Scenery m_scene;
+    const Player& m_player;
+    std::mt19937 m_random;
+
+    auto between( float low, float high ) -> float
+    {
+      return std::uniform_real_distribution< float >{ low, high }( m_random );
+    }
+
+    auto verge( glm::vec3 base ) -> void
+    {
+      m_scene.prop( "tufts", base, between( -1.3F, 1.3F ), "grass-tuft" )
+          .setCastsShadow( false );
+      if ( between( 0, 1 ) < .64F )
+        m_scene
+            .prop( "weeds", base + glm::vec3{ .41F, 0, .26F },
+                   between( -.5F, .5F ), "yarrow" )
+            .setCastsShadow( false );
+    }
+
+    auto tree( glm::vec3 base ) -> void
+    {
+      const auto variant = between( 0, 1 );
+      const float yaw = between( .47F, 1.05F );
+      if ( variant < .49F )
+        m_scene.prop( "elder", base, yaw, "black-oak", { .52F, 3, .54F } );
+      else if ( variant < .79F )
+        m_scene.prop( "sapling", base, yaw, "elm", { .43F, 2.7F, .42F } );
+      else
+        m_scene.prop( "ash", base, between( -3, 3 ), "rail", { .6F, 3, .6F } );
+      m_scene.prop( "thicket", base, between( -1, 1 ), "bramble" );
+    }
+
+    auto fence( glm::vec3 start, int sections, float yaw ) -> void
+    {
+      const glm::vec3 step{ 3 * std::cos( yaw ), 0, -3 * std::sin( yaw ) };
+      for ( int i = 0; i < sections; ++i )
+      {
+        const auto p = start + step * static_cast< float >( i );
+        m_scene.prop( "split-rail", p, yaw + between( -.04F, .04F ), "rail",
+                      { 3, 1.15F, .22F } );
+        verge( p + glm::vec3{ .04F, 0, .36F } );
+      }
+    }
+
+    auto landscape() -> void
+    {
+      // The north-south roads meet the transverse lanes at nine settlements.
+      constexpr float tile = 20;
+      const auto road = []( int i ) -> bool
+      {
+        return i == 3 || i == 7 || i == 11;
+      };
+      for ( int z = 0; z < 15; ++z )
+        for ( int x = 0; x < 15; ++x )
+        {
+          const glm::vec3 center{ tile * ( static_cast< float >( x ) + .5F ), 0,
+                                  tile * ( static_cast< float >( z ) + .5F ) };
+          const bool vertical = road( x ), horizontal = road( z );
+          const bool forest = !vertical && !horizontal;
+          const auto surface =
+              forest ? ( ( x + z ) % 2 == 0 ? "orchard" : "meadow" )
+                     : ( vertical && horizontal ? "crossroads" : "track" );
+          const float yaw = horizontal && !vertical ? quarterTurn : 0.0F;
+          m_scene.ground( surface, center, tile, yaw );
+          if ( vertical && horizontal )
+            continue;
+          if ( forest )
+          {
+            const bool grove = ( x + 2 * z ) % 5 != 0;
+            for ( int i = 0; i < ( grove ? 14 : 4 ); ++i )
+            {
+              const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
+                                                 between( -9.45F, 9.45F ) };
+              if ( i % 4 == 0 )
+                m_scene.prop( "outcrop", p, between( -2, 2 ), {},
+                              { .96F, .96F, 1.04F } );
+              else
+                tree( p );
+              verge( p + glm::vec3{ .64F, 0, .4F } );
+            }
+          }
+          else
+          {
+            // The north and west buildings extend beyond their junction tile.
+            const bool besideHouse = road( ( vertical ? z : x ) + 1 );
+            for ( const float s : { -1.0F, 1.0F } )
+              for ( int i = 0; i < 8; ++i )
+              {
+                const float along = between( -9.8F, besideHouse ? 3.8F : 9.8F );
+                const float offset = s * between( 3.43F, 8.46F );
+                const auto p = center + glm::vec3{ vertical ? offset : along, 0,
+                                                   vertical ? along : offset };
+                if ( i % 3 == 0 && std::abs( offset ) > 5.5F )
+                  tree( p );
+                verge( p );
+              }
+          }
+        }
+      // Each visible fence section carries its own collision shape.
+      for ( const float s : { -1.0F, 1.0F } )
+      {
+        for ( int i = 0; i < 100; ++i )
+        {
+          const float along = 1.5F + 3 * static_cast< float >( i );
+          m_scene.prop( "split-rail", { along, 0, 150 + s * 149 }, 0, "rail",
+                        { 3, 1.15F, .22F } );
+          m_scene.prop( "split-rail", { 150 + s * 149, 0, along }, quarterTurn,
+                        "rail", { 3, 1.15F, .22F } );
+        }
+      }
+    }
+
+    auto farmyard() -> void
+    {
+      House{ m_scene,
+             m_player,
+             House::Kind::Farm,
+             { 141.8F, 0, 151 },
+             quarterTurn };
+      House{ m_scene, m_player, House::Kind::Barn, { 153.8F, 0, 140.8F }, 0 };
+      m_scene.fire( { 147.36F, 0, 154.47F } );
+      m_scene.prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, "iron",
+                    { 1.4F, 4, 1.4F } );
+      m_scene.prop( "pickup", { 156.85F, 0, 147.92F }, 1.06F, {},
+                    { 4.24F, 1.55F, 1.86F }, -1.10F );
+      m_scene.prop( "lockbox", { 146.51F, 0, 155.58F }, .51F, {},
+                    { .78F, .65F, .6F } );
+      m_scene.prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, "beam",
+                    { 1.28F, .9F, .93F } );
+      m_scene.prop( "packing-case", { 146.19F, 0, 153.57F }, .39F, "rail",
+                    { .84F, .7F, .84F } );
+      m_scene.prop( "packing-case", { 150.19F, 0, 145.76F }, .2F, "beam",
+                    { .84F, .7F, .84F } );
+      m_scene.prop( "drum", { 150.93F, 0, 145.41F }, -.57F, {},
+                    { .64F, .9F, .6F } );
+      fence( { 154.6F, 0, 153.73F }, 2, -.08F );
+      fence( { 153.19F, 0, 155.32F }, 2, -quarterTurn );
+      fence( { 146.04F, 0, 144.06F }, 2, quarterTurn );
+      tree( { 145.12F, 0, 144.69F } );
+      tree( { 158.72F, 0, 154.45F } );
+      m_scene.prop( "outcrop", { 154.23F, 0, 154.57F }, .64F, {},
+                    { 1, .94F, 1 } );
+      for ( const float i : { -4.0F, -2.14F, 2.1F, 3.54F } )
+      {
+        verge( { 146.39F, 0, 151 + i } );
+        verge( { 153.8F + i, 0, 145.33F } );
+      }
+      for ( const float i : { -3.63F, -2.18F, 2.2F, 3.51F } )
+        m_scene.prop( "thicket", { 153.8F + i, 0, 145.07F }, .24F, "bramble" );
+    }
+
+    auto hamlets() -> void
+    {
+      for ( const float x : { 70.0F, 150.0F, 230.0F } )
+        for ( const float z : { 70.0F, 150.0F, 230.0F } )
+        {
+          if ( x == 150 && z == 150 )
+            continue;
+          const bool garage = x == 150 || ( x == 230 && z == 150 );
+          const glm::vec3 c{ x, 0, z };
+          House{ m_scene, m_player,
+                 garage ? House::Kind::Station : House::Kind::Cabin,
+                 c + glm::vec3{ garage ? -8.45F : -7.35F, 0, 1 }, quarterTurn };
+          House{ m_scene, m_player,
+                 x < z ? House::Kind::Barn : House::Kind::Farm,
+                 c + glm::vec3{ 3.73F, 0, -9 }, 0 };
+          if ( garage )
+          {
+            m_scene.prop( "pickup", c + glm::vec3{ 7.18F, 0, -1.69F }, .18F, {},
+                          { 4.24F, 1.55F, 1.86F }, -1.10F );
+            for ( const float d : { -1.0F, 0.0F, 1.0F } )
+              m_scene.prop( "drum", c + glm::vec3{ 5.48F + d, 0, 3.4F }, d, {},
+                            { .64F, .9F, .6F } );
+            m_scene.prop( "packing-case", c + glm::vec3{ -4.93F, 0, -4.32F },
+                          .33F, "rail", { .84F, .7F, .84F } );
+          }
+          else
+          {
+            m_scene.prop( "wind-pump", c + glm::vec3{ -6.75F, 0, 6.45F }, .55F,
+                          "iron", { 1.4F, 4, 1.4F } );
+            fence( c + glm::vec3{ 4.89F, 0, 3.4F }, 2, 0 );
+          }
+          if ( x < z )
+          {
+            for ( const float d : { 4.4F, 6.1F, 7.8F } )
+              m_scene.prop( "woodpile", c + glm::vec3{ d, 0, 5.1F }, 0, "beam",
+                            { 1.28F, .9F, .93F } );
+            m_scene.prop( "workbench", c + glm::vec3{ 5.2F, 0, 7.41F }, -.24F,
+                          "rail", { 2.4F, .88F, .83F } );
+          }
+          else if ( x == z )
+          {
+            m_scene.prop( "truck", c + glm::vec3{ 6.69F, 0, 6.86F }, .48F, {},
+                          { 3.22F, 1.7F, 1.88F }, -.785F );
+            m_scene.prop( "snag", c + glm::vec3{ 9.15F, 0, 5.67F }, .71F,
+                          "rail", { .47F, 2.8F, .47F } );
+          }
+          else
+          {
+            fence( c + glm::vec3{ 3.44F, 0, 5.33F }, 2, -quarterTurn );
+            tree( c + glm::vec3{ 6.5F, 0, 6.4F } );
+          }
+          m_scene.fire( c + glm::vec3{ -3.38F, 0, 4.14F } );
+          tree( c + glm::vec3{ -5.26F, 0, -5.61F } );
+          for ( int i = 0; i < 8; ++i )
+            verge( c + glm::vec3{ between( 3.5F, 8.75F ), 0,
+                                  between( 3.5F, 8.75F ) } );
+        }
+    }
+  };
+}  // namespace chaingore

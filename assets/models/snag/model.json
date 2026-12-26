@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "snag",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/snag-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

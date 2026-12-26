@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "brick",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/fieldstone.png",
+      "normalTexture": "/textures/fieldstone-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

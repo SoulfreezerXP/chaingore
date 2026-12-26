@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "yarrow",
+  "color": [
+    0.84,
+    0.8,
+    0.7,
+    1
+  ],
+  "alphaMode": 1,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/yarrow.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "id": "tin",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.13,
+  "roughness": 0.51,
+  "layers": [
+    {
+      "colorTexture": "/textures/rust.png",
+      "normalTexture": "/textures/rust-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.92,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/shake.png",
+      "normalTexture": "/textures/shake-n.png",
+      "blendMaskTexture": "/textures/eroded.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.92,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.52
+    },
+    {
+      "colorTexture": "/textures/moss.png",
+      "normalTexture": "/textures/moss-n.png",
+      "blendMaskTexture": "/textures/trailing-moss.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.92,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.64
+    }
+  ]
+}

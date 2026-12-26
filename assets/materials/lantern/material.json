@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "lantern",
+  "color": [
+    2.2,
+    1.85,
+    1.5,
+    1
+  ],
+  "alphaMode": 1,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/lantern.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

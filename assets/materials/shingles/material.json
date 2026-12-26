@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "id": "shingles",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/shake.png",
+      "normalTexture": "/textures/shake-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.9,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/clapboard.png",
+      "normalTexture": "/textures/clapboard-n.png",
+      "blendMaskTexture": "/textures/eroded.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.9,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.27
+    },
+    {
+      "colorTexture": "/textures/moss.png",
+      "normalTexture": "/textures/moss-n.png",
+      "blendMaskTexture": "/textures/trailing-moss.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.9,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.83
+    }
+  ]
+}

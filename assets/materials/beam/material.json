@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "beam",
+  "color": [
+    0.68,
+    0.64,
+    0.65,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/oak.png",
+      "normalTexture": "/textures/oak-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

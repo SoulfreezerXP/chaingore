@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "outcrop",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/outcrop-material-0/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

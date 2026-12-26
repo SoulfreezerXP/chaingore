@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "pickup-material-0",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 1.0,
+  "layers": [
+    {
+      "colorTexture": "/textures/pickup-image-0-color.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 1.0,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

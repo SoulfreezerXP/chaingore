@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "gable-shed",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/gable-shed-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

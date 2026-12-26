@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "candle-window",
+  "color": [
+    1.62,
+    1.45,
+    1.22,
+    1
+  ],
+  "alphaMode": 1,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/candle-window.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

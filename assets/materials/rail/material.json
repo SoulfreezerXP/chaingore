@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "rail",
+  "color": [
+    0.81,
+    0.73,
+    0.68,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/clapboard.png",
+      "normalTexture": "/textures/clapboard-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

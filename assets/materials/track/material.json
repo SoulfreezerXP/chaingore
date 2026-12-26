@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "id": "track",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.092,
+  "roughness": 0.58,
+  "layers": [
+    {
+      "colorTexture": "/textures/pasture.png",
+      "normalTexture": "/textures/pasture-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/dirt.png",
+      "normalTexture": "/textures/dirt-n.png",
+      "blendMaskTexture": "/textures/track-1.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/cobble.png",
+      "normalTexture": "/textures/cobble-n.png",
+      "blendMaskTexture": "/textures/track-2.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.7
+    },
+    {
+      "colorTexture": "/textures/mud.png",
+      "normalTexture": "/textures/mud-n.png",
+      "blendMaskTexture": "/textures/track-3.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.9
+    }
+  ]
+}

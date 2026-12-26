@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "id": "masonry",
+  "color": [
+    0.89,
+    0.94,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/fieldstone.png",
+      "normalTexture": "/textures/fieldstone-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/fieldstone.png",
+      "normalTexture": "/textures/fieldstone-n.png",
+      "blendMaskTexture": "/textures/eroded.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.57
+    },
+    {
+      "colorTexture": "/textures/dirt.png",
+      "normalTexture": "/textures/dirt-n.png",
+      "blendMaskTexture": "/textures/damp-base.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.45
+    },
+    {
+      "colorTexture": "/textures/moss.png",
+      "normalTexture": "/textures/moss-n.png",
+      "blendMaskTexture": "/textures/trailing-moss.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.91
+    }
+  ]
+}

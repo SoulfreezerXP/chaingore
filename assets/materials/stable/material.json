@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "id": "stable",
+  "color": [
+    0.82,
+    0.83,
+    0.88,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/oak.png",
+      "normalTexture": "/textures/oak-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/barn-red.png",
+      "normalTexture": "/textures/barn-red-n.png",
+      "blendMaskTexture": "/textures/eroded.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.7
+    },
+    {
+      "colorTexture": "/textures/dirt.png",
+      "normalTexture": "/textures/dirt-n.png",
+      "blendMaskTexture": "/textures/damp-base.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.73
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "grass-tuft",
+  "color": [
+    0.68,
+    0.74,
+    0.57,
+    1
+  ],
+  "alphaMode": 1,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/grass-tuft.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

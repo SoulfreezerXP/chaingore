@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "id": "meadow",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.033,
+  "roughness": 0.58,
+  "layers": [
+    {
+      "colorTexture": "/textures/pasture.png",
+      "normalTexture": "/textures/pasture-n.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/dirt.png",
+      "normalTexture": "/textures/dirt-n.png",
+      "blendMaskTexture": "/textures/meadow-1.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/moss.png",
+      "normalTexture": "/textures/moss-n.png",
+      "blendMaskTexture": "/textures/meadow-2.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.7
+    },
+    {
+      "colorTexture": "/textures/mud.png",
+      "normalTexture": "/textures/mud-n.png",
+      "blendMaskTexture": "/textures/meadow-3.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.55,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.9
+    }
+  ]
+}

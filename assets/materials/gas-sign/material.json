@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "gas-sign",
+  "color": [
+    1.24,
+    1.17,
+    1.1,
+    1
+  ],
+  "alphaMode": 1,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/gas-sign.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}
