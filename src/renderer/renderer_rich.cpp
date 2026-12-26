@@ -10,6 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <glm/common.hpp>
@@ -49,6 +50,9 @@ namespace renderer
   namespace
   {
     constexpr GLsizei shadowSize = 1024;
+    // 32 mat4s leave space for the other uniforms even at WebGL2's minimum
+    // of 256 vertex uniform vectors. Larger batches are split at submission.
+    constexpr std::size_t instanceCapacity = 32;
     constexpr GLuint texturesPerLayer = 3;
     constexpr GLenum maxAnisotropy = 0x84FF;
     constexpr GLenum textureAnisotropy = 0x84FE;
@@ -185,12 +189,12 @@ namespace renderer
     glBufferData( GL_UNIFORM_BUFFER, blockBytes, nullptr, GL_DYNAMIC_DRAW );
 
     glGenTextures( 1, &m_whiteTexture );
-    glBindTexture( GL_TEXTURE_2D, m_whiteTexture );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_whiteTexture );
     constexpr std::array< unsigned char, 4 > white{ 255, 255, 255, 255 };
-    glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA,
+    glTexImage3D( GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA,
                   GL_UNSIGNED_BYTE, white.data() );
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
-    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+    glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 
     // Separate sampler state is necessary when a shared texture is used with
     // different wrap modes in the same material.
@@ -255,12 +259,13 @@ namespace renderer
       throw std::runtime_error( "Rich renderer: material exceeds texture unit limit" );
 
     // Conservative uniform budget: one vec4 slot per scalar layer field.
-    if ( vectors < 32 || 32 + layers * 3 + lights * 7 + shadowMaps * 4 >
+    if ( vectors < 32 || 32 + layers * 2 + lights * 7 + shadowMaps * 4 >
              static_cast< std::size_t >( vectors ) )
       throw std::runtime_error( "Rich renderer: lights/layers exceed fragment uniform limit" );
 
     std::string vertex = "#version 300 es\n";
     vertex += "#define BONE_CAPACITY " + std::to_string( m_boneCapacity ) + "\n";
+    vertex += "#define INSTANCE_CAPACITY " + std::to_string( instanceCapacity ) + "\n";
     vertex += R"glsl(
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -272,7 +277,8 @@ layout(location=6) in vec4 weights;
 layout(std140) uniform Skeleton { mat4 bones[BONE_CAPACITY]; };
 uniform bool uAnimated;
 uniform int uPartBone;
-uniform mat4 uMatrix;
+uniform mat4 uMatrix[INSTANCE_CAPACITY];
+uniform bool uShadowPass;
 uniform mat4 uModel;
 out vec3 worldPosition;
 out vec3 worldNormal;
@@ -294,12 +300,18 @@ void main()
     p = skin * p;
     basis *= mat3(skin);
   }
-  gl_Position = uMatrix * p;
-  worldPosition = (uModel * p).xyz;
-  worldNormal = transpose(inverse(basis)) * normal;
+  gl_Position = uMatrix[gl_InstanceID] * p;
   surfaceTexcoord = surfaceUv;
   maskTexcoord = maskUv;
   vertexColor = color;
+  if (uShadowPass)
+  {
+    worldPosition = vec3(0.0);
+    worldNormal = vec3(0.0, 1.0, 0.0);
+    return;
+  }
+  worldPosition = (uModel * p).xyz;
+  worldNormal = transpose(inverse(basis)) * normal;
 }
 )glsl";
 
@@ -396,16 +408,45 @@ float visibility(int index, vec3 n, vec3 l)
     }
   return sum / 9.0;
 }
+
+void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
+                inout vec3 diffuse, inout vec3 specular)
+{
+  vec3 l = -light.direction;
+  float attenuation = 1.0;
+  int shadowIndex = light.shadow;
+  // 1 = Point, 2 = Spot, 3 = Directional; ambient is accumulated on CPU.
+  if (light.type != 3)
+  {
+    vec3 delta = light.position - worldPosition;
+    float distanceToLight = length(delta);
+    if (light.radius <= 0.0 || distanceToLight >= light.radius || distanceToLight < 1e-5) return;
+    l = delta / distanceToLight;
+    attenuation = 1.0 - distanceToLight / light.radius;
+    if (light.type == 2 && dot(-l, light.direction) < light.cone) return;
+    if (light.type == 1 && shadowIndex >= 0) shadowIndex += pointFace(-delta);
+  }
+  float lambert = max(dot(n, l), 0.0);
+  if (lambert <= 0.0) return;
+  vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l);
+  diffuse += radiance * lambert;
+  vec3 halfVector = safeNormal(l + v, n);
+  specular += radiance * max(uSpecularStrength, 0.0) *
+              pow(max(dot(n, halfVector), 0.0), exponent) * lambert;
+}
 )glsl";
+
+    // RGB selects the color, normal and mask slices. A negative slice
+    // skips an optional texture. The last component is the blend weight.
+    fragment += "uniform vec4 uLayer[" + std::to_string( layers ) + "];\n";
+    fragment += "uniform float uNormalScale[" + std::to_string( layers ) + "];\n";
 
     // Generate constant sampler indices for WebGL2; every actual layer is
     // represented in the shader. Only hardware limits cap the layer count.
     for ( std::size_t i = 0; i < layers; ++i )
     {
       const auto n = std::to_string( i );
-      fragment.append( "uniform sampler2D uColorMap" ).append( n ).append( ", uNormalMap" ).append( n ).append( ", uMaskMap" ).append( n ).append( ";\n" );
-      fragment.append( "uniform float uWeight" ).append( n ).append( ", uNormalScale" ).append( n ).append( ";\n" );
-      fragment += "uniform bool uHasNormal" + n + ";\n";
+      fragment.append( "uniform sampler2DArray uColorMap" ).append( n ).append( ", uNormalMap" ).append( n ).append( ", uMaskMap" ).append( n ).append( ";\n" );
     }
 
     fragment += R"glsl(
@@ -420,10 +461,17 @@ void main()
     {
       const auto k = std::to_string( i );
       fragment += "  if (uLayerCount > " + k + ") {\n";
-      fragment.append( "    float w = clamp(texture(uMaskMap" ).append( k ).append( ", maskTexcoord).r * uWeight" ).append( k ).append( ", 0.0, 1.0);\n" );
-      fragment += "    surface = mix(surface, texture(uColorMap" + k + ", surfaceTexcoord), w);\n";
+      fragment += "    vec4 layer = uLayer[" + k + "];\n";
+      fragment += "    float mask = layer.z < 0.0 ? 1.0 : texture(uMaskMap" +
+                  k + ", vec3(maskTexcoord, layer.z)).r;\n";
+      fragment += "    float w = clamp(mask * layer.w, 0.0, 1.0);\n";
+      fragment += "    surface = mix(surface, texture(uColorMap" + k +
+                  ", vec3(surfaceTexcoord, layer.x)), w);\n";
       fragment += "    if (!uShadowPass && !uScreen) {\n";
-      fragment.append( "      vec3 layerNormal = uHasNormal" ).append( k ).append( " ? mappedNormal(geometric, surfaceTexcoord, texture(uNormalMap" ).append( k ).append( ", surfaceTexcoord).rgb, uNormalScale" ).append( k ).append( ") : geometric;\n" );
+      fragment.append( "      vec3 layerNormal = layer.y < 0.0 ? geometric : "
+                       "mappedNormal(geometric, surfaceTexcoord, texture(uNormalMap" )
+          .append( k ).append( ", vec3(surfaceTexcoord, layer.y)).rgb, uNormalScale[" )
+          .append( k ).append( "]);\n" );
       fragment += "      n = safeNormal(mix(n, layerNormal, w), geometric);\n";
       fragment += "    }\n  }\n";
     }
@@ -436,31 +484,24 @@ void main()
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
   float exponent = mix(128.0, 2.0, clamp(uRoughness, 0.0, 1.0));
-  for (int i = 0; i < uLightCount; ++i)
-  {
-    LightData light = uLights[i];
-    vec3 l = -light.direction;
-    float attenuation = 1.0;
-    int shadowIndex = light.shadow;
-    // 1 = Point, 2 = Spot, 3 = Directional; ambient is accumulated on CPU.
-    if (light.type != 3)
+)glsl";
+
+    // Constant indices avoid dynamic reads of the light struct array on
+    // common scenes. Bound shader growth and keep all remaining lights.
+    constexpr std::size_t unrollLimit = 8;
+    const auto direct = std::min( lights, unrollLimit );
+    for ( std::size_t i = 0; i < direct; ++i )
     {
-      vec3 delta = light.position - worldPosition;
-      float distanceToLight = length(delta);
-      if (light.radius <= 0.0 || distanceToLight >= light.radius || distanceToLight < 1e-5) continue;
-      l = delta / distanceToLight;
-      attenuation = 1.0 - distanceToLight / light.radius;
-      if (light.type == 2 && dot(-l, light.direction) < light.cone) continue;
-      if (light.type == 1 && shadowIndex >= 0) shadowIndex += pointFace(-delta);
+      const auto index = std::to_string( i );
+      fragment.append( "  if (uLightCount > " ).append( index )
+          .append( ") applyLight(uLights[" ).append( index )
+          .append( "], n, geometric, v, exponent, diffuse, specular);\n" );
     }
-    float lambert = max(dot(n, l), 0.0);
-    if (lambert <= 0.0) continue;
-    vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l);
-    diffuse += radiance * lambert;
-    vec3 halfVector = safeNormal(l + v, n);
-    specular += radiance * max(uSpecularStrength, 0.0) *
-                pow(max(dot(n, halfVector), 0.0), exponent) * lambert;
-  }
+    if ( lights > direct )
+      fragment += "  for (int i = " + std::to_string( direct ) + "; i < uLightCount; ++i)\n"
+                  "    applyLight(uLights[i], n, geometric, v, exponent, diffuse, specular);\n";
+
+    fragment += R"glsl(
   result = vec4(surface.rgb * diffuse + specular, surface.a);
 }
 )glsl";
@@ -506,6 +547,8 @@ void main()
     m_shadowDirty = true;
     m_layerSlots = layers;
     m_bindings.resize( layers * texturesPerLayer );
+    m_layerParameters.resize( layers );
+    m_normalScales.resize( layers );
     m_lightSlots = lights;
     m_shadowSlots = shadowMaps;
   }
@@ -528,12 +571,17 @@ void main()
       return true;
     } );
 
-    std::erase_if( m_textures, []( const auto& entry ) -> bool
+    std::erase_if( m_textures, [ this ]( const auto& entry ) -> bool
     {
       if ( !entry.first.expired() )
         return false;
 
-      glDeleteTextures( 1, &entry.second );
+      const auto page = entry.second.m_page;
+      if ( --m_liveLayers.at( page ) == 0 )
+      {
+        glDeleteTextures( 1, &page );
+        m_liveLayers.erase( page );
+      }
       return true;
     } );
   }
@@ -549,8 +597,8 @@ void main()
       for ( const auto& entry : m_meshes )
         releaseMesh( entry.second );
 
-      for ( const auto& entry : m_textures )
-        glDeleteTextures( 1, &entry.second );
+      for ( const auto& entry : m_liveLayers )
+        glDeleteTextures( 1, &entry.first );
 
       glDeleteTextures( 1, &m_whiteTexture );
       glDeleteTextures( 1, &m_shadowTexture );
@@ -654,38 +702,93 @@ void main()
     return buffers;
   }
 
+  // Pack each set of incoming RGBA8 textures by exact dimensions on a
+  // cache miss. An existing array never needs to be resized or uploaded again.
+  auto RendererRich::prepareTextureArrays(
+      const std::shared_ptr< const engine::game::Texture >& requested ) -> void
+  {
+    using Texture = std::shared_ptr< const engine::game::Texture >;
+    std::map< std::pair< GLsizei, GLsizei >, std::vector< Texture > > groups;
+    const auto collect = [ & ]( const Texture& texture ) -> void
+    {
+      if ( texture && m_textures.try_emplace( texture ).second )
+        groups[ { texture->width(), texture->height() } ].push_back( texture );
+    };
+    collect( requested );
+    for ( const auto& model : m_models )
+    {
+      const auto* entity = model.m_entity;
+      for ( const auto& part : entity->model().data().m_parts )
+      {
+        const auto* material = entity->materialOverride();
+        if ( !material )
+          material = part.material().get();
+        for ( const auto& layer : material->data().m_layers )
+        {
+          collect( layer.m_colorTexture );
+          collect( layer.m_normalTexture );
+          collect( layer.m_blendMaskTexture );
+        }
+      }
+    }
+    for ( const auto& [ size, textures ] : groups )
+    {
+      const auto [ width, height ] = size;
+      const auto edge = static_cast< unsigned >( std::max( width, height ) );
+      const auto levels = static_cast< GLsizei >( std::bit_width( edge ) );
+      // Limit the storage retained by one surviving layer. Large individual
+      // textures remain at full resolution in their own array.
+      constexpr std::size_t pagePixels = 4096U * 4096U;
+      const auto maxSlices = std::clamp< std::size_t >(
+          pagePixels / static_cast< std::size_t >( width ) / static_cast< std::size_t >( height ),
+          1U, 64U );
+      for ( std::size_t first = 0; first < textures.size(); )
+      {
+        const auto count = std::min( textures.size() - first, maxSlices );
+        GLuint page{};
+        glGenTextures( 1, &page );
+        m_liveLayers.emplace( page, count );
+        glBindTexture( GL_TEXTURE_2D_ARRAY, page );
+        glTexStorage3D( GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, width, height, static_cast< GLsizei >( count ) );
+        for ( std::size_t i = 0; i < count; ++i )
+        {
+          const auto& texture = textures[ first + i ];
+          glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast< GLint >( i ),
+                           width, height, 1, GL_RGBA, GL_UNSIGNED_BYTE, texture->pixels().data() );
+          m_textures.at( texture ) = { .m_page = page, .m_index = static_cast< float >( i ) };
+        }
+        glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
+        first += count;
+      }
+    }
+  }
+
   auto RendererRich::bindTexture(
       const std::shared_ptr< const engine::game::Texture >& texture, GLuint unit,
-      bool repeat ) -> void
+      bool repeat ) -> float
   {
     auto& binding = m_bindings[ unit ];
     auto handle = m_whiteTexture;
-    bool upload = false;
+    float slice = 0;
     if ( texture )
     {
-      auto [ entry, inserted ] = m_textures.try_emplace( texture, 0U );
-      if ( inserted )
-        glGenTextures( 1, &entry->second );
-      handle = entry->second;
-      upload = inserted;
+      auto entry = m_textures.find( texture );
+      if ( entry == m_textures.end() )
+      {
+        glActiveTexture( GL_TEXTURE0 + unit );
+        // Upload only on this unit so other cached bindings stay valid.
+        prepareTextureArrays( texture );
+        binding.m_texture = 0;
+        entry = m_textures.find( texture );
+      }
+      handle = entry->second.m_page;
+      slice = entry->second.m_index;
     }
-
     if ( binding.m_texture != handle )
     {
       glActiveTexture( GL_TEXTURE0 + unit );
-      glBindTexture( GL_TEXTURE_2D, handle );
+      glBindTexture( GL_TEXTURE_2D_ARRAY, handle );
       binding.m_texture = handle;
-    }
-
-    if ( upload )
-    {
-      glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA,
-                    static_cast< GLsizei >( texture->width() ),
-                    static_cast< GLsizei >( texture->height() ), 0, GL_RGBA,
-                    GL_UNSIGNED_BYTE, texture->pixels().data() );
-      glGenerateMipmap( GL_TEXTURE_2D );
-      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
-      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
     }
 
     const auto sampler = repeat ? m_repeatSampler : m_clampSampler;
@@ -694,6 +797,7 @@ void main()
       glBindSampler( unit, sampler );
       binding.m_sampler = sampler;
     }
+    return slice;
   }
 
   auto RendererRich::transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4
@@ -782,11 +886,19 @@ void main()
   auto RendererRich::drawMesh(
       const MeshBuffers& buffers, const glm::mat4& matrix, const glm::mat4& mvp ) -> void
   {
-    glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( mvp ) );
+    glUniformMatrix4fv( uniform( "uMatrix[0]" ), 1, GL_FALSE, glm::value_ptr( mvp ) );
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( matrix ) );
 
     glBindVertexArray( buffers.m_vao );
     glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
+  }
+
+  auto RendererRich::bindOpaqueShadow() -> void
+  {
+    glUniform1i( uniform( "uLayerCount" ), 0 );
+    glUniform1f( uniform( "uCutoff" ), 0.0F );
+    glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
+    glDisable( GL_BLEND );
   }
 
   auto RendererRich::bindMaterial( const engine::game::Material::Data& material,
@@ -795,10 +907,7 @@ void main()
     // Opaque shadow casters only need depth, not material samples.
     if ( shadowPass && material.m_alphaMode == engine::game::AlphaMode::Opaque )
     {
-      glUniform1i( uniform( "uLayerCount" ), 0 );
-      glUniform1f( uniform( "uCutoff" ), 0.0F );
-      glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
-      glDisable( GL_BLEND );
+      bindOpaqueShadow();
       return;
     }
 
@@ -816,15 +925,21 @@ void main()
       const auto unit = static_cast< GLuint >( i ) * texturesPerLayer;
       const bool repeat = layer.m_surfaceWrap == engine::game::TextureWrap::Repeat;
 
-      bindTexture( layer.m_colorTexture, unit, repeat );
-      bindTexture( layer.m_normalTexture, unit + 1U, repeat );
-      bindTexture( layer.m_blendMaskTexture, unit + 2U,
-                   layer.m_blendMaskWrap == engine::game::TextureWrap::Repeat );
+      const auto color = bindTexture( layer.m_colorTexture, unit, repeat );
+      const auto normal = !shadowPass && layer.m_normalTexture ?
+          bindTexture( layer.m_normalTexture, unit + 1U, repeat ) : -1.0F;
+      const auto mask = layer.m_blendMaskTexture ?
+          bindTexture( layer.m_blendMaskTexture, unit + 2U,
+                       layer.m_blendMaskWrap == engine::game::TextureWrap::Repeat ) : -1.0F;
+      m_layerParameters[ i ] = { color, normal, mask, layer.m_blendWeight };
+      m_normalScales[ i ] = layer.m_normalScale;
+    }
 
-      glUniform1f( uniform( layerUniform( "uWeight", i ).c_str() ), layer.m_blendWeight );
-      glUniform1f( uniform( layerUniform( "uNormalScale", i ).c_str() ), layer.m_normalScale );
-      glUniform1i( uniform( layerUniform( "uHasNormal", i ).c_str() ),
-                   layer.m_normalTexture ? GL_TRUE : GL_FALSE );
+    if ( !material.m_layers.empty() )
+    {
+      const auto count = static_cast< GLsizei >( material.m_layers.size() );
+      glUniform4fv( uniform( "uLayer[0]" ), count, glm::value_ptr( m_layerParameters.front() ) );
+      glUniform1fv( uniform( "uNormalScale[0]" ), count, m_normalScales.data() );
     }
 
     if ( material.m_alphaMode == engine::game::AlphaMode::Blend )
@@ -1064,7 +1179,7 @@ void main()
 
     glUniform1i( uniform( "uScreen" ), GL_TRUE );
     const glm::mat4 identity{ 1.0F };
-    glUniformMatrix4fv( uniform( "uMatrix" ), 1, GL_FALSE, glm::value_ptr( identity ) );
+    glUniformMatrix4fv( uniform( "uMatrix[0]" ), 1, GL_FALSE, glm::value_ptr( identity ) );
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( identity ) );
     glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
     glUniform1f( uniform( "uCutoff" ), 0.0F );
@@ -1210,6 +1325,12 @@ void main()
   auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
                                  bool shadowPass ) -> void
   {
+    // Depth-only draws have no color ordering dependency. Keep the camera
+    // order and the skinning path intact, including per-part bone selection.
+    std::vector< ShadowDraw > shadows;
+    if ( shadowPass )
+      shadows.reserve( m_models.size() );
+
     // Only immutable model materials are shared. Box colors change per draw.
     const engine::game::Material* previous = nullptr;
     bool opaqueDepth = false;
@@ -1251,6 +1372,13 @@ void main()
           continue;
         const bool depthOnly = shadowPass &&
                                material->data().m_alphaMode == engine::game::AlphaMode::Opaque;
+        if ( shadowPass && !animated )
+        {
+          shadows.push_back( { .m_mesh = &buffers,
+                               .m_mask = depthOnly ? nullptr : material,
+                               .m_mvp = mvp } );
+          continue;
+        }
         if ( material != previous && !( depthOnly && opaqueDepth ) )
           bindMaterial( material->data(), shadowPass );
         previous = material;
@@ -1259,6 +1387,48 @@ void main()
       }
       if ( animated )
         glUniform1i( uniform( "uAnimated" ), GL_FALSE );
+    }
+
+    if ( !shadows.empty() )
+      drawShadowBatches( shadows );
+  }
+
+  auto RendererRich::drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void
+  {
+    std::ranges::sort( shadows, []( const ShadowDraw& a, const ShadowDraw& b ) -> bool
+    {
+      if ( a.m_mask != b.m_mask )
+        return std::less<>{}( a.m_mask, b.m_mask );
+      return a.m_mesh->m_vao < b.m_mesh->m_vao;
+    } );
+
+    std::array< glm::mat4, instanceCapacity > transforms;
+    const auto location = uniform( "uMatrix[0]" );
+    for ( std::size_t first = 0; first < shadows.size(); )
+    {
+      const auto& draw = shadows[ first ];
+      if ( first == 0 || draw.m_mask != shadows[ first - 1 ].m_mask )
+      {
+        if ( draw.m_mask )
+          bindMaterial( draw.m_mask->data(), true );
+        else
+          bindOpaqueShadow();
+      }
+
+      std::size_t count = 0;
+      while ( count < instanceCapacity && first + count < shadows.size() )
+      {
+        const auto& next = shadows[ first + count ];
+        if ( next.m_mesh != draw.m_mesh || next.m_mask != draw.m_mask )
+          break;
+
+        transforms[ count++ ] = next.m_mvp;
+      }
+      const auto instances = static_cast< GLsizei >( count );
+      glUniformMatrix4fv( location, instances, GL_FALSE, glm::value_ptr( transforms.front() ) );
+      glBindVertexArray( draw.m_mesh->m_vao );
+      glDrawElementsInstanced( GL_TRIANGLES, draw.m_mesh->m_count, GL_UNSIGNED_INT, nullptr, instances );
+      first += count;
     }
   }
 
@@ -1409,8 +1579,8 @@ void main()
       glUniform1i( uniform( layerUniform( "uMaskMap", i ).c_str() ), unit + 2 );
     }
 
-    // bindMaterial binds every material slot. Initialize the fallback bindings
-    // also for scenes that have no meshes (e.g. diagnostic display only).
+    // Every sampler must be complete, including unused normal/mask slots
+    // and scenes with only diagnostic geometry.
     for ( std::size_t i = 0; i < m_layerSlots; ++i )
       for ( GLuint slot = 0; slot < texturesPerLayer; ++slot )
         bindTexture( nullptr, static_cast< GLuint >( i ) * texturesPerLayer + slot, false );

@@ -6,6 +6,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -95,6 +96,12 @@ namespace renderer
     [[nodiscard]] auto poseVariesWithinTick( std::size_t index ) const -> bool;
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+    struct TextureSlice
+    {
+      GLuint m_page{};
+      float m_index{};
+    };
+
     struct TextureBinding
     {
       GLuint m_texture{};
@@ -109,6 +116,13 @@ namespace renderer
       GLsizei m_count{};
       glm::vec3 m_lower{ 0.0F };
       glm::vec3 m_upper{ 0.0F };
+    };
+
+    struct ShadowDraw
+    {
+      const MeshBuffers* m_mesh;
+      const engine::game::Material* m_mask;
+      glm::mat4 m_mvp;
     };
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -130,8 +144,11 @@ namespace renderer
     static auto bindAttributes() -> void;
     auto meshBuffers( const std::shared_ptr< const engine::game::Mesh >& mesh )
         -> const MeshBuffers&;
+    auto prepareTextureArrays( const std::shared_ptr< const engine::game::Texture >& requested ) -> void;
     auto bindTexture( const std::shared_ptr< const engine::game::Texture >& texture,
-                      GLuint unit, bool repeat ) -> void;
+                      GLuint unit, bool repeat ) -> float;
+    auto bindOpaqueShadow() -> void;
+    auto drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void;
     auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
                    const glm::mat4& mvp ) -> void;
@@ -143,6 +160,8 @@ namespace renderer
     GLuint m_program{};
     GLuint m_whiteTexture{};
     std::vector< TextureBinding > m_bindings;
+    std::vector< glm::vec4 > m_layerParameters;
+    std::vector< GLfloat > m_normalScales;
     GLuint m_repeatSampler{};
     GLuint m_clampSampler{};
     GLuint m_shadowTexture{};
@@ -184,7 +203,9 @@ namespace renderer
     // Ownership identity survives address reuse without keeping the CPU data alive.
     std::map< std::weak_ptr< const engine::game::Mesh >, MeshBuffers,
               std::owner_less<> > m_meshes;
-    std::map< std::weak_ptr< const engine::game::Texture >, GLuint,
+    // A texture array can be deleted when its last slice expires.
+    std::map< GLuint, std::size_t > m_liveLayers;
+    std::map< std::weak_ptr< const engine::game::Texture >, TextureSlice,
               std::owner_less<> > m_textures;
 
     engine::renderer::PerformanceMetrics m_metrics;
