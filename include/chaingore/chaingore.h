@@ -39,6 +39,7 @@ namespace chaingore
     bool m_walkHeld{};
     bool m_runHeld{};
     bool m_extended{};
+    float m_chainSpeed{};
     bool m_attackHeld{};
     bool m_attackQueued{};
     std::string_view m_motorLoop{};

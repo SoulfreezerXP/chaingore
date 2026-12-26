@@ -1,5 +1,6 @@
 #include "chaingore/chaingore.h"
 
+#include <algorithm>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 #include <string_view>
@@ -61,7 +62,8 @@ namespace chaingore
     auto saw = std::make_unique< engine::game::ModelEntity >(
         assets.loadModel( "chainsaw" ) );
     saw->setUpdatePolicy( engine::game::UpdatePolicy::Always );
-    saw->setAnimation( "Standard" );
+    saw->setAnimation( "Cut" );
+    saw->setAnimationSpeed( 0.0F );
     // The bar grows forward from the housing. Keep the centre fixed at both lengths.
     constexpr float extension = 0.64F;
     auto bounds = saw->dimensions();
@@ -118,8 +120,12 @@ namespace chaingore
       else if ( event.m_key == engine::game::Key::Q && pressed && m_chainsaw &&
                 m_player && !m_player->swinging() )
       {
+        // Align the links before blending between bar lengths.
+        m_chainSpeed = 0.0F;
+        m_chainsaw->setAnimationSpeed( 0.0F );
+        m_chainsaw->setAnimation( m_extended ? "Extended" : "Standard", 0.0F );
         m_extended = !m_extended;
-        m_chainsaw->setAnimation( m_extended ? "Extended" : "Standard", 0.18F );
+        m_chainsaw->setAnimation( m_extended ? "Cut_Extended" : "Cut", 0.18F );
       }
       else if ( event.m_key == engine::game::Key::E && pressed && m_player )
       {
@@ -151,10 +157,23 @@ namespace chaingore
     {
       m_attackQueued = false;
       tools.sounds().play( swingSound );
-      m_chainsaw->setAnimation( m_extended ? "Cut_Extended" : "Cut", 0.0F, false );
     }
 
     const bool cutting = m_player && m_player->swinging();
+    if ( m_chainsaw && ( cutting || m_chainSpeed > 0.0F ) )
+    {
+      // The looping clip covers one revolution. Keep its phase across strikes.
+      const auto dt = static_cast< float >( deltaTime );
+      if ( cutting )
+      {
+        const float acceleration = m_chainSpeed < 1.0F ? 5.0F : 0.55F;
+        m_chainSpeed = std::min( 1.85F, m_chainSpeed + acceleration * dt );
+      }
+      else
+        m_chainSpeed = std::max( 0.0F, m_chainSpeed - 4.5F * dt );
+      m_chainsaw->setAnimationSpeed( m_chainSpeed );
+    }
+
     // Free swings add one rev per strike over the continuous idle.
     std::string_view motor;
     if ( cutting || ( m_player && m_player->chainsawReady() ) )
@@ -174,8 +193,6 @@ namespace chaingore
     m_world.update( deltaTime, m_camera, aspectRatio );
     if ( m_player && m_chainsaw )
     {
-      if ( cutting && !m_player->swinging() )
-        m_chainsaw->setAnimation( m_extended ? "Extended" : "Standard" );
       m_player->placeChainsaw( *m_chainsaw );
     }
   }
@@ -194,6 +211,7 @@ namespace chaingore
     m_walkHeld = false;
     m_runHeld = false;
     m_extended = false;
+    m_chainSpeed = 0.0F;
     m_attackHeld = false;
     m_attackQueued = false;
     m_motorLoop = {};
