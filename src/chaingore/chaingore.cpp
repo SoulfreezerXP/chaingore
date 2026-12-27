@@ -67,7 +67,7 @@ namespace chaingore
     }
     if ( !m_player )
     {
-      prepareLevel( tools );
+      prepareLevel( tools.assetManager() );
       return static_cast< float >( setupBatches ) / totalBatches;
     }
     if ( !m_district )
@@ -79,10 +79,9 @@ namespace chaingore
     return static_cast< float >( setupBatches + completed ) / totalBatches;
   }
 
-  auto ChainGore::prepareLevel( engine::game::EngineToolsInterface& tools )
-      -> void
+  auto ChainGore::prepareLevel(
+      engine::game::AssetManagerInterface& assetManager ) -> void
   {
-    auto& assetManager = tools.assetManager();
     m_hud.load( assetManager );
 
     // Level
@@ -194,6 +193,17 @@ namespace chaingore
     m_activeCamera->follow( *m_player, orbitOffset( yaw, pitch, distance ) );
   }
 
+  auto ChainGore::resetInput() -> void
+  {
+    m_mouseDeltaHistory = {};
+    m_arrowMovement = glm::vec2{ 0.0F };
+    m_forwardHeld = m_backwardHeld = m_leftHeld = m_rightHeld = false;
+    m_walkHeld = false;
+    m_rKeyHeld = m_leftShiftHeld = m_rightShiftHeld = false;
+    m_spaceKeyHeld = m_leftMouseButtonHeld = false;
+    m_attackQueued = false;
+  }
+
   auto ChainGore::update( engine::game::EngineToolsInterface& tools,
                           double deltaTime,
                           engine::game::EventReaderInterface& eventReader )
@@ -245,14 +255,8 @@ namespace chaingore
       }
       else if ( event.m_key == Key::ReleaseAll )
       {
-        m_mouseHistory = {};
-        m_arrowMovement = glm::vec2{ 0.0F };
-        m_forwardHeld = m_backwardHeld = m_leftHeld = m_rightHeld = false;
+        resetInput();
         mouseDelta = glm::vec2{ 0.0F };
-        m_walkHeld = false;
-        m_rHeld = m_leftShiftHeld = m_rightShiftHeld = false;
-        m_spaceHeld = m_leftMouseHeld = false;
-        m_attackQueued = false;
       }
       else if ( event.m_key == Key::H && pressed )
         m_fadeRoofs = !m_fadeRoofs;
@@ -285,16 +289,16 @@ namespace chaingore
       else if ( event.m_key == Key::Space || event.m_key == Key::MouseLeft )
       {
         if ( event.m_key == Key::Space )
-          m_spaceHeld = pressed;
+          m_spaceKeyHeld = pressed;
         else
-          m_leftMouseHeld = pressed;
+          m_leftMouseButtonHeld = pressed;
         if ( pressed )
           m_attackQueued = true;
       }
       else if ( event.m_key == Key::V )
         m_walkHeld = pressed;
       else if ( event.m_key == Key::R )
-        m_rHeld = pressed;
+        m_rKeyHeld = pressed;
       else if ( event.m_key == Key::ShiftLeft )
         m_leftShiftHeld = pressed;
       else if ( event.m_key == Key::ShiftRight )
@@ -323,12 +327,13 @@ namespace chaingore
       // Mouse events arrive in display-sized batches. Share each delta across
       // five simulation ticks, preserving total travel even after input stops.
       if ( resetView )
-        m_mouseHistory = {};
-      std::ranges::rotate( m_mouseHistory, m_mouseHistory.end() - 1 );
-      m_mouseHistory.front() = mouseDelta;
-      mouseDelta = std::accumulate( m_mouseHistory.begin(), m_mouseHistory.end(),
-                                    glm::vec2{ 0.0F } ) /
-                   static_cast< float >( m_mouseHistory.size() );
+        m_mouseDeltaHistory = {};
+      std::ranges::rotate( m_mouseDeltaHistory, m_mouseDeltaHistory.end() - 1 );
+      m_mouseDeltaHistory.front() = mouseDelta;
+      mouseDelta =
+          std::accumulate( m_mouseDeltaHistory.begin(),
+                           m_mouseDeltaHistory.end(), glm::vec2{ 0.0F } ) /
+          static_cast< float >( m_mouseDeltaHistory.size() );
 
       if ( resetView || selected != m_activeCamera || mouseDelta != glm::vec2{ 0.0F } )
       {
@@ -345,7 +350,7 @@ namespace chaingore
           static_cast< float >( m_rightHeld - m_leftHeld ),
           static_cast< float >( m_forwardHeld - m_backwardHeld ) };
       const auto movement = glm::clamp( m_arrowMovement + wasd, -1.0F, 1.0F );
-      const bool running = m_leftShiftHeld || m_rightShiftHeld || m_rHeld;
+      const bool running = m_leftShiftHeld || m_rightShiftHeld || m_rKeyHeld;
       const auto speed = running ? runSpeed : jogSpeed;
       m_player->setWalkSpeed( m_walkHeld ? walkSpeed : speed );
       if ( m_activeCamera == m_perspectiveCamera || m_activeCamera == m_thirdPersonCamera )
@@ -371,7 +376,7 @@ namespace chaingore
 
     // Buffer a single tap through the draw. Holding repeats complete swings.
     if ( m_player && m_chainsaw &&
-         ( m_attackQueued || m_spaceHeld || m_leftMouseHeld ) &&
+         ( m_attackQueued || m_spaceKeyHeld || m_leftMouseButtonHeld ) &&
          m_player->trySwing() )
     {
       m_attackQueued = false;
@@ -419,11 +424,7 @@ namespace chaingore
     m_loadingScreen.reset();
     m_levelSounds.reset();
 
-    // Player
-    m_walkHeld = false;
-    m_rHeld = m_leftShiftHeld = m_rightShiftHeld = false;
-    m_spaceHeld = m_leftMouseHeld = false;
-    m_attackQueued = false;
+    resetInput();
     m_fadeRoofs = true;
     m_destruction = {};
     m_chainsaw = nullptr;
@@ -432,9 +433,6 @@ namespace chaingore
     m_orthographicCamera = m_perspectiveCamera = m_telephotoCamera = nullptr;
     m_thirdPersonCamera = nullptr;
     m_cameraPivot = nullptr;
-    m_mouseHistory = {};
     m_orbit = glm::vec2{ 0.0F };
-    m_forwardHeld = m_backwardHeld = m_leftHeld = m_rightHeld = false;
-    m_arrowMovement = glm::vec2{ 0.0F };
   }
 }  // namespace chaingore

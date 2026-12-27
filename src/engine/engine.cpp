@@ -1,7 +1,6 @@
 #include "engine.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
@@ -28,8 +27,7 @@ namespace engine
             std::move( assetRoot ), m_resourceReleaseQueue,
             [ this ]( game::AssetType type, game::AssetId id ) -> void
             {
-              // SoundEngine reads sounds on demand, including explicit
-              // preloads.
+              // SoundEngine reads sounds on preload or playback.
               if ( type != game::AssetType::Sound && m_renderer )
                 m_renderer->registerResource( type, id );
             } },
@@ -111,7 +109,7 @@ namespace engine
   auto Engine::setPaused( bool paused ) -> void
   {
     m_paused = paused;
-    platform::Platform::pauseSounds( paused );
+    m_soundEngine.setPaused( paused );
     m_lastFrameTime = platform::Platform::time();
 
     m_sampleStartTime = m_lastFrameTime;
@@ -215,9 +213,9 @@ namespace engine
   {
     // The previous submissions have been discarded. No rendering takes
     // place between this point and completion of the next submission set.
-    for ( std::size_t i = 0; i < m_resourceReleaseQueue->m_pendingCount; ++i )
+    while ( const auto release = m_resourceReleaseQueue->pop() )
     {
-      const auto [ type, id ] = m_resourceReleaseQueue->m_slots[ i ];
+      const auto [ type, id ] = *release;
       if ( !m_assetManager.removeReleasedAsset( type, id ) )
         continue;
       if ( type == game::AssetType::Sound )
@@ -225,7 +223,6 @@ namespace engine
       else if ( m_renderer )
         m_renderer->unregisterResource( type, id );
     }
-    m_resourceReleaseQueue->m_pendingCount = 0;
   }
 
   auto Engine::shutdown() -> void

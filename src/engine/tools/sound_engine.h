@@ -26,6 +26,7 @@ namespace engine::tools
     auto stopLoop( game::AssetId soundId ) -> void override;
     auto playMusic( game::AssetId soundId ) -> void override;
 
+    auto setPaused( bool paused ) -> void;
     auto releaseSound( game::AssetId soundId ) -> void;
 
   private:

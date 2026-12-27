@@ -15,6 +15,7 @@
 
 namespace engine::game
 {
+  class AssetManagerInterface;
   class Camera;
   class Entity;
 }
@@ -44,7 +45,9 @@ namespace chaingore
   private:
     [[nodiscard]] auto loadNextBatch(
         engine::game::EngineToolsInterface& tools ) -> float;
-    auto prepareLevel( engine::game::EngineToolsInterface& tools ) -> void;
+    auto prepareLevel( engine::game::AssetManagerInterface& assetManager )
+        -> void;
+    auto resetInput() -> void;
     auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )
         -> void;
 
@@ -66,7 +69,7 @@ namespace chaingore
     engine::game::Camera* m_thirdPersonCamera{};
     engine::game::Entity* m_cameraPivot{};
     glm::vec2 m_closeOrbit{ 0.0F };
-    std::array< glm::vec2, 5 > m_mouseHistory{};
+    std::array< glm::vec2, 5 > m_mouseDeltaHistory{};
 
     // Player
     Player* m_player{};
@@ -74,11 +77,11 @@ namespace chaingore
     Destruction m_destruction;
     engine::game::Camera* m_activeCamera{};
     bool m_walkHeld{};
-    bool m_rHeld{};
+    bool m_rKeyHeld{};
     bool m_leftShiftHeld{};
     bool m_rightShiftHeld{};
-    bool m_spaceHeld{};
-    bool m_leftMouseHeld{};
+    bool m_spaceKeyHeld{};
+    bool m_leftMouseButtonHeld{};
     bool m_attackQueued{};
     bool m_forwardHeld{};
     bool m_backwardHeld{};

@@ -17,7 +17,7 @@ namespace engine::tools
     auto process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void;
 
   private:
-    std::map< game::Key, game::KeyAction > m_realKeyStates;
-    std::map< game::Key, game::KeyAction > m_virtualKeyStates;
+    std::map< game::Key, game::KeyAction > m_physicalKeyStates;
+    std::map< game::Key, game::KeyAction > m_effectiveKeyStates;
   };
 }  // namespace engine::tools

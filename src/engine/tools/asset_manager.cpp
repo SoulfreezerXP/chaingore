@@ -21,7 +21,7 @@ namespace engine::tools
   AssetManager::AssetManager(
       std::filesystem::path rootDirectory,
       std::shared_ptr< ResourceReleaseQueue > releaseQueue,
-      Registration onResourceRegistered )
+      ResourceRegistrationCallback onResourceRegistered )
       : m_assetLoader{ std::move( rootDirectory ) },
         m_resourceReleaseQueue{ std::move( releaseQueue ) },
         m_onResourceRegistered{ std::move( onResourceRegistered ) }
@@ -40,7 +40,8 @@ namespace engine::tools
 
   template < typename T >
   auto AssetManager::Registry< T >::registerLive(
-      game::AssetType type, const Registration& notify ) const -> void
+      game::AssetType type, const ResourceRegistrationCallback& notify ) const
+      -> void
   {
     for ( const auto& [ id, entry ] : m_entriesById )
       if ( !entry.m_asset.expired() )
@@ -106,18 +107,16 @@ namespace engine::tools
       throw std::overflow_error( "Asset IDs exhausted" );
     const game::AssetId id{ m_nextAssetId++ };
 
-    // Reserve on creation so even a cascade of last-owner releases never
-    // allocates in a deleter. External owners may outlive the engine.
-    const auto required = m_modelRegistry.size() + m_materialRegistry.size() +
-                          m_textureRegistry.size() + m_soundRegistry.size() +
-                          m_resourceReleaseQueue->m_pendingCount + 1;
-    if ( m_resourceReleaseQueue->m_slots.size() < required )
-      m_resourceReleaseQueue->m_slots.resize( required * 2 );
+    m_resourceReleaseQueue->reserveForAssets(
+        m_modelRegistry.size() + m_materialRegistry.size() +
+        m_textureRegistry.size() + m_soundRegistry.size() + 1 );
+
+    // A caller may retain the asset beyond the lifetime of the engine.
     const auto release = [ queue = std::weak_ptr{ m_resourceReleaseQueue },
                            type, id ]( const T* asset ) noexcept -> void
     {
-      if ( const auto pending = queue.lock() )
-        pending->m_slots[ pending->m_pendingCount++ ] = { type, id };
+      if ( const auto releaseQueue = queue.lock() )
+        releaseQueue->push( type, id );
       delete asset;
     };
     std::shared_ptr< const T > asset{ new T{ id, std::move( data ) }, release };

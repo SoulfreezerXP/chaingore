@@ -36,6 +36,11 @@ namespace engine::tools
     platform::Platform::playMusic( m_assetReader.sound( soundId ) );
   }
 
+  auto SoundEngine::setPaused( bool paused ) -> void
+  {
+    platform::Platform::pauseSounds( paused );
+  }
+
   auto SoundEngine::releaseSound( game::AssetId soundId ) -> void
   {
     platform::Platform::releaseSound( soundId );

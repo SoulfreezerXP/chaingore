@@ -6,6 +6,7 @@
 #include <functional>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -25,24 +26,50 @@
 
 namespace engine::tools
 {
-  // Allocate slots only when assets are created. A last-owner deleter
-  // must be able to append its ID without allocating or calling a renderer.
+  // Only asset creation may grow storage. Last-owner deleters write into
+  // existing slots. The engine drains the queue between submissions.
   struct ResourceReleaseQueue
   {
-    std::vector< std::pair< game::AssetType, game::AssetId > > m_slots;
-    std::size_t m_pendingCount{};
+    using Release = std::pair< game::AssetType, game::AssetId >;
+
+    auto reserveForAssets( std::size_t assetCount ) -> void
+    {
+      const auto required = m_writeIndex + assetCount;
+      if ( m_slots.size() < required )
+        m_slots.resize( required * 2 );
+    }
+
+    auto push( game::AssetType type, game::AssetId id ) noexcept -> void
+    {
+      m_slots[ m_writeIndex++ ] = { type, id };
+    }
+
+    [[nodiscard]] auto pop() noexcept -> std::optional< Release >
+    {
+      if ( m_readIndex == m_writeIndex )
+        return std::nullopt;
+      const auto release = m_slots[ m_readIndex++ ];
+      if ( m_readIndex == m_writeIndex )
+        m_readIndex = m_writeIndex = 0;
+      return release;
+    }
+
+  private:
+    std::vector< Release > m_slots;
+    std::size_t m_readIndex{};
+    std::size_t m_writeIndex{};
   };
 
   class AssetManager final : public game::AssetManagerInterface,
                              public game::AssetReaderInterface
   {
   public:
-    using Registration =
+    using ResourceRegistrationCallback =
         std::function< void( game::AssetType, game::AssetId ) >;
 
     AssetManager( std::filesystem::path rootDirectory,
                   std::shared_ptr< ResourceReleaseQueue > releaseQueue,
-                  Registration onResourceRegistered = {} );
+                  ResourceRegistrationCallback onResourceRegistered = {} );
     ~AssetManager() override = default;
     AssetManager( const AssetManager& ) = delete;
     auto operator=( const AssetManager& ) -> AssetManager& = delete;
@@ -103,7 +130,8 @@ namespace engine::tools
       auto insert( const std::string& name,
                    const std::shared_ptr< const T >& asset ) -> void;
       auto registerLive( game::AssetType type,
-                         const Registration& notify ) const -> void;
+                         const ResourceRegistrationCallback& notify ) const
+          -> void;
       [[nodiscard]] auto size() const -> std::size_t
       {
         return m_entriesById.size();
@@ -127,7 +155,7 @@ namespace engine::tools
 
     AssetLoader m_assetLoader;
     std::shared_ptr< ResourceReleaseQueue > m_resourceReleaseQueue;
-    Registration m_onResourceRegistered;
+    ResourceRegistrationCallback m_onResourceRegistered;
     std::uint64_t m_nextAssetId{ 1 };
     Registry< game::Model > m_modelRegistry;
     Registry< game::Material > m_materialRegistry;

@@ -72,8 +72,8 @@ namespace engine::tools
 
       if ( event.m_key == game::Key::ReleaseAll )
       {
-        m_realKeyStates.clear();
-        m_virtualKeyStates.clear();
+        m_physicalKeyStates.clear();
+        m_effectiveKeyStates.clear();
         eventQueue.push( event );
 
         continue;
@@ -88,26 +88,28 @@ namespace engine::tools
         continue;
       }
 
-      m_realKeyStates[ event.m_key ] = event.m_action;
+      m_physicalKeyStates[ event.m_key ] = event.m_action;
 
-      if ( hasKeyState( m_virtualKeyStates, event.m_key, event.m_action ) )
+      if ( hasKeyState( m_effectiveKeyStates, event.m_key, event.m_action ) )
         continue;
 
       if ( event.m_action == game::KeyAction::Pressed &&
-           hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
+           hasKeyState( m_physicalKeyStates, *other,
+                        game::KeyAction::Pressed ) )
       {
         eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Released } );
-        m_virtualKeyStates[ *other ] = game::KeyAction::Released;
+        m_effectiveKeyStates[ *other ] = game::KeyAction::Released;
       }
 
       eventQueue.push( event );
-      m_virtualKeyStates[ event.m_key ] = event.m_action;
+      m_effectiveKeyStates[ event.m_key ] = event.m_action;
 
       if ( event.m_action == game::KeyAction::Released &&
-           hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
+           hasKeyState( m_physicalKeyStates, *other,
+                        game::KeyAction::Pressed ) )
       {
         eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Pressed } );
-        m_virtualKeyStates[ *other ] = game::KeyAction::Pressed;
+        m_effectiveKeyStates[ *other ] = game::KeyAction::Pressed;
       }
     }
   }
