@@ -155,7 +155,7 @@ namespace chaingore
                           .m_dimensions = { m_entry + .4F, m_height, porch },
                           .m_blocking = false } );
       // Each panel owns its blocking shapes. The floor tracks the same
-      // shapes for the camera, retaining the fixed doorway and porch.
+      // shapes for the camera. Only the lintel blocks above the doorway.
       const auto wall = [ & ]( engine::game::Entity& group, glm::vec3 p,
                                glm::vec3 normal,
                                float width ) -> DestructibleWall&

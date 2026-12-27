@@ -181,7 +181,7 @@ namespace chaingore
             if ( gap.m_endRow < gap.m_targetEndRow )
               eject( destruction.debris(), x, gap.m_endRow++ );
           }
-          gap.m_delaySeconds += .030F;
+          gap.m_delaySeconds += .020F;
           changed = true;
         }
         gap.m_delaySeconds -= dt;
@@ -256,6 +256,9 @@ namespace chaingore
     // existing notch. A scheduled piece still blocks the chain until ejected.
     auto fracture( int x, int y, float playerX ) -> void
     {
+      // Even at the edge, leave 1.80 m clear. A lower lip can catch the
+      // player's shoulder above the reach of the horizontal swing.
+      constexpr int clearanceRows = 9;
       // Open the contact point first. A glancing hit on a post must work
       // even when the player stands in an existing hole. If the guide then
       // crosses the player's path, carry the arc into the centre as well.
@@ -263,8 +266,10 @@ namespace chaingore
           std::round( ( playerX + m_width * .5F ) / m_columnWidth ) );
       const bool atBreach =
           m_gaps.contains( player ) || m_gaps.contains( player - 1 );
-      const int middle = !m_struck ? std::clamp( player, x, x + 1 )
-                                   : std::clamp( player, x - 3, x + 4 );
+      // Bias the opening towards the player to clear both shoulders. The saw
+      // still opens its actual hit cell first, even on a glancing strike.
+      const int reach = m_struck ? 3 : 2;
+      const int middle = std::clamp( player, x - reach, x + 1 + reach );
       const bool crossing = !m_centerCut && middle == player;
       const auto found = m_gaps.find( x );
       if ( !crossing && found != m_gaps.end() && y < found->second.m_targetEndRow )
@@ -279,21 +284,19 @@ namespace chaingore
         {
           const int edge = col < middle ? middle - 1 - col : col - middle;
           // Clear the entire sill. Only the top edge follows the ragged arch.
-          const int high = ( edge < 2    ? 10
-                             : edge == 2 ? 9
-                                         : 8 ) +
-                           roughness( m_random );
+          const int arch = edge == 0 ? 2 : ( edge < 3 ? 1 : 0 );
+          const int high = clearanceRows + arch + roughness( m_random );
           schedule( col, y, high, std::abs( col - x ) );
         }
         m_struck = true;
       }
       // Continue chipping solid material crossed later in this swing.
-      schedule( x, y, std::max( 9, y + 2 ), 0 );
+      schedule( x, y, std::max( clearanceRows, y + 2 ), 0 );
     }
 
     auto schedule( int x, int y, int high, int distance ) -> void
     {
-      constexpr int radius = 2;
+      constexpr int radius = 3;
       const float delay =
           .012F * static_cast< float >( std::max( 0, distance - radius ) );
       high = std::min( m_rowCount, high );
