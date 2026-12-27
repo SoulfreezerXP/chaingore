@@ -9,6 +9,7 @@
 
 namespace engine::game
 {
+  class CollidableModelEntity;
   class Entity;
   class Level;
 }  // namespace engine::game
@@ -50,6 +51,8 @@ namespace chaingore
       registerTarget( target, target );
     }
 
+    // Stone stops the blade without acquiring a damage capability.
+    auto addStone( const engine::game::CollidableModelEntity& stone ) -> void;
     auto beginSwing() -> void;
     auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
                 const LevelSounds& levelSounds ) -> void;
@@ -69,12 +72,16 @@ namespace chaingore
       float m_radius;
     };
     std::vector< Target > m_targets;
+    std::vector< const engine::game::CollidableModelEntity* > m_stones;
+    std::vector< const engine::game::CollidableModelEntity* > m_nearbyStones;
     std::vector< Destructible* > m_nearby;
     std::vector< Destructible* > m_breaking;
     Debris m_debris;
     std::uint64_t m_swingId{};
     glm::vec3 m_previousBase{}, m_previousTip{};
     bool m_hasPreviousBlade{};
-    bool m_playedImpact{};
+    bool m_playedContact{};
+    bool m_playedBreak{};
+    bool m_playedStoneImpact{};
   };
 }  // namespace chaingore

@@ -11,12 +11,14 @@ namespace chaingore
         m_music{ assetManager.loadSound( "abandoned_silences" ) },
         m_chainsawIdle{ assetManager.loadSound( "chainsaw-idle-loop" ) },
         m_chainsawSwing{ assetManager.loadSound( "chainsaw-swing-accent" ) },
-        m_wallContact{ assetManager.loadSound( "chainsaw-contact-wall" ) },
+        m_stoneImpact{ assetManager.loadSound( "chainsaw-stone-impact" ) },
+        m_sawContact{ assetManager.loadSound( "chainsaw-contact-wall" ) },
         m_wallBreak{ assetManager.loadSound( "wall-break" ) }
   {
     m_soundEngine.preload( m_chainsawIdle->id() );
     m_soundEngine.preload( m_chainsawSwing->id() );
-    m_soundEngine.preload( m_wallContact->id() );
+    m_soundEngine.preload( m_stoneImpact->id() );
+    m_soundEngine.preload( m_sawContact->id() );
     m_soundEngine.preload( m_wallBreak->id() );
   }
 
@@ -40,9 +42,14 @@ namespace chaingore
     m_soundEngine.play( m_chainsawSwing->id() );
   }
 
-  auto LevelSounds::playWallContact() const -> void
+  auto LevelSounds::playStoneImpact() const -> void
   {
-    m_soundEngine.play( m_wallContact->id() );
+    m_soundEngine.play( m_stoneImpact->id() );
+  }
+
+  auto LevelSounds::playSawContact() const -> void
+  {
+    m_soundEngine.play( m_sawContact->id() );
   }
 
   auto LevelSounds::playWallBreak() const -> void

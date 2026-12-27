@@ -12,6 +12,13 @@
 
 namespace chaingore
 {
+  inline constexpr float lowPropReach = 1.36F;
+
+  [[nodiscard]] auto traceScenery(
+      const engine::game::CollidableModelEntity& body, glm::vec3 base,
+      glm::vec3 tip, float radius, float minimumTop = 0.F )
+      -> std::optional< Destructible::Contact >;
+
   // Use solid shapes when present. Loose objects can be cut without ever
   // obstructing the player. Camera cutaways never change either behaviour.
   class Breakable : public engine::game::CollidableModelEntity,
@@ -19,7 +26,7 @@ namespace chaingore
   {
   public:
     Breakable( std::shared_ptr< const engine::game::Model > model,
-               FragmentKind kind );
+               FragmentKind kind, Debris::Shards shards = {} );
 
     [[nodiscard]] auto trace( glm::vec3 base, glm::vec3 tip,
                               float radius ) const
@@ -35,9 +42,14 @@ namespace chaingore
 
   protected:
     auto sever() -> void;
+    [[nodiscard]] auto shards() const -> const Debris::Shards&
+    {
+      return m_shards;
+    }
 
   private:
     FragmentKind m_kind;
+    Debris::Shards m_shards;
     bool m_severed{};
   };
 }  // namespace chaingore

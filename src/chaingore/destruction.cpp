@@ -5,9 +5,11 @@
 #include <glm/geometric.hpp>
 #include <vector>
 
+#include "breakable.h"
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "chaingore/level_sounds.h"
+#include "engine/game/collidable_model_entity.h"
 #include "engine/game/entity.h"
 
 namespace chaingore
@@ -23,11 +25,19 @@ namespace chaingore
           .m_radius = .5F * std::hypot( extent.x, extent.z ) } );
   }
 
+  auto Destruction::addStone( const engine::game::CollidableModelEntity& stone )
+      -> void
+  {
+    m_stones.push_back( &stone );
+  }
+
   auto Destruction::beginSwing() -> void
   {
     ++m_swingId;
     m_hasPreviousBlade = false;
-    m_playedImpact = false;
+    m_playedContact = false;
+    m_playedBreak = false;
+    m_playedStoneImpact = false;
   }
 
   auto Destruction::advanceBreaks( engine::game::Level& level, float dt )
@@ -62,7 +72,7 @@ namespace chaingore
     }
     const auto travel = std::max( glm::length( base - m_previousBase ),
                                   glm::length( tip - m_previousTip ) );
-    constexpr float radius = .045F;
+    constexpr float radius = .065F;
     // Filter once per tick, never once per interpolation sample.
     const auto lo = glm::min( glm::min( m_previousBase, m_previousTip ),
                               glm::min( glm::min( base, tip ), attacker ) ) -
@@ -70,13 +80,22 @@ namespace chaingore
     const auto hi = glm::max( glm::max( m_previousBase, m_previousTip ),
                               glm::max( glm::max( base, tip ), attacker ) ) +
                     radius;
+    const auto overlaps = [ & ]( glm::vec3 p, float r ) -> bool
+    {
+      return p.x + r >= lo.x && p.x - r <= hi.x && p.z + r >= lo.z &&
+             p.z - r <= hi.z;
+    };
+    m_nearbyStones.clear();
+    for ( const auto* stone : m_stones )
+    {
+      const auto size = stone->maxDimensions();
+      if ( overlaps( stone->position(), .5F * std::hypot( size.x, size.z ) ) )
+        m_nearbyStones.push_back( stone );
+    }
     m_nearby.clear();
     for ( const auto& target : m_targets )
     {
-      const auto p = target.m_body->position();
-      const float r = target.m_radius;
-      if ( p.x + r >= lo.x && p.x - r <= hi.x && p.z + r >= lo.z &&
-           p.z - r <= hi.z )
+      if ( overlaps( target.m_body->position(), target.m_radius ) )
         m_nearby.push_back( target.m_target );
     }
 
@@ -90,7 +109,8 @@ namespace chaingore
       // At point blank range the housing can already protrude through a wall.
       // Resolve this short section first so nothing behind it gets cut.
       const glm::vec3 grip{ attacker.x, start.y, attacker.z };
-      const auto strike = [ & ]( glm::vec3 a, glm::vec3 b ) -> bool
+      const auto strike = [ & ]( glm::vec3 a, glm::vec3 b,
+                                 bool housing ) -> bool
       {
         Destructible* target = nullptr;
         Destructible::Contact nearest{};
@@ -103,21 +123,56 @@ namespace chaingore
             target = candidate;
           }
         }
+        // The housing can block a swing but only the bar can make contact.
+        const engine::game::CollidableModelEntity* blocker = nullptr;
+        for ( const auto* stone : m_nearbyStones )
+        {
+          // Block the same downward reach used for low props, even when
+          // the blade itself passes above the rock.
+          const auto hit = traceScenery( *stone, a, b, radius, lowPropReach );
+          if ( hit && ( ( !target && !blocker ) ||
+                        hit->m_fraction <= nearest.m_fraction ) )
+          {
+            blocker = stone;
+            nearest = *hit;
+          }
+        }
+        if ( blocker )
+        {
+          if ( !m_playedStoneImpact &&
+               traceScenery( *blocker, start, end, radius ) )
+          {
+            levelSounds.playStoneImpact();
+            m_playedStoneImpact = true;
+          }
+          return true;
+        }
         if ( !target )
           return false;
+        if ( housing )
+        {
+          const auto hit = target->trace( start, end, radius );
+          if ( !hit )
+            return true;
+          nearest = *hit;
+        }
         target->cut( nearest, attacker, m_swingId, m_debris );
         if ( std::ranges::find( m_breaking, target ) == m_breaking.end() )
           m_breaking.push_back( target );
-        if ( !nearest.m_soft && !m_playedImpact )
+        if ( !m_playedContact )
         {
-          levelSounds.playWallContact();
+          levelSounds.playSawContact();
+          m_playedContact = true;
+        }
+        if ( !nearest.m_soft && !m_playedBreak )
+        {
           levelSounds.playWallBreak();
-          m_playedImpact = true;
+          m_playedBreak = true;
         }
         return true;
       };
-      if ( !strike( grip, start ) )
-        strike( start, end );
+      if ( !strike( grip, start, true ) )
+        strike( start, end, false );
     }
     m_hasPreviousBlade = true;
     m_previousBase = base;

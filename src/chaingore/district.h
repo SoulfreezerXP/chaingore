@@ -108,9 +108,11 @@ namespace chaingore
       const auto variant = between( 0, 1 );
       const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
       if ( variant < .49F )
-        m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F } );
+        m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F },
+                        "elder-material-0" );
       else if ( variant < .79F )
-        m_scenery.tree( "sapling", base, yaw, { .43F, 2.7F, .42F } );
+        m_scenery.tree( "sapling", base, yaw, { .43F, 2.7F, .42F },
+                        "sapling-material-0" );
       else
         m_scenery.tree( "ash", base, between( -3, 3 ), { .6F, 3, .6F },
                         "rail" );
@@ -161,8 +163,7 @@ namespace chaingore
             const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
                                                between( -9.45F, 9.45F ) };
             if ( i % 4 == 0 )
-              m_scenery.breakable( "outcrop", p, between( -2, 2 ), {},
-                                   { .96F, .96F, 1.04F }, FragmentKind::Stone );
+              m_scenery.stone( p, between( -2, 2 ), { .96F, .96F, 1.04F } );
             else
               tree( p );
             verge( p + glm::vec3{ .64F, 0, .4F } );
@@ -235,8 +236,7 @@ namespace chaingore
       fence( { 146.04F, 0, 144.06F }, 2, quarterTurn );
       tree( { 145.12F, 0, 144.69F } );
       tree( { 158.72F, 0, 154.45F } );
-      m_scenery.breakable( "outcrop", { 154.23F, 0, 154.57F }, .64F, {},
-                           { 1, .94F, 1 }, FragmentKind::Stone );
+      m_scenery.stone( { 154.23F, 0, 154.57F }, .64F, { 1, .94F, 1 } );
       for ( const float i : { -4.0F, -2.14F, 2.1F, 3.54F } )
       {
         verge( { 146.39F, 0, 151 + i } );

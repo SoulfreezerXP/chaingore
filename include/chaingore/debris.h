@@ -11,6 +11,8 @@
 
 namespace engine::game
 {
+  class AssetManagerInterface;
+  struct Material;
   struct Model;
   class RenderSubmissionInterface;
 }  // namespace engine::game
@@ -23,7 +25,6 @@ namespace chaingore
   {
     Wood,
     Metal,
-    Stone,
     Leaves
   };
 
@@ -31,12 +32,21 @@ namespace chaingore
   class Debris
   {
   public:
-    auto prepare( BoxModels& boxes ) -> void;
+    using Shards =
+        std::array< std::shared_ptr< const engine::game::Model >, 3 >;
+    auto prepare( BoxModels& boxes,
+                  engine::game::AssetManagerInterface& assetManager ) -> void;
+    [[nodiscard]] auto wallFragment( bool small ) const
+        -> std::shared_ptr< const engine::game::Model >;
     auto launch( std::shared_ptr< const engine::game::Model > model,
                  glm::vec3 origin, glm::vec3 velocity, glm::vec3 spin,
-                 float floor, glm::vec3 rotation = {} ) -> void;
+                 float floor, glm::vec3 rotation = {},
+                 std::shared_ptr< const engine::game::Material > surface = {} )
+        -> void;
     auto burst( FragmentKind kind, glm::vec3 center, glm::vec3 size, float yaw,
-                glm::vec3 impact ) -> void;
+                glm::vec3 impact, const Shards& shards = {} ) -> void;
+    auto scatter( const Shards& shapes, int count, glm::vec3 center,
+                  glm::vec3 size, float yaw, glm::vec3 impact ) -> void;
     auto update( float dt ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
@@ -49,7 +59,9 @@ namespace chaingore
       float m_age{};
     };
     using Model = std::shared_ptr< const engine::game::Model >;
-    std::array< std::array< Model, 3 >, 4 > m_shards;
+    std::array< Shards, 3 > m_shards;
+    Model m_wallShard;
+    Model m_wallChip;
     std::vector< Fragment > m_fragments;
     std::mt19937 m_random{ std::random_device{}() };
   };

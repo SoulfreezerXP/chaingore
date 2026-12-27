@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "chaingore/debris.h"
+#include "chaingore/destructible.h"
 #include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
@@ -26,8 +27,10 @@ namespace chaingore
   }  // namespace
 
   Breakable::Breakable( std::shared_ptr< const engine::game::Model > model,
-                        FragmentKind kind )
-      : CollidableModelEntity{ std::move( model ) }, m_kind{ kind }
+                        FragmentKind kind, Debris::Shards shards )
+      : CollidableModelEntity{ std::move( model ) },
+        m_kind{ kind },
+        m_shards{ std::move( shards ) }
   {
     setUpdatePolicy( engine::game::UpdatePolicy::Never );
   }
@@ -37,16 +40,28 @@ namespace chaingore
   {
     if ( m_severed )
       return std::nullopt;
-    const auto origin = yawed( base - position(), -rotation().y );
-    const auto delta = yawed( tip - base, -rotation().y );
+    auto hit = traceScenery( *this, base, tip, radius, lowPropReach );
+    if ( hit )
+      hit->m_soft = m_kind == FragmentKind::Leaves;
+    return hit;
+  }
+
+  auto traceScenery( const engine::game::CollidableModelEntity& body,
+                     glm::vec3 base, glm::vec3 tip, float radius,
+                     float minimumTop )
+      -> std::optional< Destructible::Contact >
+  {
+    using Contact = Destructible::Contact;
+    const auto origin = yawed( base - body.position(), -body.rotation().y );
+    const auto delta = yawed( tip - base, -body.rotation().y );
     std::optional< Contact > result;
     const auto test = [ & ]( const engine::game::CollisionShape& shape ) -> void
     {
       // Carry the cut down through low furniture and felled logs. Only
       // expand upwards, never sideways through a gap or down from a lintel.
       const float top =
-          position().y + shape.m_position.y + shape.m_dimensions.y * .5F;
-      const float lift = std::max( 0.F, 1.36F - top );
+          body.position().y + shape.m_position.y + shape.m_dimensions.y * .5F;
+      const float lift = std::max( 0.F, minimumTop - top );
       const auto center = shape.m_position + glm::vec3{ 0, lift * .5F, 0 };
       auto half = shape.m_dimensions * .5F;
       half.y += lift * .5F;
@@ -56,16 +71,14 @@ namespace chaingore
       if ( enter && ( !result || *enter < result->m_fraction ) )
       {
         auto point = origin + delta * ( *enter );
-        point.y = std::min( point.y, top - position().y );
-        result = Contact{ .m_fraction = *enter,
-                          .m_localPoint = point,
-                          .m_soft = m_kind == FragmentKind::Leaves };
+        point.y = std::min( point.y, top - body.position().y );
+        result = Contact{ .m_fraction = *enter, .m_localPoint = point };
       }
     };
-    if ( collisionShapes().empty() )
-      test( { .m_dimensions = naturalDimensions() } );
+    if ( body.collisionShapes().empty() )
+      test( { .m_dimensions = body.naturalDimensions() } );
     else
-      for ( const auto& shape : collisionShapes() ) test( shape );
+      for ( const auto& shape : body.collisionShapes() ) test( shape );
     return result;
   }
 
@@ -82,7 +95,7 @@ namespace chaingore
     const auto point = position() + yawed( hit.m_localPoint, rotation().y );
     sever();
     setVisible( false );
-    debris.burst( m_kind, position(), naturalDimensions(), rotation().y,
-                  point );
+    debris.burst( m_kind, position(), naturalDimensions(), rotation().y, point,
+                  m_shards );
   }
 }  // namespace chaingore

@@ -9,6 +9,8 @@
 #include <random>
 #include <utility>
 
+#include "engine/game/asset_manager_interface.h"
+#include "engine/game/material.h"
 #include "engine/game/model_entity.h"
 #include "scenery.h"
 
@@ -19,9 +21,13 @@ namespace chaingore
     constexpr std::size_t capacity = 320;
   }
 
-  auto Debris::prepare( BoxModels& boxes ) -> void
+  auto Debris::prepare( BoxModels& boxes,
+                        engine::game::AssetManagerInterface& assetManager )
+      -> void
   {
     m_fragments.reserve( capacity );
+    m_wallShard = assetManager.loadModel( "wall-shard" );
+    m_wallChip = assetManager.loadModel( "wall-chip" );
     // A small fixed set of proportions keeps scattered pieces instanceable.
     const auto shard = [ & ]( const char* surface, glm::vec3 size ) -> Model
     {
@@ -35,23 +41,28 @@ namespace chaingore
         shard( "iron", { .32F, .035F, .24F } ),
         shard( "tin", { .12F, .03F, .19F } ),
         shard( "iron", { .05F, .043F, .078F } ) };
-    m_shards[ std::to_underlying( FragmentKind::Stone ) ] = {
-        shard( "masonry", { .27F, .17F, .21F } ),
-        shard( "masonry", { .13F, .084F, .15F } ),
-        shard( "brick", { .08F, .05F, .073F } ) };
     m_shards[ std::to_underlying( FragmentKind::Leaves ) ] = {
         shard( "rail", { .19F, .023F, .022F } ),
         shard( "beam", { .1F, .02F, .026F } ),
         shard( "rail", { .075F, .025F, .026F } ) };
   }
 
+  auto Debris::wallFragment( bool small ) const -> Model
+  {
+    return small ? m_wallChip : m_wallShard;
+  }
+
   auto Debris::launch( Model model, glm::vec3 origin, glm::vec3 velocity,
-                       glm::vec3 spin, float floor, glm::vec3 rotation ) -> void
+                       glm::vec3 spin, float floor, glm::vec3 rotation,
+                       std::shared_ptr< const engine::game::Material > surface )
+      -> void
   {
     if ( m_fragments.size() == capacity )
       m_fragments.erase( m_fragments.begin(), m_fragments.begin() + 32 );
     auto body =
         std::make_unique< engine::game::ModelEntity >( std::move( model ) );
+    if ( surface )
+      body->setMaterialOverride( std::move( surface ) );
     body->setCastsShadow( false );
     body->setPosition( origin );
     body->setRotation( rotation );
@@ -63,27 +74,35 @@ namespace chaingore
   }
 
   auto Debris::burst( FragmentKind kind, glm::vec3 center, glm::vec3 size,
-                      float yaw, glm::vec3 impact ) -> void
+                      float yaw, glm::vec3 impact, const Shards& shards )
+      -> void
   {
-    const auto& shapes = m_shards[ std::to_underlying( kind ) ];
+    const auto& shapes =
+        shards.front() ? shards : m_shards[ std::to_underlying( kind ) ];
+    const int count =
+        kind == FragmentKind::Leaves
+            ? 6
+            : 3 * std::clamp( static_cast< int >( glm::length( size ) * 11.F ),
+                              12, 48 );
+    scatter( shapes, count, center, size, yaw, impact );
+  }
+
+  auto Debris::scatter( const Shards& shapes, int count, glm::vec3 center,
+                        glm::vec3 size, float yaw, glm::vec3 impact ) -> void
+  {
     const float c = std::cos( yaw ), s = std::sin( yaw );
     std::uniform_real_distribution< float > spread{ -1, 1 };
     const auto randomVector = [ & ]() -> glm::vec3
     {
       return { spread( m_random ), spread( m_random ), spread( m_random ) };
     };
-    const int count =
-        kind == FragmentKind::Leaves
-            ? 6
-            : std::clamp( static_cast< int >( glm::length( size ) * 11.F ), 12,
-                          48 );
     for ( int i = 0; i < count; ++i )
     {
       const auto fraction = static_cast< std::size_t >( i % 3 );
       auto delta = randomVector() * size * .43F;
       const auto origin =
           center + glm::vec3{ c * delta.x + s * delta.z, delta.y,
-                              s * delta.x + c * delta.z };
+                              -s * delta.x + c * delta.z };
       const bool fine = fraction == 2;
       auto speed =
           randomVector() * ( fine ? 5.F : 2.6F ) + ( origin - impact ) * 1.3F;

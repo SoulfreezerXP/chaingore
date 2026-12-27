@@ -22,7 +22,8 @@ namespace chaingore
     auto startChainsawIdle() const -> void;
     auto stopChainsawIdle() const -> void;
     auto playChainsawSwing() const -> void;
-    auto playWallContact() const -> void;
+    auto playStoneImpact() const -> void;
+    auto playSawContact() const -> void;
     auto playWallBreak() const -> void;
 
   private:
@@ -30,7 +31,8 @@ namespace chaingore
     std::shared_ptr< const engine::game::Sound > m_music;
     std::shared_ptr< const engine::game::Sound > m_chainsawIdle;
     std::shared_ptr< const engine::game::Sound > m_chainsawSwing;
-    std::shared_ptr< const engine::game::Sound > m_wallContact;
+    std::shared_ptr< const engine::game::Sound > m_stoneImpact;
+    std::shared_ptr< const engine::game::Sound > m_sawContact;
     std::shared_ptr< const engine::game::Sound > m_wallBreak;
   };
 }  // namespace chaingore

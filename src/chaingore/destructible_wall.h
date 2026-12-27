@@ -21,6 +21,7 @@
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
+#include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model_entity.h"
 #include "scenery.h"
@@ -42,7 +43,7 @@ namespace chaingore
                       float width, float height, std::string_view outside,
                       std::string_view inside )
         : m_boxModels{ std::move( boxModels ) },
-          m_surface{ outside },
+          m_fragmentMaterial{ m_boxModels->loadMaterial( outside ) },
           m_widthAxis{ normal.x == 0 ? 0 : 2 },
           m_width{ width },
           m_height{ height },
@@ -208,7 +209,7 @@ namespace chaingore
       float m_repeatMetres;
     };
     std::shared_ptr< BoxModels > m_boxModels;
-    std::string m_surface;
+    std::shared_ptr< const engine::game::Material > m_fragmentMaterial;
     int m_widthAxis;
     float m_width, m_height;
     int m_columnCount, m_rowCount;
@@ -320,10 +321,12 @@ namespace chaingore
     auto eject( Debris& debris, int x, int y, bool burst = false ) -> void
     {
       // Small, fast splinters reveal the cut instead of filling the opening.
-      const float size = burst ? cell * .46F : cell;
-      glm::vec3 angles{};
       auto origin = center( x, y, 1, 1 );
       std::uniform_real_distribution< float > spread{ -1, 1 };
+      const bool small = burst || spread( m_random ) < -.36F;
+      const auto angles = glm::vec3{ spread( m_random ), spread( m_random ),
+                                     spread( m_random ) } *
+                          2.F;
       const float outward = 3.5F + spread( m_random );
       auto velocityLocal = dimensionsOf( spread( m_random ) * 2.5F,
                                          2.6F + spread( m_random ) * 1.3F );
@@ -332,20 +335,19 @@ namespace chaingore
       if ( burst )
       {
         // Scatter the first fragments within their cells before the first draw.
-        const float scatter = .5F * ( cell - size );
+        const float scatter = .25F * cell;
         origin[ m_widthAxis ] += scatter * spread( m_random );
         origin.y += scatter * spread( m_random );
-        angles = { spread( m_random ), spread( m_random ), spread( m_random ) };
         velocityLocal[ m_widthAxis ] *= 2.2F;
         velocityLocal.y = 1.8F + 3.8F * spread( m_random );
         velocityLocal[ 2 - m_widthAxis ] *= 1.8F;
       }
-      debris.launch(
-          m_boxModels->boxModel( m_surface, glm::vec3{ size }, 2.24F ),
-          world( origin ), world( velocityLocal ) - position(),
-          { spread( m_random ) * 16, spread( m_random ) * 18,
-            spread( m_random ) * 12 },
-          position().y - m_height * .5F, angles );
+      debris.launch( debris.wallFragment( small ), world( origin ),
+                     world( velocityLocal ) - position(),
+                     { spread( m_random ) * 16, spread( m_random ) * 18,
+                       spread( m_random ) * 12 },
+                     position().y - m_height * .5F, angles,
+                     m_fragmentMaterial );
     }
 
     auto addPiece( const Layer& layer, glm::vec3 size, glm::vec3 offset,

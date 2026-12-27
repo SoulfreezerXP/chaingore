@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -44,6 +45,12 @@ namespace chaingore
     BoxModels( BoxModels&& ) = delete;
     auto operator=( BoxModels&& ) -> BoxModels& = delete;
 
+    auto loadMaterial( std::string_view surface )
+        -> std::shared_ptr< const engine::game::Material >
+    {
+      return m_assetManager.loadMaterial( surface );
+    }
+
     auto boxModel( std::string_view surface, glm::vec3 size,
                    float repeatMetres )
         -> std::shared_ptr< const engine::game::Model >
@@ -82,9 +89,8 @@ namespace chaingore
       static std::uint64_t nextBox{};
       auto model = m_assetManager.createModel(
           "farm-block-" + std::to_string( nextBox++ ),
-          engine::game::ModelShape::Box, size,
-          m_assetManager.loadMaterial( surface ), surfaceUvExtents,
-          glm::vec3{ 1.0F }, region );
+          engine::game::ModelShape::Box, size, loadMaterial( surface ),
+          surfaceUvExtents, glm::vec3{ 1.0F }, region );
       m_boxes.insert_or_assign( key, model );
       return model;
     }
@@ -109,7 +115,7 @@ namespace chaingore
           m_destruction{ destruction },
           m_boxModels{ std::make_shared< BoxModels >( assetManager ) }
     {
-      m_destruction.debris().prepare( *m_boxModels );
+      m_destruction.debris().prepare( *m_boxModels, assetManager );
     }
 
     auto boxModels() -> std::shared_ptr< BoxModels >
@@ -160,35 +166,46 @@ namespace chaingore
       return place( std::move( model ), base, { 0, yaw, 0 }, surface );
     }
 
+    auto stone( glm::vec3 base, float yaw, glm::vec3 collider ) -> void
+    {
+      auto body = std::make_unique< engine::game::CollidableModelEntity >(
+          m_assetManager.loadModel( "outcrop" ) );
+      body->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+      placeCollider( *body, base, yaw, collider, 0.F );
+      auto& stone = *body;
+      m_level.add( std::move( body ) );
+      m_destruction.addStone( stone );
+    }
+
     auto breakable( std::string_view name, glm::vec3 base, float yaw,
                     std::string_view surface, glm::vec3 collider,
                     FragmentKind kind = FragmentKind::Wood,
                     float colliderYaw = 0.F ) -> Breakable&
     {
-      auto body = std::make_unique< Breakable >(
-          m_assetManager.loadModel( name ), kind );
+      auto model = m_assetManager.loadModel( name );
+      const auto size = model->naturalDimensions();
+      // Long, narrow props should shed splinters rather than solid blocks.
+      const float span = std::max( { size.x, size.y, size.z } );
+      const float thickness = std::min( { size.x, size.y, size.z } );
+      auto shards = shardsFor( name, surface, kind,
+                               std::min( .24F * span, 1.6F * thickness ) );
+      auto body = std::make_unique< Breakable >( std::move( model ), kind,
+                                                 std::move( shards ) );
       if ( !surface.empty() )
         body->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
-      const float halfHeight = body->naturalDimensions().y * .5F;
-      base.y += halfHeight;
-      body->setPosition( base );
-      body->setRotation( { 0, yaw, 0 } );
-      if ( collider.x > 0 )
-        body->setCollisionShapes(
-            { { .m_position = { 0, collider.y * .5F - halfHeight, 0 },
-                .m_dimensions = collider,
-                .m_rotation = { 0, colliderYaw, 0 } } } );
+      placeCollider( *body, base, yaw, collider, colliderYaw );
       return install( std::move( body ) );
     }
 
     auto tree( std::string_view name, glm::vec3 base, float yaw,
-               glm::vec3 trunk, std::string_view surface = {} ) -> void
+               glm::vec3 trunk, std::string_view bark ) -> void
     {
       auto tree = std::make_unique< FallingTree >(
           m_assetManager.loadModel( name ),
-          m_assetManager.loadModel( "sawn-log" ), base, yaw, trunk );
-      if ( !surface.empty() )
-        tree->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
+          m_assetManager.loadModel( "sawn-log" ),
+          m_assetManager.loadModel( "sawn-bough" ),
+          m_assetManager.loadMaterial( bark ), base, yaw, trunk,
+          shardsFor( name, bark, FragmentKind::Wood, trunk.x * .5F ) );
       install( std::move( tree ) );
     }
 
@@ -246,6 +263,56 @@ namespace chaingore
     }
 
   private:
+    // Reuse the prop finish. The scripted atlases keep the main finish in
+    // the first quadrant. The cot uses vertex colours rather than a texture.
+    auto shardsFor( std::string_view name, std::string_view surface,
+                    FragmentKind kind, float length ) -> Debris::Shards
+    {
+      if ( kind == FragmentKind::Leaves )
+        return {};
+      const bool atlas = surface.empty();
+      if ( atlas )
+      {
+        if ( name == "drum" )
+          surface = "drum-material-0";
+        else if ( name == "woodstove" )
+          surface = "woodstove-material-0";
+        else if ( name == "club-chair" )
+          surface = "club-chair-material-0";
+        else if ( name == "lockbox" )
+          surface = "lockbox-material-0";
+        else if ( name == "dresser" )
+          surface = "dresser-material-0";
+        else if ( name == "pickup" )
+          surface = "pickup-material-0";
+        else if ( name == "truck" )
+          surface = "truck-material-0";
+        else if ( name == "fuel-pump-scripted" )
+          surface = "fuel-pump-scripted-material-0";
+        else
+          return {};
+      }
+      // Share the same three meshes for all instances of a prop. Keep the
+      // smallest fragments legible and cap long splinters from vehicles.
+      length = std::clamp( length, .22F, .66F );
+      const auto chip =
+          [ & ]( glm::vec3 size, float extent,
+                 float start ) -> std::shared_ptr< const engine::game::Model >
+      {
+        // For atlas props, smaller pieces also pick up trim and fittings.
+        if ( !atlas || start == 0.F )
+          return m_boxModels->boxModel( surface, size * length,
+                                        glm::vec3{ extent }, {} );
+        const glm::vec3 lower{ start };
+        return m_boxModels->boxModel(
+            surface, size * length, glm::vec3{ 1.F },
+            { .m_min = lower, .m_max = lower + extent } );
+      };
+      return { chip( { 1.F, .33F, .54F }, .44F, 0.F ),
+               chip( { .64F, .32F, .41F }, .31F, .08F ),
+               chip( { .36F, .19F, .24F }, .18F, .66F ) };
+    }
+
     class Firelight final : public engine::game::Light
     {
     public:
@@ -270,6 +337,21 @@ namespace chaingore
     engine::game::AssetManagerInterface& m_assetManager;
     Destruction& m_destruction;
     std::shared_ptr< BoxModels > m_boxModels;
+
+    static auto placeCollider( engine::game::CollidableModelEntity& body,
+                               glm::vec3 base, float yaw, glm::vec3 collider,
+                               float colliderYaw ) -> void
+    {
+      const float halfHeight = body.naturalDimensions().y * .5F;
+      base.y += halfHeight;
+      body.setPosition( base );
+      body.setRotation( { 0, yaw, 0 } );
+      if ( collider.x > 0 )
+        body.setCollisionShapes(
+            { { .m_position = { 0, collider.y * .5F - halfHeight, 0 },
+                .m_dimensions = collider,
+                .m_rotation = { 0, colliderYaw, 0 } } } );
+    }
 
     auto install( std::unique_ptr< Breakable > item ) -> Breakable&
     {
