@@ -49,7 +49,7 @@ namespace chaingore
   auto ChainGore::initialize( engine::game::EngineToolsInterface& tools )
       -> void
   {
-    m_loadingScreen.emplace( tools.assetManager() );
+    m_startScreen.emplace( tools.assetManager() );
   }
 
   auto ChainGore::loadNextBatch( engine::game::EngineToolsInterface& tools )
@@ -226,11 +226,13 @@ namespace chaingore
     using engine::game::Key;
     engine::game::Event event{};
     const auto viewport = tools.viewportDimensions();
-    if ( m_loadingScreen )
+    if ( m_startScreen || m_loadingScreen )
     {
-      // Discard input from the title screen, including clicks to lock the
-      // mouse.
+      if ( m_startScreen )
+        m_startScreen->layout( viewport );
+      bool start = false;
       while ( eventReader.pop( event ) )
+      {
         if ( event.m_type == engine::game::EventType::Keyboard &&
              event.m_key == Key::Escape &&
              event.m_action == engine::game::KeyAction::Pressed )
@@ -238,6 +240,22 @@ namespace chaingore
           tools.requestExit();
           return;
         }
+
+        if ( m_startScreen && m_startScreen->handleInput( event ) )
+          start = true;
+      }
+
+      if ( m_startScreen )
+      {
+        if ( !start )
+          return;
+        tools.requestFullscreen();
+        tools.setMouseMode( engine::game::MouseMode::Relative );
+        m_loadingScreen.emplace( tools.assetManager() );
+        m_startScreen.reset();
+        m_loadingScreen->update( viewport, 0.F, 0.0 );
+        return;
+      }
 
       m_loadingScreen->update( viewport, loadNextBatch( tools ), deltaTime );
       if ( !m_loadingScreen->isProgressComplete() )
@@ -427,6 +445,11 @@ namespace chaingore
   auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
       -> void
   {
+    if ( m_startScreen )
+    {
+      m_startScreen->draw( renderer );
+      return;
+    }
     const auto viewport = tools.viewportDimensions();
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     if ( !m_loadingScreen || m_loadingScreen->isProgressComplete() )
@@ -445,6 +468,7 @@ namespace chaingore
   auto ChainGore::terminate() -> void
   {
     m_district.reset();
+    m_startScreen.reset();
     m_loadingScreen.reset();
     m_levelSounds.reset();
 

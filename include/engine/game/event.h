@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float2.hpp>
+#include <optional>
 
 namespace engine::game
 {
@@ -30,13 +32,20 @@ namespace engine::game
     ShiftLeft,
     ShiftRight,
     MouseLeft,
-    M
+    M,
+    Enter
   };
 
   enum class KeyAction : std::uint8_t
   {
     Released,
     Pressed
+  };
+
+  enum class MouseMode : std::uint8_t
+  {
+    Absolute,
+    Relative
   };
 
   enum class EventType : std::uint8_t
@@ -51,7 +60,9 @@ namespace engine::game
     EventType m_type{ EventType::Keyboard };
     Key m_key{};
     KeyAction m_action{ KeyAction::Released };
-    // Relative pointer movement since the previous mouse event.
+    // Absolute mouse events carry logical viewport coordinates, origin top
+    // left. Relative events carry only movement since the previous mouse event.
+    std::optional< glm::vec2 > m_pointerPosition{};
     int m_deltaX{};
     int m_deltaY{};
   };

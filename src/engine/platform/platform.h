@@ -4,6 +4,7 @@
 
 #include "../tools/input_processor.h"
 #include "engine/game/asset_id.h"
+#include "engine/game/event.h"
 
 namespace engine::game
 {
@@ -21,6 +22,8 @@ namespace engine::platform
   {
   public:
     static auto run( Engine& engine, tools::InputQueue& inputQueue ) -> void;
+    static auto setMouseMode( game::MouseMode mode ) -> void;
+    static auto requestFullscreen() -> void;
     static auto preloadSound( const game::Sound& sound ) -> void;
     static auto playSound( const game::Sound& sound ) -> void;
     static auto startSoundLoop( const game::Sound& sound ) -> void;

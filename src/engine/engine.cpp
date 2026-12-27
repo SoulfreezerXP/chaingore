@@ -52,6 +52,16 @@ namespace engine
     return platform::Platform::viewportDimensions();
   }
 
+  auto Engine::setMouseMode( game::MouseMode mode ) -> void
+  {
+    platform::Platform::setMouseMode( mode );
+  }
+
+  auto Engine::requestFullscreen() -> void
+  {
+    platform::Platform::requestFullscreen();
+  }
+
   auto Engine::requestExit() -> void
   {
     m_terminationRequested = true;

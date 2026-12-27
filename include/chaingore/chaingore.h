@@ -10,6 +10,7 @@
 #include "chaingore/hud.h"
 #include "chaingore/level_sounds.h"
 #include "chaingore/loading_screen.h"
+#include "chaingore/start_screen.h"
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
 
@@ -56,6 +57,7 @@ namespace chaingore
     std::optional< LevelSounds > m_levelSounds;
     engine::game::World m_world;
     Hud m_hud;
+    std::optional< StartScreen > m_startScreen;
     std::optional< LoadingScreen > m_loadingScreen;
     std::unique_ptr< District > m_district;
 

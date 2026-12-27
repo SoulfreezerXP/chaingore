@@ -62,6 +62,7 @@ set(SOURCES
   src/chaingore/chaingore.cpp
   src/chaingore/hud.cpp
   src/chaingore/loading_screen.cpp
+  src/chaingore/start_screen.cpp
   src/chaingore/level_sounds.cpp
   src/chaingore/destruction.cpp
   src/chaingore/debris.cpp
@@ -124,6 +125,7 @@ set(HEADERS
   include/chaingore/chaingore.h
   include/chaingore/hud.h
   include/chaingore/loading_screen.h
+  include/chaingore/start_screen.h
   include/chaingore/level_sounds.h
   include/chaingore/destructible.h
   include/chaingore/debris.h
@@ -161,7 +163,8 @@ target_link_options(chaingore PRIVATE
   $<$<CONFIG:Release>:-flto>
   -sEXIT_RUNTIME=0
   -sALLOW_MEMORY_GROWTH=1
-  --js-library "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js"
+  "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js\""
+  "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/window_web.js\""
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
@@ -173,6 +176,7 @@ if(RUNTIME_ASSETS)
 endif()
 set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/window_web.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )

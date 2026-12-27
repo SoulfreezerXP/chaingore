@@ -19,6 +19,8 @@
 
 extern "C"
 {
+  auto webRequestFullscreen() -> void;
+  auto webSetRelativeMouse( int enabled ) -> void;
   auto webPreloadSound( std::uint64_t soundId, const char* bytes,
                         std::size_t byteCount ) -> void;
   auto webPlaySound( std::uint64_t soundId, const char* bytes,
@@ -37,6 +39,10 @@ namespace engine::platform
 {
   namespace
   {
+    // A user can release the pointer with Escape while the game still wants
+    // relative movement. A fresh press then restores it without firing.
+    game::MouseMode mouseMode{ game::MouseMode::Absolute };
+
     auto pointerLocked() -> bool
     {
       EmscriptenPointerlockChangeEvent status{};
@@ -51,21 +57,21 @@ namespace engine::platform
       if ( event->button != 0 )
         return false;
 
-      // Capture only on a fresh press. Releasing after Escape must not
-      // recapture the pointer or start an attack.
-      if ( !pointerLocked() )
+      if ( mouseMode == game::MouseMode::Relative && !pointerLocked() )
       {
         if ( type == EMSCRIPTEN_EVENT_MOUSEDOWN )
-          emscripten_request_pointerlock( "#canvas", false );
+          webSetRelativeMouse( 1 );
         return false;
       }
 
-      static_cast< tools::InputQueue* >( data )->push(
-          { .m_type = game::EventType::MouseButton,
-            .m_key = game::Key::MouseLeft,
-            .m_action = type == EMSCRIPTEN_EVENT_MOUSEDOWN
-                            ? game::KeyAction::Pressed
-                            : game::KeyAction::Released } );
+      game::Event button{ .m_type = game::EventType::MouseButton,
+                          .m_key = game::Key::MouseLeft,
+                          .m_action = type == EMSCRIPTEN_EVENT_MOUSEDOWN
+                                          ? game::KeyAction::Pressed
+                                          : game::KeyAction::Released };
+      if ( mouseMode == game::MouseMode::Absolute )
+        button.m_pointerPosition.emplace( event->targetX, event->targetY );
+      static_cast< tools::InputQueue* >( data )->push( button );
       return false;
     }
 
@@ -84,6 +90,15 @@ namespace engine::platform
     auto onMouseMove( int, const EmscriptenMouseEvent* event, void* data )
         -> bool
     {
+      if ( mouseMode == game::MouseMode::Absolute )
+      {
+        static_cast< tools::InputQueue* >( data )->push(
+            { .m_type = game::EventType::MouseMotion,
+              .m_pointerPosition =
+                  glm::vec2{ event->targetX, event->targetY } } );
+        return false;
+      }
+
       // Dragging also works if the browser denies pointer lock.
       if ( ( event->buttons & 1U ) == 0 && !pointerLocked() )
         return false;
@@ -102,6 +117,8 @@ namespace engine::platform
     {
       constexpr std::array keys{
           std::pair{ std::string_view{ "Escape" }, game::Key::Escape },
+          std::pair{ std::string_view{ "Enter" }, game::Key::Enter },
+          std::pair{ std::string_view{ "NumpadEnter" }, game::Key::Enter },
           std::pair{ std::string_view{ "ArrowLeft" }, game::Key::Left },
           std::pair{ std::string_view{ "ArrowRight" }, game::Key::Right },
           std::pair{ std::string_view{ "ArrowUp" }, game::Key::Up },
@@ -164,6 +181,17 @@ namespace engine::platform
       return false;
     }
   }  // namespace
+
+  auto Platform::setMouseMode( game::MouseMode mode ) -> void
+  {
+    mouseMode = mode;
+    webSetRelativeMouse( mode == game::MouseMode::Relative ? 1 : 0 );
+  }
+
+  auto Platform::requestFullscreen() -> void
+  {
+    webRequestFullscreen();
+  }
 
   auto Platform::preloadSound( const game::Sound& sound ) -> void
   {
@@ -269,8 +297,7 @@ namespace engine::platform
     emscripten_set_pointerlockchange_callback( EMSCRIPTEN_EVENT_TARGET_DOCUMENT,
                                                 nullptr, false, nullptr );
     emscripten_set_mousemove_callback( "#canvas", nullptr, false, nullptr );
-    if ( pointerLocked() )
-      emscripten_exit_pointerlock();
+    setMouseMode( game::MouseMode::Absolute );
     emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                   false, nullptr );

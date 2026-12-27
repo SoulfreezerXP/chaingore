@@ -31,6 +31,7 @@ namespace engine::tools
         case game::Key::Down:
           return game::Key::Up;
         case game::Key::Escape:
+        case game::Key::Enter:
         case game::Key::A:
         case game::Key::D:
         case game::Key::W:

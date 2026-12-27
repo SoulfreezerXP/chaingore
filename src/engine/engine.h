@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "engine/game/engine_tools_interface.h"
+#include "engine/game/event.h"
 #include "tools/asset_manager.h"
 #include "tools/event_queue.h"
 #include "tools/input_processor.h"
@@ -33,6 +34,8 @@ namespace engine
     [[nodiscard]] auto assetManager() -> game::AssetManagerInterface& override;
     [[nodiscard]] auto soundEngine() -> game::SoundEngineInterface& override;
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
+    auto setMouseMode( game::MouseMode mode ) -> void override;
+    auto requestFullscreen() -> void override;
     auto requestExit() -> void override;
 
     // A null renderer permits simulation-only execution.
