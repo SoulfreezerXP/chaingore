@@ -40,6 +40,7 @@ namespace engine::tools
         case game::Key::E:
         case game::Key::R:
         case game::Key::B:
+        case game::Key::T:
         case game::Key::N:
         case game::Key::V:
         case game::Key::K:
@@ -58,6 +59,12 @@ namespace engine::tools
     {
       const auto event = input.front();
       input.pop();
+
+      if ( event.m_type == game::EventType::MouseMotion )
+      {
+        events.push( event );
+        continue;
+      }
 
       if ( event.m_key == game::Key::ReleaseAll )
       {

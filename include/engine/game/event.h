@@ -24,6 +24,7 @@ namespace engine::game
     V,
     K,
     G,
+    T,
     ReleaseAll
   };
 
@@ -33,9 +34,19 @@ namespace engine::game
     Pressed
   };
 
+  enum class EventType : std::uint8_t
+  {
+    Keyboard,
+    MouseMotion
+  };
+
   struct Event
   {
+    EventType m_type{ EventType::Keyboard };
     Key m_key{};
     KeyAction m_action{ KeyAction::Released };
+    // Relative pointer movement since the previous mouse event.
+    int m_deltaX{};
+    int m_deltaY{};
   };
 }  // namespace engine::game

@@ -29,6 +29,38 @@ namespace engine::platform
 {
   namespace
   {
+    auto pointerLocked() -> bool
+    {
+      EmscriptenPointerlockChangeEvent status{};
+      return emscripten_get_pointerlock_status( &status ) ==
+                 EMSCRIPTEN_RESULT_SUCCESS &&
+             status.isActive;
+    }
+
+    auto onClick( int, const EmscriptenMouseEvent* event, void* ) -> bool
+    {
+      if ( event->button == 0 && !pointerLocked() )
+        emscripten_request_pointerlock( "#canvas", false );
+
+      return false;
+    }
+
+    auto onMouseMove( int, const EmscriptenMouseEvent* event, void* data )
+        -> bool
+    {
+      // Dragging also works if the browser denies pointer lock.
+      if ( ( event->buttons & 1U ) == 0 && !pointerLocked() )
+        return false;
+
+      if ( event->movementX != 0 || event->movementY != 0 )
+        static_cast< tools::InputQueue* >( data )->push(
+            { .m_type = game::EventType::MouseMotion,
+              .m_deltaX = event->movementX,
+              .m_deltaY = event->movementY } );
+
+      return false;
+    }
+
     auto onKey( int eventType, const EmscriptenKeyboardEvent* event,
                 void* data ) -> bool
     {
@@ -47,6 +79,7 @@ namespace engine::platform
           std::pair{ std::string_view{ "KeyE" }, game::Key::E },
           std::pair{ std::string_view{ "KeyR" }, game::Key::R },
           std::pair{ std::string_view{ "KeyB" }, game::Key::B },
+          std::pair{ std::string_view{ "KeyT" }, game::Key::T },
           std::pair{ std::string_view{ "KeyN" }, game::Key::N },
           std::pair{ std::string_view{ "KeyV" }, game::Key::V },
           std::pair{ std::string_view{ "KeyK" }, game::Key::K },
@@ -56,6 +89,10 @@ namespace engine::platform
       {
         if ( code == event->code )
         {
+          // Let the browser release the pointer without quitting the game.
+          if ( key == game::Key::Escape && pointerLocked() )
+            return false;
+
           if ( !event->repeat )
           {
             static_cast< tools::InputQueue* >( data )->push(
@@ -145,6 +182,9 @@ namespace engine::platform
 
   auto Platform::run( Engine& engine, tools::InputQueue& inputQueue ) -> void
   {
+    emscripten_set_click_callback( "#canvas", nullptr, false, onClick );
+    emscripten_set_mousemove_callback( "#canvas", &inputQueue, false,
+                                       onMouseMove );
     emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW,
                                      &inputQueue, false, onKey );
     emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
@@ -168,6 +208,10 @@ namespace engine::platform
   auto Platform::terminate() -> void
   {
     webReleaseSounds();
+    emscripten_set_click_callback( "#canvas", nullptr, false, nullptr );
+    emscripten_set_mousemove_callback( "#canvas", nullptr, false, nullptr );
+    if ( pointerLocked() )
+      emscripten_exit_pointerlock();
     emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                   false, nullptr );
