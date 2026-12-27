@@ -87,14 +87,22 @@ vec3 skyColor(vec3 ray)
   if (height > 0.0)
   {
     float d = length(ray - sun);
-    vec2 p = ray.xz * (2.6 / (height + 0.07));
-    float cloud = 0.56 * noise(p) + 0.28 * noise(p * 2.1) +
-                  0.16 * noise(p * 4.4);
-    float veil = smoothstep(0.36, 0.75, cloud) * smoothstep(0.02, 0.21, height);
-    color = mix(color, vec3(0.20, 0.205, 0.255), 0.55 * veil);
-    color += vec3(1.0, 0.52, 0.21) * (0.50 * exp(-6.0*d) + 0.35 * exp(-33.0*d))
-             * (1.0 - 0.5 * veil) * smoothstep(0.0, 0.13, height);
-    color = mix(color, vec3(1.0, 0.95, 0.73), 1.0 - smoothstep(0.015, 0.017, d));
+    // Break up the cloud banks with the same three noise samples. Only
+    // their thin edges catch the sun. Fade into the scene mist at the horizon.
+    vec2 p = ray.xz * (3.4 / (height + 0.08));
+    float bank = noise(p);
+    float curl = noise(p * 2.65 + bank);
+    float cloud = 0.56 * bank + 0.29 * curl + 0.15 * noise(p * 7.3 + curl);
+    float sky = smoothstep(0.02, 0.19, height);
+    float veil = smoothstep(0.37, 0.68, cloud);
+    float light = exp(-3.8 * d);
+    vec3 glow = vec3(1.0, 0.49, 0.18);
+    color += sky * glow * (0.58 * light + 0.39 * exp(-32.0 * d));
+    vec3 shade = vec3(0.14, 0.16, 0.23) + glow * light * 0.34;
+    color = mix(color, shade, 0.81 * sky * veil);
+    color += glow * (1.55 * light * sky * veil * (1.0 - veil));
+    color = mix(color, vec3(1.0, 0.95, 0.73),
+                (1.0 - smoothstep(0.015, 0.017, d)) * (1.0 - 0.32 * veil));
   }
   return color;
 }
