@@ -303,6 +303,22 @@ namespace engine::game
         ( static_cast< double >( last[ 1 ] ) - static_cast< double >( first[ 1 ] ) + 1.0 ) *
         ( static_cast< double >( last[ 2 ] ) - static_cast< double >( first[ 2 ] ) + 1.0 );
 
+    // Wide views spend more time on tree lookups and duplicate entries than
+    // on range comparisons. Keep the sparse lookup for small local queries.
+    constexpr double comparisonsPerLookup = 8.0;
+    if ( count * comparisonsPerLookup > static_cast< double >( m_registrations.size() ) )
+    {
+      for ( const auto& [ entity, registration ] : m_registrations )
+      {
+        const auto& cells = registration.m_cells;
+        if ( cells && cells->m_first[ 0 ] <= last[ 0 ] && cells->m_last[ 0 ] >= first[ 0 ] &&
+             cells->m_first[ 1 ] <= last[ 1 ] && cells->m_last[ 1 ] >= first[ 1 ] &&
+             cells->m_first[ 2 ] <= last[ 2 ] && cells->m_last[ 2 ] >= first[ 2 ] )
+          candidates.insert( entity );
+      }
+      return;
+    }
+
     // For large sparse ranges, visit occupied cells in the requested X interval.
     if ( count > static_cast< double >( m_cells.size() ) )
     {
@@ -424,6 +440,17 @@ namespace engine::game
   auto LevelRegistry::ordered( const std::unordered_set< Entity* >& candidates ) const
       -> std::vector< Entity* >
   {
+    // Registration order is a dense index. Large selections can be placed
+    // directly without two hash lookups for every comparison in a sort.
+    if ( candidates.size() > m_registrations.size() / 16 )
+    {
+      std::vector< Entity* > result( m_registrations.size() );
+      for ( auto* entity : candidates )
+        result[ m_registrations.at( entity ).m_order ] = entity;
+      std::erase( result, nullptr );
+      return result;
+    }
+
     std::vector< Entity* > result( candidates.begin(), candidates.end() );
     std::ranges::sort( result, [this]( Entity* a, Entity* b ) -> bool
     {
