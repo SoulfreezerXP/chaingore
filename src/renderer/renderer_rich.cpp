@@ -415,6 +415,7 @@ in vec2 maskTexcoord;
 in vec4 vertexColor;
 uniform vec4 uColor;
 uniform float uCutoff;
+uniform float uOpacity;
 uniform float uSpecularStrength;
 uniform float uRoughness;
 uniform vec3 uAmbientLight;
@@ -484,16 +485,34 @@ float visibility(int index, vec3 n, vec3 l, bool directional)
   vec3 p = clip.xyz / clip.w * 0.5 + 0.5;
   if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
   float bias = max(0.00002, 0.0001 * (1.0 - max(dot(n, l), 0.0)));
-  vec2 texel = 1.0 / vec2(textureSize(uShadowMaps, 0).xy);
-  float sum = 0.0;
+  ivec2 size = textureSize(uShadowMaps, 0).xy;
+  vec2 pixel = p.xy * vec2(size);
+  ivec2 center = ivec2(floor(pixel));
+  vec2 f = fract(pixel);
+  // Slide a two-texel box continuously across the nine depth comparisons.
+  // Equal weights would replace a whole row at each texel boundary.
+  vec3 wx = vec3(1.0 - f.x, 1.0, f.x) * 0.5;
+  vec3 wy = vec3(1.0 - f.y, 1.0, f.y) * 0.5;
+  vec2 slope = vec2(0.0);
+  if (directional)
+  {
+    // Orthographic shadow axes are perpendicular. Project the receiver plane
+    // into depth per texel so a sloping surface does not shadow itself.
+    mat3 axes = transpose(mat3(uShadowMatrix[index]));
+    float facing = dot(n, l);
+    if (facing > 0.1)
+      slope = vec2(dot(n, axes[0]), dot(n, axes[1])) * length(axes[2])
+              / (facing * vec2(dot(axes[0], axes[0]), dot(axes[1], axes[1])) * vec2(size));
+  }
+  float shadow = 0.0;
   for (int y = -1; y <= 1; ++y)
     for (int x = -1; x <= 1; ++x)
     {
-      vec2 uv = clamp(p.xy + vec2(float(x), float(y)) * texel,
-                      vec2(0.0), vec2(1.0));
-      sum += step(p.z - bias, texture(uShadowMaps, vec3(uv, float(index))).r);
+      ivec2 tap = clamp(center + ivec2(x, y), ivec2(0), size - 1);
+      float depth = texelFetch(uShadowMaps, ivec3(tap, index), 0).r;
+      float receiver = p.z + min(dot(slope, vec2(tap) + 0.5 - pixel), 0.0);
+      shadow += wx[x + 1] * wy[y + 1] * step(receiver - bias, depth);
     }
-  float shadow = sum / 9.0;
   if (directional && uPerspective)
   {
     vec2 edge = abs(p.xy * 2.0 - 1.0);
@@ -547,6 +566,14 @@ void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
     fragment += R"glsl(
 void main()
 {
+  // All surfaces sharing an opacity use the same coverage at a given pixel.
+  // Keep the pattern fixed between frames and preserve regular depth writes.
+  if (!uScreen && uOpacity < 1.0)
+  {
+    vec2 pixel = floor(gl_FragCoord.xy);
+    float threshold = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+    if (threshold >= uOpacity) discard;
+  }
   vec4 surface = vec4(1.0);
   vec3 geometric = safeNormal(worldNormal, vec3(0.0, 1.0, 0.0));
   vec3 n = geometric;
@@ -939,7 +966,8 @@ void main()
         : m_previousPoses.size();
     const auto index = m_currentPoses.size();
     m_currentPoses.push_back( Pose{ .m_id = entity.id(), .m_position = entity.position(),
-                                   .m_orientation = orientation, .m_previousIndex = previousIndex } );
+                                   .m_orientation = orientation, .m_previousIndex = previousIndex,
+                                   .m_opacity = entity.opacity() } );
     return index;
   }
 
@@ -955,7 +983,15 @@ void main()
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
-    return old.m_position != current.m_position || old.m_orientation != current.m_orientation;
+    return old.m_position != current.m_position || old.m_orientation != current.m_orientation ||
+           old.m_opacity != current.m_opacity;
+  }
+
+  auto RendererRich::presentationOpacity( std::size_t index ) const -> float
+  {
+    const auto current = m_currentPoses[ index ].m_opacity;
+    const auto old = previousPose( index ).m_opacity;
+    return current == old ? current : glm::mix( old, current, m_alpha );
   }
 
   auto RendererRich::presentationPosition( std::size_t index ) const -> glm::vec3
@@ -1445,8 +1481,12 @@ void main()
     // Only immutable model materials are shared. Box colors change per draw.
     const engine::game::Material* previous = nullptr;
     bool opaqueDepth = false;
+    float boundOpacity = 1.0F;
     for ( std::size_t i = 0; i < m_models.size(); ++i )
     {
+      const auto opacity = presentationOpacity( m_models[ i ].m_poseIndex );
+      if ( opacity <= 0.0F )
+        continue;
       const auto* entity = m_models[ i ].m_entity;
       if ( shadowPass && !entity->castsShadow() )
         continue;
@@ -1456,7 +1496,7 @@ void main()
       {
         const auto center = presentationPosition( m_models[ i ].m_poseIndex );
         if ( glm::distance( center, *hazeOrigin ) >
-             hazeDistance + 0.5F * glm::length( entity->dimensions() ) )
+             hazeDistance + 0.5F * glm::length( entity->maxDimensions() ) )
           continue;
       }
 
@@ -1492,7 +1532,9 @@ void main()
           continue;
         const bool depthOnly = shadowPass &&
                                material->data().m_alphaMode == engine::game::AlphaMode::Opaque;
-        if ( shadowPass && !animated )
+        // Batched casters share the default coverage. Draw partial coverage
+        // separately so their shadow fades with the visible geometry.
+        if ( shadowPass && !animated && opacity == 1.0F )
         {
           shadows.push_back( { .m_mesh = &buffers,
                                .m_mask = depthOnly ? nullptr : material,
@@ -1501,6 +1543,11 @@ void main()
         }
         if ( material != previous && !( depthOnly && opaqueDepth ) )
           bindMaterial( material->data(), shadowPass );
+        if ( opacity != boundOpacity )
+        {
+          glUniform1f( uniform( "uOpacity" ), opacity );
+          boundOpacity = opacity;
+        }
         previous = material;
         opaqueDepth = depthOnly;
         drawMesh( buffers, matrix, mvp );
@@ -1509,6 +1556,8 @@ void main()
         glUniform1i( uniform( "uAnimated" ), GL_FALSE );
     }
 
+    if ( boundOpacity != 1.0F )
+      glUniform1f( uniform( "uOpacity" ), 1.0F );
     if ( !shadows.empty() )
       drawShadowBatches( shadows );
   }
@@ -1600,7 +1649,7 @@ void main()
       {
         const auto& model = m_models[ i ];
         const auto center = presentationPosition( model.m_poseIndex );
-        const auto half = glm::abs( model.m_entity->dimensions() ) * 0.5F;
+        const auto half = glm::abs( model.m_entity->maxDimensions() ) * 0.5F;
         const auto axes = glm::mat3{ matrices[ i ] };
         const auto extent = glm::abs( axes[ 0 ] ) * half.x +
                             glm::abs( axes[ 1 ] ) * half.y +
@@ -1712,6 +1761,7 @@ void main()
 
     glUseProgram( m_program );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
+    glUniform1f( uniform( "uOpacity" ), 1.0F );
     glUniform1i( uniform( "uShadowPass" ), GL_TRUE );
     glUniform1i( uniform( "uShadowMaps" ), static_cast< GLint >( shadowUnit ) );
 

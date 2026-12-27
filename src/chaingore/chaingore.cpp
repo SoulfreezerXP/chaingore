@@ -22,6 +22,7 @@
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/group_entity.h"
 #include "engine/game/level.h"
+#include "engine/game/model.h"
 #include "engine/game/sound_manager_interface.h"
 
 namespace chaingore
@@ -55,7 +56,7 @@ namespace chaingore
     // Player: position is the centre; the feet start at ground level.
     auto player =
         std::make_unique< Player >( assets.loadModel( "player" ) );
-    player->setPosition( { 150.0F, player->dimensions().y * 0.5F, 150.0F } );
+    player->setPosition( { 150.0F, player->model().naturalDimensions().y * 0.5F, 150.0F } );
     player->setWalkSpeed( jogSpeed );
     player->setWalkAcceleration( 110.0F );
     player->setMass( 80.0F );
@@ -74,7 +75,7 @@ namespace chaingore
     // camera free to orbit while the pivot moves with the player's body.
     auto pivot = std::make_unique< engine::game::GroupEntity >();
     pivot->setPosition( m_player->position() +
-                        glm::vec3{ 0.0F, 0.28F * m_player->dimensions().y, 0.0F } );
+                        glm::vec3{ 0.0F, 0.28F * m_player->model().naturalDimensions().y, 0.0F } );
     m_pivot = pivot.get();
     level.add( std::move( pivot ) );
     m_player->attachChild( *m_pivot );
@@ -87,7 +88,7 @@ namespace chaingore
     {
       auto camera = std::make_unique< engine::game::Camera >();
       camera->setProjection( projection );
-      camera->setVisible( projection == Projection::Orthographic );
+      camera->setVisible( false );
       camera->follow( *m_player, defaultOffset );
       auto* view = camera.get();
       level.add( std::move( camera ) );
@@ -97,12 +98,15 @@ namespace chaingore
     m_perspective = addCamera( Projection::Perspective );
     m_telephoto = addCamera( Projection::Telephoto );
     m_thirdPerson = addCamera( Projection::Perspective );
-    m_camera = m_orthographic;
+    m_camera = m_perspective;
+    m_camera->setVisible( true );
     m_closeOrbit = { m_player->rotation().y + pi, closePitch };
     updateCamera( *m_perspective, glm::vec2{ 0.0F } );
 
+    m_viewOffset = m_camera->position() - m_player->position();
+
     // Reuse the same landscape seed on every visit.
-    District{ level, assets, *m_player, 1742 }.build();
+    District{ level, assets, *m_player, m_viewOffset, m_fadeRoofs, 1742 }.build();
 
     // World
     m_world.add( std::move( level ) );
@@ -186,22 +190,24 @@ namespace chaingore
         m_forward = m_backward = m_left = m_right = false;
         mouseDelta = glm::vec2{ 0.0F };
         m_walkHeld = false;
-        m_runHeld = false;
-        m_attackHeld = false;
+        m_rHeld = m_leftShiftHeld = m_rightShiftHeld = false;
+        m_spaceHeld = m_mouseHeld = false;
         m_attackQueued = false;
       }
+      else if ( event.m_key == Key::H && pressed )
+        m_fadeRoofs = !m_fadeRoofs;
       else if ( event.m_key == Key::B && pressed )
-        selected = selected == m_perspective ? m_orthographic : m_perspective;
+        selected = m_perspective;
       else if ( event.m_key == Key::T && pressed )
-        selected = selected == m_telephoto ? m_orthographic : m_telephoto;
-      else if ( event.m_key == Key::G && pressed && m_player )
+        selected = m_telephoto;
+      else if ( event.m_key == Key::G && pressed && m_player && selected != m_thirdPerson )
       {
         selected = m_thirdPerson;
         m_closeOrbit = { m_player->rotation().y + pi, closePitch };
         mouseDelta = glm::vec2{ 0.0F };
         resetView = true;
       }
-      else if ( event.m_key == Key::N && pressed )
+      else if ( event.m_key == Key::N && pressed && selected != m_orthographic )
       {
         selected = m_orthographic;
         m_orbit = glm::vec2{ 0.0F };
@@ -216,16 +222,23 @@ namespace chaingore
         m_left = pressed;
       else if ( event.m_key == Key::D )
         m_right = pressed;
-      else if ( event.m_key == Key::Space )
+      else if ( event.m_key == Key::Space || event.m_key == Key::MouseLeft )
       {
-        m_attackHeld = pressed;
+        if ( event.m_key == Key::Space )
+          m_spaceHeld = pressed;
+        else
+          m_mouseHeld = pressed;
         if ( pressed )
           m_attackQueued = true;
       }
       else if ( event.m_key == Key::V )
         m_walkHeld = pressed;
       else if ( event.m_key == Key::R )
-        m_runHeld = pressed;
+        m_rHeld = pressed;
+      else if ( event.m_key == Key::ShiftLeft )
+        m_leftShiftHeld = pressed;
+      else if ( event.m_key == Key::ShiftRight )
+        m_rightShiftHeld = pressed;
       else if ( event.m_key == Key::Q && pressed && m_chainsaw &&
                 m_player && !m_player->swinging() )
         m_chainsaw->toggleExtension();
@@ -258,12 +271,21 @@ namespace chaingore
                    static_cast< float >( m_mouseHistory.size() );
 
       if ( resetView || selected != m_camera || mouseDelta != glm::vec2{ 0.0F } )
+      {
         updateCamera( *selected, mouseDelta );
+        // Cameras follow after the player moves. Use the orbit offset so
+        // walls can test the new player position in the same tick.
+        if ( m_camera == m_orthographic )
+          m_viewOffset.reset();
+        else
+          m_viewOffset = m_camera->position() - m_player->position();
+      }
 
       const glm::vec2 wasd{ static_cast< float >( m_right - m_left ),
                             static_cast< float >( m_forward - m_backward ) };
       const auto movement = glm::clamp( m_arrowMovement + wasd, -1.0F, 1.0F );
-      const auto speed = m_runHeld ? runSpeed : jogSpeed;
+      const bool running = m_leftShiftHeld || m_rightShiftHeld || m_rHeld;
+      const auto speed = running ? runSpeed : jogSpeed;
       m_player->setWalkSpeed( m_walkHeld ? walkSpeed : speed );
       if ( m_camera == m_thirdPerson )
       {
@@ -279,7 +301,7 @@ namespace chaingore
     }
 
     // Buffer a single tap through the draw. Holding repeats complete swings.
-    if ( m_player && m_chainsaw && ( m_attackQueued || m_attackHeld ) &&
+    if ( m_player && m_chainsaw && ( m_attackQueued || m_spaceHeld || m_mouseHeld ) &&
          m_player->trySwing() )
     {
       m_attackQueued = false;
@@ -308,9 +330,10 @@ namespace chaingore
   {
     // Player
     m_walkHeld = false;
-    m_runHeld = false;
-    m_attackHeld = false;
+    m_rHeld = m_leftShiftHeld = m_rightShiftHeld = false;
+    m_spaceHeld = m_mouseHeld = false;
     m_attackQueued = false;
+    m_fadeRoofs = true;
     m_chainsaw = nullptr;
     m_player = nullptr;
     m_camera = nullptr;

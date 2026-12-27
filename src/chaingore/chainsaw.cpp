@@ -27,12 +27,6 @@ namespace chaingore
     setUpdatePolicy( engine::game::UpdatePolicy::Always );
     setAnimation( "Cut" );
     setAnimationSpeed( 0.0F );
-
-    // The bar grows forward from the housing. Keep the centre fixed at both lengths.
-    constexpr float extension = 0.64F;
-    auto bounds = dimensions();
-    bounds.z += 2.0F * extension;
-    setDimensions( bounds );
   }
 
   auto Chainsaw::toggleExtension() -> void

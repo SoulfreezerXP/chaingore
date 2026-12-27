@@ -76,6 +76,20 @@ namespace engine::game
     return m_dimensions;
   }
 
+  auto Entity::maxDimensions() const -> glm::vec3
+  {
+    return m_dimensions;
+  }
+
+  auto Entity::opacity() const -> float
+  {
+    float result = m_opacity;
+    for ( auto* links = m_attachments.get(); links && links->m_parent;
+          links = links->m_parent->m_attachments.get() )
+      result *= links->m_parent->m_opacity;
+    return result;
+  }
+
   auto Entity::isVisible() const -> bool
   {
     for ( const auto* entity = this; entity != nullptr;
@@ -180,6 +194,13 @@ namespace engine::game
       m_dimensions = dimensions;
       updateLevelRegistry();
     }
+  }
+
+  auto Entity::setOpacity( float opacity ) -> void
+  {
+    if ( !( opacity >= 0.0F && opacity <= 1.0F ) )
+      throw std::invalid_argument( "Opacity must be in [0, 1]" );
+    m_opacity = opacity;
   }
 
   auto Entity::setVisible( bool visible ) -> void

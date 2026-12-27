@@ -40,10 +40,24 @@ namespace engine::game
     [[nodiscard]] auto position() const -> glm::vec3;
     // Orientation about this centre; scaling also uses this centre.
     [[nodiscard]] auto rotation() const -> glm::vec3;
-    // Full local bounding-box extent in metres, not a scale factor.
-    // Centred at position(); must enclose visible geometry, including animation
-    // states and interpolated poses. World-aligned bounds account for rotation.
-    [[nodiscard]] auto dimensions() const -> glm::vec3;
+
+    // Visual bounds use full local extents in metres, before world rotation.
+    // Both boxes stay centred on position(). On each axis, double the distance
+    // to the farther side, even when a pose reaches farther in one direction.
+    // CollisionShape defines physical contact independently of both boxes.
+
+    // Current simulation pose. Animated models compute this on first use
+    // and cache it until the pose changes. For reference placement use
+    // Model::naturalDimensions(), measured on the original mesh.
+    [[nodiscard]] virtual auto dimensions() const -> glm::vec3;
+
+    // Stable enclosure for registration and culling. May overestimate reach
+    // to include all clips, overlays, blends and interpolated render poses.
+    // Models share this bound. Animation alone never changes registration.
+    [[nodiscard]] virtual auto maxDimensions() const -> glm::vec3;
+    // Effective model opacity multiplies the local value by each parent's
+    // opacity. Visibility and collision are independent of this multiplier.
+    [[nodiscard]] auto opacity() const -> float;
     [[nodiscard]] auto isVisible() const -> bool;
 
     // Controls update relevance, not rendering visibility.
@@ -70,7 +84,10 @@ namespace engine::game
     // Blocking collisions constrain movement and velocity for level-owned collidable entities.
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::vec3 rotation ) -> void;
+    // Set the reference extents for static geometry. Does not scale a mesh.
     auto setDimensions( glm::vec3 dimensions ) -> void;
+    // Local alpha multiplier in [0, 1]. Does not modify shared materials.
+    auto setOpacity( float opacity ) -> void;
     auto setVisible( bool visible ) -> void;
 
     // Both entities must belong to the same level. Preserve the world transform.
@@ -104,6 +121,7 @@ namespace engine::game
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
+    float m_opacity{ 1.0F };
     bool m_visible{ true };
 
     // Update relevance and shadow contribution.

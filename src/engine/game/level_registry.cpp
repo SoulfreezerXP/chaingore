@@ -41,7 +41,7 @@ namespace engine::game
 
     auto geometryExtent( const Entity& entity ) -> glm::vec3
     {
-      const auto half = glm::abs( entity.dimensions() ) * 0.5F;
+      const auto half = glm::abs( entity.maxDimensions() ) * 0.5F;
       const auto rotation = rotationMatrix( entity.rotation() );
       return glm::abs( glm::vec3{ rotation[ 0 ] } ) * half.x +
              glm::abs( glm::vec3{ rotation[ 1 ] } ) * half.y +

@@ -37,11 +37,39 @@ namespace engine::platform
              status.isActive;
     }
 
-    auto onClick( int, const EmscriptenMouseEvent* event, void* ) -> bool
+    auto onMouseButton( int type, const EmscriptenMouseEvent* event,
+                        void* data ) -> bool
     {
-      if ( event->button == 0 && !pointerLocked() )
-        emscripten_request_pointerlock( "#canvas", false );
+      if ( event->button != 0 )
+        return false;
 
+      // Capture only on a fresh press. Releasing after Escape must not
+      // recapture the pointer or start an attack.
+      if ( !pointerLocked() )
+      {
+        if ( type == EMSCRIPTEN_EVENT_MOUSEDOWN )
+          emscripten_request_pointerlock( "#canvas", false );
+        return false;
+      }
+
+      static_cast< tools::InputQueue* >( data )->push(
+          { .m_type = game::EventType::MouseButton,
+            .m_key = game::Key::MouseLeft,
+            .m_action = type == EMSCRIPTEN_EVENT_MOUSEDOWN
+                            ? game::KeyAction::Pressed
+                            : game::KeyAction::Released } );
+      return false;
+    }
+
+    auto onPointerLockChange( int, const EmscriptenPointerlockChangeEvent* event,
+                              void* data ) -> bool
+    {
+      // Escape can release the pointer before the button-up event arrives.
+      if ( !event->isActive )
+        static_cast< tools::InputQueue* >( data )->push(
+            { .m_type = game::EventType::MouseButton,
+              .m_key = game::Key::MouseLeft,
+              .m_action = game::KeyAction::Released } );
       return false;
     }
 
@@ -74,6 +102,8 @@ namespace engine::platform
           std::pair{ std::string_view{ "KeyD" }, game::Key::D },
           std::pair{ std::string_view{ "KeyW" }, game::Key::W },
           std::pair{ std::string_view{ "KeyS" }, game::Key::S },
+          std::pair{ std::string_view{ "ShiftLeft" }, game::Key::ShiftLeft },
+          std::pair{ std::string_view{ "ShiftRight" }, game::Key::ShiftRight },
           std::pair{ std::string_view{ "Space" }, game::Key::Space },
           std::pair{ std::string_view{ "KeyQ" }, game::Key::Q },
           std::pair{ std::string_view{ "KeyE" }, game::Key::E },
@@ -83,6 +113,7 @@ namespace engine::platform
           std::pair{ std::string_view{ "KeyN" }, game::Key::N },
           std::pair{ std::string_view{ "KeyV" }, game::Key::V },
           std::pair{ std::string_view{ "KeyK" }, game::Key::K },
+          std::pair{ std::string_view{ "KeyH" }, game::Key::H },
           std::pair{ std::string_view{ "KeyG" }, game::Key::G } };
 
       for ( const auto& [ code, key ] : keys )
@@ -182,7 +213,11 @@ namespace engine::platform
 
   auto Platform::run( Engine& engine, tools::InputQueue& inputQueue ) -> void
   {
-    emscripten_set_click_callback( "#canvas", nullptr, false, onClick );
+    emscripten_set_mousedown_callback( "#canvas", &inputQueue, false, onMouseButton );
+    emscripten_set_mouseup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
+                                     false, onMouseButton );
+    emscripten_set_pointerlockchange_callback( EMSCRIPTEN_EVENT_TARGET_DOCUMENT,
+                                                &inputQueue, false, onPointerLockChange );
     emscripten_set_mousemove_callback( "#canvas", &inputQueue, false,
                                        onMouseMove );
     emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW,
@@ -208,7 +243,10 @@ namespace engine::platform
   auto Platform::terminate() -> void
   {
     webReleaseSounds();
-    emscripten_set_click_callback( "#canvas", nullptr, false, nullptr );
+    emscripten_set_mousedown_callback( "#canvas", nullptr, false, nullptr );
+    emscripten_set_mouseup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, nullptr );
+    emscripten_set_pointerlockchange_callback( EMSCRIPTEN_EVENT_TARGET_DOCUMENT,
+                                                nullptr, false, nullptr );
     emscripten_set_mousemove_callback( "#canvas", nullptr, false, nullptr );
     if ( pointerLocked() )
       emscripten_exit_pointerlock();

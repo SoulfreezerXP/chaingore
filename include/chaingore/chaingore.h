@@ -2,6 +2,8 @@
 
 #include <array>
 #include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <optional>
 
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
@@ -34,6 +36,9 @@ namespace chaingore
     auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )
         -> void;
 
+    // Camera relative to the player. The ISO cutaway uses no sight line.
+    std::optional< glm::vec3 > m_viewOffset;
+    bool m_fadeRoofs{ true };
     engine::game::World m_world;
 
     // The three overview lenses share one orbit around the player.
@@ -52,8 +57,11 @@ namespace chaingore
     Chainsaw* m_chainsaw{};
     engine::game::Camera* m_camera{};
     bool m_walkHeld{};
-    bool m_runHeld{};
-    bool m_attackHeld{};
+    bool m_rHeld{};
+    bool m_leftShiftHeld{};
+    bool m_rightShiftHeld{};
+    bool m_spaceHeld{};
+    bool m_mouseHeld{};
     bool m_attackQueued{};
     bool m_forward{};
     bool m_backward{};

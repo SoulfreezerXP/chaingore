@@ -10,11 +10,14 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/euler_angles.hpp>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -24,6 +27,7 @@
 
 #include "engine/game/animation.h"
 #include "engine/game/bone.h"
+#include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/render_submission_interface.h"
 
@@ -132,10 +136,56 @@ namespace engine::game
 
       applyTracks( animation, clip.m_time, pose, 1.0F );
     }
+
+    // Match the renderer's skinning at the simulation pose, before entity
+    // rotation.
+    auto poseDimensions( const Model& model, std::span< const BonePose > pose )
+        -> glm::vec3
+    {
+      const auto& bones = model.data().m_bones;
+      std::vector< glm::mat4 > matrices( bones.size() );
+      for ( const auto i : model.boneOrder() )
+      {
+        const auto& local = pose[ i ];
+        auto matrix =
+            glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
+        matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
+        if ( bones[ i ].m_parent >= 0 )
+          matrix =
+              matrices[ static_cast< std::size_t >( bones[ i ].m_parent ) ] *
+              matrix;
+        matrices[ i ] = matrix;
+      }
+      for ( std::size_t i = 0; i < bones.size(); ++i )
+        matrices[ i ] *= glm::make_mat4( bones[ i ].m_inverseBind.data() );
+
+      const auto center = model.localCenter();
+      glm::vec3 half{ 0.0F };
+      for ( const auto& part : model.data().m_parts )
+        for ( const auto& vertex : part.mesh()->m_vertices )
+        {
+          const glm::vec4 point{ vertex.m_position, 1.0F };
+          glm::vec4 skinned{ 0.0F };
+          for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
+            if ( vertex.m_weights[ i ] > 0.0F )
+              skinned += vertex.m_weights[ i ] *
+                         ( matrices[ vertex.m_joints[ i ] ] * point );
+          if ( skinned.w == 0.0F )
+            skinned = part.boneIndex() < 0
+                          ? point
+                          : matrices[ static_cast< std::size_t >(
+                                part.boneIndex() ) ] *
+                                point;
+          half = glm::max(
+              half, glm::abs( glm::vec3{ skinned } / skinned.w - center ) );
+        }
+      return 2.0F * half;
+    }
   }  // namespace
 
   struct ModelEntity::Playback
   {
+    std::optional< glm::vec3 > m_dimensions;
     Clip m_current;
     Clip m_outgoing;
     const Animation* m_overlay{};
@@ -156,9 +206,25 @@ namespace engine::game
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
 
-    // Keep the entity's centre and extents stable while its skeleton moves.
     setDimensions( m_model->naturalDimensions() );
     setCastsShadow( true );
+  }
+
+  auto ModelEntity::dimensions() const -> glm::vec3
+  {
+    const auto pose = bonePose();
+    if ( pose.empty() )
+      return Entity::dimensions();
+
+    auto& cached = m_playback->m_dimensions;
+    if ( !cached )
+      cached = poseDimensions( model(), pose );
+    return *cached;
+  }
+
+  auto ModelEntity::maxDimensions() const -> glm::vec3
+  {
+    return glm::max( Entity::maxDimensions(), m_model->m_maxDimensions );
   }
 
   auto ModelEntity::model() const -> const Model&
@@ -201,6 +267,7 @@ namespace engine::game
       m_playback = std::make_unique< Playback >();
 
     auto& p = *m_playback;
+    p.m_dimensions.reset();
     // Two changes before the first tick still share the same outgoing clip.
     // Once blending has begun, interrupt from the actual mixed pose.
     if ( p.m_elapsed >= p.m_blendSeconds )
@@ -242,6 +309,7 @@ namespace engine::game
       throw std::invalid_argument( "Expected a non-empty overlay clip" );
 
     auto& p = *m_playback;
+    p.m_dimensions.reset();
     if ( !synchronizedLoop.empty() )
     {
       const auto duration = p.m_current.m_animation->m_duration;
@@ -313,6 +381,7 @@ namespace engine::game
     const auto dt = static_cast< float >( deltaTime );
     const auto& bones = model().data().m_bones;
     auto& p = *m_playback;
+    p.m_dimensions.reset();
     advance( p.m_current, dt, bones, p.m_pose );
     if ( p.m_elapsed < p.m_blendSeconds )
     {

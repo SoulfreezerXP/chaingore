@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cmath>
+#include <glm/ext/vector_float3.hpp>
+#include <optional>
 #include <random>
 
 #include "chaingore/player.h"
@@ -17,8 +19,10 @@ namespace chaingore
   public:
     District( engine::game::Level& level,
               engine::game::AssetManagerInterface& assets, const Player& player,
+              const std::optional< glm::vec3 >& viewOffset, const bool& fadeRoofs,
               std::mt19937::result_type seed )
-        : m_scene{ level, assets }, m_player{ player }, m_random{ seed }
+        : m_scene{ level, assets }, m_player{ player }, m_viewOffset{ viewOffset },
+          m_fadeRoofs{ fadeRoofs }, m_random{ seed }
     {
     }
 
@@ -36,6 +40,8 @@ namespace chaingore
   private:
     Scenery m_scene;
     const Player& m_player;
+    const std::optional< glm::vec3 >& m_viewOffset;
+    const bool& m_fadeRoofs;
     std::mt19937 m_random;
 
     auto between( float low, float high ) -> float
@@ -150,11 +156,11 @@ namespace chaingore
     auto farmyard() -> void
     {
       House{ m_scene,
-             m_player,
+             m_player, m_viewOffset, m_fadeRoofs,
              House::Kind::Farm,
              { 141.8F, 0, 151 },
              quarterTurn };
-      House{ m_scene, m_player, House::Kind::Barn, { 153.8F, 0, 140.8F }, 0 };
+      House{ m_scene, m_player, m_viewOffset, m_fadeRoofs, House::Kind::Barn, { 153.8F, 0, 140.8F }, 0 };
       m_scene.fire( { 147.36F, 0, 154.47F } );
       m_scene.prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, "iron",
                     { 1.4F, 4, 1.4F } );
@@ -195,10 +201,10 @@ namespace chaingore
             continue;
           const bool garage = x == 150 || ( x == 230 && z == 150 );
           const glm::vec3 c{ x, 0, z };
-          House{ m_scene, m_player,
+          House{ m_scene, m_player, m_viewOffset, m_fadeRoofs,
                  garage ? House::Kind::Station : House::Kind::Cabin,
                  c + glm::vec3{ garage ? -8.45F : -7.35F, 0, 1 }, quarterTurn };
-          House{ m_scene, m_player,
+          House{ m_scene, m_player, m_viewOffset, m_fadeRoofs,
                  x < z ? House::Kind::Barn : House::Kind::Farm,
                  c + glm::vec3{ 3.73F, 0, -9 }, 0 };
           if ( garage )

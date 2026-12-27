@@ -15,6 +15,7 @@
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
+#include "engine/game/model.h"
 #include "engine/game/light.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
@@ -146,7 +147,7 @@ namespace chaingore
             std::move( model ) );
         // Trunks and other short shapes start at the foot of a prop.
         const float y =
-            alignBase ? ( collider.y - body->dimensions().y ) * .5F : 0.0F;
+            alignBase ? ( collider.y - body->model().naturalDimensions().y ) * .5F : 0.0F;
         body->setCollisionShapes( { engine::game::CollisionShape{
             .m_position = { 0, y, 0 },
             .m_dimensions = collider,
@@ -159,7 +160,7 @@ namespace chaingore
       if ( !surface.empty() )
         item->setMaterialOverride( m_assets.loadMaterial( surface ) );
       if ( alignBase )
-        center.y += item->dimensions().y * .5F;
+        center.y += item->model().naturalDimensions().y * .5F;
       item->setPosition( center );
       item->setRotation( rotation );
       item->setUpdatePolicy( engine::game::UpdatePolicy::Never );

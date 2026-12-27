@@ -25,7 +25,11 @@ namespace engine::game
     K,
     G,
     T,
-    ReleaseAll
+    ReleaseAll,
+    H,
+    ShiftLeft,
+    ShiftRight,
+    MouseLeft
   };
 
   enum class KeyAction : std::uint8_t
@@ -37,7 +41,8 @@ namespace engine::game
   enum class EventType : std::uint8_t
   {
     Keyboard,
-    MouseMotion
+    MouseMotion,
+    MouseButton
   };
 
   struct Event

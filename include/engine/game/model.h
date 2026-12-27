@@ -48,6 +48,8 @@ namespace engine::game
 
     [[nodiscard]] auto id() const -> const std::string&;
     [[nodiscard]] auto data() const -> const Data&;
+    // Full extents of the original mesh about localCenter(), before animation.
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
     [[nodiscard]] auto boneOrder() const -> const std::vector< std::uint32_t >&;
 
@@ -60,7 +62,6 @@ namespace engine::game
     friend class tools::AssetManager;
     friend class ModelEntity;
 
-    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
     Model( std::string id, Data data );
 
     std::string m_id;
@@ -69,5 +70,6 @@ namespace engine::game
     // Reference bounds in original local vertex coordinates.
     glm::vec3 m_localCenter{ 0.0F };
     glm::vec3 m_naturalDimensions{ 0.0F };
+    glm::vec3 m_maxDimensions{ 0.0F };
   };
 }  // namespace engine::game

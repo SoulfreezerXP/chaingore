@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -20,6 +21,8 @@ namespace engine::game
     explicit ModelEntity( std::shared_ptr< const Model > model );
     ~ModelEntity() override;
 
+    [[nodiscard]] auto dimensions() const -> glm::vec3 override;
+    [[nodiscard]] auto maxDimensions() const -> glm::vec3 override;
     [[nodiscard]] auto model() const -> const Model&;
     [[nodiscard]] auto materialOverride() const -> const Material*;
 

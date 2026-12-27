@@ -6,12 +6,17 @@
 #include <functional>
 #include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
+#include <glm/geometric.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <memory>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "engine/game/animation.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
@@ -44,6 +49,132 @@ namespace engine::game
       }
 
       return { minimum, maximum };
+    }
+
+    struct JointReach
+    {
+      glm::vec3 m_translation{ 0.0F };
+      float m_scale{};
+      float m_radius{ -1.0F };
+    };
+
+    // Bound a translation or scale channel over the entire clip. Hermite
+    // segments stay inside the convex hull of their four Bezier controls.
+    auto channelExtent( const AnimationTrack& track, glm::vec3 origin )
+        -> glm::vec3
+    {
+      glm::vec3 extent{ 0.0F };
+      const auto value = [ &track ]( std::size_t i ) -> glm::vec3
+      {
+        return glm::make_vec3( track.m_values.at( i ).data() );
+      };
+      const bool cubic =
+          track.m_interpolation == AnimationInterpolation::CubicSpline;
+      for ( std::size_t i = 0; i < track.m_times.size(); ++i )
+      {
+        const auto point = value( cubic ? 3 * i + 1 : i ) - origin;
+        extent = glm::max( extent, glm::abs( point ) );
+        if ( cubic && i > 0 )
+        {
+          const float dt =
+              ( track.m_times[ i ] - track.m_times[ i - 1 ] ) / 3.0F;
+          const auto outgoing =
+              value( 3 * i - 2 ) - origin + dt * value( 3 * i - 1 );
+          const auto incoming = point - dt * value( 3 * i );
+          extent = glm::max(
+              extent, glm::max( glm::abs( outgoing ), glm::abs( incoming ) ) );
+        }
+      }
+      return extent;
+    }
+
+    auto largestAxis( glm::vec3 v ) -> float
+    {
+      return std::max( { v.x, v.y, v.z } );
+    }
+
+    auto animationDimensions( const Model& model ) -> glm::vec3
+    {
+      const auto& data = model.data();
+      auto dimensions = model.naturalDimensions();
+      if ( data.m_animations.empty() )
+        return dimensions;
+
+      // Root translations are relative to the fixed model centre. Child
+      // translations are relative to their parent joint. Blends and overlays
+      // interpolate channels within these component-wise limits.
+      const auto origin = [ & ]( std::size_t i ) -> glm::vec3
+      {
+        return data.m_bones.at( i ).m_parent < 0 ? model.localCenter()
+                                                 : glm::vec3{ 0.0F };
+      };
+      std::vector< JointReach > joints( data.m_bones.size() );
+      for ( const auto i : model.boneOrder() )
+      {
+        const auto& bone = data.m_bones[ i ];
+        joints[ i ].m_translation = glm::abs(
+            glm::make_vec3( bone.m_translation.data() ) - origin( i ) );
+        joints[ i ].m_scale =
+            largestAxis( glm::abs( glm::make_vec3( bone.m_scale.data() ) ) );
+      }
+      for ( const auto& clip : data.m_animations )
+        for ( const auto& track : clip.m_tracks )
+        {
+          auto& joint = joints.at( track.m_bone );
+          if ( track.m_path == AnimationPath::Translation )
+            joint.m_translation =
+                glm::max( joint.m_translation,
+                          channelExtent( track, origin( track.m_bone ) ) );
+          else if ( track.m_path == AnimationPath::Scale )
+            joint.m_scale = std::max(
+                joint.m_scale,
+                largestAxis( channelExtent( track, glm::vec3{ 0.0F } ) ) );
+        }
+
+      // Each positive skin influence must fit independently. Their weighted
+      // average then fits too. Unweighted vertices use the shader's part bone.
+      const auto include = [ & ]( std::size_t i, const Vertex& vertex ) -> void
+      {
+        const auto inverse =
+            glm::make_mat4( data.m_bones.at( i ).m_inverseBind.data() );
+        const glm::vec3 local{ inverse * glm::vec4{ vertex.m_position, 1.0F } };
+        joints[ i ].m_radius =
+            std::max( joints[ i ].m_radius, glm::length( local ) );
+      };
+      for ( const auto& part : data.m_parts )
+        for ( const auto& vertex : part.mesh()->m_vertices )
+        {
+          bool weighted = false;
+          for ( std::size_t j = 0; j < vertex.m_weights.size(); ++j )
+            if ( vertex.m_weights[ j ] > 0.0F )
+            {
+              include( vertex.m_joints[ j ], vertex );
+              weighted = true;
+            }
+          if ( !weighted && part.boneIndex() >= 0 )
+            include( static_cast< std::size_t >( part.boneIndex() ), vertex );
+        }
+
+      // Propagate spheres from leaves to roots. Rotation preserves radius,
+      // including rotations between keys, blended clips and rendered frames.
+      for ( const auto i : std::views::reverse( model.boneOrder() ) )
+      {
+        const auto& joint = joints[ i ];
+        if ( joint.m_radius < 0.0F )
+          continue;
+        const float radius = joint.m_radius * joint.m_scale;
+        const auto parent = data.m_bones[ i ].m_parent;
+        if ( parent < 0 )
+          dimensions =
+              glm::max( dimensions, 2.0F * ( joint.m_translation + radius ) );
+        else
+        {
+          auto& reach = joints[ static_cast< std::size_t >( parent ) ].m_radius;
+          reach =
+              std::max( reach, glm::length( joint.m_translation ) + radius );
+        }
+      }
+      return dimensions;
     }
   }  // namespace
 
@@ -108,6 +239,7 @@ namespace engine::game
     const auto [minimum, maximum] = localBounds( m_data );
     m_localCenter = ( minimum + maximum ) * 0.5F;
     m_naturalDimensions = maximum - minimum;
+    m_maxDimensions = animationDimensions( *this );
   }
 
   auto Model::data() const -> const Data&

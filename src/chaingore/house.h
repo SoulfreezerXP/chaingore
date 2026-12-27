@@ -5,6 +5,7 @@
 #include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -31,8 +32,8 @@ namespace chaingore
       Station
     };
 
-    House( Scenery& scene, const Player& player, Kind kind, glm::vec3 center,
-           float yaw )
+    House( Scenery& scene, const Player& player, const std::optional< glm::vec3 >& viewOffset,
+           const bool& fadeRoofs, Kind kind, glm::vec3 center, float yaw )
         : m_scene{ scene },
           m_center{ center },
           m_yaw{ yaw },
@@ -64,14 +65,12 @@ namespace chaingore
         m_inside = "washroom";
       }
 
-      auto shell = std::make_unique< engine::game::GroupEntity >();
-      shell->setPosition( center );
-      shell->setUpdatePolicy( engine::game::UpdatePolicy::Never );
-      m_shell = shell.get();
-      scene.level().add( std::move( shell ) );
-      walls( player );
+      m_shell = &createGroup();
+      m_roof = &createGroup();
+      m_front = &createGroup();
+      m_shell->attachChild( *m_front );
+      walls( player, viewOffset, fadeRoofs );
       roof();
-      entrance();
       furnish();
     }
 
@@ -85,27 +84,40 @@ namespace chaingore
         m_entry{ 1.8F };
     std::string_view m_outside{ "farmhouse" }, m_inside{ "wallpaper" };
     engine::game::GroupEntity* m_shell{};
+    engine::game::GroupEntity* m_roof{};
+    engine::game::GroupEntity* m_front{};
+
+    auto createGroup() -> engine::game::GroupEntity&
+    {
+      auto node = std::make_unique< engine::game::GroupEntity >();
+      node->setPosition( m_center );
+      node->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+      auto& result = *node;
+      m_scene.level().add( std::move( node ) );
+      return result;
+    }
 
     [[nodiscard]] auto world( glm::vec3 p ) const -> glm::vec3
     {
       return m_center + ( m_yaw == 0.0F ? p : glm::vec3{ p.z, p.y, -p.x } );
     }
 
-    auto cover( std::string_view surface, glm::vec3 size, glm::vec3 p,
+    auto cover( engine::game::Entity& group, std::string_view surface, glm::vec3 size, glm::vec3 p,
                 float pitch = 0.0F ) -> void
     {
-      m_shell->attachChild(
+      group.attachChild(
           m_scene.box( surface, size, world( p ), { pitch, m_yaw, 0 } ) );
     }
 
-    auto detail( std::string_view id, glm::vec3 p, std::string_view material,
+    auto detail( engine::game::Entity& group, std::string_view id, glm::vec3 p, std::string_view material,
                  float turn = 0.0F ) -> void
     {
       auto& item = m_scene.prop( id, world( p ), m_yaw + turn, material );
-      m_shell->attachChild( item );
+      group.attachChild( item );
     }
 
-    auto walls( const Player& player ) -> void
+    auto walls( const Player& player, const std::optional< glm::vec3 >& viewOffset,
+                const bool& fadeRoofs ) -> void
     {
       using engine::game::CollisionShape;
       const float x = m_width * .5F, z = m_depth * .5F, h = m_height * .5F;
@@ -114,7 +126,7 @@ namespace chaingore
       auto floor = std::make_unique< HouseFloor >(
           m_scene.boxModel( paved ? "pavers" : "floorboards",
                             { m_width, .02F, m_depth }, 2.1F ),
-          *m_shell, player );
+          *m_shell, *m_roof, player, viewOffset, fadeRoofs );
       floor->setPosition( m_center );
       floor->setRotation( { 0, m_yaw, 0 } );
       floor->setUpdatePolicy( engine::game::UpdatePolicy::Never );
@@ -132,9 +144,10 @@ namespace chaingore
       shapes.push_back( { .m_position = { 0, h, z + porch * .5F },
                           .m_dimensions = { m_entry + .4F, m_height, porch },
                           .m_blocking = false } );
-      // Two meshes, one physical wall. Only the near walls disappear on entry.
-      const auto wall = [ & ]( glm::vec3 p, glm::vec3 normal, float width,
-                               bool nearWall ) -> void
+      // Use the same dimensions for the wall mesh pair and the sight test.
+      // Blocking shapes remain on the floor, independent of visibility.
+      const auto wall = [ & ]( engine::game::Entity& group, glm::vec3 p,
+                               glm::vec3 normal, float width ) -> void
       {
         const glm::vec3 span = normal.x == 0.0F
                                    ? glm::vec3{ width, m_height, 0 }
@@ -148,44 +161,46 @@ namespace chaingore
         auto& lining =
             m_scene.box( m_inside, span + axis * .08F,
                          world( p - normal * .08F ), { 0, m_yaw, 0 }, 2.24F );
-        if ( nearWall )
-        {
-          m_shell->attachChild( outside );
-          m_shell->attachChild( lining );
-        }
+        group.attachChild( outside );
+        group.attachChild( lining );
+        floor->addWallSection( group, p, span + axis * .24F );
       };
-      wall( { 0, h, -z }, { 0, 0, -1 }, m_width + .24F, false );
+      auto& back = createGroup();
+      wall( back, { 0, h, -z }, { 0, 0, -1 }, m_width + .24F );
+      cover( back, "beam", { m_width - .25F, .23F, .08F }, { 0, .12F, -z + .15F } );
       for ( const float s : { -1.0F, 1.0F } )
       {
-        wall( { s * x, h, 0 }, { s, 0, 0 }, m_depth - .24F, s == m_side );
-        wall( { s * ( x - wing * .5F ), h, z }, { 0, 0, 1 }, wing, true );
-        for ( const float end : { -z, z } )
-          cover( "beam", { .21F, m_height + .12F, .21F }, { s * x, h, end } );
-        auto& skirting = m_scene.box( "beam", { .09F, .24F, m_depth - .23F },
-                                      world( { s * ( x - .15F ), .12F, 0 } ),
-                                      { 0, m_yaw, 0 } );
+        auto& side = createGroup();
         if ( s == m_side )
-          m_shell->attachChild( skirting );
-        cover( "masonry", { wing, .39F, .28F },
+          m_shell->attachChild( side );
+        wall( side, { s * x, h, 0 }, { s, 0, 0 }, m_depth - .24F );
+        wall( *m_front, { s * ( x - wing * .5F ), h, z }, { 0, 0, 1 }, wing );
+        cover( *m_front, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, z } );
+        cover( side, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, -z } );
+        cover( side, "beam", { .09F, .24F, m_depth - .23F },
+               { s * ( x - .15F ), .12F, 0 } );
+        cover( *m_front, "masonry", { wing, .39F, .28F },
                { s * ( x - wing * .5F ), .19F, z } );
-        cover( "masonry", { .29F, .39F, m_depth - .2F }, { s * x, .19F, 0 } );
+        cover( side, "masonry", { .29F, .39F, m_depth - .2F }, { s * x, .19F, 0 } );
+        detail( back, "sash", { s * x * .59F, .82F, -z + .141F }, "candle-window" );
+        if ( s == m_side )
+        {
+          for ( const float end : { -1.0F, 1.0F } )
+            detail( side, "sash", { s * ( x + .138F ), .81F, end * z * .45F },
+                    end < 0 ? "shutter" : "candle-window", s * quarterTurn );
+          detail( side, "vine", { s * ( x + .161F ), m_height - 1.44F, -z * .62F },
+                  "ivy", s * quarterTurn );
+        }
       }
       const float lintel = m_kind == Kind::Barn ? 2.85F : 2.31F;
-      cover( m_outside, { m_entry, m_height - lintel, .24F },
-             { 0, ( m_height + lintel ) * .5F, z } );
+      const glm::vec3 size{ m_entry, m_height - lintel, .24F };
+      const glm::vec3 center{ 0, ( m_height + lintel ) * .5F, z };
+      cover( *m_front, m_outside, size, center );
+      floor->addWallSection( *m_front, center, size );
+      shapes.push_back( { .m_position = center, .m_dimensions = size } );
+      entrance( shapes );
       floor->setCollisionShapes( std::move( shapes ) );
       m_scene.level().add( std::move( floor ) );
-      for ( const float s : { -1.0F, 1.0F } )
-      {
-        detail( "sash", { m_side * ( x + .138F ), .81F, s * z * .45F },
-                s < 0 ? "shutter" : "candle-window", m_side * quarterTurn );
-        m_scene.prop( "sash", world( { s * x * .59F, .82F, -z + .141F } ),
-                      m_yaw, "candle-window" );
-      }
-      m_scene.box( "beam", { m_width - .25F, .23F, .08F },
-                   world( { 0, .12F, -z + .15F } ), { 0, m_yaw, 0 } );
-      detail( "vine", { m_side * ( x + .161F ), m_height - 1.44F, -z * .62F },
-              "ivy", m_side * quarterTurn );
     }
 
     auto roof() -> void
@@ -193,11 +208,11 @@ namespace chaingore
       const float x = m_width * .5F, z = m_depth * .5F;
       if ( m_kind == Kind::Station )
       {
-        cover( "pavers", { m_width + .65F, .22F, m_depth + .64F },
+        cover( *m_roof, "pavers", { m_width + .65F, .22F, m_depth + .64F },
                { 0, m_height, 0 } );
-        cover( "tin", { m_width + .44F, .25F, .23F },
+        cover( *m_roof, "tin", { m_width + .44F, .25F, .23F },
                { 0, m_height + .14F, z + .21F } );
-        detail( "placard", { 0, m_height - .9F, z + .27F }, "gas-sign" );
+        detail( *m_front, "placard", { 0, m_height - .9F, z + .27F }, "gas-sign" );
         return;
       }
 
@@ -212,30 +227,31 @@ namespace chaingore
         const glm::vec3 p{ 0,
                            m_height + m_rise - length * .5F * std::sin( pitch ),
                            s * length * .5F * std::cos( pitch ) };
-        cover( roof, { m_width + .9F, .16F, length }, p, s * pitch );
-        detail( gable, { s * ( x + .035F ), m_height - .06F, 0 },
-                m_kind == Kind::Barn ? "redwood" : "rail", s * quarterTurn );
-        cover( "beam", { m_width + .9F, .18F, .16F },
+        cover( *m_roof, roof, { m_width + .9F, .16F, length }, p, s * pitch );
+        m_roof->attachChild( m_scene.prop(
+            gable, world( { s * ( x + .035F ), m_height - .06F, 0 } ),
+            m_yaw + s * quarterTurn, m_kind == Kind::Barn ? "redwood" : "rail" ) );
+        cover( *m_roof, "beam", { m_width + .9F, .18F, .16F },
                { 0, m_height - .18F, s * ( z + .37F ) } );
         for ( const float side : { -1.0F, 1.0F } )
-          cover( "beam", { .12F, .22F, length + .04F },
+          cover( *m_roof, "beam", { .12F, .22F, length + .04F },
                  p + glm::vec3{ side * ( x + .43F ), 0, 0 }, s * pitch );
       }
-      cover( "iron", { m_width + 1, .16F, .27F },
+      cover( *m_roof, "iron", { m_width + 1, .16F, .27F },
              { 0, m_height + m_rise + .045F, 0 } );
       if ( m_kind != Kind::Barn )
       {
         const glm::vec3 chimney{ m_side * ( x - 1.28F ),
                                  m_height + m_rise - .09F, .89F };
-        cover( "masonry", { .66F, 2.4F, .69F }, chimney );
-        cover( "brick", { .84F, .19F, .87F },
+        cover( *m_roof, "masonry", { .66F, 2.4F, .69F }, chimney );
+        cover( *m_roof, "brick", { .84F, .19F, .87F },
                chimney + glm::vec3{ 0, 1.17F, 0 } );
-        cover( "iron", { .47F, .08F, .48F },
+        cover( *m_roof, "iron", { .47F, .08F, .48F },
                chimney + glm::vec3{ 0, 1.29F, 0 } );
       }
     }
 
-    auto entrance() -> void
+    auto entrance( std::vector< engine::game::CollisionShape >& shapes ) -> void
     {
       using engine::game::LightType;
       const float x = m_width * .5F, z = m_depth * .5F;
@@ -243,14 +259,24 @@ namespace chaingore
       if ( barn )
       {
         for ( const float s : { -1.0F, 1.0F } )
-          detail( "barn-door", { s * 2.59F, .02F, z + .29F }, "redwood" );
-        detail( "rag", { 0, 2.72F, z + .53F }, "pennant" );
+        {
+          const glm::vec3 base{ s * 2.59F, .02F, z + .29F };
+          detail( *m_front, "barn-door", base, "redwood" );
+          shapes.push_back( { .m_position = base + glm::vec3{ 0, 1.39F, 0 },
+                              .m_dimensions = { 1.794F, 2.78F, .212F } } );
+        }
+        detail( *m_front, "rag", { 0, 2.72F, z + .53F }, "pennant" );
       }
       else
       {
-        detail( "door-frame", { 0, 0, z + .045F }, "beam" );
+        const glm::vec3 frame{ 0, 0, z + .045F };
+        detail( *m_front, "door-frame", frame, "beam" );
+        // The feet of the jambs project beyond the wall on both sides.
         for ( const float s : { -1.0F, 1.0F } )
-          detail( "sash", { s * x * .64F, .78F, z + .147F },
+          shapes.push_back( { .m_position = frame + glm::vec3{ s * .96F, 1.17F, 0 },
+                              .m_dimensions = { .217F, 2.34F, .38F } } );
+        for ( const float s : { -1.0F, 1.0F } )
+          detail( *m_front, "sash", { s * x * .64F, .78F, z + .147F },
                   s < 0 ? "candle-window" : "shutter" );
       }
 
@@ -260,30 +286,38 @@ namespace chaingore
             .box( "floorboards", { 7.04F, .052F, 1.83F },
                   world( { 0, .015F, z + .9F } ), { 0, m_yaw, 0 } )
             .setCastsShadow( false );
-        cover( "shingles", { 7.24F, .12F, 2.1F }, { 0, 2.55F, z + .91F },
+        cover( *m_roof, "shingles", { 7.24F, .12F, 2.1F }, { 0, 2.55F, z + .91F },
                .184F );
-        detail( "veranda", { 0, .025F, z + .88F }, "beam" );
-        detail( "vine", { -2.88F, .94F, z + 1.97F }, "ivy" );
+        const glm::vec3 veranda{ 0, .025F, z + .88F };
+        detail( *m_front, "veranda", veranda, "beam" );
+        // One continuous player barrier per railing, including both post
+        // bases. Keep the centre opening and the ends of the deck walkable.
+        for ( const float s : { -1.0F, 1.0F } )
+          shapes.push_back( { .m_position = veranda + glm::vec3{ s * 2.11F, .455F, .68F },
+                              .m_dimensions = { 2.44F, .91F, .18F } } );
+        detail( *m_front, "vine", { -2.88F, .94F, z + 1.97F }, "ivy" );
         for ( const float s : { -1.0F, 1.0F } )
           m_scene.prop( "packing-case", world( { s * 2.64F, .035F, z + .74F } ),
                         m_yaw + .11F * s, "rail", { .84F, .72F, .84F } );
       }
       if ( station )
       {
-        cover( "tin", { m_width + .6F, .2F, 3.8F }, { 0, 2.72F, z + 1.76F },
+        cover( *m_roof, "tin", { m_width + .6F, .2F, 3.8F }, { 0, 2.72F, z + 1.76F },
                .055F );
         for ( const float s : { -1.0F, 1.0F } )
         {
-          cover( "iron", { .15F, 2.65F, .15F },
-                 { s * ( x - .22F ), 1.31F, z + 3.33F } );
+          const glm::vec3 post{ s * ( x - .22F ), 1.31F, z + 3.33F };
+          const glm::vec3 size{ .15F, 2.65F, .15F };
+          cover( *m_front, "iron", size, post );
+          shapes.push_back( { .m_position = post, .m_dimensions = size } );
           m_scene.prop( "fuel-pump-scripted",
                         world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw, {},
                         { .74F, 1.62F, .74F } );
         }
       }
 
-      detail( "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy" );
-      detail( "lamp", { m_entry * .5F + .26F, 1.46F, z + .34F }, "lantern" );
+      detail( *m_front, "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy" );
+      detail( *m_front, "lamp", { m_entry * .5F + .26F, 1.46F, z + .34F }, "lantern" );
       m_scene.light( LightType::Point, { 1, .46F, .155F }, 1.42F,
                      world( { m_entry * .5F + .23F, 1.72F, z + .75F } ),
                      4.14F );

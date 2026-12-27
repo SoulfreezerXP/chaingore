@@ -74,6 +74,7 @@ namespace renderer
       glm::vec3 m_position;
       glm::quat m_orientation;
       std::size_t m_previousIndex;
+      float m_opacity{ 1.0F };
       std::size_t m_boneOffset{};
       std::size_t m_boneCount{};
     };
@@ -89,6 +90,7 @@ namespace renderer
     auto recordPose( const engine::game::Entity& entity ) -> std::size_t;
     auto recordPose( const engine::game::Entity& entity, glm::quat orientation ) -> std::size_t;
     [[nodiscard]] auto previousPose( std::size_t index ) const -> const Pose&;
+    [[nodiscard]] auto presentationOpacity( std::size_t index ) const -> float;
     [[nodiscard]] auto presentationPosition( std::size_t index ) const -> glm::vec3;
     [[nodiscard]] auto presentationOrientation( std::size_t index ) const -> glm::quat;
     [[nodiscard]] auto entityTransform( std::size_t index ) const -> glm::mat4;
