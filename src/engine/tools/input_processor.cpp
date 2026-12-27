@@ -57,16 +57,16 @@ namespace engine::tools
     }
   }  // namespace
 
-  auto InputProcessor::process( InputQueue& input, EventQueue& events ) -> void
+  auto InputProcessor::process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void
   {
-    while ( !input.empty() )
+    while ( !inputQueue.empty() )
     {
-      const auto event = input.front();
-      input.pop();
+      const auto event = inputQueue.front();
+      inputQueue.pop();
 
       if ( event.m_type == game::EventType::MouseMotion )
       {
-        events.push( event );
+        eventQueue.push( event );
         continue;
       }
 
@@ -74,7 +74,7 @@ namespace engine::tools
       {
         m_realKeyStates.clear();
         m_virtualKeyStates.clear();
-        events.push( event );
+        eventQueue.push( event );
 
         continue;
       }
@@ -83,7 +83,7 @@ namespace engine::tools
 
       if ( !other )
       {
-        events.push( event );
+        eventQueue.push( event );
 
         continue;
       }
@@ -96,17 +96,17 @@ namespace engine::tools
       if ( event.m_action == game::KeyAction::Pressed &&
            hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_action = game::KeyAction::Released } );
+        eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Released } );
         m_virtualKeyStates[ *other ] = game::KeyAction::Released;
       }
 
-      events.push( event );
+      eventQueue.push( event );
       m_virtualKeyStates[ event.m_key ] = event.m_action;
 
       if ( event.m_action == game::KeyAction::Released &&
            hasKeyState( m_realKeyStates, *other, game::KeyAction::Pressed ) )
       {
-        events.push( { .m_key = *other, .m_action = game::KeyAction::Pressed } );
+        eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Pressed } );
         m_virtualKeyStates[ *other ] = game::KeyAction::Pressed;
       }
     }

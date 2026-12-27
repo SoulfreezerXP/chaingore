@@ -30,7 +30,7 @@ namespace engine::game
   class CollisionHandler
   {
   public:
-    CollisionHandler( const LevelRegistry& registry, TriggerQueue& triggerQueue );
+    CollisionHandler( const LevelRegistry& levelRegistry, TriggerQueue& triggerQueue );
 
     // Centred world-axis half extent enclosing all collision shapes.
     [[nodiscard]] static auto collisionExtent( const Entity& entity,

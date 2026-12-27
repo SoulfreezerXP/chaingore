@@ -33,9 +33,10 @@ namespace chaingore
       Station
     };
 
-    House( Scenery& scene, const Player& player, const std::optional< glm::vec3 >& viewOffset,
-           const bool& fadeRoofs, Kind kind, glm::vec3 center, float yaw )
-        : m_scene{ scene },
+    House( Scenery& scenery, const Player& player,
+           const std::optional< glm::vec3 >& viewOffset, const bool& fadeRoofs,
+           Kind kind, glm::vec3 center, float yaw )
+        : m_scenery{ scenery },
           m_center{ center },
           m_yaw{ yaw },
           m_kind{ kind },
@@ -76,7 +77,7 @@ namespace chaingore
     }
 
   private:
-    Scenery& m_scene;
+    Scenery& m_scenery;
     glm::vec3 m_center;
     float m_yaw;
     Kind m_kind;
@@ -96,7 +97,7 @@ namespace chaingore
       node->setPosition( m_center );
       node->setUpdatePolicy( engine::game::UpdatePolicy::Never );
       auto& result = *node;
-      m_scene.level().add( std::move( node ) );
+      m_scenery.level().add( std::move( node ) );
       return result;
     }
 
@@ -108,15 +109,16 @@ namespace chaingore
     auto cover( engine::game::Entity& group, std::string_view surface, glm::vec3 size, glm::vec3 p,
                 float pitch = 0.0F ) -> engine::game::ModelEntity&
     {
-      auto& item = m_scene.box( surface, size, world( p ), { pitch, m_yaw, 0 } );
+      auto& item = m_scenery.box( surface, size, world( p ), { pitch, m_yaw, 0 } );
       group.attachChild( item );
       return item;
     }
 
-    auto detail( engine::game::Entity& group, std::string_view id, glm::vec3 p, std::string_view material,
-                 float turn = 0.0F, DestructibleWall* support = nullptr ) -> void
+    auto detail( engine::game::Entity& group, std::string_view modelName,
+                 glm::vec3 p, std::string_view material, float turn = 0.0F,
+                 DestructibleWall* support = nullptr ) -> void
     {
-      auto& item = m_scene.prop( id, world( p ), m_yaw + turn, material );
+      auto& item = m_scenery.prop( modelName, world( p ), m_yaw + turn, material );
       group.attachChild( item );
       if ( support )
         support->addDetail( item );
@@ -130,8 +132,8 @@ namespace chaingore
       const float wing = ( m_width - m_entry ) * .5F;
       const bool paved = m_kind == Kind::Station || m_kind == Kind::Barn;
       auto floor = std::make_unique< HouseFloor >(
-          m_scene.boxModel( paved ? "pavers" : "floorboards",
-                            { m_width, .02F, m_depth }, 2.1F ),
+          m_scenery.boxModel( paved ? "pavers" : "floorboards",
+                              { m_width, .02F, m_depth }, 2.1F ),
           *m_shell, *m_roof, player, viewOffset, fadeRoofs );
       floor->setPosition( m_center );
       floor->setRotation( { 0, m_yaw, 0 } );
@@ -153,15 +155,16 @@ namespace chaingore
       // Each panel owns its blocking shapes. The floor tracks the same
       // shapes for the camera, retaining the fixed doorway and porch.
       const auto wall = [ & ]( engine::game::Entity& group, glm::vec3 p,
-                               glm::vec3 normal, float width ) -> DestructibleWall&
+                               glm::vec3 normal,
+                               float width ) -> DestructibleWall&
       {
         auto panel = std::make_unique< DestructibleWall >(
-            m_scene.boxModels(), world( p ), m_yaw, normal, width, m_height,
+            m_scenery.boxModels(), world( p ), m_yaw, normal, width, m_height,
             m_outside, m_inside );
         auto& result = *panel;
-        m_scene.level().add( std::move( panel ) );
+        m_scenery.level().add( std::move( panel ) );
         group.attachChild( result );
-        m_scene.addDestructible( result );
+        m_scenery.addDestructible( result );
         floor->addWallSection( group, p, result.dimensions(), &result );
         return result;
       };
@@ -204,7 +207,7 @@ namespace chaingore
       shapes.push_back( { .m_position = center, .m_dimensions = size } );
       entrance( shapes );
       floor->setCollisionShapes( std::move( shapes ) );
-      m_scene.level().add( std::move( floor ) );
+      m_scenery.level().add( std::move( floor ) );
     }
 
     auto roof() -> void
@@ -232,7 +235,7 @@ namespace chaingore
                            m_height + m_rise - length * .5F * std::sin( pitch ),
                            s * length * .5F * std::cos( pitch ) };
         cover( *m_roof, roof, { m_width + .9F, .16F, length }, p, s * pitch );
-        m_roof->attachChild( m_scene.prop(
+        m_roof->attachChild( m_scenery.prop(
             gable, world( { s * ( x + .035F ), m_height - .06F, 0 } ),
             m_yaw + s * quarterTurn, m_kind == Kind::Barn ? "redwood" : "rail" ) );
         cover( *m_roof, "beam", { m_width + .9F, .18F, .16F },
@@ -286,7 +289,7 @@ namespace chaingore
 
       if ( m_kind == Kind::Farm )
       {
-        m_scene
+        m_scenery
             .box( "floorboards", { 7.04F, .052F, 1.83F },
                   world( { 0, .015F, z + .9F } ), { 0, m_yaw, 0 } )
             .setCastsShadow( false );
@@ -301,8 +304,9 @@ namespace chaingore
                               .m_dimensions = { 2.44F, .91F, .18F } } );
         detail( *m_front, "vine", { -2.88F, .94F, z + 1.97F }, "ivy" );
         for ( const float s : { -1.0F, 1.0F } )
-          m_scene.prop( "packing-case", world( { s * 2.64F, .035F, z + .74F } ),
-                        m_yaw + .11F * s, "rail", { .84F, .72F, .84F } );
+          m_scenery.prop( "packing-case",
+                          world( { s * 2.64F, .035F, z + .74F } ),
+                          m_yaw + .11F * s, "rail", { .84F, .72F, .84F } );
       }
       if ( station )
       {
@@ -314,34 +318,34 @@ namespace chaingore
           const glm::vec3 size{ .15F, 2.65F, .15F };
           cover( *m_front, "iron", size, post );
           shapes.push_back( { .m_position = post, .m_dimensions = size } );
-          m_scene.prop( "fuel-pump-scripted",
-                        world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw, {},
-                        { .74F, 1.62F, .74F } );
+          m_scenery.prop( "fuel-pump-scripted",
+                          world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw, {},
+                          { .74F, 1.62F, .74F } );
         }
       }
 
       detail( *m_front, "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy", 0, m_rightWing );
       detail( *m_front, "lamp", { m_entry * .5F + .26F, 1.46F, z + .34F }, "lantern" );
-      m_scene.light( LightType::Point, { 1, .46F, .155F }, 1.42F,
-                     world( { m_entry * .5F + .23F, 1.72F, z + .75F } ),
-                     4.14F );
-      auto& spill = m_scene.light( LightType::Spot, { 1, .55F, .23F }, 2.65F,
-                                   world( { 0, 2.13F, z + .56F } ), 6.4F,
-                                   { 1.0F, m_yaw, 0 }, true );
+      m_scenery.light( LightType::Point, { 1, .46F, .155F }, 1.42F,
+                       world( { m_entry * .5F + .23F, 1.72F, z + .75F } ),
+                       4.14F );
+      auto& spill = m_scenery.light( LightType::Spot, { 1, .55F, .23F }, 2.65F,
+                                     world( { 0, 2.13F, z + .56F } ), 6.4F,
+                                     { 1.0F, m_yaw, 0 }, true );
       spill.setOpeningAngle( 2.26F );
-      m_scene.light( LightType::Point, { 1, .55F, .27F }, 2.3F,
-                     world( { -1.13F, 1.86F, -.81F } ), 6.8F );
+      m_scenery.light( LightType::Point, { 1, .55F, .27F }, 2.3F,
+                       world( { -1.13F, 1.86F, -.81F } ), 6.8F );
     }
 
     auto furnish() -> void
     {
       const float x = m_width * .5F, z = m_depth * .5F;
-      const auto prop = [ & ]( std::string_view id, float u, float v,
+      const auto prop = [ & ]( std::string_view modelName, float u, float v,
                                float turn, glm::vec3 shape,
                                std::string_view surface = {} ) -> void
       {
-        m_scene.prop( id, world( { u, .01F, v } ), m_yaw + turn, surface,
-                      shape );
+        m_scenery.prop( modelName, world( { u, .01F, v } ), m_yaw + turn,
+                        surface, shape );
       };
       if ( m_kind == Kind::Barn )
       {
@@ -355,8 +359,8 @@ namespace chaingore
                 "rail" );
           prop( "packing-case", s * 3.75F, 2.65F, 0, { .85F, .72F, .85F },
                 "beam" );
-          m_scene.prop( "packing-case", world( { s * 3.66F, .77F, 2.65F } ),
-                        m_yaw + .1F, "rail" );
+          m_scenery.prop( "packing-case", world( { s * 3.66F, .77F, 2.65F } ),
+                          m_yaw + .1F, "rail" );
         }
         prop( "lockbox", -2.15F, -2.36F, -1.0F, { .71F, .54F, .56F } );
         return;
@@ -376,8 +380,8 @@ namespace chaingore
       prop( "dresser", x - .98F, -z + .83F, -1.32F, { .9F, 1.12F, .77F } );
       prop( "workbench", 0, -z + .82F, 0, { 2.4F, .88F, .83F }, "beam" );
       prop( "seat", -.17F, -z + 1.73F, .12F, { 1.58F, .5F, .49F }, "rail" );
-      m_scene.prop( "lamp", world( { -.87F, .91F, -z + .91F } ), .78F,
-                    "lantern" );
+      m_scenery.prop( "lamp", world( { -.87F, .91F, -z + .91F } ), .78F,
+                      "lantern" );
     }
   };
 }  // namespace chaingore

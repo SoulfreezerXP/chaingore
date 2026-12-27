@@ -105,8 +105,8 @@ namespace engine::game
       // interpolate channels within these component-wise limits.
       const auto origin = [ & ]( std::size_t i ) -> glm::vec3
       {
-        return data.m_bones.at( i ).m_parent < 0 ? model.localCenter()
-                                                 : glm::vec3{ 0.0F };
+        return data.m_bones.at( i ).m_parentIndex < 0 ? model.localCenter()
+                                                      : glm::vec3{ 0.0F };
       };
       std::vector< JointReach > joints( data.m_bones.size() );
       for ( const auto i : model.boneOrder() )
@@ -120,11 +120,11 @@ namespace engine::game
       for ( const auto& clip : data.m_animations )
         for ( const auto& track : clip.m_tracks )
         {
-          auto& joint = joints.at( track.m_bone );
+          auto& joint = joints.at( track.m_boneIndex );
           if ( track.m_path == AnimationPath::Translation )
             joint.m_translation =
                 glm::max( joint.m_translation,
-                          channelExtent( track, origin( track.m_bone ) ) );
+                          channelExtent( track, origin( track.m_boneIndex ) ) );
           else if ( track.m_path == AnimationPath::Scale )
             joint.m_scale = std::max(
                 joint.m_scale,
@@ -163,7 +163,7 @@ namespace engine::game
         if ( joint.m_radius < 0.0F )
           continue;
         const float radius = joint.m_radius * joint.m_scale;
-        const auto parent = data.m_bones[ i ].m_parent;
+        const auto parent = data.m_bones[ i ].m_parentIndex;
         if ( parent < 0 )
           dimensions =
               glm::max( dimensions, 2.0F * ( joint.m_translation + radius ) );
@@ -211,7 +211,7 @@ namespace engine::game
     std::vector< std::vector< std::uint32_t > > children( bones.size() );
     for ( std::uint32_t i = 0; i < bones.size(); ++i )
     {
-      const auto parent = bones[ i ].m_parent;
+      const auto parent = bones[ i ].m_parentIndex;
       if ( parent < 0 )
         m_boneOrder.push_back( i );
       else

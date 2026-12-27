@@ -79,7 +79,7 @@ namespace chaingore
     };
 
   public:
-    static auto preload( engine::game::SoundManagerInterface& soundManager )
+    static auto preloadSounds( engine::game::SoundManagerInterface& soundManager )
         -> void
     {
       soundManager.preload( contactSound );
@@ -92,14 +92,14 @@ namespace chaingore
                       std::string_view inside )
         : m_boxModels{ std::move( boxModels ) },
           m_surface{ outside },
-          m_axis{ normal.x == 0 ? 0 : 2 },
+          m_widthAxis{ normal.x == 0 ? 0 : 2 },
           m_width{ width },
           m_height{ height },
-          m_columns{ static_cast< int >( std::ceil( width / cell ) ) },
-          m_rows{ static_cast< int >( std::ceil( height / cell ) ) },
-          m_step{ width / static_cast< float >( m_columns ) },
-          m_c{ std::cos( yaw ) },
-          m_s{ std::sin( yaw ) },
+          m_columnCount{ static_cast< int >( std::ceil( width / cell ) ) },
+          m_rowCount{ static_cast< int >( std::ceil( height / cell ) ) },
+          m_columnWidth{ width / static_cast< float >( m_columnCount ) },
+          m_yawCosine{ std::cos( yaw ) },
+          m_yawSine{ std::sin( yaw ) },
           m_random{ static_cast< std::mt19937::result_type >( id() ) }
     {
       setPosition( centerPoint );
@@ -109,7 +109,7 @@ namespace chaingore
       const auto axis = glm::abs( normal );
       const auto span = dimensionsOf( width, height );
       setDimensions( span + axis * .24F );
-      m_shapes.push_back( { .m_dimensions = dimensions() } );
+      m_collisionShapes.push_back( { .m_dimensions = dimensions() } );
       addLayer( outside, span + axis * .16F, normal * .04F, 2.24F );
       addLayer( inside, span + axis * .08F, normal * -.08F, 2.24F );
     }
@@ -117,10 +117,10 @@ namespace chaingore
     auto addLayer( std::string_view surface, glm::vec3 extent, glm::vec3 offset,
                    float repeat = 2.F ) -> void
     {
-      m_layers.push_back( { .surface = std::string{ surface },
-                            .size = extent,
-                            .offset = offset,
-                            .repeat = repeat } );
+      m_layers.push_back( { .m_surface = std::string{ surface },
+                            .m_size = extent,
+                            .m_offset = offset,
+                            .m_repeatMetres = repeat } );
       addPiece( m_layers.back(), extent, offset );
       setDimensions(
           glm::max( dimensions(), glm::abs( offset ) * 2.F + extent ) );
@@ -134,7 +134,7 @@ namespace chaingore
     [[nodiscard]] auto collisionShapes() const
         -> const std::vector< engine::game::CollisionShape >& override
     {
-      return m_shapes;
+      return m_collisionShapes;
     }
 
     auto update( double ) -> void override
@@ -174,30 +174,30 @@ namespace chaingore
         nearest = *enter;
         // Keep boundary contacts inside the struck box, even at a cut edge.
         const auto inset = half - .001F;
-        result = Contact{ .fraction = nearest,
-                          .localPoint = shape.m_position +
-                                        glm::clamp( start + delta * nearest,
-                                                    -inset, inset ) };
+        result = Contact{ .m_fraction = nearest,
+                          .m_localPoint = shape.m_position +
+                                          glm::clamp( start + delta * nearest,
+                                                      -inset, inset ) };
       }
       return result;
     }
 
-    auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swing,
+    auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
               engine::game::SoundManagerInterface& soundManager )
         -> void override
     {
-      if ( swing != m_swing )
+      if ( swingId != m_swingId )
       {
-        m_swing = swing;
+        m_swingId = swingId;
         m_struck = false;
-        m_centreCut = false;
+        m_centerCut = false;
       }
       const bool previous = m_struck;
       const int x = static_cast< int >(
-          ( hit.localPoint[ m_axis ] + .5F * m_width ) / m_step );
+          ( hit.m_localPoint[ m_widthAxis ] + .5F * m_width ) / m_columnWidth );
       const int y =
-          static_cast< int >( ( hit.localPoint.y + .5F * m_height ) / cell );
-      fracture( x, y, local( attacker )[ m_axis ] );
+          static_cast< int >( ( hit.m_localPoint.y + .5F * m_height ) / cell );
+      fracture( x, y, local( attacker )[ m_widthAxis ] );
       if ( !previous && m_struck )
         soundManager.play( contactSound );
     }
@@ -214,32 +214,32 @@ namespace chaingore
       bool changed = false;
       for ( auto& [ x, gap ] : m_gaps )
       {
-        if ( gap.low == 0 && gap.high == gap.top )
+        if ( gap.m_firstRow == 0 && gap.m_endRow == gap.m_targetEndRow )
           continue;
-        if ( gap.delay <= 1.e-6F )
+        if ( gap.m_delaySeconds <= 1.e-6F )
         {
           // A fresh hit opens a patch immediately. Geometry and collision
           // share its bounds, so subsequent cracks only eject intact cells.
-          if ( gap.low == gap.high && gap.burstRadius > 0 )
+          if ( gap.m_firstRow == gap.m_endRow && gap.m_burstRadius > 0 )
           {
-            const int row = gap.low;
-            gap.low = std::max( 0, row - gap.burstRadius );
-            gap.high = std::min( gap.top, row + gap.burstRadius + 1 );
-            for ( int y = gap.low; y < gap.high; ++y )
+            const int row = gap.m_firstRow;
+            gap.m_firstRow = std::max( 0, row - gap.m_burstRadius );
+            gap.m_endRow = std::min( gap.m_targetEndRow, row + gap.m_burstRadius + 1 );
+            for ( int y = gap.m_firstRow; y < gap.m_endRow; ++y )
               eject( level, x, y, true );
           }
           else
           {
-            if ( gap.low != gap.high && gap.low > 0 )
-              eject( level, x, --gap.low );
-            if ( gap.high < gap.top )
-              eject( level, x, gap.high++ );
+            if ( gap.m_firstRow != gap.m_endRow && gap.m_firstRow > 0 )
+              eject( level, x, --gap.m_firstRow );
+            if ( gap.m_endRow < gap.m_targetEndRow )
+              eject( level, x, gap.m_endRow++ );
           }
-          gap.delay += .030F;
+          gap.m_delaySeconds += .030F;
           changed = true;
         }
-        gap.delay -= dt;
-        m_breaking |= gap.low > 0 || gap.high < gap.top;
+        gap.m_delaySeconds -= dt;
+        m_breaking |= gap.m_firstRow > 0 || gap.m_endRow < gap.m_targetEndRow;
       }
       if ( changed )
       {
@@ -252,60 +252,60 @@ namespace chaingore
   private:
     struct Gap
     {
-      int low, high;
-      int top;
-      float delay;
-      int burstRadius{};
+      int m_firstRow, m_endRow;
+      int m_targetEndRow;
+      float m_delaySeconds;
+      int m_burstRadius{};
     };
 
     struct Layer
     {
-      std::string surface;
-      glm::vec3 size, offset;
-      float repeat;
+      std::string m_surface;
+      glm::vec3 m_size, m_offset;
+      float m_repeatMetres;
     };
     std::shared_ptr< BoxModels > m_boxModels;
     std::string m_surface;
-    int m_axis;
+    int m_widthAxis;
     float m_width, m_height;
-    int m_columns, m_rows;
-    float m_step, m_c, m_s;
+    int m_columnCount, m_rowCount;
+    float m_columnWidth, m_yawCosine, m_yawSine;
     std::mt19937 m_random;
     std::vector< Layer > m_layers;
-    std::vector< engine::game::CollisionShape > m_shapes;
+    std::vector< engine::game::CollisionShape > m_collisionShapes;
     std::vector< std::unique_ptr< engine::game::ModelEntity > > m_pieces;
     std::vector< engine::game::ModelEntity* > m_details;
     std::map< int, Gap > m_gaps;
-    std::uint64_t m_swing{};
-    bool m_struck{}, m_centreCut{}, m_breaking{}, m_breakSoundPending{};
+    std::uint64_t m_swingId{};
+    bool m_struck{}, m_centerCut{}, m_breaking{}, m_breakSoundPending{};
 
     [[nodiscard]] auto local( glm::vec3 p ) const -> glm::vec3
     {
       p -= position();
-      return { m_c * p.x - m_s * p.z, p.y, m_s * p.x + m_c * p.z };
+      return { m_yawCosine * p.x - m_yawSine * p.z, p.y, m_yawSine * p.x + m_yawCosine * p.z };
     }
 
     [[nodiscard]] auto world( glm::vec3 p ) const -> glm::vec3
     {
-      return position() +
-             glm::vec3{ m_c * p.x + m_s * p.z, p.y, -m_s * p.x + m_c * p.z };
+      return position() + glm::vec3{ m_yawCosine * p.x + m_yawSine * p.z, p.y,
+                                     -m_yawSine * p.x + m_yawCosine * p.z };
     }
 
     [[nodiscard]] auto dimensionsOf( float width, float height ) const
         -> glm::vec3
     {
       glm::vec3 v{ 0, height, 0 };
-      v[ m_axis ] = width;
+      v[ m_widthAxis ] = width;
       return v;
     }
 
     [[nodiscard]] auto center( int x, int y, int w, int h ) const -> glm::vec3
     {
-      const float right = static_cast< float >( x + w ) * m_step;
+      const float right = static_cast< float >( x + w ) * m_columnWidth;
       const float top =
           std::min( m_height, static_cast< float >( y + h ) * cell );
       return dimensionsOf(
-          ( static_cast< float >( x ) * m_step + right - m_width ) * .5F,
+          ( static_cast< float >( x ) * m_columnWidth + right - m_width ) * .5F,
           ( static_cast< float >( y ) * cell + top - m_height ) * .5F );
     }
 
@@ -317,22 +317,22 @@ namespace chaingore
       // even when the player stands in an existing hole. If the guide then
       // crosses the player's path, carry the arc into the centre as well.
       const auto player = static_cast< int >(
-          std::round( ( playerX + m_width * .5F ) / m_step ) );
+          std::round( ( playerX + m_width * .5F ) / m_columnWidth ) );
       const bool atBreach =
           m_gaps.contains( player ) || m_gaps.contains( player - 1 );
       const int middle = !m_struck ? std::clamp( player, x, x + 1 )
                                    : std::clamp( player, x - 3, x + 4 );
-      const bool crossing = !m_centreCut && middle == player;
+      const bool crossing = !m_centerCut && middle == player;
       const auto found = m_gaps.find( x );
-      if ( !crossing && found != m_gaps.end() && y < found->second.top )
+      if ( !crossing && found != m_gaps.end() && y < found->second.m_targetEndRow )
         return;
 
       if ( !m_struck || crossing )
       {
-        m_centreCut = crossing || atBreach;
+        m_centerCut = crossing || atBreach;
         std::uniform_int_distribution< int > roughness{ 0, 1 };
         for ( int col = std::max( 0, middle - 4 );
-              col < std::min( m_columns, middle + 4 ); ++col )
+              col < std::min( m_columnCount, middle + 4 ); ++col )
         {
           const int edge = col < middle ? middle - 1 - col : col - middle;
           // Clear the entire sill. Only the top edge follows the ragged arch.
@@ -355,21 +355,21 @@ namespace chaingore
       constexpr int radius = 2;
       const float delay =
           .012F * static_cast< float >( std::max( 0, distance - radius ) );
-      high = std::min( m_rows, high );
+      high = std::min( m_rowCount, high );
       const int row = std::min( y, high - 1 );
-      auto& gap =
-          m_gaps
-              .try_emplace(
-                  x,
-                  Gap{ .low = row, .high = row, .top = row, .delay = delay } )
-              .first->second;
-      if ( gap.low == 0 && gap.high == gap.top )
-        gap.delay = delay;
-      else if ( gap.low == gap.high )
-        gap.delay = std::min( gap.delay, delay );
-      if ( gap.low == gap.high )
-        gap.burstRadius = std::max( gap.burstRadius, radius - distance );
-      gap.top = std::max( gap.top, high );
+      auto& gap = m_gaps
+                      .try_emplace( x, Gap{ .m_firstRow = row,
+                                            .m_endRow = row,
+                                            .m_targetEndRow = row,
+                                            .m_delaySeconds = delay } )
+                      .first->second;
+      if ( gap.m_firstRow == 0 && gap.m_endRow == gap.m_targetEndRow )
+        gap.m_delaySeconds = delay;
+      else if ( gap.m_firstRow == gap.m_endRow )
+        gap.m_delaySeconds = std::min( gap.m_delaySeconds, delay );
+      if ( gap.m_firstRow == gap.m_endRow )
+        gap.m_burstRadius = std::max( gap.m_burstRadius, radius - distance );
+      gap.m_targetEndRow = std::max( gap.m_targetEndRow, high );
       m_breaking = true;
     }
 
@@ -386,19 +386,19 @@ namespace chaingore
       const float outward = 3.5F + spread( m_random );
       auto velocityLocal = dimensionsOf( spread( m_random ) * 2.5F,
                                          2.6F + spread( m_random ) * 1.3F );
-      velocityLocal[ 2 - m_axis ] =
+      velocityLocal[ 2 - m_widthAxis ] =
           std::copysign( outward, spread( m_random ) );
       if ( burst )
       {
         // Scatter the first fragments within their cells before the first draw.
         const float scatter = .5F * ( cell - size );
-        origin[ m_axis ] += scatter * spread( m_random );
+        origin[ m_widthAxis ] += scatter * spread( m_random );
         origin.y += scatter * spread( m_random );
         chip->setRotation( { spread( m_random ), spread( m_random ),
                              spread( m_random ) } );
-        velocityLocal[ m_axis ] *= 2.2F;
+        velocityLocal[ m_widthAxis ] *= 2.2F;
         velocityLocal.y = 1.8F + 3.8F * spread( m_random );
-        velocityLocal[ 2 - m_axis ] *= 1.8F;
+        velocityLocal[ 2 - m_widthAxis ] *= 1.8F;
       }
       chip->setPosition( world( origin ) );
       chip->setVelocity( world( velocityLocal ) - position() );
@@ -414,7 +414,7 @@ namespace chaingore
     {
       auto piece =
           std::make_unique< engine::game::ModelEntity >( m_boxModels->boxModel(
-              layer.surface, size, layer.size / layer.repeat, region ) );
+              layer.m_surface, size, layer.m_size / layer.m_repeatMetres, region ) );
       piece->setPosition( world( offset ) );
       piece->setRotation( rotation() );
       m_pieces.push_back( std::move( piece ) );
@@ -422,7 +422,7 @@ namespace chaingore
 
     auto rebuild() -> void
     {
-      m_shapes.clear();
+      m_collisionShapes.clear();
       // Keep unchanged shapes available for reuse until the new pieces exist.
       decltype( m_pieces ) previousPieces;
       previousPieces.swap( m_pieces );
@@ -433,33 +433,33 @@ namespace chaingore
           return;
         const auto offset = center( x, y, w, h );
         auto size = dimensionsOf(
-            static_cast< float >( w ) * m_step,
+            static_cast< float >( w ) * m_columnWidth,
             std::min( m_height, static_cast< float >( y + h ) * cell ) -
                 static_cast< float >( y ) * cell );
-        size[ 2 - m_axis ] = .24F;
-        m_shapes.push_back( { .m_position = offset, .m_dimensions = size } );
+        size[ 2 - m_widthAxis ] = .24F;
+        m_collisionShapes.push_back( { .m_position = offset, .m_dimensions = size } );
         for ( const auto& layer : m_layers )
         {
-          auto extent = layer.size;
-          auto point = layer.offset;
+          auto extent = layer.m_size;
+          auto point = layer.m_offset;
           engine::game::BoxUvRegion region;
-          for ( const int axis : { m_axis, 1 } )
+          for ( const int axis : { m_widthAxis, 1 } )
           {
-            const float start = layer.offset[ axis ] - layer.size[ axis ] * .5F;
-            const float end = layer.offset[ axis ] + layer.size[ axis ] * .5F;
+            const float start = layer.m_offset[ axis ] - layer.m_size[ axis ] * .5F;
+            const float end = layer.m_offset[ axis ] + layer.m_size[ axis ] * .5F;
             const float lo =
                 std::max( offset[ axis ] - size[ axis ] * .5F, start );
             const float hi =
                 std::min( offset[ axis ] + size[ axis ] * .5F, end );
             // The lining and trim each have their own original bounds.
             region.m_min[ axis ] =
-                std::clamp( ( lo - start ) / layer.size[ axis ], 0.F, 1.F );
+                std::clamp( ( lo - start ) / layer.m_size[ axis ], 0.F, 1.F );
             region.m_max[ axis ] =
-                std::clamp( ( hi - start ) / layer.size[ axis ], 0.F, 1.F );
+                std::clamp( ( hi - start ) / layer.m_size[ axis ], 0.F, 1.F );
             extent[ axis ] = hi - lo;
             point[ axis ] = ( lo + hi ) * .5F;
           }
-          if ( extent[ m_axis ] > .0001F && extent.y > .0001F )
+          if ( extent[ m_widthAxis ] > .0001F && extent.y > .0001F )
             addPiece( layer, extent, point, region );
         }
       };
@@ -469,31 +469,33 @@ namespace chaingore
       for ( auto it = m_gaps.begin(); it != m_gaps.end(); )
       {
         const auto [ x, gap ] = *it;
-        add( left, 0, x - left, m_rows );
+        add( left, 0, x - left, m_rowCount );
         left = x;
         do
         {
           ++left;
           ++it;
         } while ( it != m_gaps.end() && it->first == left &&
-                  it->second.low == gap.low && it->second.high == gap.high );
-        add( x, 0, left - x, gap.low );
-        add( x, gap.high, left - x, m_rows - gap.high );
+                  it->second.m_firstRow == gap.m_firstRow &&
+                  it->second.m_endRow == gap.m_endRow );
+        add( x, 0, left - x, gap.m_firstRow );
+        add( x, gap.m_endRow, left - x, m_rowCount - gap.m_endRow );
       }
-      add( left, 0, m_columns - left, m_rows );
+      add( left, 0, m_columnCount - left, m_rowCount );
       for ( const auto& part : m_details )
       {
         const auto p = local( part->position() );
         const float extent = part->naturalDimensions().x * .5F;
         for ( const auto& [ x, gap ] : m_gaps )
         {
-          if ( gap.low == gap.high )
+          if ( gap.m_firstRow == gap.m_endRow )
             continue;
-          const float dx =
-              std::abs( p[ m_axis ] - center( x, 0, 1, 1 )[ m_axis ] );
-          if ( dx <= extent + m_step * .5F &&
-               p.y + m_height * .5F <= static_cast< float >( gap.high ) * cell +
-                                           part->dimensions().y * .5F )
+          const float dx = std::abs( p[ m_widthAxis ] -
+                                     center( x, 0, 1, 1 )[ m_widthAxis ] );
+          if ( dx <= extent + m_columnWidth * .5F &&
+               p.y + m_height * .5F <=
+                   static_cast< float >( gap.m_endRow ) * cell +
+                       part->dimensions().y * .5F )
             part->setVisible( false );
         }
       }

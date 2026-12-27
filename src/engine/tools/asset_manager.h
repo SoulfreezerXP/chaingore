@@ -29,7 +29,7 @@ namespace engine::tools
   struct ResourceReleaseQueue
   {
     std::vector< std::pair< game::AssetType, game::AssetId > > m_slots;
-    std::size_t m_count{};
+    std::size_t m_pendingCount{};
   };
 
   class AssetManager final : public game::AssetManagerInterface,
@@ -68,14 +68,14 @@ namespace engine::tools
                                       game::Texture::Data data )
         -> std::shared_ptr< const game::Texture > override;
 
-    [[nodiscard]] auto model( game::AssetId id ) const
+    [[nodiscard]] auto model( game::AssetId modelId ) const
         -> const game::Model& override;
-    [[nodiscard]] auto material( game::AssetId id ) const
+    [[nodiscard]] auto materialData( game::AssetId materialId ) const
         -> const game::Material::Data& override;
-    [[nodiscard]] auto texture( game::AssetId id ) const
+    [[nodiscard]] auto texture( game::AssetId textureId ) const
         -> const game::Texture& override;
 
-    [[nodiscard]] auto soundPath( std::string_view id ) const
+    [[nodiscard]] auto soundPath( std::string_view name ) const
         -> std::filesystem::path;
     auto registerLiveAssets() const -> void;
     [[nodiscard]] auto removeReleasedAsset( game::AssetType type,

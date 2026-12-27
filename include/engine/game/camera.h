@@ -26,7 +26,7 @@ namespace engine::game
     auto setProjection( Projection projection ) -> void;
 
     // Absolute magnification relative to the selected projection's default.
-    auto zoom( float factor ) -> void;
+    auto setZoom( float factor ) -> void;
 
     // Immediately position the camera at target.position() + offset and
     // look at the target. Its rotation does not affect the camera.

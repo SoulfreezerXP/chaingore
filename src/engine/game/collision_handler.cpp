@@ -196,9 +196,9 @@ namespace engine::game
     }
   }  // namespace
 
-  CollisionHandler::CollisionHandler( const LevelRegistry& registry,
+  CollisionHandler::CollisionHandler( const LevelRegistry& levelRegistry,
                                       TriggerQueue& triggerQueue )
-      : m_levelRegistry{ registry }, m_triggerQueue{ triggerQueue }
+      : m_levelRegistry{ levelRegistry }, m_triggerQueue{ triggerQueue }
   {
   }
 

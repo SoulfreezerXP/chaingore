@@ -35,7 +35,7 @@ namespace chaingore
 
   private:
     engine::game::SoundManagerInterface& m_soundManager;
-    std::size_t m_barTip{};
+    std::size_t m_barTipBoneIndex{};
     bool m_extended{};
     bool m_motorRunning{};
     float m_chainSpeed{};

@@ -34,7 +34,7 @@ namespace chaingore
         std::ranges::find( bones, "BarTip", &engine::game::Bone::m_name );
     if ( tip == bones.end() )
       throw std::invalid_argument( "Expected a BarTip joint" );
-    m_barTip = static_cast< std::size_t >( tip - bones.begin() );
+    m_barTipBoneIndex = static_cast< std::size_t >( tip - bones.begin() );
     m_soundManager.preload( idleSound );
     m_soundManager.preload( swingSound );
     setUpdatePolicy( engine::game::UpdatePolicy::Always );
@@ -49,7 +49,7 @@ namespace chaingore
     const glm::mat3 basis{ glm::eulerAngleYXZ( angles.y, angles.x, angles.z ) };
     const auto base = position() + basis * ( glm::vec3{ .049F, -.074F, .36F } -
                                              model().localCenter() );
-    const float length = .64F + bonePose()[ m_barTip ].m_translation.z;
+    const float length = .64F + bonePose()[ m_barTipBoneIndex ].m_translation.z;
     return { .m_base = base, .m_tip = base + basis[ 2 ] * length };
   }
 
@@ -70,7 +70,7 @@ namespace chaingore
 
   auto Chainsaw::updateMotor( double deltaTime, const Player& player ) -> void
   {
-    const bool cutting = player.swinging();
+    const bool cutting = player.isSwinging();
     if ( cutting || m_chainSpeed > 0.0F )
     {
       // The looping clip covers one revolution. Keep its phase across strikes.
@@ -85,7 +85,7 @@ namespace chaingore
       setAnimationSpeed( m_chainSpeed );
     }
 
-    const bool running = cutting || player.chainsawReady();
+    const bool running = cutting || player.isChainsawReady();
     if ( running == m_motorRunning )
       return;
 

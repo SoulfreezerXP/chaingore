@@ -3,7 +3,7 @@ addToLibrary({
   $webAudio__deps: ['$FS'],
   $webAudio: {
     context: null,
-    effects: new Map(),
+    effectBuffers: new Map(),
     loops: new Map(),
     music: null,
     paused: false,
@@ -29,8 +29,8 @@ addToLibrary({
       }
     },
 
-    buffer(path) {
-      if (webAudio.effects.has(path)) return webAudio.effects.get(path);
+    loadEffectBuffer(path) {
+      if (webAudio.effectBuffers.has(path)) return webAudio.effectBuffers.get(path);
       if (typeof window === 'undefined' || !window.AudioContext || !FS.analyzePath(path).exists) return null;
       webAudio.listen();
       const ctx = webAudio.context || (webAudio.context = new AudioContext());
@@ -38,7 +38,7 @@ addToLibrary({
         console.warn('Cannot decode sound', path, error);
         return null;
       });
-      webAudio.effects.set(path, buffer);
+      webAudio.effectBuffers.set(path, buffer);
       return buffer;
     },
 
@@ -51,13 +51,13 @@ addToLibrary({
   },
 
   webPreloadSound__deps: ['$webAudio', '$UTF8ToString'],
-  webPreloadSound(path) {
-    webAudio.buffer(UTF8ToString(path));
+  webPreloadSound(pathPointer) {
+    webAudio.loadEffectBuffer(UTF8ToString(pathPointer));
   },
 
   webPlaySound__deps: ['$webAudio', '$UTF8ToString'],
-  webPlaySound(path) {
-    const pending = webAudio.buffer(UTF8ToString(path));
+  webPlaySound(pathPointer) {
+    const pending = webAudio.loadEffectBuffer(UTF8ToString(pathPointer));
     if (!pending || webAudio.paused) return;
     const ctx = webAudio.context;
     pending.then(buffer => {
@@ -71,10 +71,10 @@ addToLibrary({
   },
 
   webStartSoundLoop__deps: ['$webAudio', '$UTF8ToString'],
-  webStartSoundLoop(pointer) {
-    const path = UTF8ToString(pointer);
+  webStartSoundLoop(pathPointer) {
+    const path = UTF8ToString(pathPointer);
     if (webAudio.loops.has(path)) return;
-    const pending = webAudio.buffer(path);
+    const pending = webAudio.loadEffectBuffer(path);
     if (!pending) return;
     const ctx = webAudio.context;
     const entry = {};
@@ -99,8 +99,8 @@ addToLibrary({
   },
 
   webStopSoundLoop__deps: ['$webAudio', '$UTF8ToString'],
-  webStopSoundLoop(pointer) {
-    const path = UTF8ToString(pointer);
+  webStopSoundLoop(pathPointer) {
+    const path = UTF8ToString(pathPointer);
     const entry = webAudio.loops.get(path);
     webAudio.loops.delete(path);
     if (!entry?.voice) return;
@@ -114,8 +114,8 @@ addToLibrary({
   },
 
   webPlayMusic__deps: ['$webAudio', '$UTF8ToString', '$FS'],
-  webPlayMusic(pointer) {
-    const path = UTF8ToString(pointer);
+  webPlayMusic(pathPointer) {
+    const path = UTF8ToString(pathPointer);
     if (typeof Audio === 'undefined' || !FS.analyzePath(path).exists) return;
     webAudio.stopMusic();
     webAudio.listen();
@@ -144,7 +144,7 @@ addToLibrary({
     }
     webAudio.listening = false;
     webAudio.stopMusic();
-    webAudio.effects.clear();
+    webAudio.effectBuffers.clear();
     webAudio.loops.clear();
     if (webAudio.context) webAudio.context.close().catch(console.warn);
     webAudio.context = null;

@@ -29,7 +29,7 @@ namespace engine::game
   struct Bone
   {
     std::string m_name;
-    std::int32_t m_parent{ -1 };
+    std::int32_t m_parentIndex{ -1 };
 
     std::array< float, 3 > m_translation{};
     std::array< float, 4 > m_rotation{ 0.0F, 0.0F, 0.0F, 1.0F };

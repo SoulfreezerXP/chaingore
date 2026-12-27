@@ -28,32 +28,32 @@ namespace chaingore
     setCollisionShapes(
         { engine::game::CollisionShape{ .m_dimensions = { 0.56F, 1.50F, 0.44F },
                                         .m_rotateWithEntity = false } } );
-    const auto& nodes = this->model().data().m_bones;
+    const auto& bones = this->model().data().m_bones;
     const auto grip =
-        std::ranges::find( nodes, "ToolGrip", &engine::game::Bone::m_name );
-    if ( grip == nodes.end() || grip->m_parent < 0 )
+        std::ranges::find( bones, "ToolGrip", &engine::game::Bone::m_name );
+    if ( grip == bones.end() || grip->m_parentIndex < 0 )
       throw std::invalid_argument( "Expected a parented ToolGrip" );
 
-    m_grip = static_cast< std::size_t >( grip - nodes.begin() );
+    m_gripBoneIndex = static_cast< std::size_t >( grip - bones.begin() );
     setAnimation( m_freeLoop );
   }
 
   auto Player::toggleChainsaw() -> void
   {
-    if ( !activeOverlay().empty() )
+    if ( !activeOverlayName().empty() )
       return;
 
-    playOverlay( m_inHands ? "Stow" : "Draw", 0.06F,
-                 m_inHands ? m_freeLoop : m_carryLoop );
-    m_inHands = !m_inHands;
+    playOverlay( m_chainsawInHands ? "Stow" : "Draw", 0.06F,
+                 m_chainsawInHands ? m_freeLoop : m_carryLoop );
+    m_chainsawInHands = !m_chainsawInHands;
   }
 
   auto Player::trySwing() -> bool
   {
-    if ( !activeOverlay().empty() )
+    if ( !activeOverlayName().empty() )
       return false;
 
-    if ( !m_inHands )
+    if ( !m_chainsawInHands )
     {
       toggleChainsaw();
       return false;
@@ -63,23 +63,23 @@ namespace chaingore
     return true;
   }
 
-  auto Player::swinging() const -> bool
+  auto Player::isSwinging() const -> bool
   {
-    return activeOverlay() == "Swing_Left_Right";
+    return activeOverlayName() == "Swing_Left_Right";
   }
 
-  auto Player::setGait( std::string_view free, std::string_view carrying,
-                        float fade, float rate ) -> void
+  auto Player::setGait( std::string_view freeLoop, std::string_view carryLoop,
+                        float blendSeconds, float playbackSpeed ) -> void
   {
-    m_freeLoop = free;
-    m_carryLoop = carrying;
-    setAnimation( m_inHands ? carrying : free, fade );
-    setAnimationSpeed( rate );
+    m_freeLoop = freeLoop;
+    m_carryLoop = carryLoop;
+    setAnimation( m_chainsawInHands ? carryLoop : freeLoop, blendSeconds );
+    setAnimationSpeed( playbackSpeed );
   }
 
-  auto Player::placeChainsaw( engine::game::ModelEntity& saw ) const -> void
+  auto Player::placeChainsaw( engine::game::ModelEntity& chainsaw ) const -> void
   {
-    saw.placeAtBone( *this, m_grip );
+    chainsaw.placeAtBone( *this, m_gripBoneIndex );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void

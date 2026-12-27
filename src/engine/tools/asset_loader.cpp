@@ -35,17 +35,18 @@ namespace engine::tools
     using Json = nlohmann::json;
     using Path = std::filesystem::path;
 
-    auto checkedId( std::string_view id ) -> std::string
+    auto checkedAssetName( std::string_view name ) -> std::string
     {
-      if ( id.empty() || id.size() > 128 || id.front() == '.' || id.back() == '.' ||
-           id.find_first_not_of( "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
-                                 "TUVWXYZ0123456789_.-" ) !=
-               std::string_view::npos )
+      if ( name.empty() || name.size() > 128 || name.front() == '.' ||
+           name.back() == '.' ||
+           name.find_first_not_of(
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+               "TUVWXYZ0123456789_.-" ) != std::string_view::npos )
       {
-        throw std::invalid_argument( "Invalid asset ID: " + std::string{ id } );
+        throw std::invalid_argument( "Invalid asset name: " + std::string{ name } );
       }
 
-      return std::string{ id };
+      return std::string{ name };
     }
 
     // Leading slash denotes the asset root, never the host filesystem root.
@@ -82,8 +83,8 @@ namespace engine::tools
       return ( rooted ? root : folder ) / relative;
     }
 
-    auto sharedMaterialId( const Path& root, const Path& folder,
-                           const std::string& reference ) -> std::string
+    auto sharedMaterialName( const Path& root, const Path& folder,
+                             const std::string& reference ) -> std::string
     {
       if ( reference.empty() || reference.back() != '/' )
       {
@@ -93,30 +94,30 @@ namespace engine::tools
 
       const auto path =
           resolveReference( root, folder, reference ).parent_path();
-      const auto id = checkedId( path.filename().string() );
+      const auto name = checkedAssetName( path.filename().string() );
 
-      if ( path != root / "materials" / id )
+      if ( path != root / "materials" / name )
       {
         throw std::invalid_argument( "Material must be under /materials/: " +
                                      reference );
       }
 
-      return id;
+      return name;
     }
 
-    auto sharedTextureId( const Path& root, const Path& folder,
-                          const std::string& reference ) -> std::string
+    auto sharedTextureName( const Path& root, const Path& folder,
+                            const std::string& reference ) -> std::string
     {
       const auto path = resolveReference( root, folder, reference );
-      const auto id = checkedId( path.stem().string() );
+      const auto name = checkedAssetName( path.stem().string() );
 
-      if ( path != root / "textures" / ( id + ".png" ) )
+      if ( path != root / "textures" / ( name + ".png" ) )
       {
         throw std::invalid_argument( "Texture must be under /textures/: " +
                                      reference );
       }
 
-      return id;
+      return name;
     }
 
     auto readJson( const Path& path ) -> Json
@@ -129,10 +130,10 @@ namespace engine::tools
       return Json::parse( input );
     }
 
-    auto checkManifest( const Json& json, const std::string& id ) -> void
+    auto checkManifest( const Json& json, const std::string& name ) -> void
     {
-      if ( json.at( "version" ) != 2 || json.at( "id" ) != id )
-        throw std::runtime_error( "Invalid native asset manifest: " + id );
+      if ( json.at( "version" ) != 2 || json.at( "id" ) != name )
+        throw std::runtime_error( "Invalid native asset manifest: " + name );
     }
 
     auto readU32( std::istream& in ) -> std::uint32_t
@@ -268,11 +269,12 @@ namespace engine::tools
       for ( auto& bone : bones )
       {
         bone.m_name = readString( in );
-        bone.m_parent = std::bit_cast< std::int32_t >( readU32( in ) );
+        bone.m_parentIndex = std::bit_cast< std::int32_t >( readU32( in ) );
 
-        if ( bone.m_parent < -1 ||
-             ( bone.m_parent >= 0 &&
-               static_cast< std::size_t >( bone.m_parent ) >= bones.size() ) )
+        if ( bone.m_parentIndex < -1 ||
+             ( bone.m_parentIndex >= 0 &&
+               static_cast< std::size_t >( bone.m_parentIndex ) >=
+                   bones.size() ) )
         {
           throw std::runtime_error( "Invalid bone parent" );
         }
@@ -301,11 +303,11 @@ namespace engine::tools
 
         for ( auto& track : animation.m_tracks )
         {
-          track.m_bone = readU32( in );
+          track.m_boneIndex = readU32( in );
           const auto channel = readU32( in );
           const auto interpolation = readU32( in );
 
-          if ( track.m_bone >= boneCount || channel > 2 || interpolation > 2 )
+          if ( track.m_boneIndex >= boneCount || channel > 2 || interpolation > 2 )
             throw std::runtime_error( "Invalid animation channel" );
 
           track.m_path = static_cast< game::AnimationPath >( channel );
@@ -388,42 +390,42 @@ namespace engine::tools
   {
   }
 
-  auto AssetLoader::soundPath( std::string_view id ) const -> std::filesystem::path
+  auto AssetLoader::soundPath( std::string_view name ) const -> std::filesystem::path
   {
-    return m_rootDirectory / "sounds" / ( checkedId( id ) + ".mp3" );
+    return m_rootDirectory / "sounds" / ( checkedAssetName( name ) + ".mp3" );
   }
 
-  auto AssetLoader::hasModel( std::string_view id ) const -> bool
+  auto AssetLoader::hasModel( std::string_view name ) const -> bool
   {
-    return std::filesystem::exists( m_rootDirectory / "models" / checkedId( id ) /
+    return std::filesystem::exists( m_rootDirectory / "models" / checkedAssetName( name ) /
                                     "model.json" );
   }
 
-  auto AssetLoader::hasMaterial( std::string_view id ) const -> bool
+  auto AssetLoader::hasMaterial( std::string_view name ) const -> bool
   {
-    return std::filesystem::exists( m_rootDirectory / "materials" / checkedId( id ) /
+    return std::filesystem::exists( m_rootDirectory / "materials" / checkedAssetName( name ) /
                                     "material.json" );
   }
 
-  auto AssetLoader::hasTexture( std::string_view id ) const -> bool
+  auto AssetLoader::hasTexture( std::string_view name ) const -> bool
   {
     return std::filesystem::exists( m_rootDirectory / "textures" /
-                                    ( checkedId( id ) + ".png" ) );
+                                    ( checkedAssetName( name ) + ".png" ) );
   }
 
-  auto AssetLoader::loadTexture( std::string_view id ) const
+  auto AssetLoader::readTextureData( std::string_view name ) const
       -> game::Texture::Data
   {
-    const auto key = checkedId( id );
+    const auto key = checkedAssetName( name );
 
     return readPng( m_rootDirectory / "textures" / ( key + ".png" ) );
   }
 
-  auto AssetLoader::loadMaterial(
-      std::string_view id, game::AssetManagerInterface& assetManager ) const
+  auto AssetLoader::readMaterialData(
+      std::string_view name, game::AssetManagerInterface& assetManager ) const
       -> game::Material::Data
   {
-    const auto key = checkedId( id );
+    const auto key = checkedAssetName( name );
 
     const auto folder = m_rootDirectory / "materials" / key;
     const auto json = readJson( folder / "material.json" );
@@ -450,7 +452,7 @@ namespace engine::tools
       {
         const auto& reference = item.at( field );
         return reference.is_null() ? nullptr
-                                   : assetManager.loadTexture( sharedTextureId(
+                                   : assetManager.loadTexture( sharedTextureName(
                                          m_rootDirectory, folder,
                                          reference.get< std::string >() ) );
       };
@@ -469,11 +471,11 @@ namespace engine::tools
     return material;
   }
 
-  auto AssetLoader::loadModel( std::string_view id,
-                               game::AssetManagerInterface& assetManager ) const
+  auto AssetLoader::readModelData(
+      std::string_view name, game::AssetManagerInterface& assetManager ) const
       -> game::Model::Data
   {
-    const auto key = checkedId( id );
+    const auto key = checkedAssetName( name );
     const auto folder = m_rootDirectory / "models" / key;
     const auto json = readJson( folder / "model.json" );
     checkManifest( json, key );
@@ -502,8 +504,8 @@ namespace engine::tools
       auto mesh = loadMesh( resolveReference(
           m_rootDirectory, folder, item.at( "mesh" ).get< std::string >() ) );
       auto material = assetManager.loadMaterial(
-          sharedMaterialId( m_rootDirectory, folder,
-                            item.at( "material" ).get< std::string >() ) );
+          sharedMaterialName( m_rootDirectory, folder,
+                              item.at( "material" ).get< std::string >() ) );
       const auto boneIndex = item.at( "boneIndex" ).get< std::int32_t >();
       const auto& part = model.m_parts.emplace_back(
           std::move( mesh ), std::move( material ), boneIndex );

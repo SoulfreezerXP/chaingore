@@ -14,7 +14,7 @@ namespace engine::tools
   class InputProcessor
   {
   public:
-    auto process( InputQueue& input, EventQueue& events ) -> void;
+    auto process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void;
 
   private:
     std::map< game::Key, game::KeyAction > m_realKeyStates;

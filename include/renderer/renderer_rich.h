@@ -61,25 +61,25 @@ namespace renderer
     auto render( double alpha ) -> void override;
     auto setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void override;
 
-    auto pushCamera( const engine::game::Camera* entity ) -> void override;
-    auto pushBox( const engine::game::Box* entity ) -> void override;
-    auto pushDebug( const engine::game::Entity* entity ) -> void override;
-    auto pushLight( const engine::game::Light* entity ) -> void override;
-    auto pushParticles( const engine::game::ParticleBatch* entity ) -> void override;
-    auto pushDecal( const engine::game::Decal* entity ) -> void override;
-    auto pushModel( const engine::game::ModelEntity* entity ) -> void override;
-    auto pushSprite( const engine::game::Sprite* entity ) -> void override;
-    auto pushRectangle( const engine::game::Rectangle* entity ) -> void override;
-    auto pushText( const engine::game::Text* entity ) -> void override;
+    auto pushCamera( const engine::game::Camera* camera ) -> void override;
+    auto pushBox( const engine::game::Box* box ) -> void override;
+    auto pushDebugEntity( const engine::game::Entity* entity ) -> void override;
+    auto pushLight( const engine::game::Light* light ) -> void override;
+    auto pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void override;
+    auto pushDecal( const engine::game::Decal* decal ) -> void override;
+    auto pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void override;
+    auto pushSprite( const engine::game::Sprite* sprite ) -> void override;
+    auto pushRectangle( const engine::game::Rectangle* rectangle ) -> void override;
+    auto pushText( const engine::game::Text* text ) -> void override;
 
   private:
     // Compact visual state, independent of simulation ownership and update policy.
     struct Pose
     {
-      engine::game::EntityId m_id;
+      engine::game::EntityId m_entityId;
       glm::vec3 m_position;
       glm::quat m_orientation;
-      std::size_t m_previousIndex;
+      std::size_t m_previousPoseIndex;
       float m_opacity{ 1.0F };
       std::size_t m_boneOffset{};
       std::size_t m_boneCount{};
@@ -107,7 +107,7 @@ namespace renderer
     struct TextureSlice
     {
       GLuint m_page{};
-      float m_index{};
+      float m_layerIndex{};
     };
 
     struct TextureBinding
@@ -120,15 +120,15 @@ namespace renderer
     {
       glm::vec4 m_rect;
       glm::vec4 m_color;
-      engine::game::AssetId m_texture;
+      engine::game::AssetId m_textureId;
     };
 
     struct MeshBuffers
     {
       GLuint m_vao{};
-      GLuint m_vertices{};
-      GLuint m_indices{};
-      GLsizei m_count{};
+      GLuint m_vertexBuffer{};
+      GLuint m_indexBuffer{};
+      GLsizei m_indexCount{};
       glm::vec3 m_lower{ 0.0F };
       glm::vec3 m_upper{ 0.0F };
     };
@@ -136,17 +136,17 @@ namespace renderer
     // Only the immutable values needed before a material is actually bound.
     struct MaterialInfo
     {
-      engine::game::AssetId m_id{};
+      engine::game::AssetId m_materialId{};
       engine::game::AlphaMode m_alphaMode{};
-      std::size_t m_layers{};
+      std::size_t m_layerCount{};
     };
 
     struct ModelSubmission
     {
-      engine::game::AssetId m_model;
+      engine::game::AssetId m_modelId;
       MaterialInfo m_materialOverride;
       std::size_t m_poseIndex;
-      glm::vec3 m_dimensions;
+      glm::vec3 m_maxDimensions;
       bool m_castsShadow;
     };
 
@@ -154,7 +154,7 @@ namespace renderer
     {
       MaterialInfo m_material;
       int m_boneIndex;
-      MeshBuffers m_mesh;
+      MeshBuffers m_meshBuffers;
     };
 
     struct ModelBuffers
@@ -165,19 +165,19 @@ namespace renderer
 
     struct ShadowDraw
     {
-      const MeshBuffers* m_mesh;
-      engine::game::AssetId m_mask;
+      const MeshBuffers* m_meshBuffers;
+      engine::game::AssetId m_maskMaterialId;
       glm::mat4 m_mvp;
     };
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
     auto initialize() -> void;
     auto release() noexcept -> void;
-    static auto releaseMesh( const MeshBuffers& mesh ) noexcept -> void;
+    static auto releaseMesh( const MeshBuffers& buffers ) noexcept -> void;
     auto prepareProgram( std::size_t layers, std::size_t lights,
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
-    [[nodiscard]] auto materialInfo( engine::game::AssetId id ) const
+    [[nodiscard]] auto materialInfo( engine::game::AssetId materialId ) const
         -> MaterialInfo;
     auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
@@ -186,12 +186,12 @@ namespace renderer
     static auto intersectsClip( const MeshBuffers& buffers,
                                 const glm::mat4& mvp ) -> bool;
     auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
-    static auto compile( GLenum type, const char* source ) -> GLuint;
+    static auto compileShader( GLenum type, const char* source ) -> GLuint;
     static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
     static auto bindAttributes() -> void;
     static auto uploadMesh( const engine::game::Mesh& mesh ) -> MeshBuffers;
-    auto prepareTextureArrays( engine::game::AssetId requested ) -> void;
-    auto bindTexture( engine::game::AssetId texture, GLuint unit, bool repeat )
+    auto prepareTextureArrays( engine::game::AssetId requestedTextureId ) -> void;
+    auto bindTexture( engine::game::AssetId textureId, GLuint unit, bool repeat )
         -> float;
     auto bindOpaqueShadow() -> void;
     auto drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void;
@@ -200,7 +200,7 @@ namespace renderer
                    const glm::mat4& mvp ) -> void;
     auto drawBoxes() -> void;
     auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
-                     engine::game::AssetId texture ) -> void;
+                     engine::game::AssetId textureId ) -> void;
     auto drawScreenQuads() -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
@@ -214,7 +214,7 @@ namespace renderer
     GLint m_quadColor{};
     GLint m_quadSlice{};
     GLuint m_whiteTexture{};
-    std::vector< TextureBinding > m_bindings{ 1 };
+    std::vector< TextureBinding > m_textureBindings{ 1 };
     std::vector< glm::vec4 > m_layerParameters;
     std::vector< GLfloat > m_normalScales;
     GLuint m_repeatSampler{};
@@ -235,7 +235,7 @@ namespace renderer
 
     MeshBuffers m_boxBuffers;
     glm::mat4 m_viewProjection{ 1.0F };
-    float m_alpha{ 1.0F };
+    float m_interpolationAlpha{ 1.0F };
 
     // Only the immediately preceding tick is eligible for interpolation.
     std::vector< Pose > m_previousPoses;
@@ -247,9 +247,9 @@ namespace renderer
     std::vector< Submission< engine::game::Box > > m_boxes;
     std::vector< const engine::game::Entity* > m_debugEntities;
     std::vector< Submission< engine::game::Light > > m_lights;
-    std::vector< const engine::game::ParticleBatch* > m_particles;
+    std::vector< const engine::game::ParticleBatch* > m_particleBatches;
     std::vector< const engine::game::Decal* > m_decals;
-    std::vector< ModelSubmission > m_models;
+    std::vector< ModelSubmission > m_modelSubmissions;
     std::vector< ScreenQuad > m_screenQuads;
     std::vector< const engine::game::Text* > m_texts;
 
@@ -257,9 +257,9 @@ namespace renderer
     const engine::game::AssetReaderInterface* m_assetReader{};
     // Each mesh is keyed by model ID and its immutable part index.
     std::unordered_map< engine::game::AssetId, ModelBuffers > m_modelBuffers;
-    std::unordered_map< engine::game::AssetId, TextureSlice > m_textures;
-    std::map< GLuint, std::size_t > m_liveLayers;
+    std::unordered_map< engine::game::AssetId, TextureSlice > m_textureSlices;
+    std::map< GLuint, std::size_t > m_liveLayersByPage;
 
-    engine::renderer::PerformanceMetrics m_metrics;
+    engine::renderer::PerformanceMetrics m_performanceMetrics;
   };
 }  // namespace renderer

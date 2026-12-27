@@ -18,8 +18,8 @@ namespace chaingore
   public:
     explicit LoadingScreen( engine::game::AssetManagerInterface& assetManager );
     auto update( glm::vec2 viewport, float progress, double deltaTime ) -> void;
-    [[nodiscard]] auto full() const -> bool;
-    [[nodiscard]] auto finished() const -> bool;
+    [[nodiscard]] auto isProgressComplete() const -> bool;
+    [[nodiscard]] auto isFinished() const -> bool;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
 
@@ -31,6 +31,6 @@ namespace chaingore
     engine::game::Rectangle m_tip;
     engine::game::Sprite m_frame;
     float m_progress{};
-    float m_timeFull{};
+    float m_secondsAtFullProgress{};
   };
 }  // namespace chaingore

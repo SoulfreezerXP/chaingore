@@ -50,17 +50,17 @@ namespace chaingore
     bool m_fadeRoofs{ true };
     engine::game::World m_world;
     Hud m_hud;
-    std::optional< LoadingScreen > m_loading;
+    std::optional< LoadingScreen > m_loadingScreen;
     std::unique_ptr< District > m_district;
 
     // The three overview lenses share one orbit around the player.
-    engine::game::Camera* m_orthographic{};
-    engine::game::Camera* m_perspective{};
-    engine::game::Camera* m_telephoto{};
+    engine::game::Camera* m_orthographicCamera{};
+    engine::game::Camera* m_perspectiveCamera{};
+    engine::game::Camera* m_telephotoCamera{};
     glm::vec2 m_orbit{ 0.0F };
 
-    engine::game::Camera* m_thirdPerson{};
-    engine::game::Entity* m_pivot{};
+    engine::game::Camera* m_thirdPersonCamera{};
+    engine::game::Entity* m_cameraPivot{};
     glm::vec2 m_closeOrbit{ 0.0F };
     std::array< glm::vec2, 5 > m_mouseHistory{};
 
@@ -68,18 +68,18 @@ namespace chaingore
     Player* m_player{};
     Chainsaw* m_chainsaw{};
     Destruction m_destruction;
-    engine::game::Camera* m_camera{};
+    engine::game::Camera* m_activeCamera{};
     bool m_walkHeld{};
     bool m_rHeld{};
     bool m_leftShiftHeld{};
     bool m_rightShiftHeld{};
     bool m_spaceHeld{};
-    bool m_mouseHeld{};
+    bool m_leftMouseHeld{};
     bool m_attackQueued{};
-    bool m_forward{};
-    bool m_backward{};
-    bool m_left{};
-    bool m_right{};
+    bool m_forwardHeld{};
+    bool m_backwardHeld{};
+    bool m_leftHeld{};
+    bool m_rightHeld{};
     glm::vec2 m_arrowMovement{ 0.0F };
   };
 }  // namespace chaingore

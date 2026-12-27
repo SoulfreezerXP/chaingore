@@ -97,7 +97,7 @@ namespace engine::game
       for ( const auto& track : animation.m_tracks )
       {
         const auto value = sample( track, time );
-        auto& bone = pose[ track.m_bone ];
+        auto& bone = pose[ track.m_boneIndex ];
         switch ( track.m_path )
         {
           case AnimationPath::Translation:
@@ -152,9 +152,9 @@ namespace engine::game
         auto matrix =
             glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
         matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
-        if ( bones[ i ].m_parent >= 0 )
+        if ( bones[ i ].m_parentIndex >= 0 )
           matrix =
-              matrices[ static_cast< std::size_t >( bones[ i ].m_parent ) ] *
+              matrices[ static_cast< std::size_t >( bones[ i ].m_parentIndex ) ] *
               matrix;
         matrices[ i ] = matrix;
       }
@@ -338,7 +338,7 @@ namespace engine::game
     p.m_composedPose = p.m_basePose;
   }
 
-  auto ModelEntity::activeOverlay() const -> std::string_view
+  auto ModelEntity::activeOverlayName() const -> std::string_view
   {
     if ( !m_playback || !m_playback->m_overlayAnimation )
       return {};
@@ -366,7 +366,7 @@ namespace engine::game
 
     const auto& bones = parent.model().data().m_bones;
     auto bone = pose[ boneIndex ];
-    auto ancestor = bones[ boneIndex ].m_parent;
+    auto ancestor = bones[ boneIndex ].m_parentIndex;
     while ( ancestor >= 0 )
     {
       const auto index = static_cast< std::size_t >( ancestor );
@@ -374,7 +374,7 @@ namespace engine::game
       bone.m_translation = joint.m_translation +
                            joint.m_rotation * ( joint.m_scale * bone.m_translation );
       bone.m_rotation = joint.m_rotation * bone.m_rotation;
-      ancestor = bones[ index ].m_parent;
+      ancestor = bones[ index ].m_parentIndex;
     }
     const auto angles = parent.rotation();
     const auto body = glm::eulerAngleYXZ( angles.y, angles.x, angles.z );
@@ -432,6 +432,6 @@ namespace engine::game
 
   auto ModelEntity::draw( RenderSubmissionInterface& renderer ) const -> void
   {
-    renderer.pushModel( this );
+    renderer.pushModelEntity( this );
   }
 }  // namespace engine::game

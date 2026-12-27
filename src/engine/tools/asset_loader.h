@@ -19,19 +19,19 @@ namespace engine::tools
   public:
     explicit AssetLoader( std::filesystem::path rootDirectory );
 
-    [[nodiscard]] auto soundPath( std::string_view id ) const -> std::filesystem::path;
-    [[nodiscard]] auto hasModel( std::string_view id ) const -> bool;
-    [[nodiscard]] auto hasMaterial( std::string_view id ) const -> bool;
-    [[nodiscard]] auto hasTexture( std::string_view id ) const -> bool;
+    [[nodiscard]] auto soundPath( std::string_view name ) const -> std::filesystem::path;
+    [[nodiscard]] auto hasModel( std::string_view name ) const -> bool;
+    [[nodiscard]] auto hasMaterial( std::string_view name ) const -> bool;
+    [[nodiscard]] auto hasTexture( std::string_view name ) const -> bool;
 
-    [[nodiscard]] auto loadModel(
-        std::string_view id, game::AssetManagerInterface& assetManager ) const
+    [[nodiscard]] auto readModelData(
+        std::string_view name, game::AssetManagerInterface& assetManager ) const
         -> game::Model::Data;
 
-    [[nodiscard]] auto loadMaterial(
-        std::string_view id, game::AssetManagerInterface& assetManager ) const
+    [[nodiscard]] auto readMaterialData(
+        std::string_view name, game::AssetManagerInterface& assetManager ) const
         -> game::Material::Data;
-    [[nodiscard]] auto loadTexture( std::string_view id ) const
+    [[nodiscard]] auto readTextureData( std::string_view name ) const
         -> game::Texture::Data;
 
   private:

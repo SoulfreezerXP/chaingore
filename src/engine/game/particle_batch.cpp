@@ -10,6 +10,6 @@ namespace engine::game
 
   auto ParticleBatch::draw( RenderSubmissionInterface& renderer ) const -> void
   {
-    renderer.pushParticles( this );
+    renderer.pushParticleBatch( this );
   }
 }  // namespace engine::game

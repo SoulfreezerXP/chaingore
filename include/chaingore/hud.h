@@ -24,10 +24,10 @@ namespace chaingore
   private:
     engine::game::Rectangle m_healthTrack;
     engine::game::Rectangle m_staminaTrack;
-    engine::game::Rectangle m_health;
-    engine::game::Rectangle m_stamina;
+    engine::game::Rectangle m_healthFill;
+    engine::game::Rectangle m_staminaFill;
     engine::game::Sprite m_vitals;
     engine::game::Sprite m_console;
-    engine::game::Sprite m_chainsaw;
+    engine::game::Sprite m_chainsawIcon;
   };
 }  // namespace chaingore

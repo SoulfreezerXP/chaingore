@@ -14,10 +14,10 @@ namespace engine::game
   class AssetReaderInterface
   {
   public:
-    [[nodiscard]] virtual auto model( AssetId id ) const -> const Model& = 0;
-    [[nodiscard]] virtual auto material( AssetId id ) const
+    [[nodiscard]] virtual auto model( AssetId modelId ) const -> const Model& = 0;
+    [[nodiscard]] virtual auto materialData( AssetId materialId ) const
         -> const Material::Data& = 0;
-    [[nodiscard]] virtual auto texture( AssetId id ) const
+    [[nodiscard]] virtual auto texture( AssetId textureId ) const
         -> const Texture& = 0;
 
   protected:

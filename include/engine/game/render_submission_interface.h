@@ -21,18 +21,18 @@ namespace engine::game
   public:
     virtual ~RenderSubmissionInterface() = default;
 
-    virtual auto pushCamera( const Camera* entity ) -> void = 0;
-    virtual auto pushBox( const Box* entity ) -> void = 0;
-    virtual auto pushDebug( const Entity* entity ) -> void = 0;
-    virtual auto pushLight( const Light* entity ) -> void = 0;
-    virtual auto pushParticles( const ParticleBatch* entity ) -> void = 0;
-    virtual auto pushDecal( const Decal* entity ) -> void = 0;
-    virtual auto pushModel( const ModelEntity* entity ) -> void = 0;
+    virtual auto pushCamera( const Camera* camera ) -> void = 0;
+    virtual auto pushBox( const Box* box ) -> void = 0;
+    virtual auto pushDebugEntity( const Entity* entity ) -> void = 0;
+    virtual auto pushLight( const Light* light ) -> void = 0;
+    virtual auto pushParticleBatch( const ParticleBatch* particleBatch ) -> void = 0;
+    virtual auto pushDecal( const Decal* decal ) -> void = 0;
+    virtual auto pushModelEntity( const ModelEntity* modelEntity ) -> void = 0;
     // Screen-space submissions are composited after the 3D scene, in
     // submission order, without camera transforms or depth testing.
     // Position is the top-left corner in normalized viewport coordinates.
-    virtual auto pushSprite( const Sprite* entity ) -> void = 0;
-    virtual auto pushRectangle( const Rectangle* entity ) -> void = 0;
-    virtual auto pushText( const Text* entity ) -> void = 0;
+    virtual auto pushSprite( const Sprite* sprite ) -> void = 0;
+    virtual auto pushRectangle( const Rectangle* rectangle ) -> void = 0;
+    virtual auto pushText( const Text* text ) -> void = 0;
   };
 }  // namespace engine::game

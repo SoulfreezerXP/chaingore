@@ -35,10 +35,10 @@ namespace chaingore
 
     // Keep the full gauge visible during the first scene upload.
     m_progress = progress;
-    if ( full() )
-      m_timeFull += static_cast< float >( deltaTime );
+    if ( isProgressComplete() )
+      m_secondsAtFullProgress += static_cast< float >( deltaTime );
     const float opacity =
-        1 - std::clamp( ( m_timeFull - hold ) / fade, 0.0F, 1.0F );
+        1 - std::clamp( ( m_secondsAtFullProgress - hold ) / fade, 0.0F, 1.0F );
     m_backdrop.setOpacity( opacity );
 
     constexpr glm::vec2 art{ 1672, 941 };
@@ -62,14 +62,14 @@ namespace chaingore
     place( m_frame, frame, { 616, 70 } );
   }
 
-  auto LoadingScreen::full() const -> bool
+  auto LoadingScreen::isProgressComplete() const -> bool
   {
     return m_progress >= 1;
   }
 
-  auto LoadingScreen::finished() const -> bool
+  auto LoadingScreen::isFinished() const -> bool
   {
-    return m_timeFull >= hold + fade;
+    return m_secondsAtFullProgress >= hold + fade;
   }
 
   auto LoadingScreen::draw(

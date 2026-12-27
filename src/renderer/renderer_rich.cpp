@@ -196,7 +196,7 @@ vec3 skyColor(vec3 ray)
     release();
   }
 
-  auto RendererRich::compile( GLenum type, const char* source ) -> GLuint
+  auto RendererRich::compileShader( GLenum type, const char* source ) -> GLuint
   {
     const auto shader = glCreateShader( type );
     glShaderSource( shader, 1, &source, nullptr );
@@ -679,7 +679,7 @@ void main()
     m_uniforms.clear();
     m_shadowDirty = true;
     m_layerSlots = layers;
-    m_bindings.resize( layers * texturesPerLayer );
+    m_textureBindings.resize( layers * texturesPerLayer );
     m_layerParameters.resize( layers );
     m_normalScales.resize( layers );
     m_lightSlots = lights;
@@ -688,12 +688,12 @@ void main()
 
   auto RendererRich::linkProgram( const char* vertex, const char* fragment ) -> GLuint
   {
-    const auto vs = compile( GL_VERTEX_SHADER, vertex );
+    const auto vs = compileShader( GL_VERTEX_SHADER, vertex );
     GLuint fs{};
 
     try
     {
-      fs = compile( GL_FRAGMENT_SHADER, fragment );
+      fs = compileShader( GL_FRAGMENT_SHADER, fragment );
     }
     catch ( ... )
     {
@@ -725,11 +725,11 @@ void main()
     return program;
   }
 
-  auto RendererRich::releaseMesh( const MeshBuffers& mesh ) noexcept -> void
+  auto RendererRich::releaseMesh( const MeshBuffers& buffers ) noexcept -> void
   {
-    glDeleteVertexArrays( 1, &mesh.m_vao );
-    glDeleteBuffers( 1, &mesh.m_vertices );
-    glDeleteBuffers( 1, &mesh.m_indices );
+    glDeleteVertexArrays( 1, &buffers.m_vao );
+    glDeleteBuffers( 1, &buffers.m_vertexBuffer );
+    glDeleteBuffers( 1, &buffers.m_indexBuffer );
   }
 
   auto RendererRich::setAssetReader(
@@ -756,7 +756,7 @@ void main()
       buffers.m_parts.push_back(
           { .m_material = materialInfo( part.materialId() ),
             .m_boneIndex = part.boneIndex(),
-            .m_mesh = {} } );
+            .m_meshBuffers = {} } );
   }
 
   auto RendererRich::unregisterResource( AssetType type, AssetId id ) -> void
@@ -767,21 +767,21 @@ void main()
       if ( entry == m_modelBuffers.end() )
         return;
       for ( const auto& part : entry->second.m_parts )
-        if ( part.m_mesh.m_vao != 0 )
-          releaseMesh( part.m_mesh );
+        if ( part.m_meshBuffers.m_vao != 0 )
+          releaseMesh( part.m_meshBuffers );
       m_modelBuffers.erase( entry );
     }
     else if ( type == AssetType::Texture )
     {
-      const auto entry = m_textures.find( id );
-      if ( entry == m_textures.end() )
+      const auto entry = m_textureSlices.find( id );
+      if ( entry == m_textureSlices.end() )
         return;
       const auto page = entry->second.m_page;
-      m_textures.erase( entry );
-      if ( --m_liveLayers.at( page ) == 0 )
+      m_textureSlices.erase( entry );
+      if ( --m_liveLayersByPage.at( page ) == 0 )
       {
         glDeleteTextures( 1, &page );
-        m_liveLayers.erase( page );
+        m_liveLayersByPage.erase( page );
       }
     }
   }
@@ -797,10 +797,10 @@ void main()
       releaseMesh( m_boxBuffers );
       for ( const auto& entry : m_modelBuffers )
         for ( const auto& part : entry.second.m_parts )
-          if ( part.m_mesh.m_vao != 0 )
-            releaseMesh( part.m_mesh );
+          if ( part.m_meshBuffers.m_vao != 0 )
+            releaseMesh( part.m_meshBuffers );
 
-      for ( const auto& entry : m_liveLayers )
+      for ( const auto& entry : m_liveLayersByPage )
         glDeleteTextures( 1, &entry.first );
 
       glDeleteTextures( 1, &m_whiteTexture );
@@ -869,24 +869,24 @@ void main()
   {
     MeshBuffers buffers;
     glGenVertexArrays( 1, &buffers.m_vao );
-    glGenBuffers( 1, &buffers.m_vertices );
-    glGenBuffers( 1, &buffers.m_indices );
+    glGenBuffers( 1, &buffers.m_vertexBuffer );
+    glGenBuffers( 1, &buffers.m_indexBuffer );
 
     glBindVertexArray( buffers.m_vao );
-    glBindBuffer( GL_ARRAY_BUFFER, buffers.m_vertices );
+    glBindBuffer( GL_ARRAY_BUFFER, buffers.m_vertexBuffer );
     glBufferData( GL_ARRAY_BUFFER,
                   static_cast< GLsizeiptr >( mesh.m_vertices.size() *
                                              sizeof( engine::game::Vertex ) ),
                   mesh.m_vertices.data(), GL_STATIC_DRAW );
 
-    glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, buffers.m_indices );
+    glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, buffers.m_indexBuffer );
     glBufferData(
         GL_ELEMENT_ARRAY_BUFFER,
         static_cast< GLsizeiptr >( mesh.m_indices.size() * sizeof( GLuint ) ),
         mesh.m_indices.data(), GL_STATIC_DRAW );
 
     bindAttributes();
-    buffers.m_count = static_cast< GLsizei >( mesh.m_indices.size() );
+    buffers.m_indexCount = static_cast< GLsizei >( mesh.m_indices.size() );
 
     if ( !mesh.m_vertices.empty() )
     {
@@ -904,27 +904,27 @@ void main()
 
   // Pack each set of incoming RGBA8 textures by exact dimensions on a
   // cache miss. An existing array never needs to be resized or uploaded again.
-  auto RendererRich::prepareTextureArrays( AssetId requested ) -> void
+  auto RendererRich::prepareTextureArrays( AssetId requestedTextureId ) -> void
   {
     std::map< std::pair< GLsizei, GLsizei >, std::vector< AssetId > > groups;
     const auto collect = [ & ]( AssetId id ) -> void
     {
-      if ( id == AssetId::None || m_textures.contains( id ) )
+      if ( id == AssetId::None || m_textureSlices.contains( id ) )
         return;
       const auto& texture = m_assetReader->texture( id );
       groups[ { texture.width(), texture.height() } ].push_back( id );
-      m_textures.try_emplace( id );
+      m_textureSlices.try_emplace( id );
     };
-    collect( requested );
+    collect( requestedTextureId );
     for ( const auto& quad : m_screenQuads )
-      collect( quad.m_texture );
-    for ( const auto& model : m_models )
-      for ( const auto& part : m_modelBuffers.at( model.m_model ).m_parts )
+      collect( quad.m_textureId );
+    for ( const auto& model : m_modelSubmissions )
+      for ( const auto& part : m_modelBuffers.at( model.m_modelId ).m_parts )
       {
-        const auto material = model.m_materialOverride.m_id == AssetId::None
+        const auto material = model.m_materialOverride.m_materialId == AssetId::None
                                   ? part.m_material
                                   : model.m_materialOverride;
-        for ( const auto& layer : m_assetReader->material( material.m_id ).m_layers )
+        for ( const auto& layer : m_assetReader->materialData( material.m_materialId ).m_layers )
         {
           collect( layer.colorTextureId() );
           collect( layer.normalTextureId() );
@@ -932,7 +932,7 @@ void main()
         }
       }
 
-    for ( const auto& [ size, textures ] : groups )
+    for ( const auto& [ size, textureIds ] : groups )
     {
       const auto [ width, height ] = size;
       const auto edge = static_cast< unsigned >( std::max( width, height ) );
@@ -943,22 +943,23 @@ void main()
       const auto maxSlices = std::clamp< std::size_t >(
           pagePixels / static_cast< std::size_t >( width ) / static_cast< std::size_t >( height ),
           1U, 64U );
-      for ( std::size_t first = 0; first < textures.size(); )
+      for ( std::size_t first = 0; first < textureIds.size(); )
       {
-        const auto count = std::min( textures.size() - first, maxSlices );
+        const auto count = std::min( textureIds.size() - first, maxSlices );
         GLuint page{};
         glGenTextures( 1, &page );
-        m_liveLayers.emplace( page, count );
+        m_liveLayersByPage.emplace( page, count );
         glBindTexture( GL_TEXTURE_2D_ARRAY, page );
         glTexStorage3D( GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, width, height, static_cast< GLsizei >( count ) );
         for ( std::size_t i = 0; i < count; ++i )
         {
-          const auto texture = textures[ first + i ];
-          glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0,
-                           static_cast< GLint >( i ), width, height, 1, GL_RGBA,
-                           GL_UNSIGNED_BYTE,
-                           m_assetReader->texture( texture ).pixels().data() );
-          m_textures.at( texture ) = { .m_page = page, .m_index = static_cast< float >( i ) };
+          const auto textureId = textureIds[ first + i ];
+          glTexSubImage3D(
+              GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast< GLint >( i ), width,
+              height, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+              m_assetReader->texture( textureId ).pixels().data() );
+          m_textureSlices.at( textureId ) = {
+              .m_page = page, .m_layerIndex = static_cast< float >( i ) };
         }
         glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
         first += count;
@@ -966,25 +967,25 @@ void main()
     }
   }
 
-  auto RendererRich::bindTexture( AssetId texture, GLuint unit, bool repeat )
+  auto RendererRich::bindTexture( AssetId textureId, GLuint unit, bool repeat )
       -> float
   {
-    auto& binding = m_bindings[ unit ];
+    auto& binding = m_textureBindings[ unit ];
     auto handle = m_whiteTexture;
     float slice = 0;
-    if ( texture != AssetId::None )
+    if ( textureId != AssetId::None )
     {
-      auto entry = m_textures.find( texture );
-      if ( entry == m_textures.end() )
+      auto entry = m_textureSlices.find( textureId );
+      if ( entry == m_textureSlices.end() )
       {
         glActiveTexture( GL_TEXTURE0 + unit );
         // Upload only on this unit so other cached bindings stay valid.
-        prepareTextureArrays( texture );
+        prepareTextureArrays( textureId );
         binding.m_texture = 0;
-        entry = m_textures.find( texture );
+        entry = m_textureSlices.find( textureId );
       }
       handle = entry->second.m_page;
-      slice = entry->second.m_index;
+      slice = entry->second.m_layerIndex;
     }
     if ( binding.m_texture != handle )
     {
@@ -1024,14 +1025,18 @@ void main()
                                  glm::quat orientation ) -> std::size_t
   {
     // Match once per tick, never during frame rendering. IDs survive address reuse.
-    const auto previous = std::ranges::lower_bound( m_previousPoses, entity.id(), {}, &Pose::m_id );
-    const auto previousIndex = previous != m_previousPoses.end() && previous->m_id == entity.id()
-        ? static_cast< std::size_t >( previous - m_previousPoses.begin() )
-        : m_previousPoses.size();
+    const auto previous = std::ranges::lower_bound(
+        m_previousPoses, entity.id(), {}, &Pose::m_entityId );
+    const auto previousIndex =
+        previous != m_previousPoses.end() && previous->m_entityId == entity.id()
+            ? static_cast< std::size_t >( previous - m_previousPoses.begin() )
+            : m_previousPoses.size();
     const auto index = m_currentPoses.size();
-    m_currentPoses.push_back( Pose{ .m_id = entity.id(), .m_position = entity.position(),
-                                   .m_orientation = orientation, .m_previousIndex = previousIndex,
-                                   .m_opacity = entity.opacity() } );
+    m_currentPoses.push_back( Pose{ .m_entityId = entity.id(),
+                                    .m_position = entity.position(),
+                                    .m_orientation = orientation,
+                                    .m_previousPoseIndex = previousIndex,
+                                    .m_opacity = entity.opacity() } );
     return index;
   }
 
@@ -1039,8 +1044,9 @@ void main()
   {
     const auto& current = m_currentPoses[ index ];
     // New or newly visible submissions start at their current pose.
-    return current.m_previousIndex < m_previousPoses.size()
-        ? m_previousPoses[ current.m_previousIndex ] : current;
+    return current.m_previousPoseIndex < m_previousPoses.size()
+               ? m_previousPoses[ current.m_previousPoseIndex ]
+               : current;
   }
 
   auto RendererRich::poseVariesWithinTick( std::size_t index ) const -> bool
@@ -1055,29 +1061,30 @@ void main()
   {
     const auto current = m_currentPoses[ index ].m_opacity;
     const auto old = previousPose( index ).m_opacity;
-    return current == old ? current : glm::mix( old, current, m_alpha );
+    return current == old ? current
+                          : glm::mix( old, current, m_interpolationAlpha );
   }
 
   auto RendererRich::presentationPosition( std::size_t index ) const -> glm::vec3
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
-    if ( m_alpha >= 1.0F || old.m_position == current.m_position )
+    if ( m_interpolationAlpha >= 1.0F || old.m_position == current.m_position )
       return current.m_position;
-    if ( m_alpha <= 0.0F )
+    if ( m_interpolationAlpha <= 0.0F )
       return old.m_position;
-    return glm::mix( old.m_position, current.m_position, m_alpha );
+    return glm::mix( old.m_position, current.m_position, m_interpolationAlpha );
   }
 
   auto RendererRich::presentationOrientation( std::size_t index ) const -> glm::quat
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
-    if ( m_alpha >= 1.0F || old.m_orientation == current.m_orientation )
+    if ( m_interpolationAlpha >= 1.0F || old.m_orientation == current.m_orientation )
       return current.m_orientation;
-    if ( m_alpha <= 0.0F )
+    if ( m_interpolationAlpha <= 0.0F )
       return old.m_orientation;
-    return glm::slerp( old.m_orientation, current.m_orientation, m_alpha );
+    return glm::slerp( old.m_orientation, current.m_orientation, m_interpolationAlpha );
   }
 
   auto RendererRich::entityTransform( std::size_t index ) const -> glm::mat4
@@ -1101,7 +1108,7 @@ void main()
     glUniformMatrix4fv( uniform( "uModel" ), 1, GL_FALSE, glm::value_ptr( matrix ) );
 
     glBindVertexArray( buffers.m_vao );
-    glDrawElements( GL_TRIANGLES, buffers.m_count, GL_UNSIGNED_INT, nullptr );
+    glDrawElements( GL_TRIANGLES, buffers.m_indexCount, GL_UNSIGNED_INT, nullptr );
   }
 
   auto RendererRich::bindOpaqueShadow() -> void
@@ -1215,15 +1222,15 @@ void main()
     m_currentPoses.clear();
     m_previousBones.swap( m_currentBones );
     m_currentBones.clear();
-    std::ranges::sort( m_previousPoses, {}, &Pose::m_id );
+    std::ranges::sort( m_previousPoses, {}, &Pose::m_entityId );
     m_shadowDirty = true;
     m_cameras.clear();
     m_boxes.clear();
     m_debugEntities.clear();
     m_lights.clear();
-    m_particles.clear();
+    m_particleBatches.clear();
     m_decals.clear();
-    m_models.clear();
+    m_modelSubmissions.clear();
     m_screenQuads.clear();
     m_texts.clear();
   }
@@ -1234,44 +1241,46 @@ void main()
 
   auto RendererRich::setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void
   {
-    m_metrics = metrics;
+    m_performanceMetrics = metrics;
   }
 
-  auto RendererRich::pushCamera( const engine::game::Camera* entity ) -> void
+  auto RendererRich::pushCamera( const engine::game::Camera* camera ) -> void
   {
-    m_cameras.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity,
-        glm::quat_cast( glm::mat3{ entity->viewMatrix() } ) ) } );
+    m_cameras.push_back( { .m_entity = camera,
+                           .m_poseIndex = recordPose(
+                               *camera, glm::quat_cast( glm::mat3{
+                                            camera->viewMatrix() } ) ) } );
   }
 
-  auto RendererRich::pushBox( const engine::game::Box* entity ) -> void
+  auto RendererRich::pushBox( const engine::game::Box* box ) -> void
   {
-    m_boxes.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
+    m_boxes.push_back( { .m_entity = box, .m_poseIndex = recordPose( *box ) } );
   }
 
-  auto RendererRich::pushDebug( const engine::game::Entity* entity ) -> void
+  auto RendererRich::pushDebugEntity( const engine::game::Entity* entity ) -> void
   {
     m_debugEntities.push_back( entity );
   }
 
-  auto RendererRich::pushLight( const engine::game::Light* entity ) -> void
+  auto RendererRich::pushLight( const engine::game::Light* light ) -> void
   {
-    m_lights.push_back( { .m_entity = entity, .m_poseIndex = recordPose( *entity ) } );
+    m_lights.push_back( { .m_entity = light, .m_poseIndex = recordPose( *light ) } );
   }
 
-  auto RendererRich::pushParticles( const engine::game::ParticleBatch* entity ) -> void
+  auto RendererRich::pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void
   {
-    m_particles.push_back( entity );
+    m_particleBatches.push_back( particleBatch );
   }
 
-  auto RendererRich::pushDecal( const engine::game::Decal* entity ) -> void
+  auto RendererRich::pushDecal( const engine::game::Decal* decal ) -> void
   {
-    m_decals.push_back( entity );
+    m_decals.push_back( decal );
   }
 
-  auto RendererRich::pushModel( const engine::game::ModelEntity* entity ) -> void
+  auto RendererRich::pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void
   {
-    const auto index = recordPose( *entity );
-    const auto bones = entity->bonePose();
+    const auto index = recordPose( *modelEntity );
+    const auto bones = modelEntity->bonePose();
     if ( !bones.empty() )
     {
       if ( bones.size() > m_boneCapacity )
@@ -1280,26 +1289,27 @@ void main()
       m_currentPoses[ index ].m_boneCount = bones.size();
       m_currentBones.insert( m_currentBones.end(), bones.begin(), bones.end() );
     }
-    m_models.push_back(
-        { .m_model = entity->modelId(),
-          .m_materialOverride = materialInfo( entity->materialOverrideId() ),
+    m_modelSubmissions.push_back(
+        { .m_modelId = modelEntity->modelId(),
+          .m_materialOverride =
+              materialInfo( modelEntity->materialOverrideId() ),
           .m_poseIndex = index,
-          .m_dimensions = entity->maxDimensions(),
-          .m_castsShadow = entity->castsShadow() } );
+          .m_maxDimensions = modelEntity->maxDimensions(),
+          .m_castsShadow = modelEntity->castsShadow() } );
   }
 
-  auto RendererRich::pushSprite( const engine::game::Sprite* entity ) -> void
+  auto RendererRich::pushSprite( const engine::game::Sprite* sprite ) -> void
   {
-    submitQuad( *entity, entity->color(), entity->textureId() );
+    submitQuad( *sprite, sprite->color(), sprite->textureId() );
   }
 
-  auto RendererRich::pushRectangle( const engine::game::Rectangle* entity ) -> void
+  auto RendererRich::pushRectangle( const engine::game::Rectangle* rectangle ) -> void
   {
-    submitQuad( *entity, entity->color(), AssetId::None );
+    submitQuad( *rectangle, rectangle->color(), AssetId::None );
   }
 
   auto RendererRich::submitQuad( const engine::game::Entity& entity,
-                                  glm::vec4 color, AssetId texture ) -> void
+                                  glm::vec4 color, AssetId textureId ) -> void
   {
     const auto size = entity.dimensions();
     color.a *= entity.opacity();
@@ -1309,7 +1319,7 @@ void main()
     const auto origin = entity.position();
     m_screenQuads.push_back( { .m_rect = { origin.x, origin.y, size.x, size.y },
                                .m_color = color,
-                               .m_texture = texture } );
+                               .m_textureId = textureId } );
   }
 
   auto RendererRich::drawScreenQuads() -> void
@@ -1324,15 +1334,15 @@ void main()
     {
       glUniform4fv( m_quadRect, 1, glm::value_ptr( quad.m_rect ) );
       glUniform4fv( m_quadColor, 1, glm::value_ptr( quad.m_color ) );
-      glUniform1f( m_quadSlice, bindTexture( quad.m_texture, 0, false ) );
+      glUniform1f( m_quadSlice, bindTexture( quad.m_textureId, 0, false ) );
       glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
     }
     glDisable( GL_BLEND );
   }
 
-  auto RendererRich::pushText( const engine::game::Text* entity ) -> void
+  auto RendererRich::pushText( const engine::game::Text* text ) -> void
   {
-    m_texts.push_back( entity );
+    m_texts.push_back( text );
   }
 
   auto RendererRich::drawMetrics( int width, int height ) -> void
@@ -1352,10 +1362,10 @@ void main()
              ( fraction < 10 ? "0" : "" ) + std::to_string( fraction );
     };
 
-    const auto label = "FPS " + std::to_string( std::lround( m_metrics.m_fps ) ) +
-                       "\nTPS " + std::to_string( std::lround( m_metrics.m_tps ) ) +
-                       "\nTICK " + milliseconds( m_metrics.m_tickMs ) + " MS" +
-                       "\nRENDER " + milliseconds( m_metrics.m_renderMs ) + " MS";
+    const auto label = "FPS " + std::to_string( std::lround( m_performanceMetrics.m_fps ) ) +
+                       "\nTPS " + std::to_string( std::lround( m_performanceMetrics.m_tps ) ) +
+                       "\nTICK " + milliseconds( m_performanceMetrics.m_tickMs ) + " MS" +
+                       "\nRENDER " + milliseconds( m_performanceMetrics.m_renderMs ) + " MS";
     std::vector< engine::game::Vertex > vertices;
     float x = 8.0F;
     float y = 8.0F;
@@ -1528,14 +1538,14 @@ void main()
     return false;
   }
 
-  auto RendererRich::materialInfo( AssetId id ) const -> MaterialInfo
+  auto RendererRich::materialInfo( AssetId materialId ) const -> MaterialInfo
   {
-    if ( id == AssetId::None )
+    if ( materialId == AssetId::None )
       return {};
-    const auto& data = m_assetReader->material( id );
-    return { .m_id = id,
+    const auto& data = m_assetReader->materialData( materialId );
+    return { .m_materialId = materialId,
              .m_alphaMode = data.m_alphaMode,
-             .m_layers = data.m_layers.size() };
+             .m_layerCount = data.m_layers.size() };
   }
 
   auto RendererRich::prepareSkinning() -> void
@@ -1545,16 +1555,17 @@ void main()
     if ( m_currentBones.empty() )
       return;
 
-    for ( const auto& model : m_models )
+    for ( const auto& model : m_modelSubmissions )
     {
       const auto& pose = m_currentPoses[ model.m_poseIndex ];
       if ( pose.m_boneCount == 0 )
         continue;
 
       const auto& old = previousPose( model.m_poseIndex );
-      const bool hasPrevious = pose.m_previousIndex < m_previousPoses.size() &&
-                               old.m_boneCount == pose.m_boneCount;
-      const auto& asset = m_assetReader->model( model.m_model );
+      const bool hasPrevious =
+          pose.m_previousPoseIndex < m_previousPoses.size() &&
+          old.m_boneCount == pose.m_boneCount;
+      const auto& asset = m_assetReader->model( model.m_modelId );
       const auto& bones = asset.data().m_bones;
       const auto offset = pose.m_boneOffset;
       for ( const auto i : asset.boneOrder() )
@@ -1562,12 +1573,14 @@ void main()
         auto local = m_currentBones[ offset + i ];
         if ( hasPrevious )
           local = engine::game::interpolate(
-              m_previousBones[ old.m_boneOffset + i ], local, m_alpha );
+              m_previousBones[ old.m_boneOffset + i ], local, m_interpolationAlpha );
 
         auto matrix = glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
         matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
-        if ( bones[ i ].m_parent >= 0 )
-          matrix = m_skinMatrices[ offset + static_cast< std::size_t >( bones[ i ].m_parent ) ] * matrix;
+        if ( bones[ i ].m_parentIndex >= 0 )
+          matrix = m_skinMatrices[ offset + static_cast< std::size_t >(
+                                                bones[ i ].m_parentIndex ) ] *
+                   matrix;
         m_skinMatrices[ offset + i ] = matrix;
       }
 
@@ -1584,33 +1597,33 @@ void main()
     // order and the skinning path intact, including per-part bone selection.
     std::vector< ShadowDraw > shadows;
     if ( shadowPass )
-      shadows.reserve( m_models.size() );
+      shadows.reserve( m_modelSubmissions.size() );
 
     // Only immutable model materials are shared. Box colors change per draw.
-    auto previous = AssetId::None;
+    auto previousMaterialId = AssetId::None;
     bool opaqueDepth = false;
     float boundOpacity = 1.0F;
-    for ( std::size_t i = 0; i < m_models.size(); ++i )
+    for ( std::size_t i = 0; i < m_modelSubmissions.size(); ++i )
     {
-      const auto opacity = presentationOpacity( m_models[ i ].m_poseIndex );
+      const auto opacity = presentationOpacity( m_modelSubmissions[ i ].m_poseIndex );
       if ( opacity <= 0.0F )
         continue;
-      const auto& model = m_models[ i ];
+      const auto& model = m_modelSubmissions[ i ];
       if ( shadowPass && !model.m_castsShadow )
         continue;
 
       // Only omit geometry entirely hidden by mist. Keep off-screen casters.
       if ( hazeOrigin )
       {
-        const auto center = presentationPosition( m_models[ i ].m_poseIndex );
+        const auto center = presentationPosition( m_modelSubmissions[ i ].m_poseIndex );
         if ( glm::distance( center, *hazeOrigin ) >
-             hazeDistance + 0.5F * glm::length( model.m_dimensions ) )
+             hazeDistance + 0.5F * glm::length( model.m_maxDimensions ) )
           continue;
       }
 
       const auto& matrix = matrices[ i ];
       const auto mvp = m_viewProjection * matrix;
-      const auto& pose = m_currentPoses[ m_models[ i ].m_poseIndex ];
+      const auto& pose = m_currentPoses[ m_modelSubmissions[ i ].m_poseIndex ];
       const bool animated = pose.m_boneCount != 0;
       if ( animated )
       {
@@ -1624,11 +1637,11 @@ void main()
         glUniform1i( uniform( "uAnimated" ), GL_TRUE );
       }
 
-      auto& parts = m_modelBuffers.at( model.m_model ).m_parts;
+      auto& parts = m_modelBuffers.at( model.m_modelId ).m_parts;
       for ( std::size_t j = 0; j < parts.size(); ++j )
       {
         auto& part = parts[ j ];
-        const auto material = model.m_materialOverride.m_id == AssetId::None
+        const auto material = model.m_materialOverride.m_materialId == AssetId::None
                                   ? part.m_material
                                   : model.m_materialOverride;
         // Translucent surfaces do not cast solid shadows.
@@ -1637,10 +1650,10 @@ void main()
           continue;
 
         // Bind-pose bounds can exclude animated limbs.
-        auto& buffers = part.m_mesh;
+        auto& buffers = part.m_meshBuffers;
         if ( buffers.m_vao == 0 )
           buffers = uploadMesh(
-              m_assetReader->model( model.m_model ).data().m_parts.at( j ).mesh() );
+              m_assetReader->model( model.m_modelId ).data().m_parts.at( j ).mesh() );
         if ( animated )
           glUniform1i( uniform( "uPartBone" ), part.m_boneIndex );
         else if ( !intersectsClip( buffers, mvp ) )
@@ -1651,20 +1664,21 @@ void main()
         // separately so their shadow fades with the visible geometry.
         if ( shadowPass && !animated && opacity == 1.0F )
         {
-          shadows.push_back(
-              { .m_mesh = &buffers,
-                .m_mask = depthOnly ? AssetId::None : material.m_id,
-                .m_mvp = mvp } );
+          shadows.push_back( { .m_meshBuffers = &buffers,
+                               .m_maskMaterialId = depthOnly
+                                                       ? AssetId::None
+                                                       : material.m_materialId,
+                               .m_mvp = mvp } );
           continue;
         }
-        if ( material.m_id != previous && !( depthOnly && opaqueDepth ) )
-          bindMaterial( m_assetReader->material( material.m_id ), shadowPass );
+        if ( material.m_materialId != previousMaterialId && !( depthOnly && opaqueDepth ) )
+          bindMaterial( m_assetReader->materialData( material.m_materialId ), shadowPass );
         if ( opacity != boundOpacity )
         {
           glUniform1f( uniform( "uOpacity" ), opacity );
           boundOpacity = opacity;
         }
-        previous = material.m_id;
+        previousMaterialId = material.m_materialId;
         opaqueDepth = depthOnly;
         drawMesh( buffers, matrix, mvp );
       }
@@ -1682,9 +1696,9 @@ void main()
   {
     std::ranges::sort( shadows, []( const ShadowDraw& a, const ShadowDraw& b ) -> bool
     {
-      if ( a.m_mask != b.m_mask )
-        return a.m_mask < b.m_mask;
-      return a.m_mesh->m_vao < b.m_mesh->m_vao;
+      if ( a.m_maskMaterialId != b.m_maskMaterialId )
+        return a.m_maskMaterialId < b.m_maskMaterialId;
+      return a.m_meshBuffers->m_vao < b.m_meshBuffers->m_vao;
     } );
 
     std::array< glm::mat4, instanceCapacity > transforms;
@@ -1692,10 +1706,10 @@ void main()
     for ( std::size_t first = 0; first < shadows.size(); )
     {
       const auto& draw = shadows[ first ];
-      if ( first == 0 || draw.m_mask != shadows[ first - 1 ].m_mask )
+      if ( first == 0 || draw.m_maskMaterialId != shadows[ first - 1 ].m_maskMaterialId )
       {
-        if ( draw.m_mask != AssetId::None )
-          bindMaterial( m_assetReader->material( draw.m_mask ), true );
+        if ( draw.m_maskMaterialId != AssetId::None )
+          bindMaterial( m_assetReader->materialData( draw.m_maskMaterialId ), true );
         else
           bindOpaqueShadow();
       }
@@ -1704,15 +1718,17 @@ void main()
       while ( count < instanceCapacity && first + count < shadows.size() )
       {
         const auto& next = shadows[ first + count ];
-        if ( next.m_mesh != draw.m_mesh || next.m_mask != draw.m_mask )
+        if ( next.m_meshBuffers != draw.m_meshBuffers ||
+             next.m_maskMaterialId != draw.m_maskMaterialId )
           break;
 
         transforms[ count++ ] = next.m_mvp;
       }
       const auto instances = static_cast< GLsizei >( count );
       glUniformMatrix4fv( location, instances, GL_FALSE, glm::value_ptr( transforms.front() ) );
-      glBindVertexArray( draw.m_mesh->m_vao );
-      glDrawElementsInstanced( GL_TRIANGLES, draw.m_mesh->m_count, GL_UNSIGNED_INT, nullptr, instances );
+      glBindVertexArray( draw.m_meshBuffers->m_vao );
+      glDrawElementsInstanced( GL_TRIANGLES, draw.m_meshBuffers->m_indexCount,
+                               GL_UNSIGNED_INT, nullptr, instances );
       first += count;
     }
   }
@@ -1730,18 +1746,18 @@ void main()
     // The presentation pose is identical for every pass within this frame.
     prepareSkinning();
     std::vector< glm::mat4 > matrices;
-    matrices.reserve( m_models.size() );
+    matrices.reserve( m_modelSubmissions.size() );
 
-    for ( const auto& model : m_models )
+    for ( const auto& model : m_modelSubmissions )
     {
-      const auto& buffers = m_modelBuffers.at( model.m_model );
+      const auto& buffers = m_modelBuffers.at( model.m_modelId );
       matrices.push_back( glm::translate( entityTransform( model.m_poseIndex ),
                                           -buffers.m_center ) );
-      if ( model.m_materialOverride.m_id != AssetId::None )
-        layers = std::max( layers, model.m_materialOverride.m_layers );
+      if ( model.m_materialOverride.m_materialId != AssetId::None )
+        layers = std::max( layers, model.m_materialOverride.m_layerCount );
       else
         for ( const auto& part : buffers.m_parts )
-          layers = std::max( layers, part.m_material.m_layers );
+          layers = std::max( layers, part.m_material.m_layerCount );
     }
 
     glm::vec3 ambient{ 0.0F };
@@ -1761,11 +1777,11 @@ void main()
 
       boundsReady = true;
 
-      for ( std::size_t i = 0; i < m_models.size(); ++i )
+      for ( std::size_t i = 0; i < m_modelSubmissions.size(); ++i )
       {
-        const auto& model = m_models[ i ];
+        const auto& model = m_modelSubmissions[ i ];
         const auto center = presentationPosition( model.m_poseIndex );
-        const auto half = glm::abs( model.m_dimensions ) * 0.5F;
+        const auto half = glm::abs( model.m_maxDimensions ) * 0.5F;
         const auto axes = glm::mat3{ matrices[ i ] };
         const auto extent = glm::abs( axes[ 0 ] ) * half.x +
                             glm::abs( axes[ 1 ] ) * half.y +
@@ -1825,7 +1841,7 @@ void main()
       lightTransforms.push_back( entityTransform( lightSubmission.m_poseIndex ) );
       shadowIndices.push_back( -1 );
 
-      if ( !light->considersLightBlocking() || m_models.empty() )
+      if ( !light->considersLightBlocking() || m_modelSubmissions.empty() )
         continue;
 
       shadowIndices.back() = static_cast< GLint >( shadowMatrices.size() );
@@ -1905,7 +1921,7 @@ void main()
         !shadowMatrices.empty() &&
         ( m_shadowDirty || shadowMatrices != m_cachedShadowMatrices ||
           std::ranges::any_of(
-              m_models,
+              m_modelSubmissions,
               [ this ]( const auto& model ) -> bool
               {
                 return model.m_castsShadow &&
@@ -2004,7 +2020,7 @@ void main()
 
   auto RendererRich::render( double alpha ) -> void
   {
-    m_alpha = static_cast< float >( std::clamp( alpha, 0.0, 1.0 ) );
+    m_interpolationAlpha = static_cast< float >( std::clamp( alpha, 0.0, 1.0 ) );
     double cssWidth{};
     double cssHeight{};
 
@@ -2025,7 +2041,7 @@ void main()
       emscripten_set_canvas_element_size( "#canvas", width, height );
 
     // Bound names may have been deleted and reused between frames.
-    std::ranges::fill( m_bindings, TextureBinding{} );
+    std::ranges::fill( m_textureBindings, TextureBinding{} );
     glViewport( 0, 0, width, height );
     glEnable( GL_DEPTH_TEST );
     glDisable( GL_CULL_FACE );

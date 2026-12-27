@@ -23,7 +23,7 @@ namespace engine::game
 
   struct AnimationTrack
   {
-    std::uint32_t m_bone{};
+    std::uint32_t m_boneIndex{};
     AnimationPath m_path{};
     AnimationInterpolation m_interpolation{};
 

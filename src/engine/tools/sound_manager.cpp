@@ -13,30 +13,30 @@ namespace engine::tools
   {
   }
 
-  auto SoundManager::preload( std::string_view id ) -> void
+  auto SoundManager::preload( std::string_view name ) -> void
   {
-    platform::Platform::preloadSound( m_assetManager.soundPath( id ).string() );
+    platform::Platform::preloadSound( m_assetManager.soundPath( name ).string() );
   }
 
-  auto SoundManager::play( std::string_view id ) -> void
+  auto SoundManager::play( std::string_view name ) -> void
   {
-    platform::Platform::playSound( m_assetManager.soundPath( id ).string() );
+    platform::Platform::playSound( m_assetManager.soundPath( name ).string() );
   }
 
-  auto SoundManager::startLoop( std::string_view id ) -> void
+  auto SoundManager::startLoop( std::string_view name ) -> void
   {
     platform::Platform::startSoundLoop(
-        m_assetManager.soundPath( id ).string() );
+        m_assetManager.soundPath( name ).string() );
   }
 
-  auto SoundManager::stopLoop( std::string_view id ) -> void
+  auto SoundManager::stopLoop( std::string_view name ) -> void
   {
     platform::Platform::stopSoundLoop(
-        m_assetManager.soundPath( id ).string() );
+        m_assetManager.soundPath( name ).string() );
   }
 
-  auto SoundManager::playMusic( std::string_view id ) -> void
+  auto SoundManager::playMusic( std::string_view name ) -> void
   {
-    platform::Platform::playMusic( m_assetManager.soundPath( id ).string() );
+    platform::Platform::playMusic( m_assetManager.soundPath( name ).string() );
   }
 }  // namespace engine::tools

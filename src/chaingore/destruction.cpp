@@ -15,13 +15,13 @@ namespace chaingore
 
   auto Destruction::beginSwing() -> void
   {
-    ++m_swing;
-    m_previous = false;
+    ++m_swingId;
+    m_hasPreviousBlade = false;
   }
 
-  auto Destruction::advance( engine::game::Level& level,
-                             engine::game::SoundManagerInterface& soundManager,
-                             float dt ) -> void
+  auto Destruction::advanceBreaks(
+      engine::game::Level& level,
+      engine::game::SoundManagerInterface& soundManager, float dt ) -> void
   {
     for ( auto* target : m_targets )
       target->advanceBreaks( level, soundManager, dt );
@@ -31,32 +31,33 @@ namespace chaingore
                            engine::game::SoundManagerInterface& soundManager )
       -> void
   {
-    const auto travel = m_previous ? std::max( glm::length( base - m_base ),
-                                               glm::length( tip - m_tip ) )
-                                   : 0.F;
+    const auto travel = m_hasPreviousBlade
+                            ? std::max( glm::length( base - m_previousBase ),
+                                        glm::length( tip - m_previousTip ) )
+                            : 0.F;
     const int steps =
         std::max( 1, static_cast< int >( std::ceil( travel / .04F ) ) );
     for ( int i = 1; i <= steps; ++i )
     {
       const auto t = static_cast< float >( i ) / static_cast< float >( steps );
-      const auto start = glm::mix( m_base, base, t );
-      const auto end = glm::mix( m_tip, tip, t );
+      const auto start = glm::mix( m_previousBase, base, t );
+      const auto end = glm::mix( m_previousTip, tip, t );
       Destructible* target = nullptr;
       Destructible::Contact nearest{};
       for ( auto* candidate : m_targets )
       {
         const auto hit = candidate->trace( start, end, .035F );
-        if ( hit && ( !target || hit->fraction < nearest.fraction ) )
+        if ( hit && ( !target || hit->m_fraction < nearest.m_fraction ) )
         {
           nearest = *hit;
           target = candidate;
         }
       }
       if ( target )
-        target->cut( nearest, attacker, m_swing, soundManager );
+        target->cut( nearest, attacker, m_swingId, soundManager );
     }
-    m_previous = true;
-    m_base = base;
-    m_tip = tip;
+    m_hasPreviousBlade = true;
+    m_previousBase = base;
+    m_previousTip = tip;
   }
 }  // namespace chaingore

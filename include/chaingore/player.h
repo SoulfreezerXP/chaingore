@@ -31,22 +31,22 @@ namespace chaingore
 
     auto toggleChainsaw() -> void;
     [[nodiscard]] auto trySwing() -> bool;
-    [[nodiscard]] auto chainsawReady() const -> bool
+    [[nodiscard]] auto isChainsawReady() const -> bool
     {
-      return m_inHands && activeOverlay().empty();
+      return m_chainsawInHands && activeOverlayName().empty();
     }
-    [[nodiscard]] auto swinging() const -> bool;
-    auto placeChainsaw( engine::game::ModelEntity& saw ) const -> void;
+    [[nodiscard]] auto isSwinging() const -> bool;
+    auto placeChainsaw( engine::game::ModelEntity& chainsaw ) const -> void;
     auto update( double deltaTime ) -> void override;
 
   private:
-    auto setGait( std::string_view free, std::string_view carrying, float fade,
-                  float rate ) -> void;
+    auto setGait( std::string_view freeLoop, std::string_view carryLoop,
+                  float blendSeconds, float playbackSpeed ) -> void;
 
-    std::size_t m_grip{};
+    std::size_t m_gripBoneIndex{};
     std::string_view m_freeLoop{ "Idle_Loop" };
     std::string_view m_carryLoop{ "Carry_Idle" };
-    bool m_inHands{};
+    bool m_chainsawInHands{};
     float m_walkSpeed{ 0.0F };
     float m_walkAcceleration{ 0.0F };
     glm::vec2 m_walkDirection{ 0.0F };

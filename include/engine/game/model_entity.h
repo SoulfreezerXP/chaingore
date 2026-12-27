@@ -42,7 +42,7 @@ namespace engine::game
     // loop inherits the current phase while the overlay fades in and out.
     auto playOverlay( std::string_view name, float blendSeconds = 0.06F,
                       std::string_view synchronizedLoop = {} ) -> void;
-    [[nodiscard]] auto activeOverlay() const -> std::string_view;
+    [[nodiscard]] auto activeOverlayName() const -> std::string_view;
     auto stopAnimation() -> void;
     [[nodiscard]] auto bonePose() const -> std::span< const BonePose >;
 

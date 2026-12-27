@@ -213,13 +213,13 @@ namespace engine
   {
     // The previous submissions have been discarded. No rendering takes
     // place between this point and completion of the next submission set.
-    for ( std::size_t i = 0; i < m_resourceReleaseQueue->m_count; ++i )
+    for ( std::size_t i = 0; i < m_resourceReleaseQueue->m_pendingCount; ++i )
     {
       const auto [ type, id ] = m_resourceReleaseQueue->m_slots[ i ];
       if ( m_assetManager.removeReleasedAsset( type, id ) && m_renderer )
         m_renderer->unregisterResource( type, id );
     }
-    m_resourceReleaseQueue->m_count = 0;
+    m_resourceReleaseQueue->m_pendingCount = 0;
   }
 
   auto Engine::shutdown() -> void

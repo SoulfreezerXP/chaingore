@@ -144,12 +144,12 @@ namespace chaingore
     }
 
     // Prop coordinates refer to the bottom of a static model.
-    auto prop( std::string_view id, glm::vec3 base, float yaw = 0.0F,
+    auto prop( std::string_view modelName, glm::vec3 base, float yaw = 0.0F,
                std::string_view surface = {}, glm::vec3 collider = {},
                float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
     {
-      return place( m_assetManager.loadModel( id ), base, { 0.0F, yaw, 0.0F },
-                    collider, surface, true, colliderYaw );
+      return place( m_assetManager.loadModel( modelName ), base,
+                    { 0.0F, yaw, 0.0F }, collider, surface, true, colliderYaw );
     }
 
     auto light( engine::game::LightType type, glm::vec3 color, float intensity,

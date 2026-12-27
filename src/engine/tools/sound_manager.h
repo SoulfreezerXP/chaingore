@@ -18,11 +18,11 @@ namespace engine::tools
     SoundManager( SoundManager&& ) = delete;
     auto operator=( SoundManager&& ) -> SoundManager& = delete;
 
-    auto preload( std::string_view id ) -> void override;
-    auto play( std::string_view id ) -> void override;
-    auto startLoop( std::string_view id ) -> void override;
-    auto stopLoop( std::string_view id ) -> void override;
-    auto playMusic( std::string_view id ) -> void override;
+    auto preload( std::string_view name ) -> void override;
+    auto play( std::string_view name ) -> void override;
+    auto startLoop( std::string_view name ) -> void override;
+    auto stopLoop( std::string_view name ) -> void override;
+    auto playMusic( std::string_view name ) -> void override;
 
   private:
     const AssetManager& m_assetManager;

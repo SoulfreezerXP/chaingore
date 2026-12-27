@@ -62,9 +62,9 @@ namespace chaingore
         if ( trigger.m_source != &m_player )
           continue;
         if ( trigger.m_type == engine::game::TriggerType::Enter )
-          m_inside = true;
+          m_playerInside = true;
         else if ( trigger.m_type == engine::game::TriggerType::Exit )
-          m_inside = false;
+          m_playerInside = false;
         else
           continue;
         setUpdatePolicy( engine::game::UpdatePolicy::Always );
@@ -84,7 +84,7 @@ namespace chaingore
     public:
       Section( glm::vec3 center, glm::vec3 dimensions,
                const engine::game::Collidable* panel )
-          : m_center{ center }, m_half{ dimensions * .5F }, m_panel{ panel }
+          : m_center{ center }, m_halfExtents{ dimensions * .5F }, m_panel{ panel }
       {
       }
 
@@ -92,7 +92,7 @@ namespace chaingore
       [[nodiscard]] auto blocks( glm::vec3 eye, glm::vec3 chest ) const -> bool
       {
         if ( !m_panel )
-          return segmentBoxEntry( eye - m_center, chest - eye, m_half )
+          return segmentBoxEntry( eye - m_center, chest - eye, m_halfExtents )
               .has_value();
         // Panels use the house axes. The static lintel keeps its own box.
         for ( const auto& shape : m_panel->collisionShapes() )
@@ -104,7 +104,7 @@ namespace chaingore
 
     private:
       glm::vec3 m_center;
-      glm::vec3 m_half;
+      glm::vec3 m_halfExtents;
       const engine::game::Collidable* m_panel;
     };
 
@@ -112,7 +112,7 @@ namespace chaingore
     {
       engine::game::Entity* m_group;
       std::vector< Section > m_sections;
-      float m_progress{ 1.0F };
+      float m_visibilityProgress{ 1.0F };
     };
 
     auto updateWalls( float seconds ) -> bool
@@ -127,7 +127,7 @@ namespace chaingore
       chest.y += .28F * m_player.naturalDimensions().y;
       const auto half = naturalDimensions() * .5F;
       // The roof trigger extends onto the porch. Walls only fade indoors.
-      const bool indoors = m_inside && m_viewOffset &&
+      const bool indoors = m_playerInside && m_viewOffset &&
                            std::abs( chest.x ) < half.x &&
                            std::abs( chest.z ) < half.z;
       const auto eye = indoors ? local( relative + *m_viewOffset ) : chest;
@@ -142,15 +142,15 @@ namespace chaingore
                                    return section.blocks( eye, chest );
                                  } );
         constexpr float duration = .15F;
-        wall.m_progress =
+        wall.m_visibilityProgress =
             m_viewOffset
-                ? std::clamp( wall.m_progress +
+                ? std::clamp( wall.m_visibilityProgress +
                                   ( blocked ? -seconds : seconds ) / duration,
                               0.0F, 1.0F )
                 : 1.0F;
         wall.m_group->setOpacity(
-            glm::smoothstep( 0.0F, 1.0F, wall.m_progress ) );
-        restored = restored && wall.m_progress == 1.0F;
+            glm::smoothstep( 0.0F, 1.0F, wall.m_visibilityProgress ) );
+        restored = restored && wall.m_visibilityProgress == 1.0F;
       }
       return restored;
     }
@@ -159,20 +159,21 @@ namespace chaingore
     {
       // The orthographic camera keeps the original instant cutaway.
       const bool iso = !m_viewOffset;
-      m_shell.setVisible( !iso || !m_inside );
+      m_shell.setVisible( !iso || !m_playerInside );
       // Instant mode skips render interpolation on both entry and exit.
       const bool fade = !iso && m_fadeRoofs;
-      m_roof.setVisible( fade || !m_inside );
+      m_roof.setVisible( fade || !m_playerInside );
       constexpr float duration = 0.15F;
       if ( !fade )
-        m_progress = m_inside ? 0.0F : 1.0F;
+        m_roofVisibilityProgress = m_playerInside ? 0.0F : 1.0F;
       else
-        m_progress = std::clamp(
-            m_progress + ( m_inside ? -seconds : seconds ) / duration, 0.0F,
-            1.0F );
-      m_roof.setOpacity( glm::smoothstep( 0.0F, 1.0F, m_progress ) );
+        m_roofVisibilityProgress =
+            std::clamp( m_roofVisibilityProgress +
+                            ( m_playerInside ? -seconds : seconds ) / duration,
+                        0.0F, 1.0F );
+      m_roof.setOpacity( glm::smoothstep( 0.0F, 1.0F, m_roofVisibilityProgress ) );
       const bool wallsRestored = updateWalls( seconds );
-      if ( !m_inside && m_progress == 1.0F && wallsRestored )
+      if ( !m_playerInside && m_roofVisibilityProgress == 1.0F && wallsRestored )
         setUpdatePolicy( engine::game::UpdatePolicy::Never );
     }
 
@@ -182,7 +183,7 @@ namespace chaingore
     const Player& m_player;
     const std::optional< glm::vec3 >& m_viewOffset;
     const bool& m_fadeRoofs;
-    bool m_inside{};
-    float m_progress{ 1.0F };
+    bool m_playerInside{};
+    float m_roofVisibilityProgress{ 1.0F };
   };
 }  // namespace chaingore

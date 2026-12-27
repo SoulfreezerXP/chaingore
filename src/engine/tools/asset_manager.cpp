@@ -29,10 +29,10 @@ namespace engine::tools
       throw std::invalid_argument( "AssetManager requires a release queue" );
   }
 
-  auto AssetManager::soundPath( std::string_view id ) const
+  auto AssetManager::soundPath( std::string_view name ) const
       -> std::filesystem::path
   {
-    return m_assetLoader.soundPath( id );
+    return m_assetLoader.soundPath( name );
   }
 
   template < typename T >
@@ -113,14 +113,14 @@ namespace engine::tools
     // allocates in a deleter. External owners may outlive the engine.
     const auto required = m_modelRegistry.size() + m_materialRegistry.size() +
                           m_textureRegistry.size() +
-                          m_resourceReleaseQueue->m_count + 1;
+                          m_resourceReleaseQueue->m_pendingCount + 1;
     if ( m_resourceReleaseQueue->m_slots.size() < required )
       m_resourceReleaseQueue->m_slots.resize( required * 2 );
     const auto release = [ queue = std::weak_ptr{ m_resourceReleaseQueue },
                            type, id ]( const T* asset ) noexcept -> void
     {
       if ( const auto pending = queue.lock() )
-        pending->m_slots[ pending->m_count++ ] = { type, id };
+        pending->m_slots[ pending->m_pendingCount++ ] = { type, id };
       delete asset;
     };
     std::shared_ptr< const T > asset{ new T{ id, std::move( data ) }, release };
@@ -145,20 +145,20 @@ namespace engine::tools
     throw std::logic_error( "Unknown asset type" );
   }
 
-  auto AssetManager::model( game::AssetId id ) const -> const game::Model&
+  auto AssetManager::model( game::AssetId modelId ) const -> const game::Model&
   {
-    return m_modelRegistry.get( id );
+    return m_modelRegistry.get( modelId );
   }
 
-  auto AssetManager::material( game::AssetId id ) const
+  auto AssetManager::materialData( game::AssetId materialId ) const
       -> const game::Material::Data&
   {
-    return m_materialRegistry.get( id ).data();
+    return m_materialRegistry.get( materialId ).data();
   }
 
-  auto AssetManager::texture( game::AssetId id ) const -> const game::Texture&
+  auto AssetManager::texture( game::AssetId textureId ) const -> const game::Texture&
   {
-    return m_textureRegistry.get( id );
+    return m_textureRegistry.get( textureId );
   }
 
   auto AssetManager::loadModel( std::string_view name )
@@ -168,7 +168,7 @@ namespace engine::tools
     if ( auto live = m_modelRegistry.find( key ) )
       return live;
     return store( m_modelRegistry, game::AssetType::Model, key,
-                  m_assetLoader.loadModel( key, *this ) );
+                  m_assetLoader.readModelData( key, *this ) );
   }
 
   auto AssetManager::createModel(
@@ -210,7 +210,7 @@ namespace engine::tools
     if ( auto live = m_materialRegistry.find( key ) )
       return live;
     return store( m_materialRegistry, game::AssetType::Material, key,
-                  m_assetLoader.loadMaterial( key, *this ) );
+                  m_assetLoader.readMaterialData( key, *this ) );
   }
 
   auto AssetManager::createMaterial( std::string_view name,
@@ -231,7 +231,7 @@ namespace engine::tools
     if ( auto live = m_textureRegistry.find( key ) )
       return live;
     return store( m_textureRegistry, game::AssetType::Texture, key,
-                  m_assetLoader.loadTexture( key ) );
+                  m_assetLoader.readTextureData( key ) );
   }
 
   auto AssetManager::createTexture( std::string_view name,

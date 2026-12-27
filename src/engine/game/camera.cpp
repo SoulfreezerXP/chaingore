@@ -39,7 +39,7 @@ namespace engine::game
     m_projection = projection;
   }
 
-  auto Camera::zoom( float factor ) -> void
+  auto Camera::setZoom( float factor ) -> void
   {
     if ( !std::isfinite( factor ) || factor <= 0.0F )
       throw std::invalid_argument( "Zoom must be positive and finite" );
