@@ -34,14 +34,14 @@ namespace chaingore
       return boxes.boxModel( surface, size, .75F );
     };
     m_shards[ std::to_underlying( FragmentKind::Wood ) ] = {
-        shard( "beam", { .45F, .063F, .095F } ),
-        shard( "rail", { .21F, .042F, .103F } ),
-        shard( "floorboards", { .14F, .025F, .039F } ) };
+        .m_shapes = { m_wallShard, m_wallChip,
+                      shard( "beam", { .07F, .025F, .039F } ) },
+        .m_surface = boxes.loadMaterial( "beam" ) };
     m_shards[ std::to_underlying( FragmentKind::Metal ) ] = {
-        shard( "iron", { .32F, .035F, .24F } ),
-        shard( "tin", { .12F, .03F, .19F } ),
-        shard( "iron", { .05F, .043F, .078F } ) };
-    m_shards[ std::to_underlying( FragmentKind::Leaves ) ] = {
+        .m_shapes = { m_wallShard, m_wallChip,
+                      shard( "iron", { .05F, .043F, .078F } ) },
+        .m_surface = boxes.loadMaterial( "iron" ) };
+    m_shards[ std::to_underlying( FragmentKind::Leaves ) ].m_shapes = {
         shard( "rail", { .19F, .023F, .022F } ),
         shard( "beam", { .1F, .02F, .026F } ),
         shard( "rail", { .075F, .025F, .026F } ) };
@@ -77,8 +77,9 @@ namespace chaingore
                       float yaw, glm::vec3 impact, const Shards& shards )
       -> void
   {
-    const auto& shapes =
-        shards.front() ? shards : m_shards[ std::to_underlying( kind ) ];
+    const auto& shapes = shards.m_shapes.front()
+                             ? shards
+                             : m_shards[ std::to_underlying( kind ) ];
     const int count =
         kind == FragmentKind::Leaves
             ? 6
@@ -87,7 +88,7 @@ namespace chaingore
     scatter( shapes, count, center, size, yaw, impact );
   }
 
-  auto Debris::scatter( const Shards& shapes, int count, glm::vec3 center,
+  auto Debris::scatter( const Shards& shards, int count, glm::vec3 center,
                         glm::vec3 size, float yaw, glm::vec3 impact ) -> void
   {
     const float c = std::cos( yaw ), s = std::sin( yaw );
@@ -107,8 +108,8 @@ namespace chaingore
       auto speed =
           randomVector() * ( fine ? 5.F : 2.6F ) + ( origin - impact ) * 1.3F;
       speed.y = 1.6F + std::abs( speed.y ) * .85F;
-      launch( shapes[ fraction ], origin, speed, randomVector() * 17.F, .04F,
-              randomVector() * 2.F );
+      launch( shards.m_shapes[ fraction ], origin, speed, randomVector() * 17.F,
+              .04F, randomVector() * 2.F, shards.m_surface );
     }
   }
 

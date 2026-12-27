@@ -32,8 +32,11 @@ namespace chaingore
   class Debris
   {
   public:
-    using Shards =
-        std::array< std::shared_ptr< const engine::game::Model >, 3 >;
+    struct Shards
+    {
+      std::array< std::shared_ptr< const engine::game::Model >, 3 > m_shapes{};
+      std::shared_ptr< const engine::game::Material > m_surface{};
+    };
     auto prepare( BoxModels& boxes,
                   engine::game::AssetManagerInterface& assetManager ) -> void;
     [[nodiscard]] auto wallFragment( bool small ) const
@@ -44,8 +47,8 @@ namespace chaingore
                  std::shared_ptr< const engine::game::Material > surface = {} )
         -> void;
     auto burst( FragmentKind kind, glm::vec3 center, glm::vec3 size, float yaw,
-                glm::vec3 impact, const Shards& shards = {} ) -> void;
-    auto scatter( const Shards& shapes, int count, glm::vec3 center,
+                glm::vec3 impact, const Shards& shards ) -> void;
+    auto scatter( const Shards& shards, int count, glm::vec3 center,
                   glm::vec3 size, float yaw, glm::vec3 impact ) -> void;
     auto update( float dt ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const

@@ -205,7 +205,7 @@ namespace chaingore
           m_assetManager.loadModel( "sawn-log" ),
           m_assetManager.loadModel( "sawn-bough" ),
           m_assetManager.loadMaterial( bark ), base, yaw, trunk,
-          shardsFor( name, bark, FragmentKind::Wood, trunk.x * .5F ) );
+          splinters( bark, std::max( trunk.x * .5F, .22F ), false ) );
       install( std::move( tree ) );
     }
 
@@ -292,9 +292,27 @@ namespace chaingore
         else
           return {};
       }
-      // Share the same three meshes for all instances of a prop. Keep the
-      // smallest fragments legible and cap long splinters from vehicles.
-      length = std::clamp( length, .22F, .66F );
+      // Use the two existing broken silhouettes only when they fit the prop.
+      // Smaller props retain proportional chips and the original atlas patches.
+      const auto& debris = m_destruction.debris();
+      const auto large = debris.wallFragment( false );
+      const auto small = debris.wallFragment( true );
+      length = std::min( length, large->naturalDimensions().x );
+      Debris::Shards shards;
+      if ( length >= small->naturalDimensions().x )
+      {
+        const bool fullSize = length >= large->naturalDimensions().x;
+        shards.m_shapes[ 0 ] = fullSize ? large : small;
+        if ( fullSize )
+          shards.m_shapes[ 1 ] = small;
+        shards.m_surface = m_assetManager.loadMaterial( surface );
+      }
+      return splinters( surface, length, atlas, std::move( shards ) );
+    }
+
+    auto splinters( std::string_view surface, float length, bool atlas,
+                    Debris::Shards shards = {} ) -> Debris::Shards
+    {
       const auto chip =
           [ & ]( glm::vec3 size, float extent,
                  float start ) -> std::shared_ptr< const engine::game::Model >
@@ -308,9 +326,13 @@ namespace chaingore
             surface, size * length, glm::vec3{ 1.F },
             { .m_min = lower, .m_max = lower + extent } );
       };
-      return { chip( { 1.F, .33F, .54F }, .44F, 0.F ),
-               chip( { .64F, .32F, .41F }, .31F, .08F ),
-               chip( { .36F, .19F, .24F }, .18F, .66F ) };
+      // Build only the sizes not already covered by a shared irregular mesh.
+      if ( !shards.m_shapes[ 0 ] )
+        shards.m_shapes[ 0 ] = chip( { 1.F, .33F, .54F }, .44F, 0.F );
+      if ( !shards.m_shapes[ 1 ] )
+        shards.m_shapes[ 1 ] = chip( { .64F, .32F, .41F }, .31F, .08F );
+      shards.m_shapes[ 2 ] = chip( { .36F, .19F, .24F }, .18F, .66F );
+      return shards;
     }
 
     class Firelight final : public engine::game::Light
