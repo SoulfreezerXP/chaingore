@@ -29,8 +29,7 @@ namespace engine::game
         m_triggerQueue{ std::move( other.m_triggerQueue ) },
         m_collisionHandler{ std::move( other.m_collisionHandler ) }
   {
-    for ( const auto& entity : m_entities )
-      entity->m_level = this;
+    for ( const auto& entity : m_entities ) entity->bindToLevel( *this );
   }
 
   auto Level::operator=( Level&& other ) noexcept -> Level&
@@ -41,8 +40,7 @@ namespace engine::game
       m_collisionHandler = std::move( other.m_collisionHandler );
       m_levelRegistry = std::move( other.m_levelRegistry );
       m_triggerQueue = std::move( other.m_triggerQueue );
-      for ( const auto& entity : m_entities )
-        entity->m_level = this;
+      for ( const auto& entity : m_entities ) entity->bindToLevel( *this );
     }
 
     return *this;
@@ -55,7 +53,7 @@ namespace engine::game
 
     m_entities.push_back( std::move( entity ) );
     auto& added = *m_entities.back();
-    added.m_level = this;
+    added.bindToLevel( *this );
     m_levelRegistry->add( added );
     m_collisionHandler->updateCollisions( added );
   }

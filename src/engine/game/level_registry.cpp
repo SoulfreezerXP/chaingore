@@ -166,9 +166,9 @@ namespace engine::game
     auto& registration = m_registrations.at( &entity );
 
     if ( entity.updatePolicy() == UpdatePolicy::Always )
-      m_always.insert( &entity );
+      m_alwaysUpdatedEntities.insert( &entity );
     else
-      m_always.erase( &entity );
+      m_alwaysUpdatedEntities.erase( &entity );
 
     std::optional< CellRange > range;
     if ( registration.m_type == LevelRegistryEntryType::Geometry )
@@ -190,9 +190,9 @@ namespace engine::game
 
     // Non-geometry entities and global lights remain visible independently of cells.
     if ( range )
-      m_global.erase( &entity );
+      m_globalEntities.erase( &entity );
     else
-      m_global.insert( &entity );
+      m_globalEntities.insert( &entity );
 
     // Collision shapes can extend outside the visible geometry. Keep the same
     // cell index conservative for both rendering and collision queries.
@@ -419,7 +419,7 @@ namespace engine::game
     auto view = camera && std::isfinite( aspectRatio ) && aspectRatio > 0.0F && world
                     ? viewRegion( *camera, aspectRatio, *world ) : std::nullopt;
 
-    auto candidates = m_global;
+    auto candidates = m_globalEntities;
     if ( !view )
     {
       // Without a usable camera region, retain the previous unculled behavior.
@@ -464,7 +464,8 @@ namespace engine::game
   {
     // Near includes half the visible world width and depth on each side.
     auto candidates = viewCandidates( camera, aspectRatio, 0.5F );
-    candidates.insert( m_always.begin(), m_always.end() );
+    candidates.insert( m_alwaysUpdatedEntities.begin(),
+                       m_alwaysUpdatedEntities.end() );
     std::erase_if( candidates,
                    []( const Entity* entity ) -> bool
                    {

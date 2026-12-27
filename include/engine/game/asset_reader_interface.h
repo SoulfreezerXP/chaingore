@@ -18,7 +18,7 @@ namespace engine::game
     [[nodiscard]] virtual auto material( AssetId id ) const
         -> const Material::Data& = 0;
     [[nodiscard]] virtual auto texture( AssetId id ) const
-        -> const Texture::Data& = 0;
+        -> const Texture& = 0;
 
   protected:
     virtual ~AssetReaderInterface() = default;

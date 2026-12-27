@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -40,4 +41,8 @@ namespace engine::game
     return m_data.m_height;
   }
 
+  auto Texture::pixels() const -> std::span< const std::uint8_t >
+  {
+    return m_data.m_pixels;
+  }
 }  // namespace engine::game

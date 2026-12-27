@@ -735,7 +735,7 @@ void main()
   auto RendererRich::setAssetManager(
       const engine::game::AssetReaderInterface& reader ) -> void
   {
-    m_assets = &reader;
+    m_assetReader = &reader;
   }
 
   auto RendererRich::registerResource( AssetType type, AssetId id ) -> void
@@ -745,7 +745,7 @@ void main()
     if ( type != AssetType::Model )
       return;
 
-    const auto& model = m_assets->model( id );
+    const auto& model = m_assetReader->model( id );
     auto [ entry, inserted ] = m_modelBuffers.try_emplace( id );
     if ( !inserted )
       return;
@@ -911,8 +911,8 @@ void main()
     {
       if ( id == AssetId::None || m_textures.contains( id ) )
         return;
-      const auto& data = m_assets->texture( id );
-      groups[ { data.m_width, data.m_height } ].push_back( id );
+      const auto& texture = m_assetReader->texture( id );
+      groups[ { texture.width(), texture.height() } ].push_back( id );
       m_textures.try_emplace( id );
     };
     collect( requested );
@@ -924,7 +924,7 @@ void main()
         const auto material = model.m_materialOverride.m_id == AssetId::None
                                   ? part.m_material
                                   : model.m_materialOverride;
-        for ( const auto& layer : m_assets->material( material.m_id ).m_layers )
+        for ( const auto& layer : m_assetReader->material( material.m_id ).m_layers )
         {
           collect( layer.colorTextureId() );
           collect( layer.normalTextureId() );
@@ -957,7 +957,7 @@ void main()
           glTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0,
                            static_cast< GLint >( i ), width, height, 1, GL_RGBA,
                            GL_UNSIGNED_BYTE,
-                           m_assets->texture( texture ).m_pixels.data() );
+                           m_assetReader->texture( texture ).pixels().data() );
           m_textures.at( texture ) = { .m_page = page, .m_index = static_cast< float >( i ) };
         }
         glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
@@ -1532,7 +1532,7 @@ void main()
   {
     if ( id == AssetId::None )
       return {};
-    const auto& data = m_assets->material( id );
+    const auto& data = m_assetReader->material( id );
     return { .m_id = id,
              .m_alphaMode = data.m_alphaMode,
              .m_layers = data.m_layers.size() };
@@ -1554,7 +1554,7 @@ void main()
       const auto& old = previousPose( model.m_poseIndex );
       const bool hasPrevious = pose.m_previousIndex < m_previousPoses.size() &&
                                old.m_boneCount == pose.m_boneCount;
-      const auto& asset = m_assets->model( model.m_model );
+      const auto& asset = m_assetReader->model( model.m_model );
       const auto& bones = asset.data().m_bones;
       const auto offset = pose.m_boneOffset;
       for ( const auto i : asset.boneOrder() )
@@ -1640,7 +1640,7 @@ void main()
         auto& buffers = part.m_mesh;
         if ( buffers.m_vao == 0 )
           buffers = uploadMesh(
-              m_assets->model( model.m_model ).data().m_parts.at( j ).mesh() );
+              m_assetReader->model( model.m_model ).data().m_parts.at( j ).mesh() );
         if ( animated )
           glUniform1i( uniform( "uPartBone" ), part.m_boneIndex );
         else if ( !intersectsClip( buffers, mvp ) )
@@ -1658,7 +1658,7 @@ void main()
           continue;
         }
         if ( material.m_id != previous && !( depthOnly && opaqueDepth ) )
-          bindMaterial( m_assets->material( material.m_id ), shadowPass );
+          bindMaterial( m_assetReader->material( material.m_id ), shadowPass );
         if ( opacity != boundOpacity )
         {
           glUniform1f( uniform( "uOpacity" ), opacity );
@@ -1695,7 +1695,7 @@ void main()
       if ( first == 0 || draw.m_mask != shadows[ first - 1 ].m_mask )
       {
         if ( draw.m_mask != AssetId::None )
-          bindMaterial( m_assets->material( draw.m_mask ), true );
+          bindMaterial( m_assetReader->material( draw.m_mask ), true );
         else
           bindOpaqueShadow();
       }

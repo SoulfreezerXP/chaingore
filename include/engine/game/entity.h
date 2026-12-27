@@ -112,7 +112,9 @@ namespace engine::game
     auto updateCollisionState() -> void;
 
   private:
+    // Only the owning level can bind an entity on insertion or level move.
     friend class Level;
+    auto bindToLevel( Level& level ) noexcept -> void;
 
     // Non-owning pointer, assigned and maintained by the owning level.
     Level* m_level{};

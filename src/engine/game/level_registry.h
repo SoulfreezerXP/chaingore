@@ -99,8 +99,8 @@ namespace engine::game
     std::map< Cell, std::vector< Entity* > > m_cells;
     std::unordered_map< Entity*, EntityRegistration > m_registrations;
     // Global lights and non-geometry entities remain relevant independently of grid queries.
-    std::unordered_set< Entity* > m_global;
-    std::unordered_set< Entity* > m_always;
+    std::unordered_set< Entity* > m_globalEntities;
+    std::unordered_set< Entity* > m_alwaysUpdatedEntities;
     // Cell-range endpoints allow occupied geometry bounds without scanning entities.
     std::array< std::multiset< int >, 3 > m_geometryAxes;
   };

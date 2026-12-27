@@ -56,6 +56,11 @@ namespace engine::game
   {
   }
 
+  auto Entity::bindToLevel( Level& level ) noexcept -> void
+  {
+    m_level = &level;
+  }
+
   auto Entity::id() const -> EntityId
   {
     return m_id;

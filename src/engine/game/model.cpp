@@ -266,4 +266,9 @@ namespace engine::game
   {
     return m_naturalDimensions;
   }
+
+  auto Model::maxDimensions() const -> glm::vec3
+  {
+    return m_maxDimensions;
+  }
 }  // namespace engine::game

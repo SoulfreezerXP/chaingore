@@ -10,8 +10,11 @@ namespace engine::game
 {
   auto TriggerQueue::push( Entity& source, Entity& target, TriggerType type ) -> void
   {
-    auto& batch = m_pending.try_emplace(
-        target.id(), TriggerBatch{ .m_target = &target, .m_triggers = {} } ).first->second;
+    auto& batch =
+        m_pendingTriggers
+            .try_emplace( target.id(), TriggerBatch{ .m_target = &target,
+                                                     .m_triggers = {} } )
+            .first->second;
 
     // Multiple shape pairs or reciprocal movement can report the same contact.
     // Independent signals are not deduplicated.
@@ -28,7 +31,7 @@ namespace engine::game
   auto TriggerQueue::dispatch() -> void
   {
     // Notifications queued during callbacks belong to the next tick.
-    const auto current = std::exchange( m_pending, {} );
+    const auto current = std::exchange( m_pendingTriggers, {} );
     for ( const auto& entry : current )
       entry.second.m_target->onTrigger( entry.second.m_triggers );
   }

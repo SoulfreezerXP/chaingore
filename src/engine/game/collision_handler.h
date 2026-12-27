@@ -49,7 +49,7 @@ namespace engine::game
                                         glm::vec3 targetPosition ) const -> MovementResult;
 
   private:
-    const LevelRegistry& m_registry;
+    const LevelRegistry& m_levelRegistry;
     TriggerQueue& m_triggerQueue;
 
     // Non-owning entity pairs with an Enter event and a pending Exit event.

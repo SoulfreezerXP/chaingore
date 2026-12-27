@@ -14,11 +14,11 @@ namespace engine::game
 
 namespace engine::tools
 {
-  class AssetManager;
-
   class AssetLoader
   {
   public:
+    explicit AssetLoader( std::filesystem::path rootDirectory );
+
     [[nodiscard]] auto soundPath( std::string_view id ) const -> std::filesystem::path;
     [[nodiscard]] auto hasModel( std::string_view id ) const -> bool;
     [[nodiscard]] auto hasMaterial( std::string_view id ) const -> bool;
@@ -35,9 +35,6 @@ namespace engine::tools
         -> game::Texture::Data;
 
   private:
-    friend class AssetManager;
-    explicit AssetLoader( std::filesystem::path rootDirectory );
-
     std::filesystem::path m_rootDirectory;
   };
 }  // namespace engine::tools

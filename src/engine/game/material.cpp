@@ -47,4 +47,9 @@ namespace engine::game
   {
     return m_id;
   }
+
+  auto Material::data() const -> const Data&
+  {
+    return m_data;
+  }
 }  // namespace engine::game

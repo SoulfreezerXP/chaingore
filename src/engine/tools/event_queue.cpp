@@ -8,25 +8,25 @@ namespace engine::tools
 {
   auto EventQueue::push( game::Event event ) -> void
   {
-    m_pending.push( event );
+    m_pendingEvents.push( event );
   }
 
   auto EventQueue::pop( game::Event& event ) -> bool
   {
-    if ( m_current.empty() )
+    if ( m_currentEvents.empty() )
       return false;
 
-    event = m_current.front();
-    m_current.pop();
+    event = m_currentEvents.front();
+    m_currentEvents.pop();
 
     return true;
   }
 
   auto EventQueue::swapQueues() -> void
   {
-    if ( !m_current.empty() )
+    if ( !m_currentEvents.empty() )
       throw std::logic_error( "Current event queue must be empty before swapping" );
 
-    m_current.swap( m_pending );
+    m_currentEvents.swap( m_pendingEvents );
   }
 }  // namespace engine::tools

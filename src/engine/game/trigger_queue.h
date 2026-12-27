@@ -24,6 +24,6 @@ namespace engine::game
       std::vector< Trigger > m_triggers;
     };
 
-    std::map< EntityId, TriggerBatch > m_pending;
+    std::map< EntityId, TriggerBatch > m_pendingTriggers;
   };
 }  // namespace engine::game

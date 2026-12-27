@@ -22,11 +22,6 @@
 #include "engine/game/model_shape.h"
 #include "engine/game/texture.h"
 
-namespace engine
-{
-  class Engine;
-}
-
 namespace engine::tools
 {
   // Allocate slots only when assets are created. A last-owner deleter
@@ -41,6 +36,13 @@ namespace engine::tools
                              public game::AssetReaderInterface
   {
   public:
+    using Registration =
+        std::function< void( game::AssetType, game::AssetId ) >;
+
+    AssetManager( std::filesystem::path rootDirectory,
+                  std::shared_ptr< ResourceReleaseQueue > releaseQueue,
+                  Registration onResourceRegistered = {} );
+    ~AssetManager() override = default;
     AssetManager( const AssetManager& ) = delete;
     auto operator=( const AssetManager& ) -> AssetManager& = delete;
     AssetManager( AssetManager&& ) = delete;
@@ -71,25 +73,21 @@ namespace engine::tools
     [[nodiscard]] auto material( game::AssetId id ) const
         -> const game::Material::Data& override;
     [[nodiscard]] auto texture( game::AssetId id ) const
-        -> const game::Texture::Data& override;
+        -> const game::Texture& override;
+
+    [[nodiscard]] auto soundPath( std::string_view id ) const
+        -> std::filesystem::path;
+    auto registerLiveAssets() const -> void;
+    [[nodiscard]] auto removeReleasedAsset( game::AssetType type,
+                                            game::AssetId id ) -> bool;
 
   private:
-    friend class engine::Engine;
-    using Registration =
-        std::function< void( game::AssetType, game::AssetId ) >;
-    AssetManager( std::filesystem::path rootDirectory,
-                  std::shared_ptr< ResourceReleaseQueue > releases,
-                  Registration onRegister );
-    ~AssetManager() override = default;
-
     static auto buildModelData( game::ModelShape shape, glm::vec3 dimensions,
                                 std::shared_ptr< const game::Material > material,
                                 glm::vec3 surfaceUvExtents,
                                 glm::vec3 maskUvExtents,
                                 game::BoxUvRegion region )
         -> game::Model::Data;
-
-    auto registerLiveAssets() const -> void;
 
     template < typename T >
     class Registry
@@ -105,7 +103,7 @@ namespace engine::tools
                          const Registration& notify ) const -> void;
       [[nodiscard]] auto size() const -> std::size_t
       {
-        return m_entries.size();
+        return m_entriesById.size();
       }
 
     private:
@@ -115,22 +113,21 @@ namespace engine::tools
         std::weak_ptr< const T > m_asset;
       };
 
-      std::unordered_map< std::string, game::AssetId > m_names;
-      std::unordered_map< game::AssetId, Entry > m_entries;
+      std::unordered_map< std::string, game::AssetId > m_idsByName;
+      std::unordered_map< game::AssetId, Entry > m_entriesById;
     };
 
     template < typename T >
     auto store( Registry< T >& registry, game::AssetType type,
                 const std::string& name, typename T::Data data )
         -> std::shared_ptr< const T >;
-    auto remove( game::AssetType type, game::AssetId id ) -> bool;
 
-    AssetLoader m_loader;
-    std::shared_ptr< ResourceReleaseQueue > m_releases;
-    Registration m_onRegister;
-    std::uint64_t m_nextId{ 1 };
-    Registry< game::Model > m_models;
-    Registry< game::Material > m_materials;
-    Registry< game::Texture > m_textures;
+    AssetLoader m_assetLoader;
+    std::shared_ptr< ResourceReleaseQueue > m_resourceReleaseQueue;
+    Registration m_onResourceRegistered;
+    std::uint64_t m_nextAssetId{ 1 };
+    Registry< game::Model > m_modelRegistry;
+    Registry< game::Material > m_materialRegistry;
+    Registry< game::Texture > m_textureRegistry;
   };
 }  // namespace engine::tools

@@ -196,8 +196,9 @@ namespace engine::game
     }
   }  // namespace
 
-  CollisionHandler::CollisionHandler( const LevelRegistry& registry, TriggerQueue& triggerQueue )
-      : m_registry{ registry }, m_triggerQueue{ triggerQueue }
+  CollisionHandler::CollisionHandler( const LevelRegistry& registry,
+                                      TriggerQueue& triggerQueue )
+      : m_levelRegistry{ registry }, m_triggerQueue{ triggerQueue }
   {
   }
 
@@ -215,8 +216,9 @@ namespace engine::game
     if ( source.collisionShapes().empty() )
       return result;
 
-    for ( const auto& entry : m_registry.query(
-          position, collisionExtentAt( position, rotation, source ) * 2.0F ) )
+    for ( const auto& entry : m_levelRegistry.query(
+              position,
+              collisionExtentAt( position, rotation, source ) * 2.0F ) )
     {
       if ( entry.m_entity == &entity )
         continue;
@@ -306,9 +308,10 @@ namespace engine::game
       if ( remaining == glm::vec3{ 0.0F } )
         break;
 
-      const auto candidates = m_registry.query(
-          position + remaining * 0.5F,
-          extent * 2.0F + glm::abs( remaining ) + glm::vec3{ 2.0F * distanceTolerance } );
+      const auto candidates =
+          m_levelRegistry.query( position + remaining * 0.5F,
+                                 extent * 2.0F + glm::abs( remaining ) +
+                                     glm::vec3{ 2.0F * distanceTolerance } );
 
       float limit{ 1.0F };
       bool blocked{ false };

@@ -208,7 +208,7 @@ namespace engine::platform
   auto Platform::onFrame( double timestampMs, void* data ) -> bool
   {
     // Use the display timestamp even when the callback itself starts late.
-    return static_cast< Engine* >( data )->loop( timestampMs / 1000.0 );
+    return static_cast< Engine* >( data )->processFrame( timestampMs / 1000.0 );
   }
 
   auto Platform::run( Engine& engine, tools::InputQueue& inputQueue ) -> void
@@ -236,7 +236,6 @@ namespace engine::platform
       engine.setPaused( visibility.hidden );
     }
 
-    engine.m_currentTime = time();
     emscripten_request_animation_frame_loop( onFrame, &engine );
   }
 

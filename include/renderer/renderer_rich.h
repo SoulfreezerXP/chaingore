@@ -254,7 +254,7 @@ namespace renderer
     std::vector< const engine::game::Text* > m_texts;
 
     std::unordered_map< std::string, GLint > m_uniforms;
-    const engine::game::AssetReaderInterface* m_assets{};
+    const engine::game::AssetReaderInterface* m_assetReader{};
     // Each mesh is keyed by model ID and its immutable part index.
     std::unordered_map< engine::game::AssetId, ModelBuffers > m_modelBuffers;
     std::unordered_map< engine::game::AssetId, TextureSlice > m_textures;

@@ -16,7 +16,7 @@ namespace engine::tools
     auto swapQueues() -> void;
 
   private:
-    std::queue< game::Event > m_current;
-    std::queue< game::Event > m_pending;
+    std::queue< game::Event > m_currentEvents;
+    std::queue< game::Event > m_pendingEvents;
   };
 }  // namespace engine::tools

@@ -11,11 +11,6 @@
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
-namespace engine::tools
-{
-  class AssetManager;
-}
-
 namespace engine::game
 {
   // Cartesian, right-handed glTF model space: +Y up, XZ ground plane, metres.
@@ -49,20 +44,20 @@ namespace engine::game
     [[nodiscard]] auto data() const -> const Data&;
     // Full extents of the original mesh about localCenter(), before animation.
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
+    // Conservative full extents about the same center across all animations.
+    [[nodiscard]] auto maxDimensions() const -> glm::vec3;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
     [[nodiscard]] auto boneOrder() const -> const std::vector< std::uint32_t >&;
 
+    // Construction alone does not register an ID. Use the asset manager for
+    // renderable assets and AssetId::None for standalone data.
+    Model( AssetId id, Data data );
     Model( const Model& ) = delete;
     Model( Model&& ) = delete;
     auto operator=( const Model& ) -> Model& = delete;
     auto operator=( Model&& ) -> Model& = delete;
 
   private:
-    friend class tools::AssetManager;
-    friend class ModelEntity;
-
-    Model( AssetId id, Data data );
-
     AssetId m_id;
     Data m_data;
     std::vector< std::uint32_t > m_boneOrder;

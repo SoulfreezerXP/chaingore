@@ -33,6 +33,7 @@ namespace engine::game
                float aspectRatio = 0.0F ) const -> void;
 
   private:
+    // Only owned entities may request registry and collision updates.
     friend class Entity;
 
     // Refresh registration when an owned entity changes its bounds, shapes or policy.

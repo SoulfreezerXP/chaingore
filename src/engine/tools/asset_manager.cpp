@@ -17,47 +17,62 @@
 
 namespace engine::tools
 {
-  AssetManager::AssetManager( std::filesystem::path rootDirectory,
-                              std::shared_ptr< ResourceReleaseQueue > releases,
-                              Registration onRegister )
-      : m_loader{ std::move( rootDirectory ) },
-        m_releases{ std::move( releases ) },
-        m_onRegister{ std::move( onRegister ) }
+  AssetManager::AssetManager(
+      std::filesystem::path rootDirectory,
+      std::shared_ptr< ResourceReleaseQueue > releaseQueue,
+      Registration onResourceRegistered )
+      : m_assetLoader{ std::move( rootDirectory ) },
+        m_resourceReleaseQueue{ std::move( releaseQueue ) },
+        m_onResourceRegistered{ std::move( onResourceRegistered ) }
   {
+    if ( !m_resourceReleaseQueue )
+      throw std::invalid_argument( "AssetManager requires a release queue" );
+  }
+
+  auto AssetManager::soundPath( std::string_view id ) const
+      -> std::filesystem::path
+  {
+    return m_assetLoader.soundPath( id );
   }
 
   template < typename T >
   auto AssetManager::Registry< T >::insert(
       const std::string& name, const std::shared_ptr< const T >& asset ) -> void
   {
-    m_entries.emplace( asset->id(), Entry{ name, asset } );
-    m_names.insert_or_assign( name, asset->id() );
+    m_entriesById.emplace( asset->id(), Entry{ name, asset } );
+    m_idsByName.insert_or_assign( name, asset->id() );
   }
 
   template < typename T >
   auto AssetManager::Registry< T >::registerLive(
       game::AssetType type, const Registration& notify ) const -> void
   {
-    for ( const auto& [ id, entry ] : m_entries )
+    for ( const auto& [ id, entry ] : m_entriesById )
       if ( !entry.m_asset.expired() )
         notify( type, id );
   }
 
   auto AssetManager::registerLiveAssets() const -> void
   {
+    if ( !m_onResourceRegistered )
+      return;
     // A renderer may be attached after preloading or on a later run.
-    m_textures.registerLive( game::AssetType::Texture, m_onRegister );
-    m_materials.registerLive( game::AssetType::Material, m_onRegister );
-    m_models.registerLive( game::AssetType::Model, m_onRegister );
+    m_textureRegistry.registerLive( game::AssetType::Texture,
+                                    m_onResourceRegistered );
+    m_materialRegistry.registerLive( game::AssetType::Material,
+                                     m_onResourceRegistered );
+    m_modelRegistry.registerLive( game::AssetType::Model,
+                                  m_onResourceRegistered );
   }
 
   template < typename T >
   auto AssetManager::Registry< T >::find( const std::string& name ) const
       -> std::shared_ptr< const T >
   {
-    const auto it = m_names.find( name );
-    return it == m_names.end() ? nullptr
-                               : m_entries.at( it->second ).m_asset.lock();
+    const auto it = m_idsByName.find( name );
+    return it == m_idsByName.end()
+               ? nullptr
+               : m_entriesById.at( it->second ).m_asset.lock();
   }
 
   template < typename T >
@@ -65,7 +80,7 @@ namespace engine::tools
   {
     // In the single-threaded loop the caller's live submission (or the
     // registration call itself) owns the asset throughout this borrow.
-    const auto asset = m_entries.at( id ).m_asset.lock();
+    const auto asset = m_entriesById.at( id ).m_asset.lock();
     if ( !asset )
       throw std::logic_error( "Expired asset ID" );
     return *asset;
@@ -74,14 +89,14 @@ namespace engine::tools
   template < typename T >
   auto AssetManager::Registry< T >::remove( game::AssetId id ) -> bool
   {
-    const auto entry = m_entries.find( id );
-    if ( entry == m_entries.end() )
+    const auto entry = m_entriesById.find( id );
+    if ( entry == m_entriesById.end() || !entry->second.m_asset.expired() )
       return false;
     // A name can be loaded again before the previous release is delivered.
-    const auto name = m_names.find( entry->second.m_name );
-    if ( name != m_names.end() && name->second == id )
-      m_names.erase( name );
-    m_entries.erase( entry );
+    const auto name = m_idsByName.find( entry->second.m_name );
+    if ( name != m_idsByName.end() && name->second == id )
+      m_idsByName.erase( name );
+    m_entriesById.erase( entry );
     return true;
   }
 
@@ -90,18 +105,19 @@ namespace engine::tools
                             const std::string& name, T::Data data )
       -> std::shared_ptr< const T >
   {
-    if ( m_nextId == 0 )
+    if ( m_nextAssetId == 0 )
       throw std::overflow_error( "Asset IDs exhausted" );
-    const game::AssetId id{ m_nextId++ };
+    const game::AssetId id{ m_nextAssetId++ };
 
     // Reserve on creation so even a cascade of last-owner releases never
     // allocates in a deleter. External owners may outlive the engine.
-    const auto required = m_models.size() + m_materials.size() +
-                          m_textures.size() + m_releases->m_count + 1;
-    if ( m_releases->m_slots.size() < required )
-      m_releases->m_slots.resize( required * 2 );
-    const auto release = [ queue = std::weak_ptr{ m_releases }, type,
-                           id ]( const T* asset ) noexcept -> void
+    const auto required = m_modelRegistry.size() + m_materialRegistry.size() +
+                          m_textureRegistry.size() +
+                          m_resourceReleaseQueue->m_count + 1;
+    if ( m_resourceReleaseQueue->m_slots.size() < required )
+      m_resourceReleaseQueue->m_slots.resize( required * 2 );
+    const auto release = [ queue = std::weak_ptr{ m_resourceReleaseQueue },
+                           type, id ]( const T* asset ) noexcept -> void
     {
       if ( const auto pending = queue.lock() )
         pending->m_slots[ pending->m_count++ ] = { type, id };
@@ -109,49 +125,50 @@ namespace engine::tools
     };
     std::shared_ptr< const T > asset{ new T{ id, std::move( data ) }, release };
     registry.insert( name, asset );
-    m_onRegister( type, id );
+    if ( m_onResourceRegistered )
+      m_onResourceRegistered( type, id );
     return asset;
   }
 
-  auto AssetManager::remove( game::AssetType type, game::AssetId id ) -> bool
+  auto AssetManager::removeReleasedAsset( game::AssetType type,
+                                          game::AssetId id ) -> bool
   {
     switch ( type )
     {
       case game::AssetType::Model:
-        return m_models.remove( id );
+        return m_modelRegistry.remove( id );
       case game::AssetType::Material:
-        return m_materials.remove( id );
+        return m_materialRegistry.remove( id );
       case game::AssetType::Texture:
-        return m_textures.remove( id );
+        return m_textureRegistry.remove( id );
     }
     throw std::logic_error( "Unknown asset type" );
   }
 
   auto AssetManager::model( game::AssetId id ) const -> const game::Model&
   {
-    return m_models.get( id );
+    return m_modelRegistry.get( id );
   }
 
   auto AssetManager::material( game::AssetId id ) const
       -> const game::Material::Data&
   {
-    return m_materials.get( id ).m_data;
+    return m_materialRegistry.get( id ).data();
   }
 
-  auto AssetManager::texture( game::AssetId id ) const
-      -> const game::Texture::Data&
+  auto AssetManager::texture( game::AssetId id ) const -> const game::Texture&
   {
-    return m_textures.get( id ).m_data;
+    return m_textureRegistry.get( id );
   }
 
   auto AssetManager::loadModel( std::string_view name )
       -> std::shared_ptr< const game::Model >
   {
     const std::string key{ name };
-    if ( auto live = m_models.find( key ) )
+    if ( auto live = m_modelRegistry.find( key ) )
       return live;
-    return store( m_models, game::AssetType::Model, key,
-                  m_loader.loadModel( key, *this ) );
+    return store( m_modelRegistry, game::AssetType::Model, key,
+                  m_assetLoader.loadModel( key, *this ) );
   }
 
   auto AssetManager::createModel(
@@ -161,10 +178,10 @@ namespace engine::tools
       game::BoxUvRegion region ) -> std::shared_ptr< const game::Model >
   {
     const std::string key{ name };
-    if ( m_models.find( key ) || m_loader.hasModel( key ) )
+    if ( m_modelRegistry.find( key ) || m_assetLoader.hasModel( key ) )
       throw std::invalid_argument( "Model name already exists: " + key );
 
-    return store( m_models, game::AssetType::Model, key,
+    return store( m_modelRegistry, game::AssetType::Model, key,
                   buildModelData( shape, dimensions, std::move( material ),
                                   surfaceUvExtents, maskUvExtents, region ) );
   }
@@ -190,10 +207,10 @@ namespace engine::tools
       -> std::shared_ptr< const game::Material >
   {
     const std::string key{ name };
-    if ( auto live = m_materials.find( key ) )
+    if ( auto live = m_materialRegistry.find( key ) )
       return live;
-    return store( m_materials, game::AssetType::Material, key,
-                  m_loader.loadMaterial( key, *this ) );
+    return store( m_materialRegistry, game::AssetType::Material, key,
+                  m_assetLoader.loadMaterial( key, *this ) );
   }
 
   auto AssetManager::createMaterial( std::string_view name,
@@ -201,9 +218,9 @@ namespace engine::tools
       -> std::shared_ptr< const game::Material >
   {
     const std::string key{ name };
-    if ( m_materials.find( key ) || m_loader.hasMaterial( key ) )
+    if ( m_materialRegistry.find( key ) || m_assetLoader.hasMaterial( key ) )
       throw std::invalid_argument( "Material name already exists: " + key );
-    return store( m_materials, game::AssetType::Material, key,
+    return store( m_materialRegistry, game::AssetType::Material, key,
                   std::move( data ) );
   }
 
@@ -211,10 +228,10 @@ namespace engine::tools
       -> std::shared_ptr< const game::Texture >
   {
     const std::string key{ name };
-    if ( auto live = m_textures.find( key ) )
+    if ( auto live = m_textureRegistry.find( key ) )
       return live;
-    return store( m_textures, game::AssetType::Texture, key,
-                  m_loader.loadTexture( key ) );
+    return store( m_textureRegistry, game::AssetType::Texture, key,
+                  m_assetLoader.loadTexture( key ) );
   }
 
   auto AssetManager::createTexture( std::string_view name,
@@ -222,9 +239,9 @@ namespace engine::tools
       -> std::shared_ptr< const game::Texture >
   {
     const std::string key{ name };
-    if ( m_textures.find( key ) || m_loader.hasTexture( key ) )
+    if ( m_textureRegistry.find( key ) || m_assetLoader.hasTexture( key ) )
       throw std::invalid_argument( "Texture name already exists: " + key );
-    return store( m_textures, game::AssetType::Texture, key,
+    return store( m_textureRegistry, game::AssetType::Texture, key,
                   std::move( data ) );
   }
 }  // namespace engine::tools

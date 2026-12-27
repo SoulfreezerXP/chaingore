@@ -22,11 +22,6 @@ namespace engine::renderer
   class RendererInterface;
 }
 
-namespace engine::platform
-{
-  class Platform;
-}
-
 namespace engine
 {
   class Engine final : public game::EngineToolsInterface
@@ -45,17 +40,17 @@ namespace engine
               std::unique_ptr< renderer::RendererInterface > renderer ) -> void;
     auto setPaused( bool paused ) -> void;
 
-  private:
-    friend class platform::Platform;
+    // Called by the platform with the display timestamp in seconds.
+    [[nodiscard]] auto processFrame( double frameTime ) -> bool;
 
-    auto loop( double frameTime ) -> bool;
+  private:
     auto releaseResources() -> void;
     auto shutdown() -> void;
 
     bool m_terminationRequested{};
-    std::shared_ptr< tools::ResourceReleaseQueue > m_releases;
-    tools::AssetManager m_assets;
-    tools::SoundManager m_sounds;
+    std::shared_ptr< tools::ResourceReleaseQueue > m_resourceReleaseQueue;
+    tools::AssetManager m_assetManager;
+    tools::SoundManager m_soundManager;
 
     std::unique_ptr< game::GameInterface > m_game;
     std::unique_ptr< renderer::RendererInterface > m_renderer;
@@ -66,13 +61,13 @@ namespace engine
 
     bool m_paused{};
 
-    double m_t{};
-    double m_currentTime{};
-    double m_accumulator{};
+    double m_simulationTime{};
+    double m_lastFrameTime{};
+    double m_tickAccumulator{};
 
-    double m_sampleStart{};
-    unsigned int m_frames{};
-    unsigned int m_ticks{};
+    double m_sampleStartTime{};
+    unsigned int m_frameCount{};
+    unsigned int m_tickCount{};
     double m_tickSeconds{};
     double m_renderSeconds{};
   };

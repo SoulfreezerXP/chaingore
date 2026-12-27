@@ -1,14 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "engine/game/asset_id.h"
-
-namespace engine::tools
-{
-  class AssetManager;
-}
 
 namespace engine::game
 {
@@ -23,6 +19,9 @@ namespace engine::game
       std::vector< std::uint8_t > m_pixels;
     };
 
+    // Construction alone does not register an ID. Use the asset manager for
+    // renderable assets and AssetId::None for standalone data.
+    Texture( AssetId id, Data data );
     Texture( const Texture& ) = delete;
     Texture( Texture&& ) = delete;
     auto operator=( const Texture& ) -> Texture& = delete;
@@ -31,11 +30,9 @@ namespace engine::game
     [[nodiscard]] auto id() const -> AssetId;
     [[nodiscard]] auto width() const -> std::uint32_t;
     [[nodiscard]] auto height() const -> std::uint32_t;
+    [[nodiscard]] auto pixels() const -> std::span< const std::uint8_t >;
 
   private:
-    friend class tools::AssetManager;
-    Texture( AssetId id, Data data );
-
     AssetId m_id;
     Data m_data;
   };

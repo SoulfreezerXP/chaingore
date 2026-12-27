@@ -22,14 +22,16 @@
 namespace engine
 {
   Engine::Engine( std::filesystem::path assetRoot )
-      : m_releases{ std::make_shared< tools::ResourceReleaseQueue >() },
-        m_assets{ std::move( assetRoot ), m_releases,
-                  [ this ]( game::AssetType type, game::AssetId id ) -> void
-                  {
-                    if ( m_renderer )
-                      m_renderer->registerResource( type, id );
-                  } },
-        m_sounds{ m_assets.m_loader }
+      : m_resourceReleaseQueue{
+            std::make_shared< tools::ResourceReleaseQueue >() },
+        m_assetManager{
+            std::move( assetRoot ), m_resourceReleaseQueue,
+            [ this ]( game::AssetType type, game::AssetId id ) -> void
+            {
+              if ( m_renderer )
+                m_renderer->registerResource( type, id );
+            } },
+        m_soundManager{ m_assetManager }
   {
   }
 
@@ -37,12 +39,12 @@ namespace engine
 
   auto Engine::assetManager() -> game::AssetManagerInterface&
   {
-    return m_assets;
+    return m_assetManager;
   }
 
   auto Engine::sounds() -> game::SoundManagerInterface&
   {
-    return m_sounds;
+    return m_soundManager;
   }
 
   auto Engine::viewportDimensions() const -> glm::vec2
@@ -68,16 +70,15 @@ namespace engine
     m_terminationRequested = false;
     m_paused = false;
 
-    m_t = 0.0;
-    m_currentTime = 0.0;
-    m_accumulator = 0.0;
+    m_simulationTime = 0.0;
+    m_tickAccumulator = 0.0;
 
     try
     {
       if ( m_renderer )
       {
-        m_renderer->setAssetManager( m_assets );
-        m_assets.registerLiveAssets();
+        m_renderer->setAssetManager( m_assetManager );
+        m_assetManager.registerLiveAssets();
       }
       m_game->initialize( *this );
     }
@@ -95,9 +96,10 @@ namespace engine
       return;
     }
 
-    m_sampleStart = platform::Platform::time();
-    m_frames = 0;
-    m_ticks = 0;
+    m_lastFrameTime = platform::Platform::time();
+    m_sampleStartTime = m_lastFrameTime;
+    m_frameCount = 0;
+    m_tickCount = 0;
     m_tickSeconds = 0.0;
     m_renderSeconds = 0.0;
 
@@ -108,11 +110,11 @@ namespace engine
   {
     m_paused = paused;
     platform::Platform::pauseSounds( paused );
-    m_currentTime = platform::Platform::time();
+    m_lastFrameTime = platform::Platform::time();
 
-    m_sampleStart = m_currentTime;
-    m_frames = 0;
-    m_ticks = 0;
+    m_sampleStartTime = m_lastFrameTime;
+    m_frameCount = 0;
+    m_tickCount = 0;
     m_tickSeconds = 0.0;
     m_renderSeconds = 0.0;
 
@@ -120,27 +122,29 @@ namespace engine
       m_inputQueue.push( { .m_key = game::Key::ReleaseAll } );
   }
 
-  auto Engine::loop( double frameTime ) -> bool
+  auto Engine::processFrame( double frameTime ) -> bool
   {
+    if ( !m_game )
+      return false;
     if ( m_paused && !m_terminationRequested )
       return true;
 
     constexpr double dt = 1.0 / 50.0;
     // The first browser frame can predate initialization or a resume.
-    const double newTime = std::max( frameTime, m_currentTime );
+    const double newTime = std::max( frameTime, m_lastFrameTime );
 
-    double deltaTime = newTime - m_currentTime;
-    m_currentTime = newTime;
+    double deltaTime = newTime - m_lastFrameTime;
+    m_lastFrameTime = newTime;
 
     if ( deltaTime > 0.25 )
       deltaTime = 0.25;
 
-    m_accumulator += deltaTime;
+    m_tickAccumulator += deltaTime;
 
     // Ticks
-    while ( m_accumulator >= dt && !m_terminationRequested )
+    while ( m_tickAccumulator >= dt && !m_terminationRequested )
     {
-      m_accumulator -= dt;
+      m_tickAccumulator -= dt;
       const double tickStart = platform::Platform::time();
 
       if ( m_renderer )
@@ -158,8 +162,8 @@ namespace engine
         m_renderer->endTick();
 
       m_tickSeconds += platform::Platform::time() - tickStart;
-      ++m_ticks;
-      m_t += dt;
+      ++m_tickCount;
+      m_simulationTime += dt;
     }
 
     if ( m_terminationRequested )
@@ -172,30 +176,32 @@ namespace engine
     if ( m_renderer )
     {
       const double renderStart = platform::Platform::time();
-      m_renderer->render( m_accumulator / dt );
+      m_renderer->render( m_tickAccumulator / dt );
       m_renderSeconds += platform::Platform::time() - renderStart;
-      ++m_frames;
+      ++m_frameCount;
     }
 
     // Performance metrics for the renderer
     const double sampleEnd = platform::Platform::time();
-    const double elapsed = sampleEnd - m_sampleStart;
+    const double elapsed = sampleEnd - m_sampleStartTime;
 
     if ( elapsed >= 1.0 )
     {
       if ( m_renderer )
-        m_renderer->setPerformanceMetrics(
-            renderer::PerformanceMetrics{
-                .m_fps = static_cast< double >( m_frames ) / elapsed,
-                .m_tps = static_cast< double >( m_ticks ) / elapsed,
-                .m_tickMs = m_ticks ? m_tickSeconds * 1000.0 /
-                                        static_cast< double >( m_ticks ) : 0.0,
-                .m_renderMs = m_frames ? m_renderSeconds * 1000.0 /
-                                            static_cast< double >( m_frames ) : 0.0 } );
+        m_renderer->setPerformanceMetrics( renderer::PerformanceMetrics{
+            .m_fps = static_cast< double >( m_frameCount ) / elapsed,
+            .m_tps = static_cast< double >( m_tickCount ) / elapsed,
+            .m_tickMs = m_tickCount ? m_tickSeconds * 1000.0 /
+                                          static_cast< double >( m_tickCount )
+                                    : 0.0,
+            .m_renderMs = m_frameCount
+                              ? m_renderSeconds * 1000.0 /
+                                    static_cast< double >( m_frameCount )
+                              : 0.0 } );
 
-      m_sampleStart = sampleEnd;
-      m_frames = 0;
-      m_ticks = 0;
+      m_sampleStartTime = sampleEnd;
+      m_frameCount = 0;
+      m_tickCount = 0;
       m_tickSeconds = 0.0;
       m_renderSeconds = 0.0;
     }
@@ -207,13 +213,13 @@ namespace engine
   {
     // The previous submissions have been discarded. No rendering takes
     // place between this point and completion of the next submission set.
-    for ( std::size_t i = 0; i < m_releases->m_count; ++i )
+    for ( std::size_t i = 0; i < m_resourceReleaseQueue->m_count; ++i )
     {
-      const auto [ type, id ] = m_releases->m_slots[ i ];
-      if ( m_assets.remove( type, id ) && m_renderer )
+      const auto [ type, id ] = m_resourceReleaseQueue->m_slots[ i ];
+      if ( m_assetManager.removeReleasedAsset( type, id ) && m_renderer )
         m_renderer->unregisterResource( type, id );
     }
-    m_releases->m_count = 0;
+    m_resourceReleaseQueue->m_count = 0;
   }
 
   auto Engine::shutdown() -> void

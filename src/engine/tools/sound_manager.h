@@ -4,18 +4,15 @@
 
 #include "engine/game/sound_manager_interface.h"
 
-namespace engine
-{
-  class Engine;
-}
-
 namespace engine::tools
 {
-  class AssetLoader;
+  class AssetManager;
 
   class SoundManager final : public game::SoundManagerInterface
   {
   public:
+    explicit SoundManager( const AssetManager& assetManager );
+    ~SoundManager() override = default;
     SoundManager( const SoundManager& ) = delete;
     auto operator=( const SoundManager& ) -> SoundManager& = delete;
     SoundManager( SoundManager&& ) = delete;
@@ -28,10 +25,6 @@ namespace engine::tools
     auto playMusic( std::string_view id ) -> void override;
 
   private:
-    friend class engine::Engine;
-    explicit SoundManager( const AssetLoader& loader );
-    ~SoundManager() override = default;
-
-    const AssetLoader& m_loader;
+    const AssetManager& m_assetManager;
   };
 }  // namespace engine::tools

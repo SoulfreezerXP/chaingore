@@ -7,11 +7,6 @@
 
 #include "engine/game/asset_id.h"
 
-namespace engine::tools
-{
-  class AssetManager;
-}
-
 namespace engine::game
 {
   class Texture;
@@ -92,16 +87,17 @@ namespace engine::game
     };
 
     [[nodiscard]] auto id() const -> AssetId;
+    [[nodiscard]] auto data() const -> const Data&;
 
+    // Construction alone does not register an ID. Use the asset manager for
+    // renderable assets and AssetId::None for standalone data.
+    Material( AssetId id, Data data );
     Material( const Material& ) = delete;
     Material( Material&& ) = delete;
     auto operator=( const Material& ) -> Material& = delete;
     auto operator=( Material&& ) -> Material& = delete;
 
   private:
-    friend class tools::AssetManager;
-    Material( AssetId id, Data data );
-
     AssetId m_id;
     Data m_data;
   };
