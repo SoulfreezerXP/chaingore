@@ -1,10 +1,9 @@
 // Short effects share decoded buffers. Music stays compressed until playback.
 addToLibrary({
-  $webAudio__deps: ['$FS'],
   $webAudio: {
     context: null,
-    effectBuffers: new Map(),
-    loops: new Map(),
+    effects: new Map(),
+    musicId: null,
     music: null,
     paused: false,
     listening: false,
@@ -29,17 +28,29 @@ addToLibrary({
       }
     },
 
-    loadEffectBuffer(path) {
-      if (webAudio.effectBuffers.has(path)) return webAudio.effectBuffers.get(path);
-      if (typeof window === 'undefined' || !window.AudioContext || !FS.analyzePath(path).exists) return null;
+    loadEffect(soundId, bytes, byteCount) {
+      const cached = webAudio.effects.get(soundId);
+      if (cached) return cached;
+      if (typeof window === 'undefined' || !window.AudioContext) return null;
       webAudio.listen();
       const ctx = webAudio.context || (webAudio.context = new AudioContext());
-      const buffer = ctx.decodeAudioData(FS.readFile(path).buffer).catch(error => {
-        console.warn('Cannot decode sound', path, error);
+      // The decoder takes ownership. Never keep a view into the Wasm heap.
+      const encoded = HEAPU8.slice(bytes, bytes + byteCount).buffer;
+      const buffer = ctx.decodeAudioData(encoded).catch(error => {
+        console.warn('Cannot decode sound', soundId, error);
         return null;
       });
-      webAudio.effectBuffers.set(path, buffer);
-      return buffer;
+      const effect = {buffer, voices: new Set(), loop: null};
+      webAudio.effects.set(soundId, effect);
+      return effect;
+    },
+
+    createVoice(effect, buffer) {
+      const voice = webAudio.context.createBufferSource();
+      voice.buffer = buffer;
+      effect.voices.add(voice);
+      voice.onended = () => effect.voices.delete(voice);
+      return voice;
     },
 
     stopMusic() {
@@ -47,48 +58,43 @@ addToLibrary({
       webAudio.music.pause();
       URL.revokeObjectURL(webAudio.music.src);
       webAudio.music = null;
+      webAudio.musicId = null;
     }
   },
 
-  webPreloadSound__deps: ['$webAudio', '$UTF8ToString'],
-  webPreloadSound(pathPointer) {
-    webAudio.loadEffectBuffer(UTF8ToString(pathPointer));
+  webPreloadSound__deps: ['$webAudio'],
+  webPreloadSound(soundId, bytes, byteCount) {
+    webAudio.loadEffect(soundId, bytes, byteCount);
   },
 
-  webPlaySound__deps: ['$webAudio', '$UTF8ToString'],
-  webPlaySound(pathPointer) {
-    const pending = webAudio.loadEffectBuffer(UTF8ToString(pathPointer));
-    if (!pending || webAudio.paused) return;
-    const ctx = webAudio.context;
-    pending.then(buffer => {
-      if (!buffer || ctx !== webAudio.context || webAudio.paused ||
-          ctx.state !== 'running') return;
-      const voice = ctx.createBufferSource();
-      voice.buffer = buffer;
-      voice.connect(ctx.destination);
+  webPlaySound__deps: ['$webAudio'],
+  webPlaySound(soundId, bytes, byteCount) {
+    const effect = webAudio.loadEffect(soundId, bytes, byteCount);
+    if (!effect || webAudio.paused) return;
+    effect.buffer.then(buffer => {
+      if (!buffer || webAudio.effects.get(soundId) !== effect ||
+          webAudio.paused || webAudio.context.state !== 'running') return;
+      const voice = webAudio.createVoice(effect, buffer);
+      voice.connect(webAudio.context.destination);
       voice.start();
     });
   },
 
-  webStartSoundLoop__deps: ['$webAudio', '$UTF8ToString'],
-  webStartSoundLoop(pathPointer) {
-    const path = UTF8ToString(pathPointer);
-    if (webAudio.loops.has(path)) return;
-    const pending = webAudio.loadEffectBuffer(path);
-    if (!pending) return;
-    const ctx = webAudio.context;
-    const entry = {};
-    webAudio.loops.set(path, entry);
-    pending.then(buffer => {
-      // A stop or replacement may have happened while decoding.
-      if (webAudio.loops.get(path) !== entry) return;
+  webStartSoundLoop__deps: ['$webAudio'],
+  webStartSoundLoop(soundId, bytes, byteCount) {
+    const effect = webAudio.loadEffect(soundId, bytes, byteCount);
+    if (!effect || effect.loop) return;
+    const entry = effect.loop = {};
+    effect.buffer.then(buffer => {
+      // A stop, replacement or release may have happened while decoding.
+      if (webAudio.effects.get(soundId) !== effect || effect.loop !== entry) return;
       if (!buffer) {
-        webAudio.loops.delete(path);
+        effect.loop = null;
         return;
       }
-      const voice = entry.voice = ctx.createBufferSource();
+      const ctx = webAudio.context;
+      const voice = entry.voice = webAudio.createVoice(effect, buffer);
       const gain = entry.gain = ctx.createGain();
-      voice.buffer = buffer;
       voice.loop = true;
       voice.connect(gain);
       gain.connect(ctx.destination);
@@ -98,12 +104,13 @@ addToLibrary({
     });
   },
 
-  webStopSoundLoop__deps: ['$webAudio', '$UTF8ToString'],
-  webStopSoundLoop(pathPointer) {
-    const path = UTF8ToString(pathPointer);
-    const entry = webAudio.loops.get(path);
-    webAudio.loops.delete(path);
-    if (!entry?.voice) return;
+  webStopSoundLoop__deps: ['$webAudio'],
+  webStopSoundLoop(soundId) {
+    const effect = webAudio.effects.get(soundId);
+    if (!effect?.loop) return;
+    const entry = effect.loop;
+    effect.loop = null;
+    if (!entry.voice) return;
     const now = webAudio.context.currentTime;
     const level = entry.gain.gain;
     const current = level.value;
@@ -113,16 +120,25 @@ addToLibrary({
     entry.voice.stop(now + 0.12);
   },
 
-  webPlayMusic__deps: ['$webAudio', '$UTF8ToString', '$FS'],
-  webPlayMusic(pathPointer) {
-    const path = UTF8ToString(pathPointer);
-    if (typeof Audio === 'undefined' || !FS.analyzePath(path).exists) return;
+  webPlayMusic__deps: ['$webAudio'],
+  webPlayMusic(soundId, bytes, byteCount) {
+    if (typeof Audio === 'undefined') return;
     webAudio.stopMusic();
     webAudio.listen();
-    const blob = new Blob([FS.readFile(path)], {type: 'audio/mpeg'});
+    const blob = new Blob([HEAPU8.subarray(bytes, bytes + byteCount)], {type: 'audio/mpeg'});
     const music = webAudio.music = new Audio(URL.createObjectURL(blob));
+    webAudio.musicId = soundId;
     music.loop = true;
     webAudio.unlock();
+  },
+
+  webReleaseSound__deps: ['$webAudio'],
+  webReleaseSound(soundId) {
+    if (webAudio.musicId === soundId) webAudio.stopMusic();
+    const effect = webAudio.effects.get(soundId);
+    if (!effect) return;
+    webAudio.effects.delete(soundId);
+    for (const voice of effect.voices) voice.stop();
   },
 
   webPauseSounds__deps: ['$webAudio'],
@@ -144,8 +160,7 @@ addToLibrary({
     }
     webAudio.listening = false;
     webAudio.stopMusic();
-    webAudio.effectBuffers.clear();
-    webAudio.loops.clear();
+    webAudio.effects.clear();
     if (webAudio.context) webAudio.context.close().catch(console.warn);
     webAudio.context = null;
     webAudio.paused = false;

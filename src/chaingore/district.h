@@ -17,7 +17,14 @@ namespace chaingore
 {
   class District
   {
+    static constexpr int side = 15;
+    static constexpr int tilesPerBatch = 3;
+    static_assert( side % tilesPerBatch == 0 );
+    static constexpr int terrainBatches = side * side / tilesPerBatch;
+
   public:
+    static constexpr int batchCount = terrainBatches + 4;
+
     District( engine::game::Level& level,
               engine::game::AssetManagerInterface& assetManager,
               Destruction& destruction, const Player& player,
@@ -33,10 +40,10 @@ namespace chaingore
 
     // Advance one construction batch. Preserve creation order and the
     // random sequence across ticks so the same seed gives the same level.
-    auto buildNext() -> float
+    auto buildNext() -> int
     {
       if ( m_buildStep == batchCount )
-        return 1.0F;
+        return batchCount;
       if ( m_buildStep == 0 )
         lights();
       else if ( m_buildStep <= terrainBatches )
@@ -48,16 +55,10 @@ namespace chaingore
       else
         hamlets();
 
-      ++m_buildStep;
-      return static_cast< float >( m_buildStep ) / batchCount;
+      return ++m_buildStep;
     }
 
   private:
-    static constexpr int side = 15;
-    static constexpr int tilesPerBatch = 3;
-    static_assert( side % tilesPerBatch == 0 );
-    static constexpr int terrainBatches = side * side / tilesPerBatch;
-    static constexpr int batchCount = terrainBatches + 4;
     int m_buildStep{};
 
     auto lights() -> void

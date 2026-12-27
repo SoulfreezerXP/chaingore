@@ -7,27 +7,19 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <memory>
 #include <stdexcept>
-#include <string_view>
 #include <utility>
 
+#include "chaingore/level_sounds.h"
 #include "chaingore/player.h"
 #include "engine/game/bone.h"
 #include "engine/game/entity.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
-#include "engine/game/sound_manager_interface.h"
 
 namespace chaingore
 {
-  namespace
-  {
-    constexpr std::string_view idleSound{ "chainsaw-idle-loop" };
-    constexpr std::string_view swingSound{ "chainsaw-swing-accent" };
-  }  // namespace
-
-  Chainsaw::Chainsaw( std::shared_ptr< const engine::game::Model > model,
-                      engine::game::SoundManagerInterface& soundManager )
-      : ModelEntity{ std::move( model ) }, m_soundManager{ soundManager }
+  Chainsaw::Chainsaw( std::shared_ptr< const engine::game::Model > model )
+      : ModelEntity{ std::move( model ) }
   {
     const auto& bones = this->model().data().m_bones;
     const auto tip =
@@ -35,8 +27,6 @@ namespace chaingore
     if ( tip == bones.end() )
       throw std::invalid_argument( "Expected a BarTip joint" );
     m_barTipBoneIndex = static_cast< std::size_t >( tip - bones.begin() );
-    m_soundManager.preload( idleSound );
-    m_soundManager.preload( swingSound );
     setUpdatePolicy( engine::game::UpdatePolicy::Always );
     setAnimation( "Cut" );
     setAnimationSpeed( 0.0F );
@@ -63,12 +53,8 @@ namespace chaingore
     setAnimation( m_extended ? "Cut_Extended" : "Cut", 0.18F );
   }
 
-  auto Chainsaw::playSwingSound() -> void
-  {
-    m_soundManager.play( swingSound );
-  }
-
-  auto Chainsaw::updateMotor( double deltaTime, const Player& player ) -> void
+  auto Chainsaw::updateMotor( double deltaTime, const Player& player,
+                              const LevelSounds& levelSounds ) -> void
   {
     const bool cutting = player.isSwinging();
     if ( cutting || m_chainSpeed > 0.0F )
@@ -90,9 +76,9 @@ namespace chaingore
       return;
 
     if ( running )
-      m_soundManager.startLoop( idleSound );
+      levelSounds.startChainsawIdle();
     else
-      m_soundManager.stopLoop( idleSound );
+      levelSounds.stopChainsawIdle();
     m_motorRunning = running;
   }
 }  // namespace chaingore

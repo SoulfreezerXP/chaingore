@@ -49,10 +49,11 @@ set(SOURCES
   src/engine/game/particle_batch.cpp
   src/engine/game/model_entity.cpp
   src/engine/game/material.cpp
+  src/engine/game/sound.cpp
   src/engine/game/texture.cpp
   src/engine/game/model.cpp
   src/engine/game/mesh.cpp
-  src/engine/tools/sound_manager.cpp
+  src/engine/tools/sound_engine.cpp
   src/engine/tools/asset_manager.cpp
   src/engine/tools/asset_loader.cpp
   src/engine/tools/event_queue.cpp
@@ -61,12 +62,13 @@ set(SOURCES
   src/chaingore/chaingore.cpp
   src/chaingore/hud.cpp
   src/chaingore/loading_screen.cpp
+  src/chaingore/level_sounds.cpp
   src/chaingore/destruction.cpp
   src/chaingore/chainsaw.cpp
   src/chaingore/player.cpp
 )
 set(HEADERS
-  include/engine/game/sound_manager_interface.h
+  include/engine/game/sound_engine_interface.h
   include/engine/game/asset_id.h
   include/engine/game/asset_reader_interface.h
   include/engine/game/asset_manager_interface.h
@@ -97,11 +99,12 @@ set(HEADERS
   include/engine/game/model_entity.h
   include/engine/game/mesh.h
   include/engine/game/material.h
+  include/engine/game/sound.h
   include/engine/game/texture.h
   include/engine/game/bone.h
   include/engine/game/animation.h
   include/engine/game/model.h
-  src/engine/tools/sound_manager.h
+  src/engine/tools/sound_engine.h
   src/engine/tools/asset_manager.h
   src/engine/tools/asset_loader.h
   include/engine/game/collision_shape.h
@@ -117,6 +120,7 @@ set(HEADERS
   include/chaingore/chaingore.h
   include/chaingore/hud.h
   include/chaingore/loading_screen.h
+  include/chaingore/level_sounds.h
   include/chaingore/destructible.h
   src/chaingore/destructible_wall.h
   src/chaingore/segment_box.h

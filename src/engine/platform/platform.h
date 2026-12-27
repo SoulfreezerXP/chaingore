@@ -1,9 +1,14 @@
 #pragma once
 
 #include <glm/ext/vector_float2.hpp>
-#include <string>
 
 #include "../tools/input_processor.h"
+#include "engine/game/asset_id.h"
+
+namespace engine::game
+{
+  class Sound;
+}
 
 namespace engine
 {
@@ -16,11 +21,12 @@ namespace engine::platform
   {
   public:
     static auto run( Engine& engine, tools::InputQueue& inputQueue ) -> void;
-    static auto preloadSound( const std::string& path ) -> void;
-    static auto playSound( const std::string& path ) -> void;
-    static auto startSoundLoop( const std::string& path ) -> void;
-    static auto stopSoundLoop( const std::string& path ) -> void;
-    static auto playMusic( const std::string& path ) -> void;
+    static auto preloadSound( const game::Sound& sound ) -> void;
+    static auto playSound( const game::Sound& sound ) -> void;
+    static auto startSoundLoop( const game::Sound& sound ) -> void;
+    static auto stopSoundLoop( game::AssetId soundId ) -> void;
+    static auto playMusic( const game::Sound& sound ) -> void;
+    static auto releaseSound( game::AssetId soundId ) -> void;
     static auto pauseSounds( bool paused ) -> void;
     static auto terminate() -> void;
     [[nodiscard]] static auto time() -> double;

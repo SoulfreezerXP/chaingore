@@ -13,8 +13,8 @@
 #include <utility>
 
 #include "chaingore/chainsaw.h"
+#include "chaingore/level_sounds.h"
 #include "chaingore/player.h"
-#include "destructible_wall.h"
 #include "district.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
@@ -24,7 +24,6 @@
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/group_entity.h"
 #include "engine/game/level.h"
-#include "engine/game/sound_manager_interface.h"
 
 namespace chaingore
 {
@@ -54,12 +53,37 @@ namespace chaingore
     m_loadingScreen.emplace( tools.assetManager() );
   }
 
+  auto ChainGore::loadNextBatch( engine::game::EngineToolsInterface& tools )
+      -> float
+  {
+    // Count completed CPU batches. The browser decodes effects asynchronously.
+    constexpr int setupBatches = 2;  // Level sounds, then player and HUD.
+    constexpr int totalBatches = setupBatches + District::batchCount;
+    if ( !m_levelSounds )
+    {
+      m_levelSounds.emplace( tools.assetManager(), tools.soundEngine() );
+      m_levelSounds->playMusic();
+      return 1.0F / totalBatches;
+    }
+    if ( !m_player )
+    {
+      prepareLevel( tools );
+      return static_cast< float >( setupBatches ) / totalBatches;
+    }
+    if ( !m_district )
+      return 1.0F;
+
+    const int completed = m_district->buildNext();
+    if ( completed == District::batchCount )
+      m_district.reset();
+    return static_cast< float >( setupBatches + completed ) / totalBatches;
+  }
+
   auto ChainGore::prepareLevel( engine::game::EngineToolsInterface& tools )
       -> void
   {
     auto& assetManager = tools.assetManager();
     m_hud.load( assetManager );
-    tools.soundManager().playMusic( "abandoned_silences" );
 
     // Level
     engine::game::Level level;
@@ -76,8 +100,8 @@ namespace chaingore
     m_player = player.get();
     level.add( std::move( player ) );
 
-    auto chainsaw = std::make_unique< Chainsaw >(
-        assetManager.loadModel( "chainsaw" ), tools.soundManager() );
+    auto chainsaw =
+        std::make_unique< Chainsaw >( assetManager.loadModel( "chainsaw" ) );
     m_chainsaw = chainsaw.get();
     m_player->placeChainsaw( *chainsaw );
     level.add( std::move( chainsaw ) );
@@ -117,7 +141,6 @@ namespace chaingore
     m_viewOffset = m_activeCamera->position() - m_player->position();
 
     // Reuse the same landscape seed on every visit.
-    DestructibleWall::preloadSounds( tools.soundManager() );
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
     m_district = std::make_unique< District >(
@@ -192,13 +215,7 @@ namespace chaingore
           return;
         }
 
-      if ( !m_player )
-        prepareLevel( tools );
-      const float progress = m_district ? m_district->buildNext() : 1.0F;
-      if ( progress >= 1 )
-        m_district.reset();
-
-      m_loadingScreen->update( viewport, progress, deltaTime );
+      m_loadingScreen->update( viewport, loadNextBatch( tools ), deltaTime );
       if ( !m_loadingScreen->isProgressComplete() )
         return;
       if ( m_loadingScreen->isFinished() )
@@ -359,11 +376,11 @@ namespace chaingore
     {
       m_attackQueued = false;
       m_destruction.beginSwing();
-      m_chainsaw->playSwingSound();
+      m_levelSounds->playChainsawSwing();
     }
 
     if ( m_player && m_chainsaw )
-      m_chainsaw->updateMotor( deltaTime, *m_player );
+      m_chainsaw->updateMotor( deltaTime, *m_player, *m_levelSounds );
 
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_activeCamera, aspectRatio );
@@ -374,10 +391,10 @@ namespace chaingore
       {
         const auto blade = m_chainsaw->blade();
         m_destruction.sweep( blade.m_base, blade.m_tip, m_player->position(),
-                             tools.soundManager() );
+                             *m_levelSounds );
       }
       // Resolve new hits in the same tick, after tracing the whole sweep.
-      m_destruction.advanceBreaks( m_world.activeLevel(), tools.soundManager(),
+      m_destruction.advanceBreaks( m_world.activeLevel(), *m_levelSounds,
                                    static_cast< float >( deltaTime ) );
     }
   }
@@ -400,6 +417,7 @@ namespace chaingore
   {
     m_district.reset();
     m_loadingScreen.reset();
+    m_levelSounds.reset();
 
     // Player
     m_walkHeld = false;

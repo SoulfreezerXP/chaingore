@@ -13,6 +13,7 @@
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_shape.h"
+#include "engine/game/sound.h"
 #include "engine/game/texture.h"
 
 namespace engine::tools
@@ -27,12 +28,6 @@ namespace engine::tools
   {
     if ( !m_resourceReleaseQueue )
       throw std::invalid_argument( "AssetManager requires a release queue" );
-  }
-
-  auto AssetManager::soundPath( std::string_view name ) const
-      -> std::filesystem::path
-  {
-    return m_assetLoader.soundPath( name );
   }
 
   template < typename T >
@@ -62,6 +57,8 @@ namespace engine::tools
     m_materialRegistry.registerLive( game::AssetType::Material,
                                      m_onResourceRegistered );
     m_modelRegistry.registerLive( game::AssetType::Model,
+                                  m_onResourceRegistered );
+    m_soundRegistry.registerLive( game::AssetType::Sound,
                                   m_onResourceRegistered );
   }
 
@@ -112,7 +109,7 @@ namespace engine::tools
     // Reserve on creation so even a cascade of last-owner releases never
     // allocates in a deleter. External owners may outlive the engine.
     const auto required = m_modelRegistry.size() + m_materialRegistry.size() +
-                          m_textureRegistry.size() +
+                          m_textureRegistry.size() + m_soundRegistry.size() +
                           m_resourceReleaseQueue->m_pendingCount + 1;
     if ( m_resourceReleaseQueue->m_slots.size() < required )
       m_resourceReleaseQueue->m_slots.resize( required * 2 );
@@ -141,6 +138,8 @@ namespace engine::tools
         return m_materialRegistry.remove( id );
       case game::AssetType::Texture:
         return m_textureRegistry.remove( id );
+      case game::AssetType::Sound:
+        return m_soundRegistry.remove( id );
     }
     throw std::logic_error( "Unknown asset type" );
   }
@@ -159,6 +158,21 @@ namespace engine::tools
   auto AssetManager::texture( game::AssetId textureId ) const -> const game::Texture&
   {
     return m_textureRegistry.get( textureId );
+  }
+
+  auto AssetManager::sound( game::AssetId soundId ) const -> const game::Sound&
+  {
+    return m_soundRegistry.get( soundId );
+  }
+
+  auto AssetManager::loadSound( std::string_view name )
+      -> std::shared_ptr< const game::Sound >
+  {
+    const std::string key{ name };
+    if ( auto live = m_soundRegistry.find( key ) )
+      return live;
+    return store( m_soundRegistry, game::AssetType::Sound, key,
+                  m_assetLoader.readSoundData( key ) );
   }
 
   auto AssetManager::loadModel( std::string_view name )

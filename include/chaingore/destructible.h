@@ -8,11 +8,12 @@
 namespace engine::game
 {
   class Level;
-  class SoundManagerInterface;
 }  // namespace engine::game
 
 namespace chaingore
 {
+  class LevelSounds;
+
   // Optional damage capability. Movement collision is defined independently.
   class Destructible
   {
@@ -28,11 +29,9 @@ namespace chaingore
                                       float radius ) const
         -> std::optional< Contact > = 0;
     virtual auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
-                      engine::game::SoundManagerInterface& soundManager )
-        -> void = 0;
-    virtual auto advanceBreaks(
-        engine::game::Level& level,
-        engine::game::SoundManagerInterface& soundManager, float dt )
+                      const LevelSounds& levelSounds ) -> void = 0;
+    virtual auto advanceBreaks( engine::game::Level& level,
+                                const LevelSounds& levelSounds, float dt )
         -> void = 0;
   };
 
@@ -44,10 +43,9 @@ namespace chaingore
     auto add( Destructible& target ) -> void;
     auto beginSwing() -> void;
     auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
-                engine::game::SoundManagerInterface& soundManager ) -> void;
+                const LevelSounds& levelSounds ) -> void;
     auto advanceBreaks( engine::game::Level& level,
-                        engine::game::SoundManagerInterface& soundManager,
-                        float dt ) -> void;
+                        const LevelSounds& levelSounds, float dt ) -> void;
 
   private:
     std::vector< Destructible* > m_targets;

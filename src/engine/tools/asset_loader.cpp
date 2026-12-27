@@ -26,6 +26,7 @@
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
+#include "engine/game/sound.h"
 #include "engine/game/texture.h"
 
 namespace engine::tools
@@ -390,9 +391,23 @@ namespace engine::tools
   {
   }
 
-  auto AssetLoader::soundPath( std::string_view name ) const -> std::filesystem::path
+  auto AssetLoader::readSoundData( std::string_view name ) const
+      -> game::Sound::Data
   {
-    return m_rootDirectory / "sounds" / ( checkedAssetName( name ) + ".mp3" );
+    const auto path =
+        m_rootDirectory / "sounds" / ( checkedAssetName( name ) + ".mp3" );
+    std::ifstream input{ path, std::ios::binary | std::ios::ate };
+    const std::streamoff size = input.tellg();
+    if ( size <= 0 || !std::in_range< std::size_t >( size ) ||
+         !std::in_range< std::streamsize >( size ) )
+      throw std::runtime_error( "Invalid sound file: " +
+                                path.generic_string() );
+
+    game::Sound::Data bytes( static_cast< std::size_t >( size ) );
+    input.seekg( 0 );
+    if ( !input.read( bytes.data(), static_cast< std::streamsize >( size ) ) )
+      throw std::runtime_error( "Cannot read sound: " + path.generic_string() );
+    return bytes;
   }
 
   auto AssetLoader::hasModel( std::string_view name ) const -> bool

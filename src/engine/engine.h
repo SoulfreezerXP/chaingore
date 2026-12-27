@@ -8,13 +8,13 @@
 #include "tools/asset_manager.h"
 #include "tools/event_queue.h"
 #include "tools/input_processor.h"
-#include "tools/sound_manager.h"
+#include "tools/sound_engine.h"
 
 namespace engine::game
 {
   class AssetManagerInterface;
   class GameInterface;
-  class SoundManagerInterface;
+  class SoundEngineInterface;
 }
 
 namespace engine::renderer
@@ -31,7 +31,7 @@ namespace engine
     ~Engine() override;
 
     [[nodiscard]] auto assetManager() -> game::AssetManagerInterface& override;
-    [[nodiscard]] auto soundManager() -> game::SoundManagerInterface& override;
+    [[nodiscard]] auto soundEngine() -> game::SoundEngineInterface& override;
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
     auto requestExit() -> void override;
 
@@ -50,7 +50,7 @@ namespace engine
     bool m_terminationRequested{};
     std::shared_ptr< tools::ResourceReleaseQueue > m_resourceReleaseQueue;
     tools::AssetManager m_assetManager;
-    tools::SoundManager m_soundManager;
+    tools::SoundEngine m_soundEngine;
 
     std::unique_ptr< game::GameInterface > m_game;
     std::unique_ptr< renderer::RendererInterface > m_renderer;

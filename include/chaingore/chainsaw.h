@@ -9,18 +9,17 @@
 namespace engine::game
 {
   struct Model;
-  class SoundManagerInterface;
 }  // namespace engine::game
 
 namespace chaingore
 {
+  class LevelSounds;
   class Player;
 
   class Chainsaw final : public engine::game::ModelEntity
   {
   public:
-    Chainsaw( std::shared_ptr< const engine::game::Model > model,
-              engine::game::SoundManagerInterface& soundManager );
+    explicit Chainsaw( std::shared_ptr< const engine::game::Model > model );
 
     struct Blade
     {
@@ -30,11 +29,10 @@ namespace chaingore
 
     [[nodiscard]] auto blade() const -> Blade;
     auto toggleExtension() -> void;
-    auto playSwingSound() -> void;
-    auto updateMotor( double deltaTime, const Player& player ) -> void;
+    auto updateMotor( double deltaTime, const Player& player,
+                      const LevelSounds& levelSounds ) -> void;
 
   private:
-    engine::game::SoundManagerInterface& m_soundManager;
     std::size_t m_barTipBoneIndex{};
     bool m_extended{};
     bool m_motorRunning{};

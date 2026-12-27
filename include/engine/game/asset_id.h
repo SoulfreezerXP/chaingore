@@ -16,6 +16,7 @@ namespace engine::game
   {
     Model,
     Material,
-    Texture
+    Texture,
+    Sound
   };
 }  // namespace engine::game

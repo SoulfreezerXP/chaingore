@@ -8,6 +8,7 @@
 
 #include "chaingore/destructible.h"
 #include "chaingore/hud.h"
+#include "chaingore/level_sounds.h"
 #include "chaingore/loading_screen.h"
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
@@ -41,6 +42,8 @@ namespace chaingore
     auto terminate() -> void override;
 
   private:
+    [[nodiscard]] auto loadNextBatch(
+        engine::game::EngineToolsInterface& tools ) -> float;
     auto prepareLevel( engine::game::EngineToolsInterface& tools ) -> void;
     auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )
         -> void;
@@ -48,6 +51,7 @@ namespace chaingore
     // Camera relative to the player. The ISO cutaway uses no sight line.
     std::optional< glm::vec3 > m_viewOffset;
     bool m_fadeRoofs{ true };
+    std::optional< LevelSounds > m_levelSounds;
     engine::game::World m_world;
     Hud m_hud;
     std::optional< LoadingScreen > m_loadingScreen;

@@ -19,17 +19,16 @@ namespace chaingore
     m_hasPreviousBlade = false;
   }
 
-  auto Destruction::advanceBreaks(
-      engine::game::Level& level,
-      engine::game::SoundManagerInterface& soundManager, float dt ) -> void
+  auto Destruction::advanceBreaks( engine::game::Level& level,
+                                   const LevelSounds& levelSounds, float dt )
+      -> void
   {
     for ( auto* target : m_targets )
-      target->advanceBreaks( level, soundManager, dt );
+      target->advanceBreaks( level, levelSounds, dt );
   }
 
   auto Destruction::sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
-                           engine::game::SoundManagerInterface& soundManager )
-      -> void
+                           const LevelSounds& levelSounds ) -> void
   {
     const auto travel = m_hasPreviousBlade
                             ? std::max( glm::length( base - m_previousBase ),
@@ -54,7 +53,7 @@ namespace chaingore
         }
       }
       if ( target )
-        target->cut( nearest, attacker, m_swingId, soundManager );
+        target->cut( nearest, attacker, m_swingId, levelSounds );
     }
     m_hasPreviousBlade = true;
     m_previousBase = base;

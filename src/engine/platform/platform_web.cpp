@@ -4,23 +4,31 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <glm/ext/vector_float2.hpp>
-#include <string>
 #include <string_view>
 #include <utility>
 
 #include "../engine.h"
-#include "engine/game/event.h"
 #include "../tools/input_processor.h"
+#include "engine/game/asset_id.h"
+#include "engine/game/event.h"
+#include "engine/game/sound.h"
 #include "platform.h"
 
 extern "C"
 {
-  auto webPreloadSound( const char* path ) -> void;
-  auto webPlaySound( const char* path ) -> void;
-  auto webStartSoundLoop( const char* path ) -> void;
-  auto webStopSoundLoop( const char* path ) -> void;
-  auto webPlayMusic( const char* path ) -> void;
+  auto webPreloadSound( std::uint64_t soundId, const char* bytes,
+                        std::size_t byteCount ) -> void;
+  auto webPlaySound( std::uint64_t soundId, const char* bytes,
+                     std::size_t byteCount ) -> void;
+  auto webStartSoundLoop( std::uint64_t soundId, const char* bytes,
+                          std::size_t byteCount ) -> void;
+  auto webStopSoundLoop( std::uint64_t soundId ) -> void;
+  auto webPlayMusic( std::uint64_t soundId, const char* bytes,
+                     std::size_t byteCount ) -> void;
+  auto webReleaseSound( std::uint64_t soundId ) -> void;
   auto webPauseSounds( int paused ) -> void;
   auto webReleaseSounds() -> void;
 }
@@ -156,29 +164,42 @@ namespace engine::platform
     }
   }  // namespace
 
-  auto Platform::preloadSound( const std::string& path ) -> void
+  auto Platform::preloadSound( const game::Sound& sound ) -> void
   {
-    webPreloadSound( path.c_str() );
+    const auto bytes = sound.encodedBytes();
+    webPreloadSound( std::to_underlying( sound.id() ), bytes.data(),
+                     bytes.size() );
   }
 
-  auto Platform::playSound( const std::string& path ) -> void
+  auto Platform::playSound( const game::Sound& sound ) -> void
   {
-    webPlaySound( path.c_str() );
+    const auto bytes = sound.encodedBytes();
+    webPlaySound( std::to_underlying( sound.id() ), bytes.data(),
+                  bytes.size() );
   }
 
-  auto Platform::startSoundLoop( const std::string& path ) -> void
+  auto Platform::startSoundLoop( const game::Sound& sound ) -> void
   {
-    webStartSoundLoop( path.c_str() );
+    const auto bytes = sound.encodedBytes();
+    webStartSoundLoop( std::to_underlying( sound.id() ), bytes.data(),
+                       bytes.size() );
   }
 
-  auto Platform::stopSoundLoop( const std::string& path ) -> void
+  auto Platform::stopSoundLoop( game::AssetId soundId ) -> void
   {
-    webStopSoundLoop( path.c_str() );
+    webStopSoundLoop( std::to_underlying( soundId ) );
   }
 
-  auto Platform::playMusic( const std::string& path ) -> void
+  auto Platform::playMusic( const game::Sound& sound ) -> void
   {
-    webPlayMusic( path.c_str() );
+    const auto bytes = sound.encodedBytes();
+    webPlayMusic( std::to_underlying( sound.id() ), bytes.data(),
+                  bytes.size() );
+  }
+
+  auto Platform::releaseSound( game::AssetId soundId ) -> void
+  {
+    webReleaseSound( std::to_underlying( soundId ) );
   }
 
   auto Platform::pauseSounds( bool paused ) -> void

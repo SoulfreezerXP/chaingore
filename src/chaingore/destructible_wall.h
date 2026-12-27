@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "chaingore/destructible.h"
+#include "chaingore/level_sounds.h"
 #include "engine/game/collidable.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
@@ -23,7 +24,6 @@
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
-#include "engine/game/sound_manager_interface.h"
 #include "scenery.h"
 #include "segment_box.h"
 
@@ -36,8 +36,6 @@ namespace chaingore
                                  public Destructible
   {
     static constexpr float cell = .20F;
-    static constexpr std::string_view breakSound{ "wall-break" };
-    static constexpr std::string_view contactSound{ "chainsaw-contact-wall" };
     class Chip final : public engine::game::ModelEntity
     {
     public:
@@ -79,13 +77,6 @@ namespace chaingore
     };
 
   public:
-    static auto preloadSounds( engine::game::SoundManagerInterface& soundManager )
-        -> void
-    {
-      soundManager.preload( contactSound );
-      soundManager.preload( breakSound );
-    }
-
     DestructibleWall( std::shared_ptr< BoxModels > boxModels,
                       glm::vec3 centerPoint, float yaw, glm::vec3 normal,
                       float width, float height, std::string_view outside,
@@ -183,8 +174,7 @@ namespace chaingore
     }
 
     auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
-              engine::game::SoundManagerInterface& soundManager )
-        -> void override
+              const LevelSounds& levelSounds ) -> void override
     {
       if ( swingId != m_swingId )
       {
@@ -199,14 +189,14 @@ namespace chaingore
           static_cast< int >( ( hit.m_localPoint.y + .5F * m_height ) / cell );
       fracture( x, y, local( attacker )[ m_widthAxis ] );
       if ( !previous && m_struck )
-        soundManager.play( contactSound );
+        levelSounds.playWallContact();
     }
 
     // The horizontal swing severs vertical strips. Let each crack propagate
     // outwards from its contact row up to the solid header.
     auto advanceBreaks( engine::game::Level& level,
-                        engine::game::SoundManagerInterface& soundManager,
-                        float dt ) -> void override
+                        const LevelSounds& levelSounds, float dt )
+        -> void override
     {
       if ( !m_breaking )
         return;
@@ -244,7 +234,7 @@ namespace chaingore
       if ( changed )
       {
         if ( std::exchange( m_breakSoundPending, false ) )
-          soundManager.play( breakSound );
+          levelSounds.playWallBreak();
         rebuild();
       }
     }

@@ -5,13 +5,13 @@
 namespace engine::game
 {
   class AssetManagerInterface;
-  class SoundManagerInterface;
+  class SoundEngineInterface;
 
   class EngineToolsInterface
   {
   public:
     [[nodiscard]] virtual auto assetManager() -> AssetManagerInterface& = 0;
-    [[nodiscard]] virtual auto soundManager() -> SoundManagerInterface& = 0;
+    [[nodiscard]] virtual auto soundEngine() -> SoundEngineInterface& = 0;
     // Logical viewport size, zero when the drawing area is unavailable.
     [[nodiscard]] virtual auto viewportDimensions() const -> glm::vec2 = 0;
     virtual auto requestExit() -> void = 0;

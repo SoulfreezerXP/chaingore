@@ -20,6 +20,7 @@
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_shape.h"
+#include "engine/game/sound.h"
 #include "engine/game/texture.h"
 
 namespace engine::tools
@@ -54,6 +55,8 @@ namespace engine::tools
         -> std::shared_ptr< const game::Material > override;
     [[nodiscard]] auto loadTexture( std::string_view name )
         -> std::shared_ptr< const game::Texture > override;
+    [[nodiscard]] auto loadSound( std::string_view name )
+        -> std::shared_ptr< const game::Sound > override;
 
     [[nodiscard]] auto createModel(
         std::string_view name, game::ModelShape shape, glm::vec3 dimensions,
@@ -74,9 +77,9 @@ namespace engine::tools
         -> const game::Material::Data& override;
     [[nodiscard]] auto texture( game::AssetId textureId ) const
         -> const game::Texture& override;
+    [[nodiscard]] auto sound( game::AssetId soundId ) const
+        -> const game::Sound& override;
 
-    [[nodiscard]] auto soundPath( std::string_view name ) const
-        -> std::filesystem::path;
     auto registerLiveAssets() const -> void;
     [[nodiscard]] auto removeReleasedAsset( game::AssetType type,
                                             game::AssetId id ) -> bool;
@@ -129,5 +132,6 @@ namespace engine::tools
     Registry< game::Model > m_modelRegistry;
     Registry< game::Material > m_materialRegistry;
     Registry< game::Texture > m_textureRegistry;
+    Registry< game::Sound > m_soundRegistry;
   };
 }  // namespace engine::tools

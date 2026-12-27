@@ -12,7 +12,7 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
-#include "engine/game/sound_manager_interface.h"
+#include "engine/game/sound_engine_interface.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 #include "platform/platform.h"
@@ -28,10 +28,12 @@ namespace engine
             std::move( assetRoot ), m_resourceReleaseQueue,
             [ this ]( game::AssetType type, game::AssetId id ) -> void
             {
-              if ( m_renderer )
+              // SoundEngine reads sounds on demand, including explicit
+              // preloads.
+              if ( type != game::AssetType::Sound && m_renderer )
                 m_renderer->registerResource( type, id );
             } },
-        m_soundManager{ m_assetManager }
+        m_soundEngine{ m_assetManager }
   {
   }
 
@@ -42,9 +44,9 @@ namespace engine
     return m_assetManager;
   }
 
-  auto Engine::soundManager() -> game::SoundManagerInterface&
+  auto Engine::soundEngine() -> game::SoundEngineInterface&
   {
-    return m_soundManager;
+    return m_soundEngine;
   }
 
   auto Engine::viewportDimensions() const -> glm::vec2
@@ -216,7 +218,11 @@ namespace engine
     for ( std::size_t i = 0; i < m_resourceReleaseQueue->m_pendingCount; ++i )
     {
       const auto [ type, id ] = m_resourceReleaseQueue->m_slots[ i ];
-      if ( m_assetManager.removeReleasedAsset( type, id ) && m_renderer )
+      if ( !m_assetManager.removeReleasedAsset( type, id ) )
+        continue;
+      if ( type == game::AssetType::Sound )
+        m_soundEngine.releaseSound( id );
+      else if ( m_renderer )
         m_renderer->unregisterResource( type, id );
     }
     m_resourceReleaseQueue->m_pendingCount = 0;

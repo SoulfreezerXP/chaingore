@@ -7,6 +7,7 @@
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model_shape.h"
+#include "engine/game/sound.h"
 #include "engine/game/texture.h"
 
 namespace engine::game
@@ -25,6 +26,9 @@ namespace engine::game
         -> std::shared_ptr< const Material > = 0;
     [[nodiscard]] virtual auto loadTexture( std::string_view name )
         -> std::shared_ptr< const Texture > = 0;
+    // Sound names omit the sounds directory and file extension.
+    [[nodiscard]] virtual auto loadSound( std::string_view name )
+        -> std::shared_ptr< const Sound > = 0;
 
     // Creation rejects live names and names reserved by files, regardless of
     // load order.
