@@ -29,7 +29,8 @@ namespace engine::game
     H,
     ShiftLeft,
     ShiftRight,
-    MouseLeft
+    MouseLeft,
+    M
   };
 
   enum class KeyAction : std::uint8_t

@@ -271,6 +271,8 @@ namespace chaingore
         resetInput();
         mouseDelta = glm::vec2{ 0.0F };
       }
+      else if ( event.m_key == Key::M && pressed )
+        m_hud.toggleMap();
       else if ( event.m_key == Key::H && pressed )
         m_fadeRoofs = !m_fadeRoofs;
       else if ( event.m_key == Key::B && pressed )
@@ -419,7 +421,7 @@ namespace chaingore
                                    static_cast< float >( deltaTime ) );
     }
     if ( m_player )
-      m_hud.layout( viewport, m_player->stamina() );
+      m_hud.layout( viewport, m_player->stamina(), *m_player );
   }
 
   auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
@@ -429,9 +431,12 @@ namespace chaingore
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     if ( !m_loadingScreen || m_loadingScreen->isProgressComplete() )
     {
-      m_world.draw( renderer, m_activeCamera, aspectRatio );
-      m_destruction.draw( renderer );
-      m_hud.draw( renderer );
+      if ( !m_hud.drawOverview( renderer, m_world ) )
+      {
+        m_world.draw( renderer, m_activeCamera, aspectRatio );
+        m_destruction.draw( renderer );
+        m_hud.draw( renderer, m_world );
+      }
     }
     if ( m_loadingScreen )
       m_loadingScreen->draw( renderer );

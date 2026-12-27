@@ -121,6 +121,7 @@ namespace engine::platform
           std::pair{ std::string_view{ "KeyN" }, game::Key::N },
           std::pair{ std::string_view{ "KeyV" }, game::Key::V },
           std::pair{ std::string_view{ "KeyK" }, game::Key::K },
+          std::pair{ std::string_view{ "KeyM" }, game::Key::M },
           std::pair{ std::string_view{ "KeyH" }, game::Key::H },
           std::pair{ std::string_view{ "KeyG" }, game::Key::G } };
 

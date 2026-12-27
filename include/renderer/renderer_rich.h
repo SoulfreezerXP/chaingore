@@ -3,12 +3,13 @@
 #include <GLES3/gl3.h>
 #include <emscripten/html5_webgl.h>
 
+#include <cstddef>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
-#include <cstddef>
 #include <map>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -61,6 +62,11 @@ namespace renderer
     auto render( double alpha ) -> void override;
     auto setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void override;
 
+    auto beginOverview( const engine::game::Camera& camera, glm::vec4 rect )
+        -> Overview override;
+    auto beginInset( const engine::game::Camera& camera, glm::vec4 rect )
+        -> bool override;
+    auto endInset() -> void override;
     auto pushCamera( const engine::game::Camera* camera ) -> void override;
     auto pushBox( const engine::game::Box* box ) -> void override;
     auto pushDebugEntity( const engine::game::Entity* entity ) -> void override;
@@ -119,6 +125,7 @@ namespace renderer
     struct ScreenQuad
     {
       glm::vec4 m_rect;
+      float m_angle;
       glm::vec4 m_color;
       engine::game::AssetId m_textureId;
     };
@@ -181,10 +188,13 @@ namespace renderer
         -> MaterialInfo;
     auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
-    auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass,
+    auto drawModels( std::span< const ModelSubmission > models,
+                     std::span< const glm::mat4 > matrices, bool shadowPass,
                      const glm::vec3* hazeOrigin = nullptr ) -> void;
     static auto intersectsClip( const MeshBuffers& buffers,
                                 const glm::mat4& mvp ) -> bool;
+    auto prepareOverview() -> void;
+    auto drawOverview( int width, int height ) -> void;
     auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
     static auto compileShader( GLenum type, const char* source ) -> GLuint;
     static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
@@ -201,7 +211,7 @@ namespace renderer
     auto drawBoxes() -> void;
     auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
                      engine::game::AssetId textureId ) -> void;
-    auto drawScreenQuads() -> void;
+    auto drawScreenQuads( int width, int height ) -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
 
@@ -211,6 +221,7 @@ namespace renderer
     GLint m_skyRays{};
     GLuint m_quadProgram{};
     GLint m_quadRect{};
+    GLint m_quadRotation{};
     GLint m_quadColor{};
     GLint m_quadSlice{};
     GLuint m_whiteTexture{};
@@ -250,6 +261,22 @@ namespace renderer
     std::vector< const engine::game::ParticleBatch* > m_particleBatches;
     std::vector< const engine::game::Decal* > m_decals;
     std::vector< ModelSubmission > m_modelSubmissions;
+    GLuint m_overviewProgram{};
+    GLint m_overviewBounds{};
+    GLint m_overviewElevation{};
+    GLuint m_overviewFramebuffer{};
+    GLuint m_overviewColor{};
+    GLuint m_overviewDepth{};
+    glm::mat4 m_overviewProjection{};
+    glm::vec4 m_overviewRect{};
+    double m_overviewExpires{};
+    bool m_overviewActive{};
+    bool m_submittingInset{};
+    glm::vec4 m_insetRect{};
+    const engine::game::Camera* m_insetCamera{};
+    std::size_t m_insetStart{};
+    std::size_t m_insetPoseStart{};
+    float m_detailThreshold{};
     std::vector< ScreenQuad > m_screenQuads;
     std::vector< const engine::game::Text* > m_texts;
 

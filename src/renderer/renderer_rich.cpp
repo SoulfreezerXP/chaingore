@@ -2,6 +2,7 @@
 
 #include <GLES3/gl3.h>
 #include <emscripten/em_types.h>
+#include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 
@@ -10,7 +11,6 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
-#include <map>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
@@ -25,6 +25,8 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/matrix.hpp>
 #include <limits>
+#include <map>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -55,6 +57,7 @@ namespace renderer
   namespace
   {
     constexpr GLsizei shadowSize = 1024;
+    constexpr GLsizei overviewSize = 512;
     constexpr float hazeDistance = 65.0F;
     // Both the sky and the farthest visible geometry converge on this mist.
     constexpr auto atmosphere = R"glsl(
@@ -323,11 +326,12 @@ void main()
     // A screen pass also works before the first camera or scene shader.
     constexpr auto quadVertex = R"glsl(#version 300 es
 uniform vec4 uRect;
+uniform vec4 uRotation;
 out vec2 uv;
 void main()
 {
   uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 p = uRect.xy + uv * uRect.zw;
+  vec2 p = uRect.xy + 0.5 * uRect.zw + mat2(uRotation.xy, uRotation.zw) * ((uv - 0.5) * uRect.zw);
   gl_Position = vec4(p * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }
 )glsl";
@@ -344,6 +348,7 @@ void main()
 }
 )glsl";
     m_quadProgram = linkProgram( quadVertex, quadFragment );
+    m_quadRotation = glGetUniformLocation( m_quadProgram, "uRotation" );
     m_quadRect = glGetUniformLocation( m_quadProgram, "uRect" );
     m_quadColor = glGetUniformLocation( m_quadProgram, "uColor" );
     m_quadSlice = glGetUniformLocation( m_quadProgram, "uSlice" );
@@ -822,6 +827,10 @@ void main()
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteBuffers( 1, &m_boneBuffer );
+      glDeleteTextures( 1, &m_overviewColor );
+      glDeleteTextures( 1, &m_overviewDepth );
+      glDeleteFramebuffers( 1, &m_overviewFramebuffer );
+      glDeleteProgram( m_overviewProgram );
       glDeleteProgram( m_quadProgram );
       glDeleteProgram( m_skyProgram );
       glDeleteProgram( m_program );
@@ -1033,8 +1042,11 @@ void main()
                                  glm::quat orientation ) -> std::size_t
   {
     // Match once per tick, never during frame rendering. IDs survive address reuse.
-    const auto previous = std::ranges::lower_bound(
-        m_previousPoses, entity.id(), {}, &Pose::m_entityId );
+    const auto previous =
+        m_submittingInset || m_overviewActive
+            ? m_previousPoses.end()
+            : std::ranges::lower_bound( m_previousPoses, entity.id(), {},
+                                        &Pose::m_entityId );
     const auto previousIndex =
         previous != m_previousPoses.end() && previous->m_entityId == entity.id()
             ? static_cast< std::size_t >( previous - m_previousPoses.begin() )
@@ -1225,7 +1237,15 @@ void main()
 
   auto RendererRich::beginTick() -> void
   {
-    // Swap only compact value snapshots; no previous-tick entity pointers survive.
+    // Swap only compact value snapshots; no previous-tick entity pointers
+    // survive. Only the main view needs pose history. Avoid sorting a second
+    // snapshot of the same entities, or the entire level for a distant
+    // overview.
+    if ( m_overviewActive )
+      m_currentPoses.clear();
+    else if ( m_insetCamera )
+      m_currentPoses.resize( m_insetPoseStart );
+    m_overviewActive = false;
     m_previousPoses.swap( m_currentPoses );
     m_currentPoses.clear();
     m_previousBones.swap( m_currentBones );
@@ -1239,12 +1259,16 @@ void main()
     m_particleBatches.clear();
     m_decals.clear();
     m_modelSubmissions.clear();
+    m_insetCamera = nullptr;
+    m_submittingInset = false;
     m_screenQuads.clear();
     m_texts.clear();
   }
 
   auto RendererRich::endTick() -> void
   {
+    if ( !m_overviewActive )
+      m_overviewExpires = 0;
   }
 
   auto RendererRich::setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void
@@ -1252,8 +1276,216 @@ void main()
     m_performanceMetrics = metrics;
   }
 
+  auto RendererRich::beginOverview( const engine::game::Camera& camera,
+                                    glm::vec4 rect ) -> Overview
+  {
+    const auto projection = camera.projectionMatrix( 1.F );
+    if ( !m_cameras.empty() || m_overviewActive || projection[ 3 ][ 3 ] == 0 ||
+         rect.z <= 0 || rect.w <= 0 )
+      return Overview::Unavailable;
+    m_overviewRect = rect;
+    const auto viewProjection = projection * camera.viewMatrix();
+    if ( m_overviewProjection == viewProjection &&
+         emscripten_get_now() < m_overviewExpires )
+    {
+      m_overviewActive = true;
+      return Overview::Cached;
+    }
+
+    m_overviewProjection = viewProjection;
+    m_overviewExpires = 0;
+    // Omit fine detail below seven texels at the overview scale.
+    m_detailThreshold = 14.F / ( projection[ 1 ][ 1 ] * overviewSize );
+    pushCamera( &camera );
+    m_overviewActive = true;
+    return Overview::RequestModels;
+  }
+
+  auto RendererRich::prepareOverview() -> void
+  {
+    constexpr auto vertex = R"glsl(#version 300 es
+out vec2 uv;
+void main()
+{
+  uv = vec2(gl_VertexID == 1 ? 2 : 0, gl_VertexID == 2 ? 2 : 0);
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+)glsl";
+    constexpr auto fragment = R"glsl(#version 300 es
+precision highp float;
+uniform highp sampler2D uSurface;
+uniform highp sampler2D uDepth;
+uniform vec4 uRect;
+uniform vec2 uElevation;
+in vec2 uv;
+out vec4 result;
+
+float grain(vec2 p)
+{
+  vec3 v = fract(vec3(p.xyx) * vec3(0.1031,0.1030,0.0973));
+  v += dot(v, v.yzx + 33.33);
+  return fract((v.x + v.y) * v.z);
+}
+float stroke(float d, float w)
+{
+  return 1.0 - smoothstep(w, w+1.0, abs(d));
+}
+void main()
+{
+  vec2 p = (uv - uRect.xy) / uRect.zw;
+  vec2 q = (p - 0.5) * 768.0;
+  float edge = max(abs(q.x),abs(q.y)) - 384.0;
+  float speckle = grain(floor(q)) - 0.5;
+  float grid = min(abs(fract(p.x * 10.0) - 0.5), abs(fract(p.y * 10.0) - 0.5));
+  vec3 ink = vec3(0.112,0.098,0.073);
+  vec3 brass = vec3(0.86,0.63,0.34);
+  vec3 col;
+  if (edge < 0.0)
+  {
+    vec3 surface = texture(uSurface,p).rgb;
+    float height = (texture(uDepth,p).r - uElevation.x) * uElevation.y;
+    vec4 depth = vec4(textureOffset(uDepth,p,ivec2(-1,0)).r,textureOffset(uDepth,p,ivec2(1,0)).r,
+                      textureOffset(uDepth,p,ivec2(0,1)).r,textureOffset(uDepth,p,ivec2(0,-1)).r);
+    vec4 delta = (depth - uElevation.x) * uElevation.y - height;
+    float contour = smoothstep(0.5,2.0,max(max(delta.x,delta.y),max(delta.z,delta.w)));
+    float path = smoothstep(0.035,0.070,surface.r-surface.g);
+    // Reserve rust-coloured hatching for broad, continuous raised surfaces.
+    vec4 slopes = abs(delta);
+    float variation = max(max(slopes.x,slopes.y),max(slopes.z,slopes.w));
+    float solid = (1.0 - smoothstep(0.35,0.85,variation)) * smoothstep(0.8,1.8,height);
+    float hatch = step(0.68,fract((q.x + q.y) / 4.0));
+    vec3 paper = mix(vec3(0.64,0.57,0.40),vec3(1.0,0.88,0.66),path);
+    vec3 pigment = mix(vec3(0.28,0.34,0.20),vec3(0.83,0.30,0.10),solid);
+    col = mix(paper,pigment * (1.0 - 0.29*hatch),smoothstep(0.12,0.45,height));
+    col = mix(col,ink,contour * 0.68);
+    col *= 1.0 + 0.43*(surface.r-0.27) - 0.15*stroke(grid*76.8,0.0);
+    // Creases and edge wear stay fixed relative to the paper.
+    vec2 fold = fract(p*vec2(4.0,2.0));
+    col *= 1.0 - 0.18*pow(1.0 + edge / 384.0, 5.0)
+         + 0.07*(exp(-fold.x*40.0) - exp((fold.x-1.0)*40.0))
+         + 0.05*(exp(-fold.y*70.0) - exp((fold.y-1.0)*70.0));
+  }
+  else
+  {
+    col = vec3(0.18,0.145,0.11) - 0.08*smoothstep(0.0,320.0,edge);
+    col += 0.04*stroke(grid*76.8,0.0);
+    float along = abs(q.x) > abs(q.y) ? q.y : q.x;
+    float tick = abs(fract(along / 15.36 + 0.5)-0.5);
+    float major = abs(fract(along / 76.8 + 0.5)-0.5);
+    float markings = stroke(tick*15.36,0.15)*step(edge,6.0) + stroke(major*76.8,0.8)*step(edge,12.0);
+    col = mix(col,brass,min(1.0,markings+stroke(edge,1.0)+stroke(edge-15.0,0.5)+stroke(edge-20.0,0.0)));
+    // A compass rose in the margin of wide layouts.
+    if (uRect.z < 0.75 && q.x < -410.0)
+    {
+      vec2 r = q + vec2(384.0/uRect.z * 0.5 + 197.0, -259.0);
+      vec2 a = abs(r);
+      float ring = length(r);
+      col = mix(col,brass,0.72*max(stroke(ring-40.0,0.3),stroke(ring-34.0,0.0)));
+      if (min(a.x + a.y * 0.21,a.y + a.x * 0.26) < 10.5)
+        col = (r.x*r.y < 0.0 ? 1.0 : 0.57) * (r.y > a.x ? vec3(1.0,0.37,0.15) : brass);
+      if (abs(r.y-62.0)<7.0 && (stroke(a.x-4.0,0.6)>0.5 || (a.x<4.0 && abs(r.x+0.64*(r.y-62.0))<1.0)))
+        col = brass;
+    }
+  }
+  col += speckle * 0.095 + 0.03*(grain(floor(q/5.0))-0.5);
+  result = vec4(col,1.0);
+}
+)glsl";
+    m_overviewProgram = linkProgram( vertex, fragment );
+    glUseProgram( m_overviewProgram );
+    m_overviewBounds = glGetUniformLocation( m_overviewProgram, "uRect" );
+    m_overviewElevation =
+        glGetUniformLocation( m_overviewProgram, "uElevation" );
+    glUniform1i( glGetUniformLocation( m_overviewProgram, "uSurface" ), 0 );
+    glUniform1i( glGetUniformLocation( m_overviewProgram, "uDepth" ), 1 );
+    glGenFramebuffers( 1, &m_overviewFramebuffer );
+    glBindFramebuffer( GL_FRAMEBUFFER, m_overviewFramebuffer );
+    const auto attach = []( GLuint& texture, GLenum format,
+                            GLenum attachment ) -> void
+    {
+      glGenTextures( 1, &texture );
+      glBindTexture( GL_TEXTURE_2D, texture );
+      glTexStorage2D( GL_TEXTURE_2D, 1, format, overviewSize, overviewSize );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+      glFramebufferTexture2D( GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D,
+                              texture, 0 );
+    };
+    attach( m_overviewColor, GL_RGBA8, GL_COLOR_ATTACHMENT0 );
+    attach( m_overviewDepth, GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT );
+    if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE )
+      throw std::runtime_error( "Incomplete overview framebuffer" );
+    glBindTexture( GL_TEXTURE_2D, 0 );
+  }
+
+  auto RendererRich::drawOverview( int width, int height ) -> void
+  {
+    if ( !m_overviewProgram )
+      prepareOverview();
+    if ( m_overviewExpires == 0 )
+    {
+      // Only the raster survives the tick. A stationary camera needs
+      // infrequent scene refreshes, while screen overlays stay responsive.
+      drawScene( m_cameras.back(), overviewSize, overviewSize );
+      m_overviewExpires = emscripten_get_now() + 500.0;
+    }
+    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+    glViewport( 0, 0, width, height );
+    glDisable( GL_DEPTH_TEST );
+    glDisable( GL_BLEND );
+    glUseProgram( m_overviewProgram );
+    const auto& rect = m_overviewRect;
+    glUniform4f( m_overviewBounds, rect.x, 1.F - rect.y - rect.w, rect.z,
+                 rect.w );
+    // Convert window depth back into distance above the origin plane.
+    const auto& matrix = m_overviewProjection;
+    glUniform2f(
+        m_overviewElevation, .5F * ( matrix[ 3 ][ 2 ] + 1.F ),
+        -2.F / glm::length( glm::vec3{ matrix[ 0 ][ 2 ], matrix[ 1 ][ 2 ],
+                                       matrix[ 2 ][ 2 ] } ) );
+    glActiveTexture( GL_TEXTURE0 );
+    glBindSampler( 0, 0 );
+    glBindTexture( GL_TEXTURE_2D, m_overviewColor );
+    glActiveTexture( GL_TEXTURE1 );
+    glBindSampler( 1, 0 );
+    glBindTexture( GL_TEXTURE_2D, m_overviewDepth );
+    glBindVertexArray( 0 );
+    glDrawArrays( GL_TRIANGLES, 0, 3 );
+    std::ranges::fill( m_textureBindings, TextureBinding{} );
+  }
+
+  auto RendererRich::beginInset( const engine::game::Camera& camera,
+                                 glm::vec4 rect ) -> bool
+  {
+    if ( m_insetCamera || m_cameras.empty() || rect.z <= 0 || rect.w <= 0 )
+      return false;
+    m_insetRect = rect;
+    m_insetCamera = &camera;
+    m_insetStart = m_modelSubmissions.size();
+    m_insetPoseStart = m_currentPoses.size();
+    // Reject details smaller than two pixels in an orthographic inset.
+    int width{}, height{};
+    emscripten_get_canvas_element_size( "#canvas", &width, &height );
+    const auto projection = camera.projectionMatrix( 1.F );
+    m_detailThreshold = projection[ 3 ][ 3 ] != 0 && height > 0
+                            ? 4.F / ( projection[ 1 ][ 1 ] * rect.w *
+                                      static_cast< float >( height ) )
+                            : 0.F;
+    m_submittingInset = true;
+    return true;
+  }
+
+  auto RendererRich::endInset() -> void
+  {
+    m_submittingInset = false;
+  }
+
   auto RendererRich::pushCamera( const engine::game::Camera* camera ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_cameras.push_back( { .m_entity = camera,
                            .m_poseIndex = recordPose(
                                *camera, glm::quat_cast( glm::mat3{
@@ -1262,33 +1494,51 @@ void main()
 
   auto RendererRich::pushBox( const engine::game::Box* box ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_boxes.push_back( { .m_entity = box, .m_poseIndex = recordPose( *box ) } );
   }
 
   auto RendererRich::pushDebugEntity( const engine::game::Entity* entity ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_debugEntities.push_back( entity );
   }
 
   auto RendererRich::pushLight( const engine::game::Light* light ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_lights.push_back( { .m_entity = light, .m_poseIndex = recordPose( *light ) } );
   }
 
   auto RendererRich::pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_particleBatches.push_back( particleBatch );
   }
 
   auto RendererRich::pushDecal( const engine::game::Decal* decal ) -> void
   {
+    if ( m_submittingInset || m_overviewActive )
+      return;
     m_decals.push_back( decal );
   }
 
   auto RendererRich::pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void
   {
-    const auto index = recordPose( *modelEntity );
     const auto bones = modelEntity->bonePose();
+    if ( m_submittingInset || m_overviewActive )
+    {
+      const auto size = modelEntity->maxDimensions();
+      if ( m_overviewActive && !bones.empty() )
+        return;
+      if ( glm::length( size ) < m_detailThreshold )
+        return;
+    }
+    const auto index = recordPose( *modelEntity );
     if ( !bones.empty() )
     {
       if ( bones.size() > m_boneCapacity )
@@ -1319,6 +1569,8 @@ void main()
   auto RendererRich::submitQuad( const engine::game::Entity& entity,
                                   glm::vec4 color, AssetId textureId ) -> void
   {
+    if ( m_submittingInset )
+      return;
     const auto size = entity.dimensions();
     color.a *= entity.opacity();
     if ( !entity.isVisible() || color.a <= 0 || size.x <= 0 || size.y <= 0 )
@@ -1326,11 +1578,12 @@ void main()
 
     const auto origin = entity.position();
     m_screenQuads.push_back( { .m_rect = { origin.x, origin.y, size.x, size.y },
+                               .m_angle = entity.rotation().z,
                                .m_color = color,
                                .m_textureId = textureId } );
   }
 
-  auto RendererRich::drawScreenQuads() -> void
+  auto RendererRich::drawScreenQuads( int width, int height ) -> void
   {
     glUseProgram( m_quadProgram );
     glBindVertexArray( 0 );
@@ -1338,8 +1591,12 @@ void main()
     glEnable( GL_BLEND );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
+    const auto aspect =
+        static_cast< float >( width ) / static_cast< float >( height );
     for ( const auto& quad : m_screenQuads )
     {
+      const auto c = std::cos( quad.m_angle ), sine = std::sin( quad.m_angle );
+      glUniform4f( m_quadRotation, c, sine * aspect, -sine / aspect, c );
       glUniform4fv( m_quadRect, 1, glm::value_ptr( quad.m_rect ) );
       glUniform4fv( m_quadColor, 1, glm::value_ptr( quad.m_color ) );
       glUniform1f( m_quadSlice, bindTexture( quad.m_textureId, 0, false ) );
@@ -1350,6 +1607,8 @@ void main()
 
   auto RendererRich::pushText( const engine::game::Text* text ) -> void
   {
+    if ( m_submittingInset )
+      return;
     m_texts.push_back( text );
   }
 
@@ -1598,32 +1857,34 @@ void main()
     }
   }
 
-  auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
-                                 bool shadowPass, const glm::vec3* hazeOrigin ) -> void
+  auto RendererRich::drawModels( std::span< const ModelSubmission > models,
+                                 std::span< const glm::mat4 > matrices,
+                                 bool shadowPass, const glm::vec3* hazeOrigin )
+      -> void
   {
     // Depth-only draws have no color ordering dependency. Keep the camera
     // order and the skinning path intact, including per-part bone selection.
     std::vector< ShadowDraw > shadows;
     if ( shadowPass )
-      shadows.reserve( m_modelSubmissions.size() );
+      shadows.reserve( models.size() );
 
     // Only immutable model materials are shared. Box colors change per draw.
     auto previousMaterialId = AssetId::None;
     bool opaqueDepth = false;
     float boundOpacity = 1.0F;
-    for ( std::size_t i = 0; i < m_modelSubmissions.size(); ++i )
+    for ( std::size_t i = 0; i < models.size(); ++i )
     {
-      const auto opacity = presentationOpacity( m_modelSubmissions[ i ].m_poseIndex );
+      const auto opacity = presentationOpacity( models[ i ].m_poseIndex );
       if ( opacity <= 0.0F )
         continue;
-      const auto& model = m_modelSubmissions[ i ];
+      const auto& model = models[ i ];
       if ( shadowPass && !model.m_castsShadow )
         continue;
 
       // Only omit geometry entirely hidden by mist. Keep off-screen casters.
       if ( hazeOrigin )
       {
-        const auto center = presentationPosition( m_modelSubmissions[ i ].m_poseIndex );
+        const auto center = presentationPosition( models[ i ].m_poseIndex );
         if ( glm::distance( center, *hazeOrigin ) >
              hazeDistance + 0.5F * glm::length( model.m_maxDimensions ) )
           continue;
@@ -1631,7 +1892,7 @@ void main()
 
       const auto& matrix = matrices[ i ];
       const auto mvp = m_viewProjection * matrix;
-      const auto& pose = m_currentPoses[ m_modelSubmissions[ i ].m_poseIndex ];
+      const auto& pose = m_currentPoses[ models[ i ].m_poseIndex ];
       const bool animated = pose.m_boneCount != 0;
       if ( animated )
       {
@@ -1768,7 +2029,10 @@ void main()
           layers = std::max( layers, part.m_material.m_layerCount );
     }
 
-    glm::vec3 ambient{ 0.0F };
+    const std::span< const ModelSubmission > allModels{ m_modelSubmissions };
+    const auto scene =
+        allModels.first( m_insetCamera ? m_insetStart : allModels.size() );
+    glm::vec3 ambient{ m_overviewActive ? 1.F : 0.F };
     std::vector< const Submission< engine::game::Light >* > lights;
     std::vector< glm::mat4 > lightTransforms;
     std::vector< glm::mat4 > shadowMatrices;
@@ -1785,9 +2049,9 @@ void main()
 
       boundsReady = true;
 
-      for ( std::size_t i = 0; i < m_modelSubmissions.size(); ++i )
+      for ( std::size_t i = 0; i < scene.size(); ++i )
       {
-        const auto& model = m_modelSubmissions[ i ];
+        const auto& model = scene[ i ];
         const auto center = presentationPosition( model.m_poseIndex );
         const auto half = glm::abs( model.m_maxDimensions ) * 0.5F;
         const auto axes = glm::mat3{ matrices[ i ] };
@@ -1849,7 +2113,7 @@ void main()
       lightTransforms.push_back( entityTransform( lightSubmission.m_poseIndex ) );
       shadowIndices.push_back( -1 );
 
-      if ( !light->considersLightBlocking() || m_modelSubmissions.empty() )
+      if ( !light->considersLightBlocking() || scene.empty() )
         continue;
 
       shadowIndices.back() = static_cast< GLint >( shadowMatrices.size() );
@@ -1929,7 +2193,7 @@ void main()
         !shadowMatrices.empty() &&
         ( m_shadowDirty || shadowMatrices != m_cachedShadowMatrices ||
           std::ranges::any_of(
-              m_modelSubmissions,
+              scene,
               [ this ]( const auto& model ) -> bool
               {
                 return model.m_castsShadow &&
@@ -1949,7 +2213,7 @@ void main()
         glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ i ] );
         m_viewProjection = shadowMatrices[ i ];
         glClear( GL_DEPTH_BUFFER_BIT );
-        drawModels( matrices, true );
+        drawModels( scene, matrices, true );
       }
 
       glDisable( GL_POLYGON_OFFSET_FILL );
@@ -1957,8 +2221,8 @@ void main()
     }
 
     // The camera pass owns its framebuffer, viewport and depth state.
-    // In particular, clear the actual screen depth buffer after offscreen work.
-    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+    glBindFramebuffer( GL_FRAMEBUFFER,
+                       m_overviewActive ? m_overviewFramebuffer : 0 );
     glViewport( 0, 0, width, height );
     glDepthMask( GL_TRUE );
     glEnable( GL_DEPTH_TEST );
@@ -2005,7 +2269,8 @@ void main()
     }
 
     m_cachedShadowMatrices = std::move( shadowMatrices );
-    drawModels( matrices, false, perspective ? &cameraPosition : nullptr );
+    drawModels( scene, matrices, false,
+                perspective ? &cameraPosition : nullptr );
     drawBoxes();
 
     if ( perspective )
@@ -2023,6 +2288,41 @@ void main()
       glDrawArrays( GL_TRIANGLES, 0, 3 );
       glDepthFunc( GL_LESS );
       glUseProgram( m_program );
+    }
+
+    if ( m_insetCamera )
+    {
+      const auto pixels =
+          m_insetRect * glm::vec4{ static_cast< float >( width ),
+                                   static_cast< float >( height ),
+                                   static_cast< float >( width ),
+                                   static_cast< float >( height ) };
+      const auto w =
+          std::max( 1, static_cast< int >( std::round( pixels.z ) ) );
+      const auto h =
+          std::max( 1, static_cast< int >( std::round( pixels.w ) ) );
+      const auto x = static_cast< int >( std::round( pixels.x ) );
+      const auto y = height - h - static_cast< int >( std::round( pixels.y ) );
+      glEnable( GL_SCISSOR_TEST );
+      glScissor( x, y, w, h );
+      glViewport( x, y, w, h );
+      glDepthMask( GL_TRUE );
+      glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+      // Reuse the material and skinning pass, without another shadow pass.
+      const auto insetView = m_insetCamera->viewMatrix();
+      m_viewProjection =
+          m_insetCamera->projectionMatrix( static_cast< float >( w ) /
+                                           static_cast< float >( h ) ) *
+          insetView;
+      glUniform1i( uniform( "uPerspective" ), GL_FALSE );
+      glUniform3f( uniform( "uViewDirection" ), insetView[ 0 ][ 2 ],
+                   insetView[ 1 ][ 2 ], insetView[ 2 ][ 2 ] );
+      glUniform3f( uniform( "uAmbientLight" ), 1.12F, 1.08F, 1.F );
+      glUniform1i( uniform( "uLightCount" ), 0 );
+      drawModels( allModels.subspan( m_insetStart ),
+                  std::span{ matrices }.subspan( m_insetStart ), false );
+      glDisable( GL_SCISSOR_TEST );
+      glViewport( 0, 0, width, height );
     }
   }
 
@@ -2054,6 +2354,12 @@ void main()
     glEnable( GL_DEPTH_TEST );
     glDisable( GL_CULL_FACE );
     glClearColor( 0.08F, 0.1F, 0.12F, 1.0F );
+    if ( m_overviewActive )
+    {
+      drawOverview( width, height );
+      drawScreenQuads( width, height );
+      return;
+    }
     if ( !m_cameras.empty() )
       drawScene( m_cameras.back(), width, height );
     else
@@ -2063,7 +2369,7 @@ void main()
       glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
       if ( !m_screenQuads.empty() )
       {
-        drawScreenQuads();
+        drawScreenQuads( width, height );
         return;
       }
       prepareProgram( 1, 0, 0 );
@@ -2084,6 +2390,6 @@ void main()
     drawMetrics( width, height );
     glBindVertexArray( 0 );
     if ( !m_screenQuads.empty() )
-      drawScreenQuads();
+      drawScreenQuads( width, height );
   }
 }  // namespace renderer

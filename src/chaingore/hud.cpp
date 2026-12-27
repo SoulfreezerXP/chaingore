@@ -2,15 +2,22 @@
 
 #include <algorithm>
 #include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <numbers>
 
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/render_submission_interface.h"
+#include "engine/game/world.h"
 
 namespace chaingore
 {
   auto Hud::load( engine::game::AssetManagerInterface& assetManager ) -> void
   {
+    m_mapFrame.setTexture( assetManager.loadTexture( "hud-map-frame" ) );
+    m_mapArrow.setTexture( assetManager.loadTexture( "hud-map-arrow" ) );
+    constexpr float pi = std::numbers::pi_v< float >;
+    m_mapCamera.setRotation( { pi * .5F, pi, 0 } );
     m_vitals.setTexture( assetManager.loadTexture( "hud-vitals" ) );
     m_console.setTexture( assetManager.loadTexture( "hud-console" ) );
     m_chainsawIcon.setTexture( assetManager.loadTexture( "hud-chainsaw" ) );
@@ -20,7 +27,8 @@ namespace chaingore
     m_staminaFill.setColor( { 0.42F, 0.78F, 0.18F, 1.0F } );
   }
 
-  auto Hud::layout( glm::vec2 viewport, float stamina ) -> void
+  auto Hud::layout( glm::vec2 viewport, float stamina,
+                    const engine::game::Entity& player ) -> void
   {
     if ( viewport.x <= 0 || viewport.y <= 0 )
       return;
@@ -33,6 +41,26 @@ namespace chaingore
       item.setPosition( { origin / viewport, 0.0F } );
       item.setDimensions( { scale * size / viewport, 0.0F } );
     };
+
+    const float side =
+        m_fullMap ? .90F * std::min( viewport.x, viewport.y ) : 284.F * scale;
+    const auto origin =
+        m_fullMap ? ( viewport - glm::vec2{ side } ) * .5F
+                  : glm::vec2{ viewport.x - side - 16.F * scale, 16.F * scale };
+    place( m_mapFrame, origin, glm::vec2{ side / scale } );
+    const auto pos = player.position();
+    const glm::vec2 playerXZ{ pos.x, pos.z };
+    const auto centre = m_fullMap ? glm::vec2{ 150.F } : playerXZ;
+    const float span = m_fullMap ? 300.F : 48.F;
+    m_mapCamera.setZoom( 11.F / span );
+    m_mapCamera.setPosition( { centre.x, 100.F, centre.y } );
+    const auto location = origin + glm::vec2{ side * .5F } +
+                          ( playerXZ - centre ) * ( side / span );
+    const float arrowSize = m_fullMap ? 42.F : 32.F;
+    place( m_mapArrow, location - glm::vec2{ arrowSize * .5F * scale },
+           glm::vec2{ arrowSize } );
+    m_mapArrow.setRotation(
+        { 0, 0, std::numbers::pi_v< float > - player.rotation().y } );
 
     // Health is a preview. Both bars start 20 pixels under the skull.
     constexpr float health = 0.86F;
@@ -51,9 +79,44 @@ namespace chaingore
     place( m_chainsawIcon, panel + scale * glm::vec2{ 328, 74 }, { 64, 54 } );
   }
 
-  auto Hud::draw( engine::game::RenderSubmissionInterface& renderer ) const
-      -> void
+  auto Hud::toggleMap() -> void
   {
+    m_fullMap = !m_fullMap;
+  }
+
+  auto Hud::drawOverview( engine::game::RenderSubmissionInterface& renderer,
+                          const engine::game::World& world ) const -> bool
+  {
+    if ( !m_fullMap )
+      return false;
+    using Overview = engine::game::RenderSubmissionInterface::Overview;
+    const auto request = renderer.beginOverview(
+        m_mapCamera, { glm::vec2{ m_mapFrame.position() },
+                       glm::vec2{ m_mapFrame.dimensions() } } );
+    if ( request == Overview::Unavailable )
+      return false;
+    if ( request == Overview::RequestModels )
+      world.draw( renderer, &m_mapCamera, 1.F );
+    m_mapArrow.draw( renderer );
+    return true;
+  }
+
+  auto Hud::draw( engine::game::RenderSubmissionInterface& renderer,
+                  const engine::game::World& world ) const -> void
+  {
+    const glm::vec2 size{ m_mapFrame.dimensions() };
+    const glm::vec2 origin{ m_mapFrame.position() };
+    const bool visible =
+        !m_fullMap && size.x > 0 &&
+        renderer.beginInset( m_mapCamera, { origin + size * ( 20.F / 256.F ),
+                                            size * ( 216.F / 256.F ) } );
+    if ( visible )
+    {
+      world.draw( renderer, &m_mapCamera, 1.F );
+      renderer.endInset();
+      m_mapFrame.draw( renderer );
+      m_mapArrow.draw( renderer );
+    }
     m_healthTrack.draw( renderer );
     m_staminaTrack.draw( renderer );
     m_healthFill.draw( renderer );

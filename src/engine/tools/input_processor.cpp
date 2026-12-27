@@ -46,6 +46,7 @@ namespace engine::tools
         case game::Key::K:
         case game::Key::G:
         case game::Key::H:
+        case game::Key::M:
         case game::Key::ShiftLeft:
         case game::Key::ShiftRight:
         case game::Key::MouseLeft:

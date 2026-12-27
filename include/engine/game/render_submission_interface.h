@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <glm/ext/vector_float4.hpp>
+
 namespace engine::game
 {
   class Entity;
@@ -28,9 +31,35 @@ namespace engine::game
     virtual auto pushParticleBatch( const ParticleBatch* particleBatch ) -> void = 0;
     virtual auto pushDecal( const Decal* decal ) -> void = 0;
     virtual auto pushModelEntity( const ModelEntity* modelEntity ) -> void = 0;
+    // Optional north-up, top-down overview instead of the main scene. The
+    // square view occupies (left, top, width, height) in normalized screen
+    // space. Submit models only on RequestModels. Screen overlays stay live.
+    enum class Overview : std::uint8_t
+    {
+      Unavailable,
+      RequestModels,
+      Cached
+    };
+    virtual auto beginOverview( const Camera&, glm::vec4 ) -> Overview
+    {
+      return Overview::Unavailable;
+    }
+
+    // Optional second view following the main scene. Only model submissions
+    // are used. The rectangle is normalized (left, top, width, height).
+    // Call endInset only if beginInset accepted the view.
+    virtual auto beginInset( const Camera&, glm::vec4 ) -> bool
+    {
+      return false;
+    }
+    virtual auto endInset() -> void
+    {
+    }
+
     // Screen-space submissions are composited after the 3D scene, in
     // submission order, without camera transforms or depth testing.
     // Position is the top-left corner in normalized viewport coordinates.
+    // Z rotation turns the quad clockwise about its centre in screen pixels.
     virtual auto pushSprite( const Sprite* sprite ) -> void = 0;
     virtual auto pushRectangle( const Rectangle* rectangle ) -> void = 0;
     virtual auto pushText( const Text* text ) -> void = 0;
