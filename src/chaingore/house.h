@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>

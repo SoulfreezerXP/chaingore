@@ -35,7 +35,7 @@ namespace engine
     explicit Engine( std::filesystem::path assetRoot );
     ~Engine() override;
 
-    [[nodiscard]] auto assets() -> game::AssetManagerInterface& override;
+    [[nodiscard]] auto assetManager() -> game::AssetManagerInterface& override;
     [[nodiscard]] auto sounds() -> game::SoundManagerInterface& override;
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
     auto requestExit() -> void override;
@@ -49,9 +49,11 @@ namespace engine
     friend class platform::Platform;
 
     auto loop( double frameTime ) -> bool;
+    auto releaseResources() -> void;
     auto shutdown() -> void;
 
     bool m_terminationRequested{};
+    std::shared_ptr< tools::ResourceReleaseQueue > m_releases;
     tools::AssetManager m_assets;
     tools::SoundManager m_sounds;
 

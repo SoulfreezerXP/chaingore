@@ -444,7 +444,6 @@ namespace engine::tools
 
     for ( const auto& item : json.at( "layers" ) )
     {
-      auto& layer = material.m_layers.emplace_back();
       const auto loadReference =
           [ this, &assets, &item,
             &folder ]( const char* field ) -> std::shared_ptr< const game::Texture >
@@ -456,15 +455,15 @@ namespace engine::tools
                                          reference.get< std::string >() ) );
       };
 
-      layer.m_colorTexture = loadReference( "colorTexture" );
-      layer.m_normalTexture = loadReference( "normalTexture" );
-      layer.m_blendMaskTexture = loadReference( "blendMaskTexture" );
       if ( item.contains( "surfaceUvScale" ) || item.contains( "blendMaskUvScale" ) )
         throw std::runtime_error( "Obsolete UV scale in material: " + key );
-      layer.m_surfaceWrap = readTextureWrap( item, "surfaceWrap" );
-      layer.m_blendMaskWrap = readTextureWrap( item, "blendMaskWrap" );
-      layer.m_normalScale = item.at( "normalScale" ).get< float >();
-      layer.m_blendWeight = item.at( "blendWeight" ).get< float >();
+      material.m_layers.emplace_back( loadReference( "colorTexture" ),
+                                      loadReference( "normalTexture" ),
+                                      loadReference( "blendMaskTexture" ),
+                                      readTextureWrap( item, "surfaceWrap" ),
+                                      readTextureWrap( item, "blendMaskWrap" ),
+                                      item.at( "normalScale" ).get< float >(),
+                                      item.at( "blendWeight" ).get< float >() );
     }
 
     return material;
@@ -517,7 +516,7 @@ namespace engine::tools
         throw std::runtime_error( "Invalid part bone index" );
       }
 
-      for ( const auto& vertex : part.mesh()->m_vertices )
+      for ( const auto& vertex : part.mesh().m_vertices )
       {
         for ( std::size_t i = 0; i < vertex.m_weights.size(); ++i )
         {

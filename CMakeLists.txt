@@ -65,6 +65,8 @@ set(SOURCES
 )
 set(HEADERS
   include/engine/game/sound_manager_interface.h
+  include/engine/game/asset_id.h
+  include/engine/game/asset_reader_interface.h
   include/engine/game/asset_manager_interface.h
   src/engine/engine.h
   include/engine/game/world.h

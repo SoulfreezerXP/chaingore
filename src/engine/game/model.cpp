@@ -12,10 +12,10 @@
 #include <memory>
 #include <ranges>
 #include <stdexcept>
-#include <string>
 #include <utility>
 #include <vector>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/animation.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
@@ -33,7 +33,7 @@ namespace engine::game
 
       for ( const auto& part : model.m_parts )
       {
-        for ( const auto& vertex : part.mesh()->m_vertices )
+        for ( const auto& vertex : part.mesh().m_vertices )
         {
           if ( first )
           {
@@ -142,7 +142,7 @@ namespace engine::game
             std::max( joints[ i ].m_radius, glm::length( local ) );
       };
       for ( const auto& part : data.m_parts )
-        for ( const auto& vertex : part.mesh()->m_vertices )
+        for ( const auto& vertex : part.mesh().m_vertices )
         {
           bool weighted = false;
           for ( std::size_t j = 0; j < vertex.m_weights.size(); ++j )
@@ -180,7 +180,7 @@ namespace engine::game
 
   Model::Part::Part( Mesh mesh, std::shared_ptr< const Material > material,
                      std::int32_t boneIndex )
-      : m_mesh{ std::make_shared< const Mesh >( std::move( mesh ) ) },
+      : m_mesh{ std::move( mesh ) },
         m_material{ std::move( material ) },
         m_boneIndex{ boneIndex }
   {
@@ -188,14 +188,14 @@ namespace engine::game
       throw std::invalid_argument( "Model part requires a material" );
   }
 
-  auto Model::Part::mesh() const -> const std::shared_ptr< const Mesh >&
+  auto Model::Part::mesh() const -> const Mesh&
   {
     return m_mesh;
   }
 
-  auto Model::Part::material() const -> const std::shared_ptr< const Material >&
+  auto Model::Part::materialId() const -> AssetId
   {
-    return m_material;
+    return m_material->id();
   }
 
   auto Model::Part::boneIndex() const -> std::int32_t
@@ -203,8 +203,8 @@ namespace engine::game
     return m_boneIndex;
   }
 
-  Model::Model( std::string id, Data data )
-      : m_id{ std::move( id ) }, m_data{ std::move( data ) }
+  Model::Model( AssetId id, Data data )
+      : m_id{ id }, m_data{ std::move( data ) }
   {
     // Keep the asset's joint indices intact, but evaluate parents first.
     const auto& bones = m_data.m_bones;
@@ -257,7 +257,7 @@ namespace engine::game
     return m_localCenter;
   }
 
-  auto Model::id() const -> const std::string&
+  auto Model::id() const -> AssetId
   {
     return m_id;
   }

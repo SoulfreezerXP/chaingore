@@ -3,14 +3,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
-#include <string>
 #include <utility>
-#include <vector>
+
+#include "engine/game/asset_id.h"
 
 namespace engine::game
 {
-  Texture::Texture( std::string id, Data data )
-      : m_id{ std::move( id ) }, m_data{ std::move( data ) }
+  Texture::Texture( AssetId id, Data data )
+      : m_id{ id }, m_data{ std::move( data ) }
   {
     constexpr std::size_t bytesPerPixel{ 4 };
     const auto pixelCount = static_cast< std::uint64_t >( m_data.m_width ) *
@@ -25,7 +25,7 @@ namespace engine::game
     }
   }
 
-  auto Texture::id() const -> const std::string&
+  auto Texture::id() const -> AssetId
   {
     return m_id;
   }
@@ -40,8 +40,4 @@ namespace engine::game
     return m_data.m_height;
   }
 
-  auto Texture::pixels() const -> const std::vector< std::uint8_t >&
-  {
-    return m_data.m_pixels;
-  }
 }  // namespace engine::game

@@ -1,6 +1,12 @@
 #pragma once
 
+#include "engine/game/asset_id.h"
 #include "engine/game/render_submission_interface.h"
+
+namespace engine::game
+{
+  class AssetReaderInterface;
+}
 
 namespace engine::renderer
 {
@@ -25,7 +31,18 @@ namespace engine::renderer
   public:
     ~RendererInterface() override;
 
-    // Called once before each fixed simulation tick. Prepare submissions.
+    // The engine supplies the reader before the first registration. An
+    // implementation can upload immediately, on demand, or ignore the ID.
+    virtual auto setAssetManager( const game::AssetReaderInterface& reader )
+        -> void = 0;
+    virtual auto registerResource( game::AssetType type, game::AssetId id )
+        -> void = 0;
+    // The CPU asset is already gone. Evict by ID without consulting the reader.
+    virtual auto unregisterResource( game::AssetType type, game::AssetId id )
+        -> void = 0;
+
+    // Discard previous submissions before each fixed simulation tick.
+    // Shutdown submits one final empty set before destroying game objects.
     virtual auto beginTick() -> void = 0;
 
     // Called after the tick's draw submissions. Finalize them for rendering.

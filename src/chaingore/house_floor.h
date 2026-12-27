@@ -124,8 +124,8 @@ namespace chaingore
         return { c * p.x - s * p.z, p.y, s * p.x + c * p.z };
       };
       auto chest = local( relative );
-      chest.y += .28F * m_player.model().naturalDimensions().y;
-      const auto half = model().naturalDimensions() * .5F;
+      chest.y += .28F * m_player.naturalDimensions().y;
+      const auto half = naturalDimensions() * .5F;
       // The roof trigger extends onto the porch. Walls only fade indoors.
       const bool indoors = m_inside && m_viewOffset &&
                            std::abs( chest.x ) < half.x &&

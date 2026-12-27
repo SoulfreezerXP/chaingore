@@ -1,8 +1,9 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
 #include <vector>
+
+#include "engine/game/asset_id.h"
 
 namespace engine::tools
 {
@@ -27,16 +28,15 @@ namespace engine::game
     auto operator=( const Texture& ) -> Texture& = delete;
     auto operator=( Texture&& ) -> Texture& = delete;
 
-    [[nodiscard]] auto id() const -> const std::string&;
+    [[nodiscard]] auto id() const -> AssetId;
     [[nodiscard]] auto width() const -> std::uint32_t;
     [[nodiscard]] auto height() const -> std::uint32_t;
-    [[nodiscard]] auto pixels() const -> const std::vector< std::uint8_t >&;
 
   private:
     friend class tools::AssetManager;
-    Texture( std::string id, Data data );
+    Texture( AssetId id, Data data );
 
-    std::string m_id;
+    AssetId m_id;
     Data m_data;
   };
 }  // namespace engine::game

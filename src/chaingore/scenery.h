@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <map>
 #include <memory>
@@ -36,6 +37,11 @@ namespace chaingore
     {
     }
 
+    BoxModels( const BoxModels& ) = delete;
+    auto operator=( const BoxModels& ) -> BoxModels& = delete;
+    BoxModels( BoxModels&& ) = delete;
+    auto operator=( BoxModels&& ) -> BoxModels& = delete;
+
     auto boxModel( std::string_view surface, glm::vec3 size,
                    float repeatMetres )
         -> std::shared_ptr< const engine::game::Model >
@@ -56,14 +62,27 @@ namespace chaingore
       const BoxKey key{ surface, xyz( size ), xyz( surfaceUvExtents ),
                         xyz( region.m_min ), xyz( region.m_max ) };
       if ( const auto found = m_boxes.find( key ); found != m_boxes.end() )
-        return found->second;
+        if ( auto live = found->second.lock() )
+          return live;
+
+      // Reclaim expired keys incrementally as new cut shapes arrive.
+      for ( int i = 0; i < 2 && !m_boxes.empty(); ++i )
+      {
+        if ( m_cursor == m_boxes.end() )
+          m_cursor = m_boxes.begin();
+        if ( m_cursor->second.expired() )
+          m_cursor = m_boxes.erase( m_cursor );
+        else
+          ++m_cursor;
+      }
 
       // Each mask spans the original face once, even after a cut.
+      static std::uint64_t nextBox{};
       auto model = m_assets.createModel(
-          "farm-block-" + std::to_string( m_boxes.size() ),
+          "farm-block-" + std::to_string( nextBox++ ),
           engine::game::ModelShape::Box, size, m_assets.loadMaterial( surface ),
           surfaceUvExtents, glm::vec3{ 1.0F }, region );
-      m_boxes.emplace( key, model );
+      m_boxes.insert_or_assign( key, model );
       return model;
     }
 
@@ -71,7 +90,8 @@ namespace chaingore
     using Axes = std::array< float, 3 >;
     using BoxKey = std::tuple< std::string, Axes, Axes, Axes, Axes >;
     engine::game::AssetManagerInterface& m_assets;
-    std::map< BoxKey, std::shared_ptr< const engine::game::Model > > m_boxes;
+    std::map< BoxKey, std::weak_ptr< const engine::game::Model > > m_boxes;
+    decltype( m_boxes )::iterator m_cursor{ m_boxes.end() };
   };
 
   // Construction helpers for this level. The level owns every placed object.
@@ -202,7 +222,7 @@ namespace chaingore
         // Trunks and other short shapes start at the foot of a prop.
         const float y =
             alignBase
-                ? ( collider.y - body->model().naturalDimensions().y ) * .5F
+                ? ( collider.y - body->naturalDimensions().y ) * .5F
                 : 0.0F;
         body->setCollisionShapes( { engine::game::CollisionShape{
             .m_position = { 0, y, 0 },
@@ -216,7 +236,7 @@ namespace chaingore
       if ( !surface.empty() )
         item->setMaterialOverride( m_assets.loadMaterial( surface ) );
       if ( alignBase )
-        center.y += item->model().naturalDimensions().y * .5F;
+        center.y += item->naturalDimensions().y * .5F;
       item->setPosition( center );
       item->setRotation( rotation );
       item->setUpdatePolicy( engine::game::UpdatePolicy::Never );

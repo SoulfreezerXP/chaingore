@@ -6,6 +6,7 @@
 #include <span>
 #include <string_view>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
 #include "engine/game/entity.h"
 
@@ -23,8 +24,9 @@ namespace engine::game
 
     [[nodiscard]] auto dimensions() const -> glm::vec3 override;
     [[nodiscard]] auto maxDimensions() const -> glm::vec3 override;
-    [[nodiscard]] auto model() const -> const Model&;
-    [[nodiscard]] auto materialOverride() const -> const Material*;
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
+    [[nodiscard]] auto modelId() const -> AssetId;
+    [[nodiscard]] auto materialOverrideId() const -> AssetId;
 
     // Replaces the material of every mesh for this entity only.
     // Pass nullptr to restore the model's original materials.
@@ -50,6 +52,10 @@ namespace engine::game
 
     auto update( double deltaTime ) -> void override;
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+
+  protected:
+    // Gameplay subclasses may inspect their own rig and local origin.
+    [[nodiscard]] auto model() const -> const Model&;
 
   private:
     struct Playback;

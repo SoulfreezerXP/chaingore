@@ -4,6 +4,7 @@
 #include <memory>
 #include <utility>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/render_submission_interface.h"
 #include "engine/game/texture.h"
 
@@ -19,9 +20,9 @@ namespace engine::game
     m_color = color;
   }
 
-  auto Sprite::texture() const -> const Texture*
+  auto Sprite::textureId() const -> AssetId
   {
-    return m_texture.get();
+    return m_texture ? m_texture->id() : AssetId::None;
   }
 
   auto Sprite::setTexture( std::shared_ptr< const Texture > texture ) -> void

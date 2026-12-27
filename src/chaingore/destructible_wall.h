@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/vector_relational.hpp>
 #include <map>
 #include <memory>
 #include <optional>
@@ -52,7 +53,7 @@ namespace chaingore
         auto speed = velocity();
         speed.y -= 9.81F * dt;
         auto next = position() + speed * dt;
-        const float restHeight = m_floor + model().naturalDimensions().y * .5F;
+        const float restHeight = m_floor + naturalDimensions().y * .5F;
         if ( next.y <= restHeight )
         {
           next.y = restHeight;
@@ -420,7 +421,10 @@ namespace chaingore
     auto rebuild() -> void
     {
       m_shapes.clear();
-      m_pieces.clear();
+      // Keep unchanged shapes available for reuse until the new pieces exist.
+      decltype( m_pieces ) previousPieces;
+      previousPieces.swap( m_pieces );
+      m_pieces.reserve( previousPieces.size() );
       const auto add = [ & ]( int x, int y, int w, int h ) -> void
       {
         if ( w == 0 || h == 0 )
@@ -478,7 +482,7 @@ namespace chaingore
       for ( const auto& part : m_details )
       {
         const auto p = local( part->position() );
-        const float extent = part->model().naturalDimensions().x * .5F;
+        const float extent = part->naturalDimensions().x * .5F;
         for ( const auto& [ x, gap ] : m_gaps )
         {
           if ( gap.low == gap.high )

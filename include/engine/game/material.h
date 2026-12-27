@@ -3,8 +3,9 @@
 #include <cstdint>
 #include <glm/ext/vector_float4.hpp>
 #include <memory>
-#include <string>
 #include <vector>
+
+#include "engine/game/asset_id.h"
 
 namespace engine::tools
 {
@@ -32,9 +33,36 @@ namespace engine::game
   {
     struct Layer
     {
-      std::shared_ptr< const Texture > m_colorTexture;
-      std::shared_ptr< const Texture > m_normalTexture;
+      Layer() = default;
+      Layer( std::shared_ptr< const Texture > color,
+             std::shared_ptr< const Texture > normal,
+             std::shared_ptr< const Texture > mask,
+             TextureWrap surfaceWrap = TextureWrap::ClampToEdge,
+             TextureWrap blendMaskWrap = TextureWrap::ClampToEdge,
+             float normalScale = 1.0F, float blendWeight = 1.0F );
 
+      [[nodiscard]] auto colorTextureId() const -> AssetId;
+      [[nodiscard]] auto normalTextureId() const -> AssetId;
+      [[nodiscard]] auto blendMaskTextureId() const -> AssetId;
+
+      [[nodiscard]] auto surfaceWrap() const -> TextureWrap
+      {
+        return m_surfaceWrap;
+      }
+      [[nodiscard]] auto blendMaskWrap() const -> TextureWrap
+      {
+        return m_blendMaskWrap;
+      }
+      [[nodiscard]] auto normalScale() const -> float
+      {
+        return m_normalScale;
+      }
+      [[nodiscard]] auto blendWeight() const -> float
+      {
+        return m_blendWeight;
+      }
+
+    private:
       // Both surface textures sample the vertex surface UVs.
       TextureWrap m_surfaceWrap{ TextureWrap::ClampToEdge };
       float m_normalScale{ 1.0F };
@@ -42,12 +70,15 @@ namespace engine::game
       // Sample the optional mask linearly at the vertex mask UVs.
       // Red channel: 0 = no contribution, 1 = full contribution.
       // A null mask has a value of 1 everywhere.
-      std::shared_ptr< const Texture > m_blendMaskTexture;
       TextureWrap m_blendMaskWrap{ TextureWrap::ClampToEdge };
 
       // Global blend factor in [0, 1]. Effective blend = mask value * blend weight.
       // Blend the accumulated lower layers toward this layer using that factor.
       float m_blendWeight{ 1.0F };
+
+      std::shared_ptr< const Texture > m_colorTexture;
+      std::shared_ptr< const Texture > m_normalTexture;
+      std::shared_ptr< const Texture > m_blendMaskTexture;
     };
 
     struct Data
@@ -60,8 +91,7 @@ namespace engine::game
       float m_roughness{ 0.5F };
     };
 
-    [[nodiscard]] auto id() const -> const std::string&;
-    [[nodiscard]] auto data() const -> const Data&;
+    [[nodiscard]] auto id() const -> AssetId;
 
     Material( const Material& ) = delete;
     Material( Material&& ) = delete;
@@ -70,9 +100,9 @@ namespace engine::game
 
   private:
     friend class tools::AssetManager;
-    Material( std::string id, Data data );
+    Material( AssetId id, Data data );
 
-    std::string m_id;
+    AssetId m_id;
     Data m_data;
   };
 }  // namespace engine::game

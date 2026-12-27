@@ -26,7 +26,9 @@
 #include <vector>
 
 #include "engine/game/animation.h"
+#include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
+#include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/render_submission_interface.h"
@@ -162,7 +164,7 @@ namespace engine::game
       const auto center = model.localCenter();
       glm::vec3 half{ 0.0F };
       for ( const auto& part : model.data().m_parts )
-        for ( const auto& vertex : part.mesh()->m_vertices )
+        for ( const auto& vertex : part.mesh().m_vertices )
         {
           const glm::vec4 point{ vertex.m_position, 1.0F };
           glm::vec4 skinned{ 0.0F };
@@ -232,9 +234,19 @@ namespace engine::game
     return *m_model;
   }
 
-  auto ModelEntity::materialOverride() const -> const Material*
+  auto ModelEntity::naturalDimensions() const -> glm::vec3
   {
-    return m_materialOverride.get();
+    return m_model->naturalDimensions();
+  }
+
+  auto ModelEntity::modelId() const -> AssetId
+  {
+    return m_model->id();
+  }
+
+  auto ModelEntity::materialOverrideId() const -> AssetId
+  {
+    return m_materialOverride ? m_materialOverride->id() : AssetId::None;
   }
 
   auto ModelEntity::setMaterialOverride(

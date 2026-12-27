@@ -9,11 +9,11 @@
 #include <glm/ext/vector_float4.hpp>
 #include <cstddef>
 #include <map>
-#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
 #include "engine/game/entity.h"
 #include "engine/game/material.h"
@@ -22,7 +22,7 @@
 
 namespace engine::game
 {
-  class Texture;
+  class AssetReaderInterface;
   struct Mesh;
   class Camera;
   class Box;
@@ -50,6 +50,12 @@ namespace renderer
     RendererRich( RendererRich&& ) = delete;
     auto operator=( RendererRich&& ) -> RendererRich& = delete;
 
+    auto setAssetManager( const engine::game::AssetReaderInterface& reader )
+        -> void override;
+    auto registerResource( engine::game::AssetType type,
+                           engine::game::AssetId id ) -> void override;
+    auto unregisterResource( engine::game::AssetType type,
+                             engine::game::AssetId id ) -> void override;
     auto beginTick() -> void override;
     auto endTick() -> void override;
     auto render( double alpha ) -> void override;
@@ -120,10 +126,40 @@ namespace renderer
       glm::vec3 m_upper{ 0.0F };
     };
 
+    // Only the immutable values needed before a material is actually bound.
+    struct MaterialInfo
+    {
+      engine::game::AssetId m_id{};
+      engine::game::AlphaMode m_alphaMode{};
+      std::size_t m_layers{};
+    };
+
+    struct ModelSubmission
+    {
+      engine::game::AssetId m_model;
+      MaterialInfo m_materialOverride;
+      std::size_t m_poseIndex;
+      glm::vec3 m_dimensions;
+      bool m_castsShadow;
+    };
+
+    struct PartBuffers
+    {
+      MaterialInfo m_material;
+      int m_boneIndex;
+      MeshBuffers m_mesh;
+    };
+
+    struct ModelBuffers
+    {
+      glm::vec3 m_center;
+      std::vector< PartBuffers > m_parts;
+    };
+
     struct ShadowDraw
     {
       const MeshBuffers* m_mesh;
-      const engine::game::Material* m_mask;
+      engine::game::AssetId m_mask;
       glm::mat4 m_mvp;
     };
     // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -131,11 +167,11 @@ namespace renderer
     auto initialize() -> void;
     auto release() noexcept -> void;
     static auto releaseMesh( const MeshBuffers& mesh ) noexcept -> void;
-    auto releaseExpiredResources() -> void;
     auto prepareProgram( std::size_t layers, std::size_t lights,
                          std::size_t shadowMaps ) -> void;
     auto prepareShadowMaps( std::size_t count ) -> void;
-    [[nodiscard]] auto modelTransform( const Submission< engine::game::ModelEntity >& submission ) const -> glm::mat4;
+    [[nodiscard]] auto materialInfo( engine::game::AssetId id ) const
+        -> MaterialInfo;
     auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
     auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass,
@@ -146,11 +182,10 @@ namespace renderer
     static auto compile( GLenum type, const char* source ) -> GLuint;
     static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
     static auto bindAttributes() -> void;
-    auto meshBuffers( const std::shared_ptr< const engine::game::Mesh >& mesh )
-        -> const MeshBuffers&;
-    auto prepareTextureArrays( const std::shared_ptr< const engine::game::Texture >& requested ) -> void;
-    auto bindTexture( const std::shared_ptr< const engine::game::Texture >& texture,
-                      GLuint unit, bool repeat ) -> float;
+    static auto uploadMesh( const engine::game::Mesh& mesh ) -> MeshBuffers;
+    auto prepareTextureArrays( engine::game::AssetId requested ) -> void;
+    auto bindTexture( engine::game::AssetId texture, GLuint unit, bool repeat )
+        -> float;
     auto bindOpaqueShadow() -> void;
     auto drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void;
     auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
@@ -184,7 +219,7 @@ namespace renderer
     std::size_t m_boneCapacity{};
     std::size_t m_uploadedBoneOffset{};
 
-    std::shared_ptr< const engine::game::Mesh > m_boxMesh;
+    MeshBuffers m_boxBuffers;
     glm::mat4 m_viewProjection{ 1.0F };
     float m_alpha{ 1.0F };
 
@@ -200,19 +235,17 @@ namespace renderer
     std::vector< Submission< engine::game::Light > > m_lights;
     std::vector< const engine::game::ParticleBatch* > m_particles;
     std::vector< const engine::game::Decal* > m_decals;
-    std::vector< Submission< engine::game::ModelEntity > > m_models;
+    std::vector< ModelSubmission > m_models;
     std::vector< const engine::game::Sprite* > m_sprites;
     std::vector< const engine::game::Rectangle* > m_rectangles;
     std::vector< const engine::game::Text* > m_texts;
 
     std::unordered_map< std::string, GLint > m_uniforms;
-    // Ownership identity survives address reuse without keeping the CPU data alive.
-    std::map< std::weak_ptr< const engine::game::Mesh >, MeshBuffers,
-              std::owner_less<> > m_meshes;
-    // A texture array can be deleted when its last slice expires.
+    const engine::game::AssetReaderInterface* m_assets{};
+    // Each mesh is keyed by model ID and its immutable part index.
+    std::unordered_map< engine::game::AssetId, ModelBuffers > m_modelBuffers;
+    std::unordered_map< engine::game::AssetId, TextureSlice > m_textures;
     std::map< GLuint, std::size_t > m_liveLayers;
-    std::map< std::weak_ptr< const engine::game::Texture >, TextureSlice,
-              std::owner_less<> > m_textures;
 
     engine::renderer::PerformanceMetrics m_metrics;
   };

@@ -24,7 +24,6 @@
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/group_entity.h"
 #include "engine/game/level.h"
-#include "engine/game/model.h"
 #include "engine/game/sound_manager_interface.h"
 
 namespace chaingore
@@ -49,7 +48,7 @@ namespace chaingore
   auto ChainGore::initialize( engine::game::EngineToolsInterface& tools )
       -> void
   {
-    auto& assets = tools.assets();
+    auto& assetManager = tools.assetManager();
     tools.sounds().playMusic( "abandoned_silences" );
 
     // Level
@@ -57,8 +56,8 @@ namespace chaingore
 
     // Player: position is the centre; the feet start at ground level.
     auto player =
-        std::make_unique< Player >( assets.loadModel( "player" ) );
-    player->setPosition( { 150.0F, player->model().naturalDimensions().y * 0.5F, 150.0F } );
+        std::make_unique< Player >( assetManager.loadModel( "player" ) );
+    player->setPosition( { 150.0F, player->naturalDimensions().y * 0.5F, 150.0F } );
     player->setWalkSpeed( jogSpeed );
     player->setWalkAcceleration( 110.0F );
     player->setMass( 80.0F );
@@ -67,7 +66,7 @@ namespace chaingore
     m_player = player.get();
     level.add( std::move( player ) );
 
-    auto saw = std::make_unique< Chainsaw >( assets.loadModel( "chainsaw" ),
+    auto saw = std::make_unique< Chainsaw >( assetManager.loadModel( "chainsaw" ),
                                              tools.sounds() );
     m_chainsaw = saw.get();
     m_player->placeChainsaw( *saw );
@@ -77,7 +76,7 @@ namespace chaingore
     // camera free to orbit while the pivot moves with the player's body.
     auto pivot = std::make_unique< engine::game::GroupEntity >();
     pivot->setPosition( m_player->position() +
-                        glm::vec3{ 0.0F, 0.28F * m_player->model().naturalDimensions().y, 0.0F } );
+                        glm::vec3{ 0.0F, 0.28F * m_player->naturalDimensions().y, 0.0F } );
     m_pivot = pivot.get();
     level.add( std::move( pivot ) );
     m_player->attachChild( *m_pivot );
@@ -109,7 +108,7 @@ namespace chaingore
 
     // Reuse the same landscape seed on every visit.
     DestructibleWall::preload( tools.sounds() );
-    District{ level, assets, m_destruction, *m_player, m_viewOffset,
+    District{ level, assetManager, m_destruction, *m_player, m_viewOffset,
               m_fadeRoofs, 1742 }.build();
 
     // World

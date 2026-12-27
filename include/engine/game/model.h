@@ -3,9 +3,9 @@
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <string>
 #include <vector>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/animation.h"
 #include "engine/game/bone.h"
 #include "engine/game/material.h"
@@ -27,13 +27,12 @@ namespace engine::game
       Part( Mesh mesh, std::shared_ptr< const Material > material,
             std::int32_t boneIndex = -1 );
 
-      [[nodiscard]] auto mesh() const -> const std::shared_ptr< const Mesh >&;
-      [[nodiscard]] auto material() const
-          -> const std::shared_ptr< const Material >&;
+      [[nodiscard]] auto mesh() const -> const Mesh&;
+      [[nodiscard]] auto materialId() const -> AssetId;
       [[nodiscard]] auto boneIndex() const -> std::int32_t;
 
     private:
-      std::shared_ptr< const Mesh > m_mesh;
+      Mesh m_mesh;
       std::shared_ptr< const Material > m_material;
       std::int32_t m_boneIndex;
     };
@@ -46,7 +45,7 @@ namespace engine::game
       std::vector< Animation > m_animations;
     };
 
-    [[nodiscard]] auto id() const -> const std::string&;
+    [[nodiscard]] auto id() const -> AssetId;
     [[nodiscard]] auto data() const -> const Data&;
     // Full extents of the original mesh about localCenter(), before animation.
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
@@ -62,9 +61,9 @@ namespace engine::game
     friend class tools::AssetManager;
     friend class ModelEntity;
 
-    Model( std::string id, Data data );
+    Model( AssetId id, Data data );
 
-    std::string m_id;
+    AssetId m_id;
     Data m_data;
     std::vector< std::uint32_t > m_boneOrder;
     // Reference bounds in original local vertex coordinates.

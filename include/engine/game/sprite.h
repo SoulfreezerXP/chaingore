@@ -3,6 +3,7 @@
 #include <glm/ext/vector_float4.hpp>
 #include <memory>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/entity.h"
 
 namespace engine::game
@@ -18,7 +19,7 @@ namespace engine::game
     [[nodiscard]] auto color() const -> glm::vec4;
     auto setColor( glm::vec4 color ) -> void;
 
-    [[nodiscard]] auto texture() const -> const Texture*;
+    [[nodiscard]] auto textureId() const -> AssetId;
     auto setTexture( std::shared_ptr< const Texture > texture ) -> void;
 
     auto update( double deltaTime ) -> void override;

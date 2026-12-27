@@ -1,12 +1,14 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
+#include "engine/game/asset_id.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
@@ -14,18 +16,26 @@
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 #include "platform/platform.h"
+#include "tools/asset_manager.h"
 #include "tools/event_queue.h"
 
 namespace engine
 {
   Engine::Engine( std::filesystem::path assetRoot )
-      : m_assets{ std::move( assetRoot ) }, m_sounds{ m_assets.m_loader }
+      : m_releases{ std::make_shared< tools::ResourceReleaseQueue >() },
+        m_assets{ std::move( assetRoot ), m_releases,
+                  [ this ]( game::AssetType type, game::AssetId id ) -> void
+                  {
+                    if ( m_renderer )
+                      m_renderer->registerResource( type, id );
+                  } },
+        m_sounds{ m_assets.m_loader }
   {
   }
 
   Engine::~Engine() = default;
 
-  auto Engine::assets() -> game::AssetManagerInterface&
+  auto Engine::assetManager() -> game::AssetManagerInterface&
   {
     return m_assets;
   }
@@ -51,6 +61,7 @@ namespace engine
     if ( !game )
       throw std::invalid_argument( "Game is required" );
 
+    releaseResources();
     m_game = std::move( game );
     m_renderer = std::move( renderer );
 
@@ -63,6 +74,11 @@ namespace engine
 
     try
     {
+      if ( m_renderer )
+      {
+        m_renderer->setAssetManager( m_assets );
+        m_assets.registerLiveAssets();
+      }
       m_game->initialize( *this );
     }
     catch ( ... )
@@ -130,6 +146,7 @@ namespace engine
       if ( m_renderer )
         m_renderer->beginTick();
 
+      releaseResources();
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
       m_eventQueue.swapQueues();
       m_game->update( *this, dt, m_eventQueue );
@@ -186,9 +203,27 @@ namespace engine
     return true;
   }
 
+  auto Engine::releaseResources() -> void
+  {
+    // The previous submissions have been discarded. No rendering takes
+    // place between this point and completion of the next submission set.
+    for ( std::size_t i = 0; i < m_releases->m_count; ++i )
+    {
+      const auto [ type, id ] = m_releases->m_slots[ i ];
+      if ( m_assets.remove( type, id ) && m_renderer )
+        m_renderer->unregisterResource( type, id );
+    }
+    m_releases->m_count = 0;
+  }
+
   auto Engine::shutdown() -> void
   {
-    m_renderer.reset();
+    // Discard the last submissions before destroying their entities.
+    if ( m_renderer )
+    {
+      m_renderer->beginTick();
+      m_renderer->endTick();
+    }
 
     if ( m_game != nullptr )
     {
@@ -196,7 +231,8 @@ namespace engine
       m_game.reset();
     }
 
-    m_assets.releaseModels();
+    releaseResources();
+    m_renderer.reset();
 
     platform::Platform::terminate();
   }
