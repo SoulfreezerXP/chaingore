@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 #include "engine/game/collidable_model_entity.h"
@@ -24,7 +25,9 @@ namespace chaingore
     auto setWalkAcceleration( float acceleration ) -> void;
 
     // Horizontal input: +X right, second component forward (-Z).
-    auto setWalkDirection( glm::vec2 direction ) -> void;
+    // An explicit yaw keeps the body facing that heading even at rest.
+    auto setWalkDirection( glm::vec2 direction,
+                           std::optional< float > facingYaw = std::nullopt ) -> void;
 
     auto toggleChainsaw() -> void;
     [[nodiscard]] auto trySwing() -> bool;
@@ -47,5 +50,6 @@ namespace chaingore
     float m_walkSpeed{ 0.0F };
     float m_walkAcceleration{ 0.0F };
     glm::vec2 m_walkDirection{ 0.0F };
+    std::optional< float > m_facingYaw;
   };
 }  // namespace chaingore

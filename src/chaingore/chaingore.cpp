@@ -9,10 +9,12 @@
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 #include "chaingore/chainsaw.h"
 #include "chaingore/player.h"
+#include "destructible_wall.h"
 #include "district.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
@@ -106,7 +108,9 @@ namespace chaingore
     m_viewOffset = m_camera->position() - m_player->position();
 
     // Reuse the same landscape seed on every visit.
-    District{ level, assets, *m_player, m_viewOffset, m_fadeRoofs, 1742 }.build();
+    DestructibleWall::preload( tools.sounds() );
+    District{ level, assets, m_destruction, *m_player, m_viewOffset,
+              m_fadeRoofs, 1742 }.build();
 
     // World
     m_world.add( std::move( level ) );
@@ -287,13 +291,19 @@ namespace chaingore
       const bool running = m_leftShiftHeld || m_rightShiftHeld || m_rHeld;
       const auto speed = running ? runSpeed : jogSpeed;
       m_player->setWalkSpeed( m_walkHeld ? walkSpeed : speed );
-      if ( m_camera == m_thirdPerson )
+      if ( m_camera == m_perspective || m_camera == m_thirdPerson )
       {
         // Use yaw alone so looking up or down never changes the controls.
-        const float c = std::cos( m_closeOrbit.x );
-        const float s = std::sin( m_closeOrbit.x );
+        const float yaw = m_camera == m_thirdPerson ? m_closeOrbit.x
+                                                    : pi * 0.25F + m_orbit.x;
+        const float c = std::cos( yaw );
+        const float s = std::sin( yaw );
+        const auto facingYaw = m_camera == m_perspective
+                                   ? std::optional{ m_camera->rotation().y }
+                                   : std::nullopt;
         m_player->setWalkDirection( { c * movement.x - s * movement.y,
-                                      s * movement.x + c * movement.y } );
+                                      s * movement.x + c * movement.y },
+                                    facingYaw );
       }
       else
         m_player->setWalkDirection(
@@ -305,6 +315,7 @@ namespace chaingore
          m_player->trySwing() )
     {
       m_attackQueued = false;
+      m_destruction.beginSwing();
       m_chainsaw->playSwingSound();
     }
 
@@ -315,7 +326,18 @@ namespace chaingore
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_camera, aspectRatio );
     if ( m_player && m_chainsaw )
+    {
       m_player->placeChainsaw( *m_chainsaw );
+      if ( m_player->swinging() )
+      {
+        const auto blade = m_chainsaw->blade();
+        m_destruction.sweep( blade.m_base, blade.m_tip, m_player->position(),
+                             tools.sounds() );
+      }
+      // Resolve new hits in the same tick, after tracing the whole sweep.
+      m_destruction.advance( m_world.activeLevel(), tools.sounds(),
+                             static_cast< float >( deltaTime ) );
+    }
   }
 
   auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
@@ -334,6 +356,7 @@ namespace chaingore
     m_spaceHeld = m_mouseHeld = false;
     m_attackQueued = false;
     m_fadeRoofs = true;
+    m_destruction = {};
     m_chainsaw = nullptr;
     m_player = nullptr;
     m_camera = nullptr;

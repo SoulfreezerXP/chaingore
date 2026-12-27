@@ -10,6 +10,7 @@
 #include "asset_loader.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/material.h"
+#include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/texture.h"
@@ -40,7 +41,8 @@ namespace engine::tools
                                     glm::vec3 dimensions,
                                     std::shared_ptr< const game::Material > material,
                                     glm::vec3 surfaceUvExtents,
-                                    glm::vec3 maskUvExtents )
+                                    glm::vec3 maskUvExtents,
+                                    game::BoxUvRegion region = {} )
         -> std::shared_ptr< const game::Model > override;
     [[nodiscard]] auto createMaterial( std::string_view id,
                                        game::Material::Data data )
@@ -57,7 +59,8 @@ namespace engine::tools
     static auto buildModelData( game::ModelShape shape, glm::vec3 dimensions,
                                 std::shared_ptr< const game::Material > material,
                                 glm::vec3 surfaceUvExtents,
-                                glm::vec3 maskUvExtents )
+                                glm::vec3 maskUvExtents,
+                                game::BoxUvRegion region )
         -> game::Model::Data;
     auto storeModel( const std::string& id, game::Model::Data data )
         -> std::shared_ptr< const game::Model >;

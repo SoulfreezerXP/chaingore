@@ -15,6 +15,8 @@
 #include "engine/game/entity.h"
 #include "engine/game/group_entity.h"
 #include "engine/game/light.h"
+#include "engine/game/model_entity.h"
+#include "destructible_wall.h"
 #include "house_floor.h"
 #include "scenery.h"
 
@@ -86,6 +88,8 @@ namespace chaingore
     engine::game::GroupEntity* m_shell{};
     engine::game::GroupEntity* m_roof{};
     engine::game::GroupEntity* m_front{};
+    DestructibleWall* m_leftWing{};
+    DestructibleWall* m_rightWing{};
 
     auto createGroup() -> engine::game::GroupEntity&
     {
@@ -103,17 +107,20 @@ namespace chaingore
     }
 
     auto cover( engine::game::Entity& group, std::string_view surface, glm::vec3 size, glm::vec3 p,
-                float pitch = 0.0F ) -> void
+                float pitch = 0.0F ) -> engine::game::ModelEntity&
     {
-      group.attachChild(
-          m_scene.box( surface, size, world( p ), { pitch, m_yaw, 0 } ) );
+      auto& item = m_scene.box( surface, size, world( p ), { pitch, m_yaw, 0 } );
+      group.attachChild( item );
+      return item;
     }
 
     auto detail( engine::game::Entity& group, std::string_view id, glm::vec3 p, std::string_view material,
-                 float turn = 0.0F ) -> void
+                 float turn = 0.0F, DestructibleWall* support = nullptr ) -> void
     {
       auto& item = m_scene.prop( id, world( p ), m_yaw + turn, material );
       group.attachChild( item );
+      if ( support )
+        support->addDetail( item );
     }
 
     auto walls( const Player& player, const std::optional< glm::vec3 >& viewOffset,
@@ -144,52 +151,50 @@ namespace chaingore
       shapes.push_back( { .m_position = { 0, h, z + porch * .5F },
                           .m_dimensions = { m_entry + .4F, m_height, porch },
                           .m_blocking = false } );
-      // Use the same dimensions for the wall mesh pair and the sight test.
-      // Blocking shapes remain on the floor, independent of visibility.
+      // Each panel owns its blocking shapes. The floor tracks the same
+      // shapes for the camera, retaining the fixed doorway and porch.
       const auto wall = [ & ]( engine::game::Entity& group, glm::vec3 p,
-                               glm::vec3 normal, float width ) -> void
+                               glm::vec3 normal, float width ) -> DestructibleWall&
       {
-        const glm::vec3 span = normal.x == 0.0F
-                                   ? glm::vec3{ width, m_height, 0 }
-                                   : glm::vec3{ 0, m_height, width };
-        const auto axis = glm::abs( normal );
-        shapes.push_back(
-            { .m_position = p, .m_dimensions = span + axis * .24F } );
-        auto& outside =
-            m_scene.box( m_outside, span + axis * .16F,
-                         world( p + normal * .04F ), { 0, m_yaw, 0 }, 2.24F );
-        auto& lining =
-            m_scene.box( m_inside, span + axis * .08F,
-                         world( p - normal * .08F ), { 0, m_yaw, 0 }, 2.24F );
-        group.attachChild( outside );
-        group.attachChild( lining );
-        floor->addWallSection( group, p, span + axis * .24F );
+        auto panel = std::make_unique< DestructibleWall >(
+            m_scene.boxModels(), world( p ), m_yaw, normal, width, m_height,
+            m_outside, m_inside );
+        auto& result = *panel;
+        m_scene.level().add( std::move( panel ) );
+        group.attachChild( result );
+        m_scene.addDestructible( result );
+        floor->addWallSection( group, p, result.dimensions(), &result );
+        return result;
       };
       auto& back = createGroup();
-      wall( back, { 0, h, -z }, { 0, 0, -1 }, m_width + .24F );
-      cover( back, "beam", { m_width - .25F, .23F, .08F }, { 0, .12F, -z + .15F } );
+      auto& rear = wall( back, { 0, h, -z }, { 0, 0, -1 }, m_width + .24F );
+      rear.addLayer( "beam", { m_width - .25F, .23F, .08F }, { 0, .12F - h, .15F } );
       for ( const float s : { -1.0F, 1.0F } )
       {
         auto& side = createGroup();
         if ( s == m_side )
           m_shell->attachChild( side );
-        wall( side, { s * x, h, 0 }, { s, 0, 0 }, m_depth - .24F );
-        wall( *m_front, { s * ( x - wing * .5F ), h, z }, { 0, 0, 1 }, wing );
-        cover( *m_front, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, z } );
-        cover( side, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, -z } );
-        cover( side, "beam", { .09F, .24F, m_depth - .23F },
-               { s * ( x - .15F ), .12F, 0 } );
-        cover( *m_front, "masonry", { wing, .39F, .28F },
-               { s * ( x - wing * .5F ), .19F, z } );
-        cover( side, "masonry", { .29F, .39F, m_depth - .2F }, { s * x, .19F, 0 } );
-        detail( back, "sash", { s * x * .59F, .82F, -z + .141F }, "candle-window" );
+        auto& flank = wall( side, { s * x, h, 0 }, { s, 0, 0 }, m_depth - .24F );
+        auto& front = wall( *m_front, { s * ( x - wing * .5F ), h, z }, { 0, 0, 1 }, wing );
+        ( s < 0 ? m_leftWing : m_rightWing ) = &front;
+        auto& frontPost = cover( *m_front, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, z } );
+        auto& rearPost = cover( side, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, -z } );
+        front.addDetail( frontPost );
+        rear.addDetail( rearPost );
+        flank.addDetail( frontPost );
+        flank.addDetail( rearPost );
+        flank.addLayer( "beam", { .09F, .24F, m_depth - .23F },
+                        { -s * .15F, .12F - h, 0 } );
+        front.addLayer( "masonry", { wing, .39F, .28F }, { 0, .19F - h, 0 } );
+        flank.addLayer( "masonry", { .29F, .39F, m_depth - .2F }, { 0, .19F - h, 0 } );
+        detail( back, "sash", { s * x * .59F, .82F, -z + .141F }, "candle-window", 0, &rear );
         if ( s == m_side )
         {
           for ( const float end : { -1.0F, 1.0F } )
             detail( side, "sash", { s * ( x + .138F ), .81F, end * z * .45F },
-                    end < 0 ? "shutter" : "candle-window", s * quarterTurn );
+                    end < 0 ? "shutter" : "candle-window", s * quarterTurn, &flank );
           detail( side, "vine", { s * ( x + .161F ), m_height - 1.44F, -z * .62F },
-                  "ivy", s * quarterTurn );
+                  "ivy", s * quarterTurn, &flank );
         }
       }
       const float lintel = m_kind == Kind::Barn ? 2.85F : 2.31F;
@@ -277,7 +282,7 @@ namespace chaingore
                               .m_dimensions = { .217F, 2.34F, .38F } } );
         for ( const float s : { -1.0F, 1.0F } )
           detail( *m_front, "sash", { s * x * .64F, .78F, z + .147F },
-                  s < 0 ? "candle-window" : "shutter" );
+                  s < 0 ? "candle-window" : "shutter", 0, s < 0 ? m_leftWing : m_rightWing );
       }
 
       if ( m_kind == Kind::Farm )
@@ -316,7 +321,7 @@ namespace chaingore
         }
       }
 
-      detail( *m_front, "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy" );
+      detail( *m_front, "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy", 0, m_rightWing );
       detail( *m_front, "lamp", { m_entry * .5F + .26F, 1.46F, z + .34F }, "lantern" );
       m_scene.light( LightType::Point, { 1, .46F, .155F }, 1.42F,
                      world( { m_entry * .5F + .23F, 1.72F, z + .75F } ),

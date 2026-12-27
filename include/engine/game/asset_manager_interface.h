@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "engine/game/material.h"
+#include "engine/game/mesh.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/texture.h"
 
@@ -28,7 +29,8 @@ namespace engine::game
         std::string_view id, ModelShape shape, glm::vec3 dimensions,
         std::shared_ptr< const Material > material,
         glm::vec3 surfaceUvExtents = glm::vec3{ 1.0F },
-        glm::vec3 maskUvExtents = glm::vec3{ 1.0F } )
+        glm::vec3 maskUvExtents = glm::vec3{ 1.0F },
+        BoxUvRegion region = {} )
         -> std::shared_ptr< const Model > = 0;
     [[nodiscard]] virtual auto createMaterial( std::string_view id,
                                                Material::Data data )

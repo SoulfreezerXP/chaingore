@@ -14,26 +14,22 @@ namespace engine::game
     // Half-axes u and v are ordered so their cross product points outward.
     auto addFace( Mesh& mesh, glm::vec3 center, glm::vec3 u, glm::vec3 v,
                   glm::vec3 normal, glm::vec2 surfaceUvExtents,
-                  glm::vec2 maskUvExtents ) -> void
+                  glm::vec2 maskUvExtents, glm::vec2 uvMin, glm::vec2 uvMax )
+        -> void
     {
       const auto first = static_cast< std::uint32_t >( mesh.m_vertices.size() );
 
-      mesh.m_vertices.push_back( Vertex{ .m_position = center - u - v,
-                                         .m_normal = normal,
-                                         .m_surfaceUv = { 0.0F, surfaceUvExtents.y },
-                                         .m_maskUv = { 0.0F, maskUvExtents.y } } );
-      mesh.m_vertices.push_back( Vertex{ .m_position = center + u - v,
-                                         .m_normal = normal,
-                                         .m_surfaceUv = { surfaceUvExtents.x, surfaceUvExtents.y },
-                                         .m_maskUv = { maskUvExtents.x, maskUvExtents.y } } );
-      mesh.m_vertices.push_back( Vertex{ .m_position = center + u + v,
-                                         .m_normal = normal,
-                                         .m_surfaceUv = { surfaceUvExtents.x, 0.0F },
-                                         .m_maskUv = { maskUvExtents.x, 0.0F } } );
-      mesh.m_vertices.push_back( Vertex{ .m_position = center - u + v,
-                                         .m_normal = normal,
-                                         .m_surfaceUv = { 0.0F, 0.0F },
-                                         .m_maskUv = { 0.0F, 0.0F } } );
+      const auto corner = [ & ]( glm::vec3 position, glm::vec2 uv ) -> void
+      {
+        mesh.m_vertices.push_back( Vertex{ .m_position = position,
+                                           .m_normal = normal,
+                                           .m_surfaceUv = uv * surfaceUvExtents,
+                                           .m_maskUv = uv * maskUvExtents } );
+      };
+      corner( center - u - v, { uvMin.x, uvMax.y } );
+      corner( center + u - v, uvMax );
+      corner( center + u + v, { uvMax.x, uvMin.y } );
+      corner( center - u + v, uvMin );
 
       mesh.m_indices.insert( mesh.m_indices.end(),
                              { first, first + 1U, first + 2U,
@@ -42,7 +38,7 @@ namespace engine::game
   }  // namespace
 
   auto Mesh::createBox( glm::vec3 dimensions, glm::vec3 surfaceUvExtents,
-                        glm::vec3 maskUvExtents ) -> Mesh
+                        glm::vec3 maskUvExtents, BoxUvRegion region ) -> Mesh
   {
     if ( !std::isfinite( dimensions.x ) || dimensions.x <= 0.0F ||
          !std::isfinite( dimensions.y ) || dimensions.y <= 0.0F ||
@@ -54,6 +50,17 @@ namespace engine::game
            !std::isfinite( extents.z ) )
         throw std::invalid_argument( "Box UV extents must be finite" );
 
+    const auto lo = region.m_min;
+    const auto hi = region.m_max;
+    for ( int axis = 0; axis < 3; ++axis )
+      if ( !( 0.0F <= lo[ axis ] && lo[ axis ] < hi[ axis ] &&
+              hi[ axis ] <= 1.0F ) )
+        throw std::invalid_argument(
+            "Box UV region must have positive extents within [0, 1]" );
+
+    // A reversed face axis reads the interval from the opposite end of the box.
+    const auto reversedLo = 1.0F - hi;
+    const auto reversedHi = 1.0F - lo;
     const auto half = dimensions * 0.5F;
     const glm::vec3 x{ half.x, 0.0F, 0.0F };
     const glm::vec3 y{ 0.0F, half.y, 0.0F };
@@ -65,22 +72,28 @@ namespace engine::game
 
     addFace( mesh, x, -z, y, { 1.0F, 0.0F, 0.0F },
              { surfaceUvExtents.z, surfaceUvExtents.y },
-             { maskUvExtents.z, maskUvExtents.y } );
+             { maskUvExtents.z, maskUvExtents.y },
+             { reversedLo.z, reversedLo.y }, { reversedHi.z, reversedHi.y } );
     addFace( mesh, -x, z, y, { -1.0F, 0.0F, 0.0F },
              { surfaceUvExtents.z, surfaceUvExtents.y },
-             { maskUvExtents.z, maskUvExtents.y } );
+             { maskUvExtents.z, maskUvExtents.y }, { lo.z, reversedLo.y },
+             { hi.z, reversedHi.y } );
     addFace( mesh, y, x, -z, { 0.0F, 1.0F, 0.0F },
              { surfaceUvExtents.x, surfaceUvExtents.z },
-             { maskUvExtents.x, maskUvExtents.z } );
+             { maskUvExtents.x, maskUvExtents.z }, { lo.x, lo.z },
+             { hi.x, hi.z } );
     addFace( mesh, -y, x, z, { 0.0F, -1.0F, 0.0F },
              { surfaceUvExtents.x, surfaceUvExtents.z },
-             { maskUvExtents.x, maskUvExtents.z } );
+             { maskUvExtents.x, maskUvExtents.z }, { lo.x, reversedLo.z },
+             { hi.x, reversedHi.z } );
     addFace( mesh, z, x, y, { 0.0F, 0.0F, 1.0F },
              { surfaceUvExtents.x, surfaceUvExtents.y },
-             { maskUvExtents.x, maskUvExtents.y } );
+             { maskUvExtents.x, maskUvExtents.y }, { lo.x, reversedLo.y },
+             { hi.x, reversedHi.y } );
     addFace( mesh, -z, -x, y, { 0.0F, 0.0F, -1.0F },
              { surfaceUvExtents.x, surfaceUvExtents.y },
-             { maskUvExtents.x, maskUvExtents.y } );
+             { maskUvExtents.x, maskUvExtents.y },
+             { reversedLo.x, reversedLo.y }, { reversedHi.x, reversedHi.y } );
 
     return mesh;
   }

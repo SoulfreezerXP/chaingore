@@ -8,6 +8,7 @@
 #include <glm/geometric.hpp>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -99,9 +100,11 @@ namespace chaingore
     m_walkAcceleration = acceleration;
   }
 
-  auto Player::setWalkDirection( glm::vec2 direction ) -> void
+  auto Player::setWalkDirection( glm::vec2 direction,
+                                 std::optional< float > facingYaw ) -> void
   {
     m_walkDirection = direction;
+    m_facingYaw = facingYaw;
   }
 
   auto Player::update( double deltaTime ) -> void
@@ -170,8 +173,10 @@ namespace chaingore
     setPosition( position() + currentVelocity * dt +
                  currentAcceleration * ( 0.5F * dt * dt ) );
 
-    // Turn with the input, independently of braking and contact normals.
-    if ( targetSpeed >= movingThreshold )
+    // Strafing uses the supplied heading independently of movement and contact.
+    if ( m_facingYaw )
+      setRotation( { 0.0F, *m_facingYaw, 0.0F } );
+    else if ( targetSpeed >= movingThreshold )
     {
       constexpr float turnRate = std::numbers::pi_v< float > / 0.10F;
       constexpr float fullTurn = 2.0F * std::numbers::pi_v< float >;

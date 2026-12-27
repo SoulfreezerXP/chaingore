@@ -10,14 +10,18 @@
 #include <vector>
 
 #include "chaingore/player.h"
+#include "engine/game/collidable.h"
 #include "engine/game/collidable_model_entity.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/model.h"
 #include "engine/game/trigger.h"
+#include "segment_box.h"
 
 namespace chaingore
 {
-  // The cutaway changes visibility only. The wall shapes stay on the floor.
+  // Cutaway tests share the live wall shapes. The floor owns fixed entrances
+  // and triggers.
   class HouseFloor final : public engine::game::CollidableModelEntity
   {
   public:
@@ -37,7 +41,9 @@ namespace chaingore
 
     // A wall may have several solid sections around an opening.
     auto addWallSection( engine::game::Entity& group, glm::vec3 center,
-                         glm::vec3 dimensions ) -> void
+                         glm::vec3 dimensions,
+                         const engine::game::Collidable* panel = nullptr )
+        -> void
     {
       auto wall = std::ranges::find( m_walls, &group, &Wall::m_group );
       if ( wall == m_walls.end() )
@@ -45,7 +51,7 @@ namespace chaingore
         m_walls.push_back( Wall{ .m_group = &group, .m_sections = {} } );
         wall = m_walls.end() - 1;
       }
-      wall->m_sections.emplace_back( center, dimensions );
+      wall->m_sections.emplace_back( center, dimensions, panel );
     }
 
     auto onTrigger( const std::vector< engine::game::Trigger >& triggers )
@@ -76,38 +82,30 @@ namespace chaingore
     class Section
     {
     public:
-      Section( glm::vec3 center, glm::vec3 dimensions )
-          : m_center{ center }, m_half{ dimensions * .5F }
+      Section( glm::vec3 center, glm::vec3 dimensions,
+               const engine::game::Collidable* panel )
+          : m_center{ center }, m_half{ dimensions * .5F }, m_panel{ panel }
       {
       }
 
       // Clip the finite eye-to-chest segment against the house-local box.
       [[nodiscard]] auto blocks( glm::vec3 eye, glm::vec3 chest ) const -> bool
       {
-        float first = 0.0F, last = 1.0F;
-        const auto delta = chest - eye;
-        const auto origin = eye - m_center;
-        for ( int axis = 0; axis < 3; ++axis )
-        {
-          if ( std::abs( delta[ axis ] ) < 1.0e-6F )
-          {
-            if ( std::abs( origin[ axis ] ) > m_half[ axis ] )
-              return false;
-            continue;
-          }
-          const float a = ( -m_half[ axis ] - origin[ axis ] ) / delta[ axis ];
-          const float b = ( m_half[ axis ] - origin[ axis ] ) / delta[ axis ];
-          first = std::max( first, std::min( a, b ) );
-          last = std::min( last, std::max( a, b ) );
-          if ( first > last )
-            return false;
-        }
-        return true;
+        if ( !m_panel )
+          return segmentBoxEntry( eye - m_center, chest - eye, m_half )
+              .has_value();
+        // Panels use the house axes. The static lintel keeps its own box.
+        for ( const auto& shape : m_panel->collisionShapes() )
+          if ( segmentBoxEntry( eye - m_center - shape.m_position, chest - eye,
+                                shape.m_dimensions * .5F ) )
+            return true;
+        return false;
       }
 
     private:
       glm::vec3 m_center;
       glm::vec3 m_half;
+      const engine::game::Collidable* m_panel;
     };
 
     struct Wall

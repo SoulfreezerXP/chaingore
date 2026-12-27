@@ -31,33 +31,35 @@ namespace engine::tools
     return storeModel( key, m_loader.loadModel( key, *this ) );
   }
 
-  auto AssetManager::createModel( std::string_view id, game::ModelShape shape,
-                                  glm::vec3 dimensions,
-                                  std::shared_ptr< const game::Material > material,
-                                  glm::vec3 surfaceUvExtents,
-                                  glm::vec3 maskUvExtents )
-      -> std::shared_ptr< const game::Model >
+  auto AssetManager::createModel(
+      std::string_view id, game::ModelShape shape, glm::vec3 dimensions,
+      std::shared_ptr< const game::Material > material,
+      glm::vec3 surfaceUvExtents, glm::vec3 maskUvExtents,
+      game::BoxUvRegion region ) -> std::shared_ptr< const game::Model >
   {
     const std::string key{ id };
     if ( m_models.contains( key ) || m_loader.hasModel( key ) )
       throw std::invalid_argument( "Model ID already exists: " + key );
 
-    return storeModel( key, buildModelData( shape, dimensions, std::move( material ),
-                                            surfaceUvExtents, maskUvExtents ) );
+    return storeModel(
+        key, buildModelData( shape, dimensions, std::move( material ),
+                             surfaceUvExtents, maskUvExtents, region ) );
   }
 
-  auto AssetManager::buildModelData( game::ModelShape shape, glm::vec3 dimensions,
-                                     std::shared_ptr< const game::Material > material,
-                                     glm::vec3 surfaceUvExtents,
-                                     glm::vec3 maskUvExtents )
-      -> game::Model::Data
+  auto AssetManager::buildModelData(
+      game::ModelShape shape, glm::vec3 dimensions,
+      std::shared_ptr< const game::Material > material,
+      glm::vec3 surfaceUvExtents, glm::vec3 maskUvExtents,
+      game::BoxUvRegion region ) -> game::Model::Data
   {
     if ( shape != game::ModelShape::Box )
       throw std::invalid_argument( "Unsupported model shape" );
 
     game::Model::Data data;
-    data.m_parts.emplace_back( game::Mesh::createBox( dimensions, surfaceUvExtents, maskUvExtents ),
-                               std::move( material ) );
+    data.m_parts.emplace_back(
+        game::Mesh::createBox( dimensions, surfaceUvExtents, maskUvExtents,
+                               region ),
+        std::move( material ) );
     return data;
   }
 

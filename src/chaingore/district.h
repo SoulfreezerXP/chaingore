@@ -5,6 +5,7 @@
 #include <optional>
 #include <random>
 
+#include "chaingore/destructible.h"
 #include "chaingore/player.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/level.h"
@@ -18,10 +19,11 @@ namespace chaingore
   {
   public:
     District( engine::game::Level& level,
-              engine::game::AssetManagerInterface& assets, const Player& player,
+              engine::game::AssetManagerInterface& assets, Destruction& destruction,
+              const Player& player,
               const std::optional< glm::vec3 >& viewOffset, const bool& fadeRoofs,
               std::mt19937::result_type seed )
-        : m_scene{ level, assets }, m_player{ player }, m_viewOffset{ viewOffset },
+        : m_scene{ level, assets, destruction }, m_player{ player }, m_viewOffset{ viewOffset },
           m_fadeRoofs{ fadeRoofs }, m_random{ seed }
     {
     }

@@ -1,0 +1,60 @@
+#include <algorithm>
+#include <cmath>
+#include <glm/common.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
+
+#include "chaingore/destructible.h"
+
+namespace chaingore
+{
+  auto Destruction::add( Destructible& target ) -> void
+  {
+    m_targets.push_back( &target );
+  }
+
+  auto Destruction::beginSwing() -> void
+  {
+    ++m_swing;
+    m_previous = false;
+  }
+
+  auto Destruction::advance( engine::game::Level& level,
+                             engine::game::SoundManagerInterface& sounds,
+                             float dt ) -> void
+  {
+    for ( auto* target : m_targets ) target->advanceBreaks( level, sounds, dt );
+  }
+
+  auto Destruction::sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
+                           engine::game::SoundManagerInterface& sounds ) -> void
+  {
+    const auto travel = m_previous ? std::max( glm::length( base - m_base ),
+                                               glm::length( tip - m_tip ) )
+                                   : 0.F;
+    const int steps =
+        std::max( 1, static_cast< int >( std::ceil( travel / .04F ) ) );
+    for ( int i = 1; i <= steps; ++i )
+    {
+      const auto t = static_cast< float >( i ) / static_cast< float >( steps );
+      const auto start = glm::mix( m_base, base, t );
+      const auto end = glm::mix( m_tip, tip, t );
+      Destructible* target = nullptr;
+      Destructible::Contact nearest{};
+      for ( auto* candidate : m_targets )
+      {
+        const auto hit = candidate->trace( start, end, .035F );
+        if ( hit && ( !target || hit->fraction < nearest.fraction ) )
+        {
+          nearest = *hit;
+          target = candidate;
+        }
+      }
+      if ( target )
+        target->cut( nearest, attacker, m_swing, sounds );
+    }
+    m_previous = true;
+    m_base = base;
+    m_tip = tip;
+  }
+}  // namespace chaingore

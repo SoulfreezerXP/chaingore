@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
 #include <map>
@@ -10,13 +11,15 @@
 #include <tuple>
 #include <utility>
 
+#include "chaingore/destructible.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
-#include "engine/game/model.h"
 #include "engine/game/light.h"
+#include "engine/game/mesh.h"
+#include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
 
@@ -24,13 +27,12 @@ namespace chaingore
 {
   inline constexpr float quarterTurn = std::numbers::pi_v< float > / 2.0F;
 
-  // Construction helpers for this level. The level owns every placed object.
-  class Scenery
+  // Reuse identical boxes during level construction and later cuts.
+  class BoxModels
   {
   public:
-    Scenery( engine::game::Level& level,
-             engine::game::AssetManagerInterface& assets )
-        : m_level{ level }, m_assets{ assets }
+    explicit BoxModels( engine::game::AssetManagerInterface& assets )
+        : m_assets{ assets }
     {
     }
 
@@ -38,17 +40,69 @@ namespace chaingore
                    float repeatMetres )
         -> std::shared_ptr< const engine::game::Model >
     {
-      const BoxKey key{ surface, size.x, size.y, size.z, repeatMetres };
+      return boxModel( surface, size, size / repeatMetres, {} );
+    }
+
+    auto boxModel( std::string_view surface, glm::vec3 size,
+                   glm::vec3 surfaceUvExtents,
+                   engine::game::BoxUvRegion region )
+        -> std::shared_ptr< const engine::game::Model >
+    {
+      // Equal-sized pieces can sample different parts of the original face.
+      const auto xyz = []( glm::vec3 v ) -> Axes
+      {
+        return { v.x, v.y, v.z };
+      };
+      const BoxKey key{ surface, xyz( size ), xyz( surfaceUvExtents ),
+                        xyz( region.m_min ), xyz( region.m_max ) };
       if ( const auto found = m_boxes.find( key ); found != m_boxes.end() )
         return found->second;
 
-      // Repeat the surface in metres. Each mask spans the entire face once.
+      // Each mask spans the original face once, even after a cut.
       auto model = m_assets.createModel(
           "farm-block-" + std::to_string( m_boxes.size() ),
           engine::game::ModelShape::Box, size, m_assets.loadMaterial( surface ),
-          size / repeatMetres, glm::vec3{ 1.0F } );
+          surfaceUvExtents, glm::vec3{ 1.0F }, region );
       m_boxes.emplace( key, model );
       return model;
+    }
+
+  private:
+    using Axes = std::array< float, 3 >;
+    using BoxKey = std::tuple< std::string, Axes, Axes, Axes, Axes >;
+    engine::game::AssetManagerInterface& m_assets;
+    std::map< BoxKey, std::shared_ptr< const engine::game::Model > > m_boxes;
+  };
+
+  // Construction helpers for this level. The level owns every placed object.
+  class Scenery
+  {
+  public:
+    Scenery( engine::game::Level& level,
+             engine::game::AssetManagerInterface& assets,
+             Destruction& destruction )
+        : m_level{ level },
+          m_assets{ assets },
+          m_destruction{ destruction },
+          m_models{ std::make_shared< BoxModels >( assets ) }
+    {
+    }
+
+    auto boxModels() -> std::shared_ptr< BoxModels >
+    {
+      return m_models;
+    }
+
+    auto addDestructible( Destructible& target ) -> void
+    {
+      m_destruction.add( target );
+    }
+
+    auto boxModel( std::string_view surface, glm::vec3 size,
+                   float repeatMetres )
+        -> std::shared_ptr< const engine::game::Model >
+    {
+      return m_models->boxModel( surface, size, repeatMetres );
     }
 
     auto box( std::string_view surface, glm::vec3 size, glm::vec3 center,
@@ -130,10 +184,10 @@ namespace chaingore
       double m_time{};
     };
 
-    using BoxKey = std::tuple< std::string, float, float, float, float >;
     engine::game::Level& m_level;
     engine::game::AssetManagerInterface& m_assets;
-    std::map< BoxKey, std::shared_ptr< const engine::game::Model > > m_boxes;
+    Destruction& m_destruction;
+    std::shared_ptr< BoxModels > m_models;
 
     auto place( std::shared_ptr< const engine::game::Model > model,
                 glm::vec3 center, glm::vec3 rotation, glm::vec3 collider,
@@ -147,7 +201,9 @@ namespace chaingore
             std::move( model ) );
         // Trunks and other short shapes start at the foot of a prop.
         const float y =
-            alignBase ? ( collider.y - body->model().naturalDimensions().y ) * .5F : 0.0F;
+            alignBase
+                ? ( collider.y - body->model().naturalDimensions().y ) * .5F
+                : 0.0F;
         body->setCollisionShapes( { engine::game::CollisionShape{
             .m_position = { 0, y, 0 },
             .m_dimensions = collider,

@@ -5,6 +5,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <optional>
 
+#include "chaingore/destructible.h"
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
 
@@ -55,6 +56,7 @@ namespace chaingore
     // Player
     Player* m_player{};
     Chainsaw* m_chainsaw{};
+    Destruction m_destruction;
     engine::game::Camera* m_camera{};
     bool m_walkHeld{};
     bool m_rHeld{};
