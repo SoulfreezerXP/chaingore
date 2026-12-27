@@ -420,7 +420,7 @@ namespace engine::tools
   }
 
   auto AssetLoader::loadMaterial(
-      std::string_view id, game::AssetManagerInterface& assets ) const
+      std::string_view id, game::AssetManagerInterface& assetManager ) const
       -> game::Material::Data
   {
     const auto key = checkedId( id );
@@ -445,12 +445,12 @@ namespace engine::tools
     for ( const auto& item : json.at( "layers" ) )
     {
       const auto loadReference =
-          [ this, &assets, &item,
-            &folder ]( const char* field ) -> std::shared_ptr< const game::Texture >
+          [ this, &assetManager, &item, &folder ](
+              const char* field ) -> std::shared_ptr< const game::Texture >
       {
         const auto& reference = item.at( field );
         return reference.is_null() ? nullptr
-                                   : assets.loadTexture( sharedTextureId(
+                                   : assetManager.loadTexture( sharedTextureId(
                                          m_rootDirectory, folder,
                                          reference.get< std::string >() ) );
       };
@@ -469,8 +469,8 @@ namespace engine::tools
     return material;
   }
 
-  auto AssetLoader::loadModel(
-      std::string_view id, game::AssetManagerInterface& assets ) const
+  auto AssetLoader::loadModel( std::string_view id,
+                               game::AssetManagerInterface& assetManager ) const
       -> game::Model::Data
   {
     const auto key = checkedId( id );
@@ -501,7 +501,7 @@ namespace engine::tools
 
       auto mesh = loadMesh( resolveReference(
           m_rootDirectory, folder, item.at( "mesh" ).get< std::string >() ) );
-      auto material = assets.loadMaterial(
+      auto material = assetManager.loadMaterial(
           sharedMaterialId( m_rootDirectory, folder,
                             item.at( "material" ).get< std::string >() ) );
       const auto boneIndex = item.at( "boneIndex" ).get< std::int32_t >();

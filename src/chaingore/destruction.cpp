@@ -20,14 +20,16 @@ namespace chaingore
   }
 
   auto Destruction::advance( engine::game::Level& level,
-                             engine::game::SoundManagerInterface& sounds,
+                             engine::game::SoundManagerInterface& soundManager,
                              float dt ) -> void
   {
-    for ( auto* target : m_targets ) target->advanceBreaks( level, sounds, dt );
+    for ( auto* target : m_targets )
+      target->advanceBreaks( level, soundManager, dt );
   }
 
   auto Destruction::sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
-                           engine::game::SoundManagerInterface& sounds ) -> void
+                           engine::game::SoundManagerInterface& soundManager )
+      -> void
   {
     const auto travel = m_previous ? std::max( glm::length( base - m_base ),
                                                glm::length( tip - m_tip ) )
@@ -51,7 +53,7 @@ namespace chaingore
         }
       }
       if ( target )
-        target->cut( nearest, attacker, m_swing, sounds );
+        target->cut( nearest, attacker, m_swing, soundManager );
     }
     m_previous = true;
     m_base = base;

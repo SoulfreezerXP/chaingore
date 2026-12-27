@@ -20,7 +20,7 @@ namespace chaingore
   {
   public:
     Chainsaw( std::shared_ptr< const engine::game::Model > model,
-              engine::game::SoundManagerInterface& sounds );
+              engine::game::SoundManagerInterface& soundManager );
 
     struct Blade
     {
@@ -34,7 +34,7 @@ namespace chaingore
     auto updateMotor( double deltaTime, const Player& player ) -> void;
 
   private:
-    engine::game::SoundManagerInterface& m_sounds;
+    engine::game::SoundManagerInterface& m_soundManager;
     std::size_t m_barTip{};
     bool m_extended{};
     bool m_motorRunning{};

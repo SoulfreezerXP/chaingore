@@ -19,12 +19,15 @@ namespace chaingore
   {
   public:
     District( engine::game::Level& level,
-              engine::game::AssetManagerInterface& assets, Destruction& destruction,
-              const Player& player,
-              const std::optional< glm::vec3 >& viewOffset, const bool& fadeRoofs,
-              std::mt19937::result_type seed )
-        : m_scene{ level, assets, destruction }, m_player{ player }, m_viewOffset{ viewOffset },
-          m_fadeRoofs{ fadeRoofs }, m_random{ seed }
+              engine::game::AssetManagerInterface& assetManager,
+              Destruction& destruction, const Player& player,
+              const std::optional< glm::vec3 >& viewOffset,
+              const bool& fadeRoofs, std::mt19937::result_type seed )
+        : m_scene{ level, assetManager, destruction },
+          m_player{ player },
+          m_viewOffset{ viewOffset },
+          m_fadeRoofs{ fadeRoofs },
+          m_random{ seed }
     {
     }
 

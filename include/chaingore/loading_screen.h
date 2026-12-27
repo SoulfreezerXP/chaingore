@@ -16,7 +16,7 @@ namespace chaingore
   class LoadingScreen
   {
   public:
-    explicit LoadingScreen( engine::game::AssetManagerInterface& assets );
+    explicit LoadingScreen( engine::game::AssetManagerInterface& assetManager );
     auto update( glm::vec2 viewport, float progress, double deltaTime ) -> void;
     [[nodiscard]] auto full() const -> bool;
     [[nodiscard]] auto finished() const -> bool;

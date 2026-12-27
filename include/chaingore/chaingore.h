@@ -34,7 +34,7 @@ namespace chaingore
 
     auto initialize( engine::game::EngineToolsInterface& tools ) -> void override;
     auto update( engine::game::EngineToolsInterface& tools, double deltaTime,
-                 engine::game::EventReaderInterface& eventQueue )
+                 engine::game::EventReaderInterface& eventReader )
         -> void override;
     auto draw( const engine::game::EngineToolsInterface& tools,
                engine::game::RenderSubmissionInterface& renderer ) const -> void override;

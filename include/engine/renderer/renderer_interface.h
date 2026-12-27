@@ -33,7 +33,7 @@ namespace engine::renderer
 
     // The engine supplies the reader before the first registration. An
     // implementation can upload immediately, on demand, or ignore the ID.
-    virtual auto setAssetManager( const game::AssetReaderInterface& reader )
+    virtual auto setAssetReader( const game::AssetReaderInterface& assetReader )
         -> void = 0;
     virtual auto registerResource( game::AssetType type, game::AssetId id )
         -> void = 0;

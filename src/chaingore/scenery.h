@@ -32,8 +32,8 @@ namespace chaingore
   class BoxModels
   {
   public:
-    explicit BoxModels( engine::game::AssetManagerInterface& assets )
-        : m_assets{ assets }
+    explicit BoxModels( engine::game::AssetManagerInterface& assetManager )
+        : m_assetManager{ assetManager }
     {
     }
 
@@ -78,10 +78,11 @@ namespace chaingore
 
       // Each mask spans the original face once, even after a cut.
       static std::uint64_t nextBox{};
-      auto model = m_assets.createModel(
+      auto model = m_assetManager.createModel(
           "farm-block-" + std::to_string( nextBox++ ),
-          engine::game::ModelShape::Box, size, m_assets.loadMaterial( surface ),
-          surfaceUvExtents, glm::vec3{ 1.0F }, region );
+          engine::game::ModelShape::Box, size,
+          m_assetManager.loadMaterial( surface ), surfaceUvExtents,
+          glm::vec3{ 1.0F }, region );
       m_boxes.insert_or_assign( key, model );
       return model;
     }
@@ -89,7 +90,7 @@ namespace chaingore
   private:
     using Axes = std::array< float, 3 >;
     using BoxKey = std::tuple< std::string, Axes, Axes, Axes, Axes >;
-    engine::game::AssetManagerInterface& m_assets;
+    engine::game::AssetManagerInterface& m_assetManager;
     std::map< BoxKey, std::weak_ptr< const engine::game::Model > > m_boxes;
     decltype( m_boxes )::iterator m_cursor{ m_boxes.end() };
   };
@@ -99,18 +100,18 @@ namespace chaingore
   {
   public:
     Scenery( engine::game::Level& level,
-             engine::game::AssetManagerInterface& assets,
+             engine::game::AssetManagerInterface& assetManager,
              Destruction& destruction )
         : m_level{ level },
-          m_assets{ assets },
+          m_assetManager{ assetManager },
           m_destruction{ destruction },
-          m_models{ std::make_shared< BoxModels >( assets ) }
+          m_boxModels{ std::make_shared< BoxModels >( assetManager ) }
     {
     }
 
     auto boxModels() -> std::shared_ptr< BoxModels >
     {
-      return m_models;
+      return m_boxModels;
     }
 
     auto addDestructible( Destructible& target ) -> void
@@ -122,7 +123,7 @@ namespace chaingore
                    float repeatMetres )
         -> std::shared_ptr< const engine::game::Model >
     {
-      return m_models->boxModel( surface, size, repeatMetres );
+      return m_boxModels->boxModel( surface, size, repeatMetres );
     }
 
     auto box( std::string_view surface, glm::vec3 size, glm::vec3 center,
@@ -147,7 +148,7 @@ namespace chaingore
                std::string_view surface = {}, glm::vec3 collider = {},
                float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
     {
-      return place( m_assets.loadModel( id ), base, { 0.0F, yaw, 0.0F },
+      return place( m_assetManager.loadModel( id ), base, { 0.0F, yaw, 0.0F },
                     collider, surface, true, colliderYaw );
     }
 
@@ -205,9 +206,9 @@ namespace chaingore
     };
 
     engine::game::Level& m_level;
-    engine::game::AssetManagerInterface& m_assets;
+    engine::game::AssetManagerInterface& m_assetManager;
     Destruction& m_destruction;
-    std::shared_ptr< BoxModels > m_models;
+    std::shared_ptr< BoxModels > m_boxModels;
 
     auto place( std::shared_ptr< const engine::game::Model > model,
                 glm::vec3 center, glm::vec3 rotation, glm::vec3 collider,
@@ -234,7 +235,7 @@ namespace chaingore
         item =
             std::make_unique< engine::game::ModelEntity >( std::move( model ) );
       if ( !surface.empty() )
-        item->setMaterialOverride( m_assets.loadMaterial( surface ) );
+        item->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
       if ( alignBase )
         center.y += item->naturalDimensions().y * .5F;
       item->setPosition( center );

@@ -79,17 +79,18 @@ namespace chaingore
     };
 
   public:
-    static auto preload( engine::game::SoundManagerInterface& sounds ) -> void
+    static auto preload( engine::game::SoundManagerInterface& soundManager )
+        -> void
     {
-      sounds.preload( contactSound );
-      sounds.preload( breakSound );
+      soundManager.preload( contactSound );
+      soundManager.preload( breakSound );
     }
 
-    DestructibleWall( std::shared_ptr< BoxModels > models,
+    DestructibleWall( std::shared_ptr< BoxModels > boxModels,
                       glm::vec3 centerPoint, float yaw, glm::vec3 normal,
                       float width, float height, std::string_view outside,
                       std::string_view inside )
-        : m_models{ std::move( models ) },
+        : m_boxModels{ std::move( boxModels ) },
           m_surface{ outside },
           m_axis{ normal.x == 0 ? 0 : 2 },
           m_width{ width },
@@ -182,7 +183,8 @@ namespace chaingore
     }
 
     auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swing,
-              engine::game::SoundManagerInterface& sounds ) -> void override
+              engine::game::SoundManagerInterface& soundManager )
+        -> void override
     {
       if ( swing != m_swing )
       {
@@ -197,14 +199,14 @@ namespace chaingore
           static_cast< int >( ( hit.localPoint.y + .5F * m_height ) / cell );
       fracture( x, y, local( attacker )[ m_axis ] );
       if ( !previous && m_struck )
-        sounds.play( contactSound );
+        soundManager.play( contactSound );
     }
 
     // The horizontal swing severs vertical strips. Let each crack propagate
     // outwards from its contact row up to the solid header.
     auto advanceBreaks( engine::game::Level& level,
-                        engine::game::SoundManagerInterface& sounds, float dt )
-        -> void override
+                        engine::game::SoundManagerInterface& soundManager,
+                        float dt ) -> void override
     {
       if ( !m_breaking )
         return;
@@ -242,7 +244,7 @@ namespace chaingore
       if ( changed )
       {
         if ( std::exchange( m_breakSoundPending, false ) )
-          sounds.play( breakSound );
+          soundManager.play( breakSound );
         rebuild();
       }
     }
@@ -262,7 +264,7 @@ namespace chaingore
       glm::vec3 size, offset;
       float repeat;
     };
-    std::shared_ptr< BoxModels > m_models;
+    std::shared_ptr< BoxModels > m_boxModels;
     std::string m_surface;
     int m_axis;
     float m_width, m_height;
@@ -377,7 +379,7 @@ namespace chaingore
       // Small, fast splinters reveal the cut instead of filling the opening.
       const float size = burst ? cell * .46F : cell;
       auto chip = std::make_unique< Chip >(
-          m_models->boxModel( m_surface, glm::vec3{ size }, 2.24F ),
+          m_boxModels->boxModel( m_surface, glm::vec3{ size }, 2.24F ),
           position().y - m_height * .5F );
       auto origin = center( x, y, 1, 1 );
       std::uniform_real_distribution< float > spread{ -1, 1 };
@@ -411,7 +413,7 @@ namespace chaingore
                    engine::game::BoxUvRegion region = {} ) -> void
     {
       auto piece =
-          std::make_unique< engine::game::ModelEntity >( m_models->boxModel(
+          std::make_unique< engine::game::ModelEntity >( m_boxModels->boxModel(
               layer.surface, size, layer.size / layer.repeat, region ) );
       piece->setPosition( world( offset ) );
       piece->setRotation( rotation() );

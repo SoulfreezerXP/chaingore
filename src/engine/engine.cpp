@@ -42,7 +42,7 @@ namespace engine
     return m_assetManager;
   }
 
-  auto Engine::sounds() -> game::SoundManagerInterface&
+  auto Engine::soundManager() -> game::SoundManagerInterface&
   {
     return m_soundManager;
   }
@@ -77,7 +77,7 @@ namespace engine
     {
       if ( m_renderer )
       {
-        m_renderer->setAssetManager( m_assetManager );
+        m_renderer->setAssetReader( m_assetManager );
         m_assetManager.registerLiveAssets();
       }
       m_game->initialize( *this );

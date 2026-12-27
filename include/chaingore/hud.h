@@ -16,7 +16,7 @@ namespace chaingore
   class Hud
   {
   public:
-    auto load( engine::game::AssetManagerInterface& assets ) -> void;
+    auto load( engine::game::AssetManagerInterface& assetManager ) -> void;
     auto layout( glm::vec2 viewport ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;

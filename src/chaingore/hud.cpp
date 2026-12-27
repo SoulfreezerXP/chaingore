@@ -9,11 +9,11 @@
 
 namespace chaingore
 {
-  auto Hud::load( engine::game::AssetManagerInterface& assets ) -> void
+  auto Hud::load( engine::game::AssetManagerInterface& assetManager ) -> void
   {
-    m_vitals.setTexture( assets.loadTexture( "hud-vitals" ) );
-    m_console.setTexture( assets.loadTexture( "hud-console" ) );
-    m_chainsaw.setTexture( assets.loadTexture( "hud-chainsaw" ) );
+    m_vitals.setTexture( assetManager.loadTexture( "hud-vitals" ) );
+    m_console.setTexture( assetManager.loadTexture( "hud-console" ) );
+    m_chainsaw.setTexture( assetManager.loadTexture( "hud-chainsaw" ) );
     m_healthTrack.setColor( { 0.11F, 0.045F, 0.031F, 1.0F } );
     m_staminaTrack.setColor( { 0.055F, 0.069F, 0.033F, 1.0F } );
     m_health.setColor( { 0.91F, 0.078F, 0.038F, 1.0F } );

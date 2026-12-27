@@ -732,10 +732,10 @@ void main()
     glDeleteBuffers( 1, &mesh.m_indices );
   }
 
-  auto RendererRich::setAssetManager(
-      const engine::game::AssetReaderInterface& reader ) -> void
+  auto RendererRich::setAssetReader(
+      const engine::game::AssetReaderInterface& assetReader ) -> void
   {
-    m_assetReader = &reader;
+    m_assetReader = &assetReader;
   }
 
   auto RendererRich::registerResource( AssetType type, AssetId id ) -> void

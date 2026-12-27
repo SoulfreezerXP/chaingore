@@ -15,15 +15,16 @@ namespace chaingore
     constexpr float fade = 0.35F;
   }  // namespace
 
-  LoadingScreen::LoadingScreen( engine::game::AssetManagerInterface& assets )
+  LoadingScreen::LoadingScreen(
+      engine::game::AssetManagerInterface& assetManager )
   {
     m_backdrop.setColor( { 0.025F, 0.019F, 0.016F, 1 } );
     m_backdrop.setDimensions( { 1, 1, 0 } );
-    m_title.setTexture( assets.loadTexture( "hud-title" ) );
+    m_title.setTexture( assetManager.loadTexture( "hud-title" ) );
     m_track.setColor( { 0.12F, 0.06F, 0.04F, 1 } );
     m_fill.setColor( { 1, 0.43F, 0.045F, 1 } );
     m_tip.setColor( { 1, 0.93F, 0.63F, 1 } );
-    m_frame.setTexture( assets.loadTexture( "hud-loading" ) );
+    m_frame.setTexture( assetManager.loadTexture( "hud-loading" ) );
   }
 
   auto LoadingScreen::update( glm::vec2 viewport, float progress,

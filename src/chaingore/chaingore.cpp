@@ -59,7 +59,7 @@ namespace chaingore
   {
     auto& assetManager = tools.assetManager();
     m_hud.load( assetManager );
-    tools.sounds().playMusic( "abandoned_silences" );
+    tools.soundManager().playMusic( "abandoned_silences" );
 
     // Level
     engine::game::Level level;
@@ -76,8 +76,8 @@ namespace chaingore
     m_player = player.get();
     level.add( std::move( player ) );
 
-    auto saw = std::make_unique< Chainsaw >( assetManager.loadModel( "chainsaw" ),
-                                             tools.sounds() );
+    auto saw = std::make_unique< Chainsaw >(
+        assetManager.loadModel( "chainsaw" ), tools.soundManager() );
     m_chainsaw = saw.get();
     m_player->placeChainsaw( *saw );
     level.add( std::move( saw ) );
@@ -117,7 +117,7 @@ namespace chaingore
     m_viewOffset = m_camera->position() - m_player->position();
 
     // Reuse the same landscape seed on every visit.
-    DestructibleWall::preload( tools.sounds() );
+    DestructibleWall::preload( tools.soundManager() );
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
     m_district = std::make_unique< District >(
@@ -170,8 +170,10 @@ namespace chaingore
     m_camera->follow( *m_player, orbitOffset( yaw, pitch, distance ) );
   }
 
-  auto ChainGore::update( engine::game::EngineToolsInterface& tools, double deltaTime,
-                     engine::game::EventReaderInterface& eventQueue ) -> void
+  auto ChainGore::update( engine::game::EngineToolsInterface& tools,
+                          double deltaTime,
+                          engine::game::EventReaderInterface& eventReader )
+      -> void
   {
     using engine::game::Key;
     engine::game::Event event{};
@@ -180,7 +182,7 @@ namespace chaingore
     {
       // Discard input from the title screen, including clicks to lock the
       // mouse.
-      while ( eventQueue.pop( event ) )
+      while ( eventReader.pop( event ) )
         if ( event.m_type == engine::game::EventType::Keyboard &&
              event.m_key == Key::Escape &&
              event.m_action == engine::game::KeyAction::Pressed )
@@ -207,7 +209,7 @@ namespace chaingore
     glm::vec2 mouseDelta{ 0.0F };
     bool resetView = false;
 
-    while ( eventQueue.pop( event ) )
+    while ( eventReader.pop( event ) )
     {
       if ( event.m_type == engine::game::EventType::MouseMotion )
       {
@@ -367,10 +369,10 @@ namespace chaingore
       {
         const auto blade = m_chainsaw->blade();
         m_destruction.sweep( blade.m_base, blade.m_tip, m_player->position(),
-                             tools.sounds() );
+                             tools.soundManager() );
       }
       // Resolve new hits in the same tick, after tracing the whole sweep.
-      m_destruction.advance( m_world.activeLevel(), tools.sounds(),
+      m_destruction.advance( m_world.activeLevel(), tools.soundManager(),
                              static_cast< float >( deltaTime ) );
     }
   }

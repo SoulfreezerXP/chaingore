@@ -25,11 +25,11 @@ namespace engine::tools
     [[nodiscard]] auto hasTexture( std::string_view id ) const -> bool;
 
     [[nodiscard]] auto loadModel(
-        std::string_view id, game::AssetManagerInterface& assets ) const
+        std::string_view id, game::AssetManagerInterface& assetManager ) const
         -> game::Model::Data;
 
     [[nodiscard]] auto loadMaterial(
-        std::string_view id, game::AssetManagerInterface& assets ) const
+        std::string_view id, game::AssetManagerInterface& assetManager ) const
         -> game::Material::Data;
     [[nodiscard]] auto loadTexture( std::string_view id ) const
         -> game::Texture::Data;

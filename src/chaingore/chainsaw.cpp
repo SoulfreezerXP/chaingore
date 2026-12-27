@@ -26,8 +26,8 @@ namespace chaingore
   }  // namespace
 
   Chainsaw::Chainsaw( std::shared_ptr< const engine::game::Model > model,
-                      engine::game::SoundManagerInterface& sounds )
-      : ModelEntity{ std::move( model ) }, m_sounds{ sounds }
+                      engine::game::SoundManagerInterface& soundManager )
+      : ModelEntity{ std::move( model ) }, m_soundManager{ soundManager }
   {
     const auto& bones = this->model().data().m_bones;
     const auto tip =
@@ -35,8 +35,8 @@ namespace chaingore
     if ( tip == bones.end() )
       throw std::invalid_argument( "Expected a BarTip joint" );
     m_barTip = static_cast< std::size_t >( tip - bones.begin() );
-    m_sounds.preload( idleSound );
-    m_sounds.preload( swingSound );
+    m_soundManager.preload( idleSound );
+    m_soundManager.preload( swingSound );
     setUpdatePolicy( engine::game::UpdatePolicy::Always );
     setAnimation( "Cut" );
     setAnimationSpeed( 0.0F );
@@ -65,7 +65,7 @@ namespace chaingore
 
   auto Chainsaw::playSwingSound() -> void
   {
-    m_sounds.play( swingSound );
+    m_soundManager.play( swingSound );
   }
 
   auto Chainsaw::updateMotor( double deltaTime, const Player& player ) -> void
@@ -90,9 +90,9 @@ namespace chaingore
       return;
 
     if ( running )
-      m_sounds.startLoop( idleSound );
+      m_soundManager.startLoop( idleSound );
     else
-      m_sounds.stopLoop( idleSound );
+      m_soundManager.stopLoop( idleSound );
     m_motorRunning = running;
   }
 }  // namespace chaingore

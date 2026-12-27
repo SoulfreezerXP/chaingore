@@ -13,7 +13,7 @@ namespace engine::game
 
     virtual auto initialize( EngineToolsInterface& tools ) -> void = 0;
     virtual auto update( EngineToolsInterface& tools, double deltaTime,
-                         EventReaderInterface& events ) -> void = 0;
+                         EventReaderInterface& eventReader ) -> void = 0;
     virtual auto draw( const EngineToolsInterface& tools, RenderSubmissionInterface& renderer ) const
         -> void = 0;
     virtual auto terminate() -> void = 0;

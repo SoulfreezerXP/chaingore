@@ -28,10 +28,12 @@ namespace chaingore
                                       float radius ) const
         -> std::optional< Contact > = 0;
     virtual auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swing,
-                      engine::game::SoundManagerInterface& sounds ) -> void = 0;
-    virtual auto advanceBreaks( engine::game::Level& level,
-                                engine::game::SoundManagerInterface& sounds,
-                                float dt ) -> void = 0;
+                      engine::game::SoundManagerInterface& soundManager )
+        -> void = 0;
+    virtual auto advanceBreaks(
+        engine::game::Level& level,
+        engine::game::SoundManagerInterface& soundManager, float dt )
+        -> void = 0;
   };
 
   // Level-owned targets. Resolve the nearest remaining surface before
@@ -42,9 +44,9 @@ namespace chaingore
     auto add( Destructible& target ) -> void;
     auto beginSwing() -> void;
     auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
-                engine::game::SoundManagerInterface& sounds ) -> void;
+                engine::game::SoundManagerInterface& soundManager ) -> void;
     auto advance( engine::game::Level& level,
-                  engine::game::SoundManagerInterface& sounds, float dt )
+                  engine::game::SoundManagerInterface& soundManager, float dt )
         -> void;
 
   private:

@@ -50,7 +50,7 @@ namespace renderer
     RendererRich( RendererRich&& ) = delete;
     auto operator=( RendererRich&& ) -> RendererRich& = delete;
 
-    auto setAssetManager( const engine::game::AssetReaderInterface& reader )
+    auto setAssetReader( const engine::game::AssetReaderInterface& assetReader )
         -> void override;
     auto registerResource( engine::game::AssetType type,
                            engine::game::AssetId id ) -> void override;

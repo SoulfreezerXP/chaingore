@@ -31,7 +31,7 @@ namespace engine
     ~Engine() override;
 
     [[nodiscard]] auto assetManager() -> game::AssetManagerInterface& override;
-    [[nodiscard]] auto sounds() -> game::SoundManagerInterface& override;
+    [[nodiscard]] auto soundManager() -> game::SoundManagerInterface& override;
     [[nodiscard]] auto viewportDimensions() const -> glm::vec2 override;
     auto requestExit() -> void override;
 

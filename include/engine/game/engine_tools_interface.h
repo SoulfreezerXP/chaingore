@@ -11,7 +11,7 @@ namespace engine::game
   {
   public:
     [[nodiscard]] virtual auto assetManager() -> AssetManagerInterface& = 0;
-    [[nodiscard]] virtual auto sounds() -> SoundManagerInterface& = 0;
+    [[nodiscard]] virtual auto soundManager() -> SoundManagerInterface& = 0;
     // Logical viewport size, zero when the drawing area is unavailable.
     [[nodiscard]] virtual auto viewportDimensions() const -> glm::vec2 = 0;
     virtual auto requestExit() -> void = 0;
