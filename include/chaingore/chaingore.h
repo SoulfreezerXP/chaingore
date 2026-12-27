@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <glm/ext/vector_float2.hpp>
 
 #include "engine/game/game_interface.h"
@@ -8,6 +9,7 @@
 namespace engine::game
 {
   class Camera;
+  class Entity;
 }
 
 namespace chaingore
@@ -29,7 +31,21 @@ namespace chaingore
     auto terminate() -> void override;
 
   private:
+    auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )
+        -> void;
+
     engine::game::World m_world;
+
+    // The three overview lenses share one orbit around the player.
+    engine::game::Camera* m_orthographic{};
+    engine::game::Camera* m_perspective{};
+    engine::game::Camera* m_telephoto{};
+    glm::vec2 m_orbit{ 0.0F };
+
+    engine::game::Camera* m_thirdPerson{};
+    engine::game::Entity* m_pivot{};
+    glm::vec2 m_closeOrbit{ 0.0F };
+    std::array< glm::vec2, 5 > m_mouseHistory{};
 
     // Player
     Player* m_player{};
@@ -39,6 +55,10 @@ namespace chaingore
     bool m_runHeld{};
     bool m_attackHeld{};
     bool m_attackQueued{};
-    glm::vec2 m_playerMovement{ 0.0F };
+    bool m_forward{};
+    bool m_backward{};
+    bool m_left{};
+    bool m_right{};
+    glm::vec2 m_arrowMovement{ 0.0F };
   };
 }  // namespace chaingore

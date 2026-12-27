@@ -1,7 +1,14 @@
 #include "chaingore/chaingore.h"
 
+#include <algorithm>
+#include <cmath>
+#include <glm/common.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <numbers>
+#include <numeric>
 #include <utility>
 
 #include "chaingore/chainsaw.h"
@@ -13,6 +20,7 @@
 #include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
+#include "engine/game/group_entity.h"
 #include "engine/game/level.h"
 #include "engine/game/sound_manager_interface.h"
 
@@ -20,9 +28,19 @@ namespace chaingore
 {
   namespace
   {
+    constexpr glm::vec3 defaultOffset{ 20.0F, 20.0F, 20.0F };
     constexpr float jogSpeed = 4.4F;
     constexpr float runSpeed = 5.7F;
     constexpr float walkSpeed = 1.9F;
+    constexpr float pi = std::numbers::pi_v< float >;
+    constexpr float closePitch = 0.23F;
+
+    auto orbitOffset( float yaw, float pitch, float distance ) -> glm::vec3
+    {
+      const float reach = distance * std::cos( pitch );
+      return { reach * std::sin( yaw ), distance * std::sin( pitch ),
+               reach * std::cos( yaw ) };
+    }
   }
 
   auto ChainGore::initialize( engine::game::EngineToolsInterface& tools )
@@ -34,10 +52,6 @@ namespace chaingore
     // Level
     engine::game::Level level;
 
-    // Camera
-    auto camera = std::make_unique< engine::game::Camera >();
-    camera->setProjection( engine::game::Projection::Orthographic );
-
     // Player: position is the centre; the feet start at ground level.
     auto player =
         std::make_unique< Player >( assets.loadModel( "player" ) );
@@ -46,9 +60,6 @@ namespace chaingore
     player->setWalkAcceleration( 110.0F );
     player->setMass( 80.0F );
     player->setUpdatePolicy( engine::game::UpdatePolicy::Always );
-
-    // Camera tracking
-    camera->follow( *player, { 20.0F, 20.0F, 20.0F } );
 
     m_player = player.get();
     level.add( std::move( player ) );
@@ -59,8 +70,36 @@ namespace chaingore
     m_player->placeChainsaw( *saw );
     level.add( std::move( saw ) );
 
-    m_camera = camera.get();
-    level.add( std::move( camera ) );
+    // Follow a point at shoulder height. Turning the player leaves the
+    // camera free to orbit while the pivot moves with the player's body.
+    auto pivot = std::make_unique< engine::game::GroupEntity >();
+    pivot->setPosition( m_player->position() +
+                        glm::vec3{ 0.0F, 0.28F * m_player->dimensions().y, 0.0F } );
+    m_pivot = pivot.get();
+    level.add( std::move( pivot ) );
+    m_player->attachChild( *m_pivot );
+
+    // Distinct camera poses keep a lens switch from interpolating between
+    // different viewing distances. Only the active camera submits a view.
+    using engine::game::Projection;
+    const auto addCamera = [ &level, this ]( Projection projection )
+        -> engine::game::Camera*
+    {
+      auto camera = std::make_unique< engine::game::Camera >();
+      camera->setProjection( projection );
+      camera->setVisible( projection == Projection::Orthographic );
+      camera->follow( *m_player, defaultOffset );
+      auto* view = camera.get();
+      level.add( std::move( camera ) );
+      return view;
+    };
+    m_orthographic = addCamera( Projection::Orthographic );
+    m_perspective = addCamera( Projection::Perspective );
+    m_telephoto = addCamera( Projection::Telephoto );
+    m_thirdPerson = addCamera( Projection::Perspective );
+    m_camera = m_orthographic;
+    m_closeOrbit = { m_player->rotation().y + pi, closePitch };
+    updateCamera( *m_perspective, glm::vec2{ 0.0F } );
 
     // Reuse the same landscape seed on every visit.
     District{ level, assets, *m_player, 1742 }.build();
@@ -70,64 +109,173 @@ namespace chaingore
     m_world.activateLevel( 0 );
   }
 
+  auto ChainGore::updateCamera( engine::game::Camera& selected,
+                                glm::vec2 mouseDelta ) -> void
+  {
+    if ( &selected != m_camera )
+    {
+      m_camera->setVisible( false );
+      m_camera = &selected;
+      m_camera->setVisible( true );
+    }
+
+    // Mouse deltas already represent travel since the last tick.
+    constexpr float sensitivity = 0.0015F;
+    if ( m_camera == m_thirdPerson )
+    {
+      m_closeOrbit.x = std::remainder(
+          m_closeOrbit.x - sensitivity * mouseDelta.x, 2.0F * pi );
+      m_closeOrbit.y = std::clamp( m_closeOrbit.y + sensitivity * mouseDelta.y,
+                                   -0.22F, 1.32F );
+      m_camera->follow( *m_pivot,
+                        orbitOffset( m_closeOrbit.x, m_closeOrbit.y, 3.65F ) );
+      return;
+    }
+
+    const float initialPitch = std::atan2(
+        defaultOffset.y, std::hypot( defaultOffset.x, defaultOffset.z ) );
+    m_orbit.x = std::remainder( m_orbit.x - sensitivity * mouseDelta.x, 2.0F * pi );
+    m_orbit.y = std::clamp( m_orbit.y + sensitivity * mouseDelta.y,
+                            0.10F - initialPitch, 1.42F - initialPitch );
+
+    if ( m_camera == m_orthographic && m_orbit == glm::vec2{ 0.0F } )
+    {
+      m_camera->follow( *m_player, defaultOffset );
+      return;
+    }
+
+    // Match the orthographic view height at the player for either lens.
+    const float distance = m_camera == m_orthographic
+        ? std::hypot( defaultOffset.x, defaultOffset.y, defaultOffset.z )
+        : m_camera->projectionMatrix( 1.0F )[ 1 ][ 1 ] /
+              m_orthographic->projectionMatrix( 1.0F )[ 1 ][ 1 ];
+    const float yaw = pi * 0.25F + m_orbit.x;
+    const float pitch = initialPitch + m_orbit.y;
+    m_camera->follow( *m_player, orbitOffset( yaw, pitch, distance ) );
+  }
+
   auto ChainGore::update( engine::game::EngineToolsInterface& tools, double deltaTime,
                      engine::game::EventReaderInterface& eventQueue ) -> void
   {
+    using engine::game::Key;
     engine::game::Event event{};
+    auto* selected = m_camera;
+    glm::vec2 mouseDelta{ 0.0F };
+    bool resetView = false;
 
     while ( eventQueue.pop( event ) )
     {
+      if ( event.m_type == engine::game::EventType::MouseMotion )
+      {
+        mouseDelta += glm::vec2{ event.m_deltaX, event.m_deltaY };
+        continue;
+      }
+
       const bool pressed = event.m_action == engine::game::KeyAction::Pressed;
 
-      if ( event.m_key == engine::game::Key::Escape && pressed )
+      if ( event.m_key == Key::Escape && pressed )
       {
         tools.requestExit();
 
         return;
       }
-      else if ( event.m_key == engine::game::Key::ReleaseAll )
+      else if ( event.m_key == Key::ReleaseAll )
       {
-        m_playerMovement = glm::vec2{ 0.0F };
+        m_mouseHistory = {};
+        m_arrowMovement = glm::vec2{ 0.0F };
+        m_forward = m_backward = m_left = m_right = false;
+        mouseDelta = glm::vec2{ 0.0F };
         m_walkHeld = false;
         m_runHeld = false;
         m_attackHeld = false;
         m_attackQueued = false;
       }
-      else if ( event.m_key == engine::game::Key::Space )
+      else if ( event.m_key == Key::B && pressed )
+        selected = selected == m_perspective ? m_orthographic : m_perspective;
+      else if ( event.m_key == Key::T && pressed )
+        selected = selected == m_telephoto ? m_orthographic : m_telephoto;
+      else if ( event.m_key == Key::G && pressed && m_player )
+      {
+        selected = m_thirdPerson;
+        m_closeOrbit = { m_player->rotation().y + pi, closePitch };
+        mouseDelta = glm::vec2{ 0.0F };
+        resetView = true;
+      }
+      else if ( event.m_key == Key::N && pressed )
+      {
+        selected = m_orthographic;
+        m_orbit = glm::vec2{ 0.0F };
+        mouseDelta = glm::vec2{ 0.0F };
+        resetView = true;
+      }
+      else if ( event.m_key == Key::W )
+        m_forward = pressed;
+      else if ( event.m_key == Key::S )
+        m_backward = pressed;
+      else if ( event.m_key == Key::A )
+        m_left = pressed;
+      else if ( event.m_key == Key::D )
+        m_right = pressed;
+      else if ( event.m_key == Key::Space )
       {
         m_attackHeld = pressed;
         if ( pressed )
           m_attackQueued = true;
       }
-      else if ( event.m_key == engine::game::Key::V )
+      else if ( event.m_key == Key::V )
         m_walkHeld = pressed;
-      else if ( event.m_key == engine::game::Key::R )
+      else if ( event.m_key == Key::R )
         m_runHeld = pressed;
-      else if ( event.m_key == engine::game::Key::Q && pressed && m_chainsaw &&
+      else if ( event.m_key == Key::Q && pressed && m_chainsaw &&
                 m_player && !m_player->swinging() )
         m_chainsaw->toggleExtension();
-      else if ( event.m_key == engine::game::Key::E && pressed && m_player )
+      else if ( event.m_key == Key::E && pressed && m_player )
       {
         m_attackQueued = false;
         m_player->toggleChainsaw();
       }
-      else if ( event.m_key == engine::game::Key::Left )
-        m_playerMovement.x = pressed ? -1.0F : 0.0F;
-      else if ( event.m_key == engine::game::Key::Right )
-        m_playerMovement.x = pressed ? 1.0F : 0.0F;
-      else if ( event.m_key == engine::game::Key::Up )
-        m_playerMovement.y = pressed ? 1.0F : 0.0F;
-      else if ( event.m_key == engine::game::Key::Down )
-        m_playerMovement.y = pressed ? -1.0F : 0.0F;
+      else if ( event.m_key == Key::Left )
+        m_arrowMovement.x = pressed ? -1.0F : 0.0F;
+      else if ( event.m_key == Key::Right )
+        m_arrowMovement.x = pressed ? 1.0F : 0.0F;
+      else if ( event.m_key == Key::Up )
+        m_arrowMovement.y = pressed ? 1.0F : 0.0F;
+      else if ( event.m_key == Key::Down )
+        m_arrowMovement.y = pressed ? -1.0F : 0.0F;
     }
 
     // Player
     if ( m_player && m_camera )
     {
+      // Mouse events arrive in display-sized batches. Share each delta across
+      // five simulation ticks, preserving total travel even after input stops.
+      if ( resetView )
+        m_mouseHistory = {};
+      std::ranges::rotate( m_mouseHistory, m_mouseHistory.end() - 1 );
+      m_mouseHistory.front() = mouseDelta;
+      mouseDelta = std::accumulate( m_mouseHistory.begin(), m_mouseHistory.end(),
+                                    glm::vec2{ 0.0F } ) /
+                   static_cast< float >( m_mouseHistory.size() );
+
+      if ( resetView || selected != m_camera || mouseDelta != glm::vec2{ 0.0F } )
+        updateCamera( *selected, mouseDelta );
+
+      const glm::vec2 wasd{ static_cast< float >( m_right - m_left ),
+                            static_cast< float >( m_forward - m_backward ) };
+      const auto movement = glm::clamp( m_arrowMovement + wasd, -1.0F, 1.0F );
       const auto speed = m_runHeld ? runSpeed : jogSpeed;
       m_player->setWalkSpeed( m_walkHeld ? walkSpeed : speed );
-      m_player->setWalkDirection(
-          m_camera->screenToGroundDirection( m_playerMovement ) );
+      if ( m_camera == m_thirdPerson )
+      {
+        // Use yaw alone so looking up or down never changes the controls.
+        const float c = std::cos( m_closeOrbit.x );
+        const float s = std::sin( m_closeOrbit.x );
+        m_player->setWalkDirection( { c * movement.x - s * movement.y,
+                                      s * movement.x + c * movement.y } );
+      }
+      else
+        m_player->setWalkDirection(
+            m_camera->screenToGroundDirection( movement ) );
     }
 
     // Buffer a single tap through the draw. Holding repeats complete swings.
@@ -166,6 +314,12 @@ namespace chaingore
     m_chainsaw = nullptr;
     m_player = nullptr;
     m_camera = nullptr;
-    m_playerMovement = glm::vec2{ 0.0F };
+    m_orthographic = m_perspective = m_telephoto = nullptr;
+    m_thirdPerson = nullptr;
+    m_pivot = nullptr;
+    m_mouseHistory = {};
+    m_orbit = glm::vec2{ 0.0F };
+    m_forward = m_backward = m_left = m_right = false;
+    m_arrowMovement = glm::vec2{ 0.0F };
   }
 }  // namespace chaingore
