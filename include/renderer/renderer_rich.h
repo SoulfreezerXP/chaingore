@@ -136,11 +136,13 @@ namespace renderer
     [[nodiscard]] auto modelTransform( const Submission< engine::game::ModelEntity >& submission ) const -> glm::mat4;
     auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
-    auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass ) -> void;
+    auto drawModels( const std::vector< glm::mat4 >& matrices, bool shadowPass,
+                     const glm::vec3* hazeOrigin = nullptr ) -> void;
     static auto intersectsClip( const MeshBuffers& buffers,
                                 const glm::mat4& mvp ) -> bool;
     auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
     static auto compile( GLenum type, const char* source ) -> GLuint;
+    static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
     static auto bindAttributes() -> void;
     auto meshBuffers( const std::shared_ptr< const engine::game::Mesh >& mesh )
         -> const MeshBuffers&;
@@ -158,6 +160,8 @@ namespace renderer
 
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
     GLuint m_program{};
+    GLuint m_skyProgram{};
+    GLint m_skyRays{};
     GLuint m_whiteTexture{};
     std::vector< TextureBinding > m_bindings;
     std::vector< glm::vec4 > m_layerParameters;

@@ -50,6 +50,50 @@ namespace renderer
   namespace
   {
     constexpr GLsizei shadowSize = 1024;
+    constexpr float hazeDistance = 65.0F;
+    // Both the sky and the farthest visible geometry converge on this mist.
+    constexpr auto atmosphere = R"glsl(
+const vec3 sun = normalize(vec3(-0.52, 0.215, -0.85));
+vec3 horizon(vec3 ray)
+{
+  float facing = max(dot(ray, sun), 0.0);
+  float glow = facing * facing;
+  return mix(vec3(0.33, 0.39, 0.46), vec3(0.91, 0.58, 0.39), glow * glow * glow);
+}
+float hash(vec2 p)
+{
+  vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+  v += dot(v, v.yzx + 33.33);
+  return fract((v.x + v.y) * v.z);
+}
+float noise(vec2 p)
+{
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+             mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+}
+vec3 skyColor(vec3 ray)
+{
+  float height = max(ray.y, 0.0);
+  vec3 color = mix(horizon(ray), vec3(0.075, 0.115, 0.19),
+                   1.0 - exp(-3.7 * height));
+  if (height > 0.0)
+  {
+    float d = length(ray - sun);
+    vec2 p = ray.xz * (2.6 / (height + 0.07));
+    float cloud = 0.56 * noise(p) + 0.28 * noise(p * 2.1) +
+                  0.16 * noise(p * 4.4);
+    float veil = smoothstep(0.36, 0.75, cloud) * smoothstep(0.02, 0.21, height);
+    color = mix(color, vec3(0.20, 0.205, 0.255), 0.55 * veil);
+    color += vec3(1.0, 0.52, 0.21) * (0.50 * exp(-6.0*d) + 0.35 * exp(-33.0*d))
+             * (1.0 - 0.5 * veil) * smoothstep(0.0, 0.13, height);
+    color = mix(color, vec3(1.0, 0.95, 0.73), 1.0 - smoothstep(0.015, 0.017, d));
+  }
+  return color;
+}
+)glsl";
     // 32 mat4s leave space for the other uniforms even at WebGL2's minimum
     // of 256 vertex uniform vectors. Larger batches are split at submission.
     constexpr std::size_t instanceCapacity = 32;
@@ -79,7 +123,7 @@ namespace renderer
       auto radius = glm::length( half );
 
       // Bound the visible part of an orthographic view by the scene's height.
-      // A horizontal or perspective view retains the full submission bounds.
+      // Perspective views use a stable local shadow footprint below.
       const auto axes = glm::transpose( glm::mat3{ view } );
       const auto forward = -axes[ 2 ];
       if ( projection[ 3 ][ 3 ] == 1.0F && std::abs( forward.y ) > 0.0F )
@@ -103,6 +147,11 @@ namespace renderer
       constexpr float usable = 1.0F - 4.0F / shadowSize;
       radius = std::exp2(
           std::ceil( std::log2( std::max( radius / usable, 1.0F ) ) ) );
+      if ( projection[ 3 ][ 3 ] == 0.0F )
+      {
+        radius = 32.0F;
+        center = eye + forward * ( radius * 0.5F );
+      }
       const auto texel = 2.0F * radius / shadowSize;
       const auto lightView = glm::lookAtRH( glm::vec3{ 0.0F }, direction, up );
       const auto origin =
@@ -234,6 +283,30 @@ namespace renderer
     bindAttributes();
     glBindVertexArray( 0 );
 
+    // The full-screen triangle carries world-space rays, independent of translation.
+    constexpr auto skyVertex = R"glsl(#version 300 es
+uniform mat3 uRays;
+out vec3 direction;
+void main()
+{
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  direction = uRays * vec3(p, -1.0);
+  gl_Position = vec4(p, 1.0, 1.0);
+}
+)glsl";
+    const auto skyFragment = std::string{ "#version 300 es\nprecision highp float;\n" } +
+                             atmosphere + R"glsl(
+in vec3 direction;
+out vec4 result;
+void main()
+{
+  vec3 color = skyColor(normalize(direction));
+  result = vec4(color, 1.0);
+}
+)glsl";
+    m_skyProgram = linkProgram( skyVertex, skyFragment.c_str() );
+    m_skyRays = glGetUniformLocation( m_skyProgram, "uRays" );
+
     m_boxMesh = std::make_shared< const engine::game::Mesh >(
         engine::game::Mesh::createBox( glm::vec3{ 1.0F } ) );
   }
@@ -245,7 +318,7 @@ namespace renderer
     layers = std::max( layers, std::size_t{ 1 } );
 
     // Reuse the compiled shader while the active lights fit its uniform arrays.
-    if ( m_program && m_layerSlots == layers && m_lightSlots >= lights &&
+    if ( m_program && m_layerSlots >= layers && m_lightSlots >= lights &&
          m_shadowSlots >= shadowMaps )
       return;
 
@@ -257,6 +330,19 @@ namespace renderer
     // Reserve one unit for all shadow maps, and never silently omit layers.
     if ( units < 1 || layers > static_cast< std::size_t >( units - 1 ) / texturesPerLayer )
       throw std::runtime_error( "Rich renderer: material exceeds texture unit limit" );
+
+    // Reserve room for nearby lights entering the frustum during a turn.
+    // Fall back to the exact request if spare slots would exceed the GPU budget.
+    const auto layerCapacity = std::max( layers, m_layerSlots );
+    const auto lightCapacity = std::bit_ceil( std::max( { lights, m_lightSlots, std::size_t{ 16 } } ) );
+    const auto shadowCapacity = std::bit_ceil( std::max( { shadowMaps, m_shadowSlots, std::size_t{ 4 } } ) );
+    if ( std::cmp_less_equal( 32 + layerCapacity * 2 + lightCapacity * 7 +
+                                 shadowCapacity * 4, vectors ) )
+    {
+      layers = layerCapacity;
+      lights = lightCapacity;
+      shadowMaps = shadowCapacity;
+    }
 
     // Conservative uniform budget: one vec4 slot per scalar layer field.
     if ( vectors < 32 || 32 + layers * 2 + lights * 7 + shadowMaps * 4 >
@@ -335,6 +421,7 @@ uniform vec3 uAmbientLight;
 uniform vec3 uCameraPosition;
 uniform vec3 uViewDirection;
 uniform bool uPerspective;
+uniform float uHazeDistance;
 uniform bool uScreen;
 uniform bool uShadowPass;
 uniform int uLayerCount;
@@ -389,7 +476,7 @@ int pointFace(vec3 d)
   return d.z >= 0.0 ? 4 : 5;
 }
 
-float visibility(int index, vec3 n, vec3 l)
+float visibility(int index, vec3 n, vec3 l, bool directional)
 {
   if (index < 0) return 1.0;
   vec4 clip = uShadowMatrix[index] * vec4(worldPosition, 1.0);
@@ -406,7 +493,13 @@ float visibility(int index, vec3 n, vec3 l)
                       vec2(0.0), vec2(1.0));
       sum += step(p.z - bias, texture(uShadowMaps, vec3(uv, float(index))).r);
     }
-  return sum / 9.0;
+  float shadow = sum / 9.0;
+  if (directional && uPerspective)
+  {
+    vec2 edge = abs(p.xy * 2.0 - 1.0);
+    shadow = mix(shadow, 1.0, smoothstep(0.75, 0.99, max(edge.x, edge.y)));
+  }
+  return shadow;
 }
 
 void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
@@ -428,13 +521,15 @@ void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
   }
   float lambert = max(dot(n, l), 0.0);
   if (lambert <= 0.0) return;
-  vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l);
+  vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l, light.type == 3);
   diffuse += radiance * lambert;
   vec3 halfVector = safeNormal(l + v, n);
   specular += radiance * max(uSpecularStrength, 0.0) *
               pow(max(dot(n, halfVector), 0.0), exponent) * lambert;
 }
 )glsl";
+
+    fragment += atmosphere;
 
     // RGB selects the color, normal and mask slices. A negative slice
     // skips an optional texture. The last component is the blend weight.
@@ -503,15 +598,40 @@ void main()
 
     fragment += R"glsl(
   result = vec4(surface.rgb * diffuse + specular, surface.a);
+  if (uPerspective)
+  {
+    float depth = length(worldPosition - uCameraPosition) / uHazeDistance;
+    float mist = smoothstep(0.28, 1.0, depth);
+    vec3 air = horizon(-v);
+    if (depth > 0.65 && v.y < 0.0)
+      air = mix(air, skyColor(-v), smoothstep(0.65, 1.0, depth));
+    result.rgb = mix(result.rgb, air, mist);
+  }
 }
 )glsl";
 
-    const auto vs = compile( GL_VERTEX_SHADER, vertex.c_str() );
+    const auto program = linkProgram( vertex.c_str(), fragment.c_str() );
+    glUniformBlockBinding( program, glGetUniformBlockIndex( program, "Skeleton" ), 0 );
+    glDeleteProgram( m_program );
+    m_program = program;
+    m_uniforms.clear();
+    m_shadowDirty = true;
+    m_layerSlots = layers;
+    m_bindings.resize( layers * texturesPerLayer );
+    m_layerParameters.resize( layers );
+    m_normalScales.resize( layers );
+    m_lightSlots = lights;
+    m_shadowSlots = shadowMaps;
+  }
+
+  auto RendererRich::linkProgram( const char* vertex, const char* fragment ) -> GLuint
+  {
+    const auto vs = compile( GL_VERTEX_SHADER, vertex );
     GLuint fs{};
 
     try
     {
-      fs = compile( GL_FRAGMENT_SHADER, fragment.c_str() );
+      fs = compile( GL_FRAGMENT_SHADER, fragment );
     }
     catch ( ... )
     {
@@ -540,17 +660,7 @@ void main()
       throw std::runtime_error( std::string{ "Rich renderer shader: " } + log.data() );
     }
 
-    glUniformBlockBinding( program, glGetUniformBlockIndex( program, "Skeleton" ), 0 );
-    glDeleteProgram( m_program );
-    m_program = program;
-    m_uniforms.clear();
-    m_shadowDirty = true;
-    m_layerSlots = layers;
-    m_bindings.resize( layers * texturesPerLayer );
-    m_layerParameters.resize( layers );
-    m_normalScales.resize( layers );
-    m_lightSlots = lights;
-    m_shadowSlots = shadowMaps;
+    return program;
   }
 
   auto RendererRich::releaseMesh( const MeshBuffers& mesh ) noexcept -> void
@@ -611,6 +721,7 @@ void main()
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteBuffers( 1, &m_boneBuffer );
+      glDeleteProgram( m_skyProgram );
       glDeleteProgram( m_program );
     }
 
@@ -1196,7 +1307,7 @@ void main()
 
   auto RendererRich::prepareShadowMaps( std::size_t count ) -> void
   {
-    if ( count == m_shadowFramebuffers.size() )
+    if ( count <= m_shadowFramebuffers.size() )
       return;
 
     GLint maxLayers{};
@@ -1205,14 +1316,14 @@ void main()
     if ( maxLayers < 0 || std::cmp_greater( count, maxLayers ) )
       throw std::runtime_error( "Rich renderer: shadow map array exceeds hardware limit" );
 
+    // Keep the depth array across changes to the number of active passes.
+    count = std::min( std::bit_ceil( std::max( count, std::size_t{ 4 } ) ),
+                      static_cast< std::size_t >( maxLayers ) );
     glDeleteFramebuffers( static_cast< GLsizei >( m_shadowFramebuffers.size() ),
                           m_shadowFramebuffers.data() );
     m_shadowFramebuffers.clear();
     glDeleteTextures( 1, &m_shadowTexture );
     m_shadowTexture = 0;
-
-    if ( count == 0 )
-      return;
 
     glGenTextures( 1, &m_shadowTexture );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture );
@@ -1323,7 +1434,7 @@ void main()
   }
 
   auto RendererRich::drawModels( const std::vector< glm::mat4 >& matrices,
-                                 bool shadowPass ) -> void
+                                 bool shadowPass, const glm::vec3* hazeOrigin ) -> void
   {
     // Depth-only draws have no color ordering dependency. Keep the camera
     // order and the skinning path intact, including per-part bone selection.
@@ -1339,6 +1450,15 @@ void main()
       const auto* entity = m_models[ i ].m_entity;
       if ( shadowPass && !entity->castsShadow() )
         continue;
+
+      // Only omit geometry entirely hidden by mist. Keep off-screen casters.
+      if ( hazeOrigin )
+      {
+        const auto center = presentationPosition( m_models[ i ].m_poseIndex );
+        if ( glm::distance( center, *hazeOrigin ) >
+             hazeDistance + 0.5F * glm::length( entity->dimensions() ) )
+          continue;
+      }
 
       const auto& matrix = matrices[ i ];
       const auto mvp = m_viewProjection * matrix;
@@ -1439,6 +1559,7 @@ void main()
     const auto cameraPosition = presentationPosition( submission.m_poseIndex );
     const auto cameraProjection = camera.projectionMatrix(
         static_cast< float >( width ) / static_cast< float >( height ) );
+    const bool perspective = cameraProjection[ 3 ][ 3 ] == 0.0F;
     const auto view = cameraView( submission.m_poseIndex );
     std::size_t layers = 1;
     // The presentation pose is identical for every pass within this frame.
@@ -1498,6 +1619,16 @@ void main()
         glm::vec3{ 0, 0, 1 }, glm::vec3{ 0, 0, -1 },
         glm::vec3{ 0, -1, 0 }, glm::vec3{ 0, -1, 0 } };
 
+    // The registry supplies a conservative box. Only a light whose sphere
+    // reaches the interpolated frustum can affect a camera pixel.
+    const auto rows = glm::transpose( cameraProjection * view );
+    std::array< glm::vec4, 6 > planes{
+        rows[ 3 ] + rows[ 0 ], rows[ 3 ] - rows[ 0 ],
+        rows[ 3 ] + rows[ 1 ], rows[ 3 ] - rows[ 1 ],
+        rows[ 3 ] + rows[ 2 ], rows[ 3 ] - rows[ 2 ] };
+    for ( auto& plane : planes )
+      plane /= glm::length( glm::vec3{ plane } );
+
     for ( const auto& lightSubmission : m_lights )
     {
       const auto* light = lightSubmission.m_entity;
@@ -1511,6 +1642,19 @@ void main()
            ( light->type() != engine::game::LightType::Directional && light->radius() <= 0.0F ) ||
            ( light->type() == engine::game::LightType::Spot && light->openingAngle() <= 0.0F ) )
         continue;
+
+      if ( light->type() != engine::game::LightType::Directional )
+      {
+        const glm::vec4 center{ presentationPosition( lightSubmission.m_poseIndex ), 1.0F };
+        if ( perspective && glm::distance( glm::vec3{ center }, cameraPosition ) >
+                                hazeDistance + light->radius() )
+          continue;
+        if ( std::ranges::any_of( planes, [ & ]( glm::vec4 plane ) -> bool
+        {
+          return glm::dot( plane, center ) < -light->radius();
+        } ) )
+          continue;
+      }
 
       lights.push_back( &lightSubmission );
       lightTransforms.push_back( entityTransform( lightSubmission.m_poseIndex ) );
@@ -1641,8 +1785,8 @@ void main()
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
     glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
     glUniform3fv( uniform( "uViewDirection" ), 1, glm::value_ptr( viewDirection ) );
-    glUniform1i( uniform( "uPerspective" ),
-                 cameraProjection[ 3 ][ 3 ] == 0.0F ? GL_TRUE : GL_FALSE );
+    glUniform1i( uniform( "uPerspective" ), perspective ? GL_TRUE : GL_FALSE );
+    glUniform1f( uniform( "uHazeDistance" ), hazeDistance );
 
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
@@ -1669,8 +1813,25 @@ void main()
     }
 
     m_cachedShadowMatrices = std::move( shadowMatrices );
-    drawModels( matrices, false );
+    drawModels( matrices, false, perspective ? &cameraPosition : nullptr );
     drawBoxes();
+
+    if ( perspective )
+    {
+      // Fill only the samples left at clear depth. Use the same interpolated
+      // view as the geometry, including the current aspect and lens.
+      auto rays = glm::transpose( glm::mat3{ view } );
+      rays[ 0 ] /= cameraProjection[ 0 ][ 0 ];
+      rays[ 1 ] /= cameraProjection[ 1 ][ 1 ];
+      glUseProgram( m_skyProgram );
+      glUniformMatrix3fv( m_skyRays, 1, GL_FALSE, glm::value_ptr( rays ) );
+      glBindVertexArray( 0 );
+      glDisable( GL_BLEND );
+      glDepthFunc( GL_LEQUAL );
+      glDrawArrays( GL_TRIANGLES, 0, 3 );
+      glDepthFunc( GL_LESS );
+      glUseProgram( m_program );
+    }
   }
 
   auto RendererRich::render( double alpha ) -> void
