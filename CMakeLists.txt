@@ -64,6 +64,9 @@ set(SOURCES
   src/chaingore/loading_screen.cpp
   src/chaingore/level_sounds.cpp
   src/chaingore/destruction.cpp
+  src/chaingore/debris.cpp
+  src/chaingore/breakable.cpp
+  src/chaingore/falling_tree.cpp
   src/chaingore/chainsaw.cpp
   src/chaingore/player.cpp
 )
@@ -122,6 +125,9 @@ set(HEADERS
   include/chaingore/loading_screen.h
   include/chaingore/level_sounds.h
   include/chaingore/destructible.h
+  include/chaingore/debris.h
+  src/chaingore/breakable.h
+  src/chaingore/falling_tree.h
   src/chaingore/destructible_wall.h
   src/chaingore/segment_box.h
   include/chaingore/chainsaw.h

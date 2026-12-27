@@ -399,7 +399,7 @@ namespace chaingore
                              *m_levelSounds );
       }
       // Resolve new hits in the same tick, after tracing the whole sweep.
-      m_destruction.advanceBreaks( m_world.activeLevel(), *m_levelSounds,
+      m_destruction.advanceBreaks( m_world.activeLevel(),
                                    static_cast< float >( deltaTime ) );
     }
   }
@@ -412,6 +412,7 @@ namespace chaingore
     if ( !m_loadingScreen || m_loadingScreen->isProgressComplete() )
     {
       m_world.draw( renderer, m_activeCamera, aspectRatio );
+      m_destruction.draw( renderer );
       m_hud.draw( renderer );
     }
     if ( m_loadingScreen )

@@ -9,13 +9,15 @@
 #include <utility>
 #include <vector>
 
+#include "breakable.h"
+#include "chaingore/debris.h"
 #include "chaingore/player.h"
+#include "destructible_wall.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/group_entity.h"
 #include "engine/game/light.h"
 #include "engine/game/model_entity.h"
-#include "destructible_wall.h"
 #include "house_floor.h"
 #include "scenery.h"
 
@@ -205,7 +207,7 @@ namespace chaingore
       cover( *m_front, m_outside, size, center );
       floor->addWallSection( *m_front, center, size );
       shapes.push_back( { .m_position = center, .m_dimensions = size } );
-      entrance( shapes );
+      entrance();
       floor->setCollisionShapes( std::move( shapes ) );
       m_scenery.level().add( std::move( floor ) );
     }
@@ -258,7 +260,7 @@ namespace chaingore
       }
     }
 
-    auto entrance( std::vector< engine::game::CollisionShape >& shapes ) -> void
+    auto entrance() -> void
     {
       using engine::game::LightType;
       const float x = m_width * .5F, z = m_depth * .5F;
@@ -268,20 +270,25 @@ namespace chaingore
         for ( const float s : { -1.0F, 1.0F } )
         {
           const glm::vec3 base{ s * 2.59F, .02F, z + .29F };
-          detail( *m_front, "barn-door", base, "redwood" );
-          shapes.push_back( { .m_position = base + glm::vec3{ 0, 1.39F, 0 },
-                              .m_dimensions = { 1.794F, 2.78F, .212F } } );
+          auto& panel =
+              m_scenery.breakable( "barn-door", world( base ), m_yaw, "redwood",
+                                   { 1.794F, 2.78F, .212F } );
+          m_front->attachChild( panel );
         }
         detail( *m_front, "rag", { 0, 2.72F, z + .53F }, "pennant" );
       }
       else
       {
         const glm::vec3 frame{ 0, 0, z + .045F };
-        detail( *m_front, "door-frame", frame, "beam" );
-        // The feet of the jambs project beyond the wall on both sides.
-        for ( const float s : { -1.0F, 1.0F } )
-          shapes.push_back( { .m_position = frame + glm::vec3{ s * .96F, 1.17F, 0 },
-                              .m_dimensions = { .217F, 2.34F, .38F } } );
+        auto& jambs = m_scenery.breakable( "door-frame", world( frame ), m_yaw,
+                                           "beam", {} );
+        const float y = 1.17F - jambs.naturalDimensions().y * .5F;
+        jambs.setCollisionShapes(
+            { { .m_position = { -.96F, y, 0 },
+                .m_dimensions = { .217F, 2.34F, .38F } },
+              { .m_position = { .96F, y, 0 },
+                .m_dimensions = { .217F, 2.34F, .38F } } } );
+        m_front->attachChild( jambs );
         for ( const float s : { -1.0F, 1.0F } )
           detail( *m_front, "sash", { s * x * .64F, .78F, z + .147F },
                   s < 0 ? "candle-window" : "shutter", 0, s < 0 ? m_leftWing : m_rightWing );
@@ -295,18 +302,33 @@ namespace chaingore
             .setCastsShadow( false );
         cover( *m_roof, "shingles", { 7.24F, .12F, 2.1F }, { 0, 2.55F, z + .91F },
                .184F );
-        const glm::vec3 veranda{ 0, .025F, z + .88F };
-        detail( *m_front, "veranda", veranda, "beam" );
-        // One continuous player barrier per railing, including both post
-        // bases. Keep the centre opening and the ends of the deck walkable.
-        for ( const float s : { -1.0F, 1.0F } )
-          shapes.push_back( { .m_position = veranda + glm::vec3{ s * 2.11F, .455F, .68F },
-                              .m_dimensions = { 2.44F, .91F, .18F } } );
-        detail( *m_front, "vine", { -2.88F, .94F, z + 1.97F }, "ivy" );
-        for ( const float s : { -1.0F, 1.0F } )
-          m_scenery.prop( "packing-case",
-                          world( { s * 2.64F, .035F, z + .74F } ),
-                          m_yaw + .11F * s, "rail", { .84F, .72F, .84F } );
+        // A cutaway of the front wall must not take the porch with it.
+        const float edge = z + 1.56F;
+        cover( *m_roof, "beam", { 6.86F, .14F, .15F }, { 0, 2.315F, edge } );
+        for ( int i = 0; i < 12; ++i )
+          cover(
+              *m_roof, "beam", { .097F, .097F, 1.71F },
+              { ( static_cast< float >( i ) - 5.5F ) * .6F, 2.465F, z + .88F },
+              .177F );
+        for ( const float s : { -1.F, 1.F } )
+        {
+          for ( const float u : { .98F, 3.24F } )
+            m_scenery.breakable( "porch-post", world( { s * u, .025F, edge } ),
+                                 m_yaw, "beam", { .18F, 2.3F, .18F } );
+          for ( const float u : { 1.545F, 2.675F } )
+          {
+            auto& railing = m_scenery.breakable(
+                "porch-rail", world( { s * u, .155F, edge } ), m_yaw, "beam",
+                { 1.13F, .81F, .15F } );
+            if ( s < 0 && u > 2.F )
+              railing.attachChild(
+                  m_scenery.prop( "vine", world( { -2.88F, .46F, edge + .1F } ),
+                                  m_yaw, "ivy" ) );
+          }
+          m_scenery.breakable( "packing-case",
+                               world( { s * 2.64F, .035F, z + .74F } ),
+                               m_yaw + .11F * s, "rail", { .84F, .72F, .84F } );
+        }
       }
       if ( station )
       {
@@ -316,23 +338,28 @@ namespace chaingore
         {
           const glm::vec3 post{ s * ( x - .22F ), 1.31F, z + 3.33F };
           const glm::vec3 size{ .15F, 2.65F, .15F };
-          cover( *m_front, "iron", size, post );
-          shapes.push_back( { .m_position = post, .m_dimensions = size } );
-          m_scenery.prop( "fuel-pump-scripted",
-                          world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw, {},
-                          { .74F, 1.62F, .74F } );
+          m_scenery.post( "iron", world( post ), m_yaw, size );
+          m_scenery.breakable( "fuel-pump-scripted",
+                               world( { s * 2.28F, .0F, z + 3.26F } ), m_yaw,
+                               {}, { .74F, 1.62F, .74F }, FragmentKind::Metal );
         }
       }
 
       detail( *m_front, "vine", { x - .66F, m_height - 1.55F, z + .19F }, "ivy", 0, m_rightWing );
-      detail( *m_front, "lamp", { m_entry * .5F + .26F, 1.46F, z + .34F }, "lantern" );
-      m_scenery.light( LightType::Point, { 1, .46F, .155F }, 1.42F,
-                       world( { m_entry * .5F + .23F, 1.72F, z + .75F } ),
-                       4.14F );
+      auto& lamp = m_scenery.prop(
+          "lamp", world( { m_entry * .5F + .26F, 1.46F, z + .34F } ), m_yaw,
+          "lantern" );
+      m_front->attachChild( lamp );
+      m_rightWing->addDetail( lamp );
+      auto& glow = m_scenery.light(
+          LightType::Point, { 1, .46F, .155F }, 1.42F,
+          world( { m_entry * .5F + .23F, 1.72F, z + .75F } ), 4.14F );
       auto& spill = m_scenery.light( LightType::Spot, { 1, .55F, .23F }, 2.65F,
                                      world( { 0, 2.13F, z + .56F } ), 6.4F,
                                      { 1.0F, m_yaw, 0 }, true );
       spill.setOpeningAngle( 2.26F );
+      lamp.attachChild( glow );
+      lamp.attachChild( spill );
       m_scenery.light( LightType::Point, { 1, .55F, .27F }, 2.3F,
                        world( { -1.13F, 1.86F, -.81F } ), 6.8F );
     }
@@ -340,12 +367,13 @@ namespace chaingore
     auto furnish() -> void
     {
       const float x = m_width * .5F, z = m_depth * .5F;
-      const auto prop = [ & ]( std::string_view modelName, float u, float v,
-                               float turn, glm::vec3 shape,
-                               std::string_view surface = {} ) -> void
+      const auto prop =
+          [ & ]( std::string_view modelName, float u, float v, float turn,
+                 glm::vec3 shape, std::string_view surface = {},
+                 FragmentKind kind = FragmentKind::Wood ) -> Breakable&
       {
-        m_scenery.prop( modelName, world( { u, .01F, v } ), m_yaw + turn,
-                        surface, shape );
+        return m_scenery.breakable( modelName, world( { u, .01F, v } ),
+                                    m_yaw + turn, surface, shape, kind );
       };
       if ( m_kind == Kind::Barn )
       {
@@ -354,34 +382,41 @@ namespace chaingore
         {
           prop( "woodpile", s * 3.9F, -1, quarterTurn, { 1.27F, .92F, .98F },
                 "beam" );
-          prop( "drum", s * 3.5F, .27F, .4F, { .68F, .92F, .64F } );
+          prop( "drum", s * 3.5F, .27F, .4F, { .68F, .92F, .64F }, {},
+                FragmentKind::Metal );
           prop( "packing-case", s * 2.66F, 2.64F, .28F, { .85F, .72F, .85F },
                 "rail" );
-          prop( "packing-case", s * 3.75F, 2.65F, 0, { .85F, .72F, .85F },
-                "beam" );
-          m_scenery.prop( "packing-case", world( { s * 3.66F, .77F, 2.65F } ),
-                          m_yaw + .1F, "rail" );
+          auto& stack = prop( "packing-case", s * 3.75F, 2.65F, 0,
+                              { .85F, .72F, .85F }, "beam" );
+          stack.attachChild( m_scenery.prop(
+              "packing-case", world( { s * 3.66F, .77F, 2.65F } ), m_yaw + .1F,
+              "rail" ) );
         }
-        prop( "lockbox", -2.15F, -2.36F, -1.0F, { .71F, .54F, .56F } );
+        prop( "lockbox", -2.15F, -2.36F, -1.0F, { .71F, .54F, .56F }, {},
+              FragmentKind::Metal );
         return;
       }
       if ( m_kind != Kind::Station )
       {
         prop( "cot", -x + .94F, -z + 1.46F, 0, { 1.03F, .8F, 2.04F } );
         prop( "club-chair", x - .98F, .03F, -2.18F, { .95F, 1, .86F } );
-        prop( "woodstove", -x + 1, z - .95F, .62F, { .91F, 1.05F, .81F } );
+        prop( "woodstove", -x + 1, z - .95F, .62F, { .91F, 1.05F, .81F }, {},
+              FragmentKind::Metal );
       }
       else
       {
         prop( "workbench", 1.58F, .24F, 0, { 2.4F, .88F, .83F }, "rail" );
-        prop( "drum", -2.71F, .55F, .4F, { .68F, .92F, .64F } );
-        prop( "lockbox", -2, -1.89F, -1.04F, { .8F, .6F, .61F } );
+        prop( "drum", -2.71F, .55F, .4F, { .68F, .92F, .64F }, {},
+              FragmentKind::Metal );
+        prop( "lockbox", -2, -1.89F, -1.04F, { .8F, .6F, .61F }, {},
+              FragmentKind::Metal );
       }
       prop( "dresser", x - .98F, -z + .83F, -1.32F, { .9F, 1.12F, .77F } );
-      prop( "workbench", 0, -z + .82F, 0, { 2.4F, .88F, .83F }, "beam" );
+      auto& bench =
+          prop( "workbench", 0, -z + .82F, 0, { 2.4F, .88F, .83F }, "beam" );
       prop( "seat", -.17F, -z + 1.73F, .12F, { 1.58F, .5F, .49F }, "rail" );
-      m_scenery.prop( "lamp", world( { -.87F, .91F, -z + .91F } ), .78F,
-                      "lantern" );
+      bench.attachChild( m_scenery.prop(
+          "lamp", world( { -.87F, .91F, -z + .91F } ), .78F, "lantern" ) );
     }
   };
 }  // namespace chaingore

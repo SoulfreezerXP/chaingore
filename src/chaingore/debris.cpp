@@ -1,0 +1,143 @@
+#include "chaingore/debris.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
+#include <memory>
+#include <random>
+#include <utility>
+
+#include "engine/game/model_entity.h"
+#include "scenery.h"
+
+namespace chaingore
+{
+  namespace
+  {
+    constexpr std::size_t capacity = 320;
+  }
+
+  auto Debris::prepare( BoxModels& boxes ) -> void
+  {
+    m_fragments.reserve( capacity );
+    // A small fixed set of proportions keeps scattered pieces instanceable.
+    const auto shard = [ & ]( const char* surface, glm::vec3 size ) -> Model
+    {
+      return boxes.boxModel( surface, size, .75F );
+    };
+    m_shards[ std::to_underlying( FragmentKind::Wood ) ] = {
+        shard( "beam", { .45F, .063F, .095F } ),
+        shard( "rail", { .21F, .042F, .103F } ),
+        shard( "floorboards", { .14F, .025F, .039F } ) };
+    m_shards[ std::to_underlying( FragmentKind::Metal ) ] = {
+        shard( "iron", { .32F, .035F, .24F } ),
+        shard( "tin", { .12F, .03F, .19F } ),
+        shard( "iron", { .05F, .043F, .078F } ) };
+    m_shards[ std::to_underlying( FragmentKind::Stone ) ] = {
+        shard( "masonry", { .27F, .17F, .21F } ),
+        shard( "masonry", { .13F, .084F, .15F } ),
+        shard( "brick", { .08F, .05F, .073F } ) };
+    m_shards[ std::to_underlying( FragmentKind::Leaves ) ] = {
+        shard( "rail", { .19F, .023F, .022F } ),
+        shard( "beam", { .1F, .02F, .026F } ),
+        shard( "rail", { .075F, .025F, .026F } ) };
+  }
+
+  auto Debris::launch( Model model, glm::vec3 origin, glm::vec3 velocity,
+                       glm::vec3 spin, float floor, glm::vec3 rotation ) -> void
+  {
+    if ( m_fragments.size() == capacity )
+      m_fragments.erase( m_fragments.begin(), m_fragments.begin() + 32 );
+    auto body =
+        std::make_unique< engine::game::ModelEntity >( std::move( model ) );
+    body->setCastsShadow( false );
+    body->setPosition( origin );
+    body->setRotation( rotation );
+    body->setVelocity( velocity );
+    body->setAngularVelocity( spin );
+    const auto height = floor + .5F * body->naturalDimensions().y;
+    m_fragments.push_back(
+        { .m_body = std::move( body ), .m_restHeight = height } );
+  }
+
+  auto Debris::burst( FragmentKind kind, glm::vec3 center, glm::vec3 size,
+                      float yaw, glm::vec3 impact ) -> void
+  {
+    const auto& shapes = m_shards[ std::to_underlying( kind ) ];
+    const float c = std::cos( yaw ), s = std::sin( yaw );
+    std::uniform_real_distribution< float > spread{ -1, 1 };
+    const auto randomVector = [ & ]() -> glm::vec3
+    {
+      return { spread( m_random ), spread( m_random ), spread( m_random ) };
+    };
+    const int count =
+        kind == FragmentKind::Leaves
+            ? 6
+            : std::clamp( static_cast< int >( glm::length( size ) * 11.F ), 12,
+                          48 );
+    for ( int i = 0; i < count; ++i )
+    {
+      const auto fraction = static_cast< std::size_t >( i % 3 );
+      auto delta = randomVector() * size * .43F;
+      const auto origin =
+          center + glm::vec3{ c * delta.x + s * delta.z, delta.y,
+                              s * delta.x + c * delta.z };
+      const bool fine = fraction == 2;
+      auto speed =
+          randomVector() * ( fine ? 5.F : 2.6F ) + ( origin - impact ) * 1.3F;
+      speed.y = 1.6F + std::abs( speed.y ) * .85F;
+      launch( shapes[ fraction ], origin, speed, randomVector() * 17.F, .04F,
+              randomVector() * 2.F );
+    }
+  }
+
+  auto Debris::update( float dt ) -> void
+  {
+    for ( auto& fragment : m_fragments )
+    {
+      auto& body = *fragment.m_body;
+      fragment.m_age += dt;
+      auto velocity = body.velocity();
+      if ( velocity != glm::vec3{} )
+      {
+        velocity.y -= 12.F * dt;
+        auto next = body.position() + velocity * dt;
+        if ( next.y <= fragment.m_restHeight )
+        {
+          next.y = fragment.m_restHeight;
+          if ( velocity.y < -2.4F )
+          {
+            velocity *= .44F;
+            velocity.y *= -.61F;
+            body.setAngularVelocity( body.angularVelocity() * .4F );
+          }
+          else
+          {
+            velocity = {};
+            body.setRotation( { 0, body.rotation().y, 0 } );
+            body.setAngularVelocity( {} );
+          }
+        }
+        body.setVelocity( velocity );
+        body.setPosition( next );
+        body.setRotation( body.rotation() + body.angularVelocity() * dt );
+      }
+      body.setOpacity(
+          std::clamp( ( 1.58F - fragment.m_age ) * 3.F, 0.F, 1.F ) );
+    }
+    std::erase_if( m_fragments,
+                   []( const Fragment& f ) -> bool
+                   {
+                     return f.m_age >= 1.58F;
+                   } );
+  }
+
+  auto Debris::draw( engine::game::RenderSubmissionInterface& renderer ) const
+      -> void
+  {
+    for ( const auto& fragment : m_fragments )
+      fragment.m_body->draw( renderer );
+  }
+}  // namespace chaingore

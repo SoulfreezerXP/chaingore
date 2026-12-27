@@ -12,10 +12,11 @@
 #include <tuple>
 #include <utility>
 
+#include "breakable.h"
+#include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/collidable_model_entity.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
@@ -23,6 +24,7 @@
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
+#include "falling_tree.h"
 
 namespace chaingore
 {
@@ -107,6 +109,7 @@ namespace chaingore
           m_destruction{ destruction },
           m_boxModels{ std::make_shared< BoxModels >( assetManager ) }
     {
+      m_destruction.debris().prepare( *m_boxModels );
     }
 
     auto boxModels() -> std::shared_ptr< BoxModels >
@@ -114,7 +117,7 @@ namespace chaingore
       return m_boxModels;
     }
 
-    auto addDestructible( Destructible& target ) -> void
+    auto addDestructible( auto& target ) -> void
     {
       m_destruction.add( target );
     }
@@ -130,8 +133,7 @@ namespace chaingore
               glm::vec3 rotation = {}, float repeatMetres = 2.0F )
         -> engine::game::ModelEntity&
     {
-      return place( boxModel( surface, size, repeatMetres ), center, rotation,
-                    {} );
+      return place( boxModel( surface, size, repeatMetres ), center, rotation );
     }
 
     auto ground( std::string_view surface, glm::vec3 center, float width,
@@ -139,17 +141,66 @@ namespace chaingore
     {
       const glm::vec3 size{ width, .08F, width };
       center.y -= size.y * .5F;
-      place( boxModel( surface, size, 2.5F ), center, { 0, yaw, 0 }, size )
-          .setCastsShadow( false );
+      auto tile = std::make_unique< engine::game::CollidableModelEntity >(
+          boxModel( surface, size, 2.5F ) );
+      tile->setCollisionShapes( { { .m_dimensions = size } } );
+      tile->setPosition( center );
+      tile->setRotation( { 0, yaw, 0 } );
+      tile->setCastsShadow( false );
+      tile->setUpdatePolicy( engine::game::UpdatePolicy::Never );
+      m_level.add( std::move( tile ) );
     }
 
-    // Prop coordinates refer to the bottom of a static model.
-    auto prop( std::string_view modelName, glm::vec3 base, float yaw = 0.0F,
-               std::string_view surface = {}, glm::vec3 collider = {},
-               float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
+    // Decorative models and damageable scenery share the same base convention.
+    auto prop( std::string_view name, glm::vec3 base, float yaw = 0,
+               std::string_view surface = {} ) -> engine::game::ModelEntity&
     {
-      return place( m_assetManager.loadModel( modelName ), base,
-                    { 0.0F, yaw, 0.0F }, collider, surface, true, colliderYaw );
+      auto model = m_assetManager.loadModel( name );
+      base.y += model->naturalDimensions().y * .5F;
+      return place( std::move( model ), base, { 0, yaw, 0 }, surface );
+    }
+
+    auto breakable( std::string_view name, glm::vec3 base, float yaw,
+                    std::string_view surface, glm::vec3 collider,
+                    FragmentKind kind = FragmentKind::Wood,
+                    float colliderYaw = 0.F ) -> Breakable&
+    {
+      auto body = std::make_unique< Breakable >(
+          m_assetManager.loadModel( name ), kind );
+      if ( !surface.empty() )
+        body->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
+      const float halfHeight = body->naturalDimensions().y * .5F;
+      base.y += halfHeight;
+      body->setPosition( base );
+      body->setRotation( { 0, yaw, 0 } );
+      if ( collider.x > 0 )
+        body->setCollisionShapes(
+            { { .m_position = { 0, collider.y * .5F - halfHeight, 0 },
+                .m_dimensions = collider,
+                .m_rotation = { 0, colliderYaw, 0 } } } );
+      return install( std::move( body ) );
+    }
+
+    auto tree( std::string_view name, glm::vec3 base, float yaw,
+               glm::vec3 trunk, std::string_view surface = {} ) -> void
+    {
+      auto tree = std::make_unique< FallingTree >(
+          m_assetManager.loadModel( name ),
+          m_assetManager.loadModel( "sawn-log" ), base, yaw, trunk );
+      if ( !surface.empty() )
+        tree->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
+      install( std::move( tree ) );
+    }
+
+    auto post( std::string_view surface, glm::vec3 center, float yaw,
+               glm::vec3 size ) -> Breakable&
+    {
+      auto body = std::make_unique< Breakable >( boxModel( surface, size, 2.F ),
+                                                 FragmentKind::Metal );
+      body->setPosition( center );
+      body->setRotation( { 0, yaw, 0 } );
+      body->setCollisionShapes( { { .m_dimensions = size } } );
+      return install( std::move( body ) );
     }
 
     auto light( engine::game::LightType type, glm::vec3 color, float intensity,
@@ -173,15 +224,20 @@ namespace chaingore
 
     auto fire( glm::vec3 base ) -> void
     {
-      prop( "drum", base, 0.0F, {}, { .64F, .94F, .61F } );
-      prop( "embers", base + glm::vec3{ 0, .85F, 0 }, .78F, "bonfire" )
-          .setCastsShadow( false );
+      auto& barrel = breakable( "drum", base, 0.0F, {}, { .64F, .94F, .61F },
+                                FragmentKind::Metal );
+      auto& flames =
+          prop( "embers", base + glm::vec3{ 0, .85F, 0 }, .78F, "bonfire" );
+      flames.setCastsShadow( false );
+      barrel.attachChild( flames );
       auto glow = std::make_unique< Firelight >();
       glow->setColor( { 1, .32F, .085F } );
       glow->setPosition( base + glm::vec3{ 0, 1.28F, 0 } );
       glow->setRadius( 4.75F );
       glow->setConsidersLightBlocking( false );
+      auto& light = *glow;
       m_level.add( std::move( glow ) );
+      barrel.attachChild( light );
     }
 
     auto level() -> engine::game::Level&
@@ -195,6 +251,11 @@ namespace chaingore
     public:
       auto update( double deltaTime ) -> void override
       {
+        if ( !isVisible() )
+        {
+          setUpdatePolicy( engine::game::UpdatePolicy::Never );
+          return;
+        }
         m_time += deltaTime;
         setIntensity( static_cast< float >( 2.35 +
                                             .18 * std::sin( m_time * 8.7 ) +
@@ -210,34 +271,22 @@ namespace chaingore
     Destruction& m_destruction;
     std::shared_ptr< BoxModels > m_boxModels;
 
-    auto place( std::shared_ptr< const engine::game::Model > model,
-                glm::vec3 center, glm::vec3 rotation, glm::vec3 collider,
-                std::string_view surface = {}, bool alignBase = false,
-                float colliderYaw = 0.0F ) -> engine::game::ModelEntity&
+    auto install( std::unique_ptr< Breakable > item ) -> Breakable&
     {
-      std::unique_ptr< engine::game::ModelEntity > item;
-      if ( collider.x > 0.0F )
-      {
-        auto body = std::make_unique< engine::game::CollidableModelEntity >(
-            std::move( model ) );
-        // Trunks and other short shapes start at the foot of a prop.
-        const float y =
-            alignBase
-                ? ( collider.y - body->naturalDimensions().y ) * .5F
-                : 0.0F;
-        body->setCollisionShapes( { engine::game::CollisionShape{
-            .m_position = { 0, y, 0 },
-            .m_dimensions = collider,
-            .m_rotation = { 0, colliderYaw, 0 } } } );
-        item = std::move( body );
-      }
-      else
-        item =
-            std::make_unique< engine::game::ModelEntity >( std::move( model ) );
+      auto& result = *item;
+      m_level.add( std::move( item ) );
+      addDestructible( result );
+      return result;
+    }
+
+    auto place( std::shared_ptr< const engine::game::Model > model,
+                glm::vec3 center, glm::vec3 rotation,
+                std::string_view surface = {} ) -> engine::game::ModelEntity&
+    {
+      auto item =
+          std::make_unique< engine::game::ModelEntity >( std::move( model ) );
       if ( !surface.empty() )
         item->setMaterialOverride( m_assetManager.loadMaterial( surface ) );
-      if ( alignBase )
-        center.y += item->naturalDimensions().y * .5F;
       item->setPosition( center );
       item->setRotation( rotation );
       item->setUpdatePolicy( engine::game::UpdatePolicy::Never );

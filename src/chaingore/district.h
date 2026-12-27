@@ -5,6 +5,8 @@
 #include <optional>
 #include <random>
 
+#include "breakable.h"
+#include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "chaingore/player.h"
 #include "engine/game/asset_manager_interface.h"
@@ -82,12 +84,15 @@ namespace chaingore
 
     auto verge( glm::vec3 base ) -> void
     {
-      m_scenery.prop( "tufts", base, between( -1.3F, 1.3F ), "grass-tuft" )
+      m_scenery
+          .breakable( "tufts", base, between( -1.3F, 1.3F ), "grass-tuft", {},
+                      FragmentKind::Leaves )
           .setCastsShadow( false );
       if ( between( 0, 1 ) < .64F )
         m_scenery
-            .prop( "weeds", base + glm::vec3{ .41F, 0, .26F },
-                   between( -.5F, .5F ), "yarrow" )
+            .breakable( "weeds", base + glm::vec3{ .41F, 0, .26F },
+                        between( -.5F, .5F ), "yarrow", {},
+                        FragmentKind::Leaves )
             .setCastsShadow( false );
     }
 
@@ -96,12 +101,14 @@ namespace chaingore
       const auto variant = between( 0, 1 );
       const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
       if ( variant < .49F )
-        m_scenery.prop( "elder", base, yaw, {}, { .52F, 3, .54F } );
+        m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F } );
       else if ( variant < .79F )
-        m_scenery.prop( "sapling", base, yaw, {}, { .43F, 2.7F, .42F } );
+        m_scenery.tree( "sapling", base, yaw, { .43F, 2.7F, .42F } );
       else
-        m_scenery.prop( "ash", base, between( -3, 3 ), "rail", { .6F, 3, .6F } );
-      m_scenery.prop( "thicket", base, between( -1, 1 ), "bramble" );
+        m_scenery.tree( "ash", base, between( -3, 3 ), { .6F, 3, .6F },
+                        "rail" );
+      m_scenery.breakable( "thicket", base, between( -1, 1 ), "bramble", {},
+                           FragmentKind::Leaves );
     }
 
     auto fence( glm::vec3 start, int sections, float yaw ) -> void
@@ -110,8 +117,8 @@ namespace chaingore
       for ( int i = 0; i < sections; ++i )
       {
         const auto p = start + step * static_cast< float >( i );
-        m_scenery.prop( "split-rail", p, yaw + between( -.04F, .04F ), "rail",
-                        { 3, 1.15F, .22F } );
+        m_scenery.breakable( "split-rail", p, yaw + between( -.04F, .04F ),
+                             "rail", { 3, 1.15F, .22F } );
         verge( p + glm::vec3{ .04F, 0, .36F } );
       }
     }
@@ -147,8 +154,8 @@ namespace chaingore
             const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
                                                between( -9.45F, 9.45F ) };
             if ( i % 4 == 0 )
-              m_scenery.prop( "outcrop", p, between( -2, 2 ), {},
-                              { .96F, .96F, 1.04F } );
+              m_scenery.breakable( "outcrop", p, between( -2, 2 ), {},
+                                   { .96F, .96F, 1.04F }, FragmentKind::Stone );
             else
               tree( p );
             verge( p + glm::vec3{ .64F, 0, .4F } );
@@ -181,10 +188,10 @@ namespace chaingore
         for ( int i = 0; i < 100; ++i )
         {
           const float along = 1.5F + 3 * static_cast< float >( i );
-          m_scenery.prop( "split-rail", { along, 0, 150 + s * 149 }, 0, "rail",
-                          { 3, 1.15F, .22F } );
-          m_scenery.prop( "split-rail", { 150 + s * 149, 0, along },
-                          quarterTurn, "rail", { 3, 1.15F, .22F } );
+          m_scenery.breakable( "split-rail", { along, 0, 150 + s * 149 }, 0,
+                               "rail", { 3, 1.15F, .22F } );
+          m_scenery.breakable( "split-rail", { 150 + s * 149, 0, along },
+                               quarterTurn, "rail", { 3, 1.15F, .22F } );
         }
       }
     }
@@ -201,34 +208,36 @@ namespace chaingore
              { 153.8F, 0, 140.8F },
              0 };
       m_scenery.fire( { 147.36F, 0, 154.47F } );
-      m_scenery.prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, "iron",
-                      { 1.4F, 4, 1.4F } );
-      m_scenery.prop( "pickup", { 156.85F, 0, 147.92F }, 1.06F, {},
-                      { 4.24F, 1.55F, 1.86F }, -1.10F );
-      m_scenery.prop( "lockbox", { 146.51F, 0, 155.58F }, .51F, {},
-                      { .78F, .65F, .6F } );
-      m_scenery.prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, "beam",
-                      { 1.28F, .9F, .93F } );
-      m_scenery.prop( "packing-case", { 146.19F, 0, 153.57F }, .39F, "rail",
-                      { .84F, .7F, .84F } );
-      m_scenery.prop( "packing-case", { 150.19F, 0, 145.76F }, .2F, "beam",
-                      { .84F, .7F, .84F } );
-      m_scenery.prop( "drum", { 150.93F, 0, 145.41F }, -.57F, {},
-                      { .64F, .9F, .6F } );
+      m_scenery.breakable( "wind-pump", { 146.08F, 0, 158.67F }, .95F, "iron",
+                           { 1.4F, 4, 1.4F }, FragmentKind::Metal );
+      m_scenery.breakable( "pickup", { 156.85F, 0, 147.92F }, 1.06F, {},
+                           { 4.24F, 1.55F, 1.86F }, FragmentKind::Metal,
+                           -1.10F );
+      m_scenery.breakable( "lockbox", { 146.51F, 0, 155.58F }, .51F, {},
+                           { .78F, .65F, .6F } );
+      m_scenery.breakable( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn,
+                           "beam", { 1.28F, .9F, .93F } );
+      m_scenery.breakable( "packing-case", { 146.19F, 0, 153.57F }, .39F,
+                           "rail", { .84F, .7F, .84F } );
+      m_scenery.breakable( "packing-case", { 150.19F, 0, 145.76F }, .2F, "beam",
+                           { .84F, .7F, .84F } );
+      m_scenery.breakable( "drum", { 150.93F, 0, 145.41F }, -.57F, {},
+                           { .64F, .9F, .6F }, FragmentKind::Metal );
       fence( { 154.6F, 0, 153.73F }, 2, -.08F );
       fence( { 153.19F, 0, 155.32F }, 2, -quarterTurn );
       fence( { 146.04F, 0, 144.06F }, 2, quarterTurn );
       tree( { 145.12F, 0, 144.69F } );
       tree( { 158.72F, 0, 154.45F } );
-      m_scenery.prop( "outcrop", { 154.23F, 0, 154.57F }, .64F, {},
-                      { 1, .94F, 1 } );
+      m_scenery.breakable( "outcrop", { 154.23F, 0, 154.57F }, .64F, {},
+                           { 1, .94F, 1 }, FragmentKind::Stone );
       for ( const float i : { -4.0F, -2.14F, 2.1F, 3.54F } )
       {
         verge( { 146.39F, 0, 151 + i } );
         verge( { 153.8F + i, 0, 145.33F } );
       }
       for ( const float i : { -3.63F, -2.18F, 2.2F, 3.51F } )
-        m_scenery.prop( "thicket", { 153.8F + i, 0, 145.07F }, .24F, "bramble" );
+        m_scenery.breakable( "thicket", { 153.8F + i, 0, 145.07F }, .24F,
+                             "bramble", {}, FragmentKind::Leaves );
     }
 
     auto hamlets() -> void
@@ -256,34 +265,39 @@ namespace chaingore
                  0 };
           if ( garage )
           {
-            m_scenery.prop( "pickup", c + glm::vec3{ 7.18F, 0, -1.69F }, .18F,
-                            {}, { 4.24F, 1.55F, 1.86F }, -1.10F );
+            m_scenery.breakable( "pickup", c + glm::vec3{ 7.18F, 0, -1.69F },
+                                 .18F, {}, { 4.24F, 1.55F, 1.86F },
+                                 FragmentKind::Metal, -1.10F );
             for ( const float d : { -1.0F, 0.0F, 1.0F } )
-              m_scenery.prop( "drum", c + glm::vec3{ 5.48F + d, 0, 3.4F }, d,
-                              {}, { .64F, .9F, .6F } );
-            m_scenery.prop( "packing-case", c + glm::vec3{ -4.93F, 0, -4.32F },
-                            .33F, "rail", { .84F, .7F, .84F } );
+              m_scenery.breakable( "drum", c + glm::vec3{ 5.48F + d, 0, 3.4F },
+                                   d, {}, { .64F, .9F, .6F },
+                                   FragmentKind::Metal );
+            m_scenery.breakable( "packing-case",
+                                 c + glm::vec3{ -4.93F, 0, -4.32F }, .33F,
+                                 "rail", { .84F, .7F, .84F } );
           }
           else
           {
-            m_scenery.prop( "wind-pump", c + glm::vec3{ -6.75F, 0, 6.45F },
-                            .55F, "iron", { 1.4F, 4, 1.4F } );
+            m_scenery.breakable( "wind-pump", c + glm::vec3{ -6.75F, 0, 6.45F },
+                                 .55F, "iron", { 1.4F, 4, 1.4F },
+                                 FragmentKind::Metal );
             fence( c + glm::vec3{ 4.89F, 0, 3.4F }, 2, 0 );
           }
           if ( x < z )
           {
             for ( const float d : { 4.4F, 6.1F, 7.8F } )
-              m_scenery.prop( "woodpile", c + glm::vec3{ d, 0, 5.1F }, 0,
-                              "beam", { 1.28F, .9F, .93F } );
-            m_scenery.prop( "workbench", c + glm::vec3{ 5.2F, 0, 7.41F }, -.24F,
-                            "rail", { 2.4F, .88F, .83F } );
+              m_scenery.breakable( "woodpile", c + glm::vec3{ d, 0, 5.1F }, 0,
+                                   "beam", { 1.28F, .9F, .93F } );
+            m_scenery.breakable( "workbench", c + glm::vec3{ 5.2F, 0, 7.41F },
+                                 -.24F, "rail", { 2.4F, .88F, .83F } );
           }
           else if ( x == z )
           {
-            m_scenery.prop( "truck", c + glm::vec3{ 6.69F, 0, 6.86F }, .48F, {},
-                            { 3.22F, 1.7F, 1.88F }, -.785F );
-            m_scenery.prop( "snag", c + glm::vec3{ 9.15F, 0, 5.67F }, .71F,
-                            "rail", { .47F, 2.8F, .47F } );
+            m_scenery.breakable( "truck", c + glm::vec3{ 6.69F, 0, 6.86F },
+                                 .48F, {}, { 3.22F, 1.7F, 1.88F },
+                                 FragmentKind::Metal, -.785F );
+            m_scenery.tree( "snag", c + glm::vec3{ 9.15F, 0, 5.67F }, .71F,
+                            { .47F, 2.8F, .47F }, "rail" );
           }
           else
           {

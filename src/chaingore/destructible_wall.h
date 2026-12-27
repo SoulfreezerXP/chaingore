@@ -15,14 +15,13 @@
 #include <utility>
 #include <vector>
 
+#include "chaingore/debris.h"
 #include "chaingore/destructible.h"
-#include "chaingore/level_sounds.h"
 #include "engine/game/collidable.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
 #include "engine/game/mesh.h"
-#include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "scenery.h"
 #include "segment_box.h"
@@ -36,45 +35,6 @@ namespace chaingore
                                  public Destructible
   {
     static constexpr float cell = .20F;
-    class Chip final : public engine::game::ModelEntity
-    {
-    public:
-      Chip( std::shared_ptr< const engine::game::Model > model, float floor )
-          : ModelEntity{ std::move( model ) }, m_floor{ floor }
-      {
-      }
-
-      auto update( double deltaTime ) -> void override
-      {
-        const auto dt = static_cast< float >( deltaTime );
-        m_age += dt;
-        auto speed = velocity();
-        speed.y -= 9.81F * dt;
-        auto next = position() + speed * dt;
-        const float restHeight = m_floor + naturalDimensions().y * .5F;
-        if ( next.y <= restHeight )
-        {
-          next.y = restHeight;
-          speed = {};
-          setAngularVelocity( {} );
-          setRotation( { 0, rotation().y, 0 } );
-        }
-        setVelocity( speed );
-        setPosition( next );
-        setRotation( rotation() + angularVelocity() * dt );
-        if ( m_age > 1.2F )
-          setOpacity( std::max( 0.0F, 1.0F - ( m_age - 1.2F ) * 3.0F ) );
-        if ( opacity() == 0 )
-        {
-          setVisible( false );
-          setUpdatePolicy( engine::game::UpdatePolicy::Never );
-        }
-      }
-
-    private:
-      float m_floor;
-      float m_age{};
-    };
 
   public:
     DestructibleWall( std::shared_ptr< BoxModels > boxModels,
@@ -173,8 +133,8 @@ namespace chaingore
       return result;
     }
 
-    auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
-              const LevelSounds& levelSounds ) -> void override
+    auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId, Debris& )
+        -> void override
     {
       if ( swingId != m_swingId )
       {
@@ -182,24 +142,20 @@ namespace chaingore
         m_struck = false;
         m_centerCut = false;
       }
-      const bool previous = m_struck;
       const int x = static_cast< int >(
           ( hit.m_localPoint[ m_widthAxis ] + .5F * m_width ) / m_columnWidth );
       const int y =
           static_cast< int >( ( hit.m_localPoint.y + .5F * m_height ) / cell );
       fracture( x, y, local( attacker )[ m_widthAxis ] );
-      if ( !previous && m_struck )
-        levelSounds.playWallContact();
     }
 
     // The horizontal swing severs vertical strips. Let each crack propagate
     // outwards from its contact row up to the solid header.
-    auto advanceBreaks( engine::game::Level& level,
-                        const LevelSounds& levelSounds, float dt )
-        -> void override
+    auto advanceBreaks( engine::game::Level&, Destruction& destruction,
+                        float dt ) -> bool override
     {
       if ( !m_breaking )
-        return;
+        return false;
       m_breaking = false;
       bool changed = false;
       for ( auto& [ x, gap ] : m_gaps )
@@ -216,14 +172,14 @@ namespace chaingore
             gap.m_firstRow = std::max( 0, row - gap.m_burstRadius );
             gap.m_endRow = std::min( gap.m_targetEndRow, row + gap.m_burstRadius + 1 );
             for ( int y = gap.m_firstRow; y < gap.m_endRow; ++y )
-              eject( level, x, y, true );
+              eject( destruction.debris(), x, y, true );
           }
           else
           {
             if ( gap.m_firstRow != gap.m_endRow && gap.m_firstRow > 0 )
-              eject( level, x, --gap.m_firstRow );
+              eject( destruction.debris(), x, --gap.m_firstRow );
             if ( gap.m_endRow < gap.m_targetEndRow )
-              eject( level, x, gap.m_endRow++ );
+              eject( destruction.debris(), x, gap.m_endRow++ );
           }
           gap.m_delaySeconds += .030F;
           changed = true;
@@ -232,11 +188,8 @@ namespace chaingore
         m_breaking |= gap.m_firstRow > 0 || gap.m_endRow < gap.m_targetEndRow;
       }
       if ( changed )
-      {
-        if ( std::exchange( m_breakSoundPending, false ) )
-          levelSounds.playWallBreak();
         rebuild();
-      }
+      return m_breaking;
     }
 
   private:
@@ -267,7 +220,7 @@ namespace chaingore
     std::vector< engine::game::ModelEntity* > m_details;
     std::map< int, Gap > m_gaps;
     std::uint64_t m_swingId{};
-    bool m_struck{}, m_centerCut{}, m_breaking{}, m_breakSoundPending{};
+    bool m_struck{}, m_centerCut{}, m_breaking{};
 
     [[nodiscard]] auto local( glm::vec3 p ) const -> glm::vec3
     {
@@ -332,8 +285,6 @@ namespace chaingore
                            roughness( m_random );
           schedule( col, y, high, std::abs( col - x ) );
         }
-        if ( !m_struck )
-          m_breakSoundPending = true;
         m_struck = true;
       }
       // Continue chipping solid material crossed later in this swing.
@@ -363,14 +314,11 @@ namespace chaingore
       m_breaking = true;
     }
 
-    auto eject( engine::game::Level& level, int x, int y, bool burst = false )
-        -> void
+    auto eject( Debris& debris, int x, int y, bool burst = false ) -> void
     {
       // Small, fast splinters reveal the cut instead of filling the opening.
       const float size = burst ? cell * .46F : cell;
-      auto chip = std::make_unique< Chip >(
-          m_boxModels->boxModel( m_surface, glm::vec3{ size }, 2.24F ),
-          position().y - m_height * .5F );
+      glm::vec3 angles{};
       auto origin = center( x, y, 1, 1 );
       std::uniform_real_distribution< float > spread{ -1, 1 };
       const float outward = 3.5F + spread( m_random );
@@ -384,19 +332,17 @@ namespace chaingore
         const float scatter = .5F * ( cell - size );
         origin[ m_widthAxis ] += scatter * spread( m_random );
         origin.y += scatter * spread( m_random );
-        chip->setRotation( { spread( m_random ), spread( m_random ),
-                             spread( m_random ) } );
+        angles = { spread( m_random ), spread( m_random ), spread( m_random ) };
         velocityLocal[ m_widthAxis ] *= 2.2F;
         velocityLocal.y = 1.8F + 3.8F * spread( m_random );
         velocityLocal[ 2 - m_widthAxis ] *= 1.8F;
       }
-      chip->setPosition( world( origin ) );
-      chip->setVelocity( world( velocityLocal ) - position() );
-      chip->setAngularVelocity( { spread( m_random ) * 16,
-                                  spread( m_random ) * 18,
-                                  spread( m_random ) * 12 } );
-      chip->setUpdatePolicy( engine::game::UpdatePolicy::Always );
-      level.add( std::move( chip ) );
+      debris.launch(
+          m_boxModels->boxModel( m_surface, glm::vec3{ size }, 2.24F ),
+          world( origin ), world( velocityLocal ) - position(),
+          { spread( m_random ) * 16, spread( m_random ) * 18,
+            spread( m_random ) * 12 },
+          position().y - m_height * .5F, angles );
     }
 
     auto addPiece( const Layer& layer, glm::vec3 size, glm::vec3 offset,

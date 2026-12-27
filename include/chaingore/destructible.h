@@ -5,13 +5,17 @@
 #include <optional>
 #include <vector>
 
+#include "chaingore/debris.h"
+
 namespace engine::game
 {
+  class Entity;
   class Level;
 }  // namespace engine::game
 
 namespace chaingore
 {
+  class Destruction;
   class LevelSounds;
 
   // Optional damage capability. Movement collision is defined independently.
@@ -20,8 +24,9 @@ namespace chaingore
   public:
     struct Contact
     {
-      float m_fraction;  // Distance along the segment, in [0, 1].
+      float m_fraction;
       glm::vec3 m_localPoint;
+      bool m_soft{};
     };
 
     virtual ~Destructible() = default;
@@ -29,28 +34,47 @@ namespace chaingore
                                       float radius ) const
         -> std::optional< Contact > = 0;
     virtual auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
-                      const LevelSounds& levelSounds ) -> void = 0;
-    virtual auto advanceBreaks( engine::game::Level& level,
-                                const LevelSounds& levelSounds, float dt )
-        -> void = 0;
+                      Debris& debris ) -> void = 0;
+    // Return true while a crack or fall still needs another simulation step.
+    virtual auto advanceBreaks( engine::game::Level&, Destruction&, float )
+        -> bool = 0;
   };
 
-  // Level-owned targets. Resolve the nearest remaining surface before
-  // applying damage, regardless of the order in which the level was built.
+  // Non-owning references to targets in the active level.
   class Destruction
   {
   public:
-    auto add( Destructible& target ) -> void;
+    // A hit and its spatial bounds always refer to the same level object.
+    auto add( auto& target ) -> void
+    {
+      registerTarget( target, target );
+    }
+
     auto beginSwing() -> void;
     auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
                 const LevelSounds& levelSounds ) -> void;
-    auto advanceBreaks( engine::game::Level& level,
-                        const LevelSounds& levelSounds, float dt ) -> void;
+    auto advanceBreaks( engine::game::Level& level, float dt ) -> void;
+    auto debris() -> Debris&;
+    auto draw( engine::game::RenderSubmissionInterface& renderer ) const
+        -> void;
 
   private:
-    std::vector< Destructible* > m_targets;
+    auto registerTarget( Destructible& target,
+                         const engine::game::Entity& body ) -> void;
+
+    struct Target
+    {
+      Destructible* m_target;
+      const engine::game::Entity* m_body;
+      float m_radius;
+    };
+    std::vector< Target > m_targets;
+    std::vector< Destructible* > m_nearby;
+    std::vector< Destructible* > m_breaking;
+    Debris m_debris;
     std::uint64_t m_swingId{};
     glm::vec3 m_previousBase{}, m_previousTip{};
     bool m_hasPreviousBlade{};
+    bool m_playedImpact{};
   };
 }  // namespace chaingore

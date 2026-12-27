@@ -20,8 +20,8 @@
 
 namespace chaingore
 {
-  // Cutaway tests share the live wall shapes. The floor owns fixed entrances
-  // and triggers.
+  // Cutaway tests share the live wall shapes. The floor owns the fixed lintel
+  // and triggers. Door leaves and posts have independent collision shapes.
   class HouseFloor final : public engine::game::CollidableModelEntity
   {
   public:
