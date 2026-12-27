@@ -42,6 +42,8 @@
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
+#include "engine/game/rectangle.h"
+#include "engine/game/sprite.h"
 #include "engine/game/texture.h"
 #include "engine/renderer/performance_metrics.h"
 
@@ -309,6 +311,34 @@ void main()
 )glsl";
     m_skyProgram = linkProgram( skyVertex, skyFragment.c_str() );
     m_skyRays = glGetUniformLocation( m_skyProgram, "uRays" );
+
+    // A screen pass also works before the first camera or scene shader.
+    constexpr auto quadVertex = R"glsl(#version 300 es
+uniform vec4 uRect;
+out vec2 uv;
+void main()
+{
+  uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 p = uRect.xy + uv * uRect.zw;
+  gl_Position = vec4(p * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+}
+)glsl";
+    constexpr auto quadFragment = R"glsl(#version 300 es
+precision highp float;
+uniform highp sampler2DArray uTexture;
+uniform float uSlice;
+uniform vec4 uColor;
+in vec2 uv;
+out vec4 result;
+void main()
+{
+  result = uColor * texture(uTexture, vec3(uv, uSlice));
+}
+)glsl";
+    m_quadProgram = linkProgram( quadVertex, quadFragment );
+    m_quadRect = glGetUniformLocation( m_quadProgram, "uRect" );
+    m_quadColor = glGetUniformLocation( m_quadProgram, "uColor" );
+    m_quadSlice = glGetUniformLocation( m_quadProgram, "uSlice" );
 
     // Debug boxes are generated and owned entirely by this renderer.
     m_boxBuffers =
@@ -784,6 +814,7 @@ void main()
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteBuffers( 1, &m_boneBuffer );
+      glDeleteProgram( m_quadProgram );
       glDeleteProgram( m_skyProgram );
       glDeleteProgram( m_program );
     }
@@ -885,6 +916,8 @@ void main()
       m_textures.try_emplace( id );
     };
     collect( requested );
+    for ( const auto& quad : m_screenQuads )
+      collect( quad.m_texture );
     for ( const auto& model : m_models )
       for ( const auto& part : m_modelBuffers.at( model.m_model ).m_parts )
       {
@@ -1191,8 +1224,7 @@ void main()
     m_particles.clear();
     m_decals.clear();
     m_models.clear();
-    m_sprites.clear();
-    m_rectangles.clear();
+    m_screenQuads.clear();
     m_texts.clear();
   }
 
@@ -1258,12 +1290,44 @@ void main()
 
   auto RendererRich::pushSprite( const engine::game::Sprite* entity ) -> void
   {
-    m_sprites.push_back( entity );
+    submitQuad( *entity, entity->color(), entity->textureId() );
   }
 
   auto RendererRich::pushRectangle( const engine::game::Rectangle* entity ) -> void
   {
-    m_rectangles.push_back( entity );
+    submitQuad( *entity, entity->color(), AssetId::None );
+  }
+
+  auto RendererRich::submitQuad( const engine::game::Entity& entity,
+                                  glm::vec4 color, AssetId texture ) -> void
+  {
+    const auto size = entity.dimensions();
+    color.a *= entity.opacity();
+    if ( !entity.isVisible() || color.a <= 0 || size.x <= 0 || size.y <= 0 )
+      return;
+
+    const auto origin = entity.position();
+    m_screenQuads.push_back( { .m_rect = { origin.x, origin.y, size.x, size.y },
+                               .m_color = color,
+                               .m_texture = texture } );
+  }
+
+  auto RendererRich::drawScreenQuads() -> void
+  {
+    glUseProgram( m_quadProgram );
+    glBindVertexArray( 0 );
+    glDisable( GL_DEPTH_TEST );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+
+    for ( const auto& quad : m_screenQuads )
+    {
+      glUniform4fv( m_quadRect, 1, glm::value_ptr( quad.m_rect ) );
+      glUniform4fv( m_quadColor, 1, glm::value_ptr( quad.m_color ) );
+      glUniform1f( m_quadSlice, bindTexture( quad.m_texture, 0, false ) );
+      glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
+    }
+    glDisable( GL_BLEND );
   }
 
   auto RendererRich::pushText( const engine::game::Text* entity ) -> void
@@ -1973,6 +2037,11 @@ void main()
       glBindFramebuffer( GL_FRAMEBUFFER, 0 );
       glDepthMask( GL_TRUE );
       glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+      if ( !m_screenQuads.empty() )
+      {
+        drawScreenQuads();
+        return;
+      }
       prepareProgram( 1, 0, 0 );
       glUseProgram( m_program );
       glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
@@ -1990,5 +2059,7 @@ void main()
 
     drawMetrics( width, height );
     glBindVertexArray( 0 );
+    if ( !m_screenQuads.empty() )
+      drawScreenQuads();
   }
 }  // namespace renderer

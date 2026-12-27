@@ -59,6 +59,8 @@ set(SOURCES
   src/engine/tools/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/chaingore/chaingore.cpp
+  src/chaingore/hud.cpp
+  src/chaingore/loading_screen.cpp
   src/chaingore/destruction.cpp
   src/chaingore/chainsaw.cpp
   src/chaingore/player.cpp
@@ -113,6 +115,8 @@ set(HEADERS
   include/engine/game/render_submission_interface.h
   src/engine/platform/platform.h
   include/chaingore/chaingore.h
+  include/chaingore/hud.h
+  include/chaingore/loading_screen.h
   include/chaingore/destructible.h
   src/chaingore/destructible_wall.h
   src/chaingore/segment_box.h

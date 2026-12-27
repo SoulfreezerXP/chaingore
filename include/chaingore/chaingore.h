@@ -3,9 +3,12 @@
 #include <array>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 #include <optional>
 
 #include "chaingore/destructible.h"
+#include "chaingore/hud.h"
+#include "chaingore/loading_screen.h"
 #include "engine/game/game_interface.h"
 #include "engine/game/world.h"
 
@@ -18,6 +21,7 @@ namespace engine::game
 namespace chaingore
 {
   class Chainsaw;
+  class District;
   class Player;
 
   // Used across translation units, including main.cpp.
@@ -25,6 +29,9 @@ namespace chaingore
   class ChainGore final : public engine::game::GameInterface
   {
   public:
+    ChainGore();
+    ~ChainGore() override;
+
     auto initialize( engine::game::EngineToolsInterface& tools ) -> void override;
     auto update( engine::game::EngineToolsInterface& tools, double deltaTime,
                  engine::game::EventReaderInterface& eventQueue )
@@ -34,6 +41,7 @@ namespace chaingore
     auto terminate() -> void override;
 
   private:
+    auto prepareLevel( engine::game::EngineToolsInterface& tools ) -> void;
     auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )
         -> void;
 
@@ -41,6 +49,9 @@ namespace chaingore
     std::optional< glm::vec3 > m_viewOffset;
     bool m_fadeRoofs{ true };
     engine::game::World m_world;
+    Hud m_hud;
+    std::optional< LoadingScreen > m_loading;
+    std::unique_ptr< District > m_district;
 
     // The three overview lenses share one orbit around the player.
     engine::game::Camera* m_orthographic{};

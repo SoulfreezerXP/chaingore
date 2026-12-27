@@ -28,18 +28,43 @@ namespace chaingore
     {
     }
 
-    auto build() -> void
+    // Advance one construction batch. Preserve creation order and the
+    // random sequence across ticks so the same seed gives the same level.
+    auto buildNext() -> float
+    {
+      if ( m_step == batchCount )
+        return 1.0F;
+      if ( m_step == 0 )
+        lights();
+      else if ( m_step <= terrainBatches )
+        landscapeBatch( m_step - 1 );
+      else if ( m_step == terrainBatches + 1 )
+        perimeter();
+      else if ( m_step == terrainBatches + 2 )
+        farmyard();
+      else
+        hamlets();
+
+      ++m_step;
+      return static_cast< float >( m_step ) / batchCount;
+    }
+
+  private:
+    static constexpr int side = 15;
+    static constexpr int tilesPerBatch = 3;
+    static_assert( side % tilesPerBatch == 0 );
+    static constexpr int terrainBatches = side * side / tilesPerBatch;
+    static constexpr int batchCount = terrainBatches + 4;
+    int m_step{};
+
+    auto lights() -> void
     {
       using engine::game::LightType;
       m_scene.light( LightType::Ambient, { .60F, .66F, .86F }, .54F );
       m_scene.light( LightType::Directional, { .69F, .8F, 1 }, .65F, {}, 0,
                      { 1.53F, -.42F, 0 }, true );
-      landscape();
-      farmyard();
-      hamlets();
     }
 
-  private:
     Scenery m_scene;
     const Player& m_player;
     const std::optional< glm::vec3 >& m_viewOffset;
@@ -87,7 +112,7 @@ namespace chaingore
       }
     }
 
-    auto landscape() -> void
+    auto landscapeBatch( int batch ) -> void
     {
       // The north-south roads meet the transverse lanes at nine settlements.
       constexpr float tile = 20;
@@ -95,52 +120,57 @@ namespace chaingore
       {
         return i == 3 || i == 7 || i == 11;
       };
-      for ( int z = 0; z < 15; ++z )
-        for ( int x = 0; x < 15; ++x )
+      const int z = batch * tilesPerBatch / side;
+      const int start = batch * tilesPerBatch % side;
+      for ( int x = start; x < start + tilesPerBatch; ++x )
+      {
+        const glm::vec3 center{ tile * ( static_cast< float >( x ) + .5F ), 0,
+                                tile * ( static_cast< float >( z ) + .5F ) };
+        const bool vertical = road( x ), horizontal = road( z );
+        const bool forest = !vertical && !horizontal;
+        const auto surface =
+            forest ? ( ( x + z ) % 2 == 0 ? "orchard" : "meadow" )
+                   : ( vertical && horizontal ? "crossroads" : "track" );
+        const float yaw = horizontal && !vertical ? quarterTurn : 0.0F;
+        m_scene.ground( surface, center, tile, yaw );
+        if ( vertical && horizontal )
+          continue;
+        if ( forest )
         {
-          const glm::vec3 center{ tile * ( static_cast< float >( x ) + .5F ), 0,
-                                  tile * ( static_cast< float >( z ) + .5F ) };
-          const bool vertical = road( x ), horizontal = road( z );
-          const bool forest = !vertical && !horizontal;
-          const auto surface =
-              forest ? ( ( x + z ) % 2 == 0 ? "orchard" : "meadow" )
-                     : ( vertical && horizontal ? "crossroads" : "track" );
-          const float yaw = horizontal && !vertical ? quarterTurn : 0.0F;
-          m_scene.ground( surface, center, tile, yaw );
-          if ( vertical && horizontal )
-            continue;
-          if ( forest )
+          const bool grove = ( x + 2 * z ) % 5 != 0;
+          for ( int i = 0; i < ( grove ? 14 : 4 ); ++i )
           {
-            const bool grove = ( x + 2 * z ) % 5 != 0;
-            for ( int i = 0; i < ( grove ? 14 : 4 ); ++i )
-            {
-              const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
-                                                 between( -9.45F, 9.45F ) };
-              if ( i % 4 == 0 )
-                m_scene.prop( "outcrop", p, between( -2, 2 ), {},
-                              { .96F, .96F, 1.04F } );
-              else
-                tree( p );
-              verge( p + glm::vec3{ .64F, 0, .4F } );
-            }
-          }
-          else
-          {
-            // The north and west buildings extend beyond their junction tile.
-            const bool besideHouse = road( ( vertical ? z : x ) + 1 );
-            for ( const float s : { -1.0F, 1.0F } )
-              for ( int i = 0; i < 8; ++i )
-              {
-                const float along = between( -9.8F, besideHouse ? 3.8F : 9.8F );
-                const float offset = s * between( 3.43F, 8.46F );
-                const auto p = center + glm::vec3{ vertical ? offset : along, 0,
-                                                   vertical ? along : offset };
-                if ( i % 3 == 0 && std::abs( offset ) > 5.5F )
-                  tree( p );
-                verge( p );
-              }
+            const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
+                                               between( -9.45F, 9.45F ) };
+            if ( i % 4 == 0 )
+              m_scene.prop( "outcrop", p, between( -2, 2 ), {},
+                            { .96F, .96F, 1.04F } );
+            else
+              tree( p );
+            verge( p + glm::vec3{ .64F, 0, .4F } );
           }
         }
+        else
+        {
+          // The north and west buildings extend beyond their junction tile.
+          const bool besideHouse = road( ( vertical ? z : x ) + 1 );
+          for ( const float s : { -1.0F, 1.0F } )
+            for ( int i = 0; i < 8; ++i )
+            {
+              const float along = between( -9.8F, besideHouse ? 3.8F : 9.8F );
+              const float offset = s * between( 3.43F, 8.46F );
+              const auto p = center + glm::vec3{ vertical ? offset : along, 0,
+                                                 vertical ? along : offset };
+              if ( i % 3 == 0 && std::abs( offset ) > 5.5F )
+                tree( p );
+              verge( p );
+            }
+        }
+      }
+    }
+
+    auto perimeter() -> void
+    {
       // Each visible fence section carries its own collision shape.
       for ( const float s : { -1.0F, 1.0F } )
       {

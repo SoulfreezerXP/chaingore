@@ -45,10 +45,20 @@ namespace chaingore
     }
   }
 
+  ChainGore::ChainGore() = default;
+  ChainGore::~ChainGore() = default;
+
   auto ChainGore::initialize( engine::game::EngineToolsInterface& tools )
       -> void
   {
+    m_loading.emplace( tools.assetManager() );
+  }
+
+  auto ChainGore::prepareLevel( engine::game::EngineToolsInterface& tools )
+      -> void
+  {
     auto& assetManager = tools.assetManager();
+    m_hud.load( assetManager );
     tools.sounds().playMusic( "abandoned_silences" );
 
     // Level
@@ -108,12 +118,11 @@ namespace chaingore
 
     // Reuse the same landscape seed on every visit.
     DestructibleWall::preload( tools.sounds() );
-    District{ level, assetManager, m_destruction, *m_player, m_viewOffset,
-              m_fadeRoofs, 1742 }.build();
-
-    // World
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
+    m_district = std::make_unique< District >(
+        m_world.activeLevel(), assetManager, m_destruction, *m_player,
+        m_viewOffset, m_fadeRoofs, 1742U );
   }
 
   auto ChainGore::updateCamera( engine::game::Camera& selected,
@@ -166,6 +175,34 @@ namespace chaingore
   {
     using engine::game::Key;
     engine::game::Event event{};
+    const auto viewport = tools.viewportDimensions();
+    if ( m_loading )
+    {
+      // Discard input from the title screen, including clicks to lock the
+      // mouse.
+      while ( eventQueue.pop( event ) )
+        if ( event.m_type == engine::game::EventType::Keyboard &&
+             event.m_key == Key::Escape &&
+             event.m_action == engine::game::KeyAction::Pressed )
+        {
+          tools.requestExit();
+          return;
+        }
+
+      if ( !m_player )
+        prepareLevel( tools );
+      const float progress = m_district ? m_district->buildNext() : 1.0F;
+      if ( progress >= 1 )
+        m_district.reset();
+
+      m_loading->update( viewport, progress, deltaTime );
+      if ( !m_loading->full() )
+        return;
+      if ( m_loading->finished() )
+        m_loading.reset();
+    }
+
+    m_hud.layout( viewport );
     auto* selected = m_camera;
     glm::vec2 mouseDelta{ 0.0F };
     bool resetView = false;
@@ -321,7 +358,6 @@ namespace chaingore
     if ( m_player && m_chainsaw )
       m_chainsaw->updateMotor( deltaTime, *m_player );
 
-    const auto viewport = tools.viewportDimensions();
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_camera, aspectRatio );
     if ( m_player && m_chainsaw )
@@ -344,11 +380,20 @@ namespace chaingore
   {
     const auto viewport = tools.viewportDimensions();
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
-    m_world.draw( renderer, m_camera, aspectRatio );
+    if ( !m_loading || m_loading->full() )
+    {
+      m_world.draw( renderer, m_camera, aspectRatio );
+      m_hud.draw( renderer );
+    }
+    if ( m_loading )
+      m_loading->draw( renderer );
   }
 
   auto ChainGore::terminate() -> void
   {
+    m_district.reset();
+    m_loading.reset();
+
     // Player
     m_walkHeld = false;
     m_rHeld = m_leftShiftHeld = m_rightShiftHeld = false;

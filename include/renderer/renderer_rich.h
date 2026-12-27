@@ -116,6 +116,13 @@ namespace renderer
       GLuint m_sampler{};
     };
 
+    struct ScreenQuad
+    {
+      glm::vec4 m_rect;
+      glm::vec4 m_color;
+      engine::game::AssetId m_texture;
+    };
+
     struct MeshBuffers
     {
       GLuint m_vao{};
@@ -192,6 +199,9 @@ namespace renderer
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
                    const glm::mat4& mvp ) -> void;
     auto drawBoxes() -> void;
+    auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
+                     engine::game::AssetId texture ) -> void;
+    auto drawScreenQuads() -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
 
@@ -199,8 +209,12 @@ namespace renderer
     GLuint m_program{};
     GLuint m_skyProgram{};
     GLint m_skyRays{};
+    GLuint m_quadProgram{};
+    GLint m_quadRect{};
+    GLint m_quadColor{};
+    GLint m_quadSlice{};
     GLuint m_whiteTexture{};
-    std::vector< TextureBinding > m_bindings;
+    std::vector< TextureBinding > m_bindings{ 1 };
     std::vector< glm::vec4 > m_layerParameters;
     std::vector< GLfloat > m_normalScales;
     GLuint m_repeatSampler{};
@@ -236,8 +250,7 @@ namespace renderer
     std::vector< const engine::game::ParticleBatch* > m_particles;
     std::vector< const engine::game::Decal* > m_decals;
     std::vector< ModelSubmission > m_models;
-    std::vector< const engine::game::Sprite* > m_sprites;
-    std::vector< const engine::game::Rectangle* > m_rectangles;
+    std::vector< ScreenQuad > m_screenQuads;
     std::vector< const engine::game::Text* > m_texts;
 
     std::unordered_map< std::string, GLint > m_uniforms;
