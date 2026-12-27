@@ -67,6 +67,7 @@ set(SOURCES
   src/chaingore/debris.cpp
   src/chaingore/breakable.cpp
   src/chaingore/falling_tree.cpp
+  src/chaingore/shambler.cpp
   src/chaingore/chainsaw.cpp
   src/chaingore/player.cpp
 )
@@ -128,6 +129,7 @@ set(HEADERS
   include/chaingore/debris.h
   src/chaingore/breakable.h
   src/chaingore/falling_tree.h
+  src/chaingore/shambler.h
   src/chaingore/destructible_wall.h
   src/chaingore/segment_box.h
   include/chaingore/chainsaw.h

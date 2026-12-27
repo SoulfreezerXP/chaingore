@@ -2,8 +2,10 @@
 
 #include <cmath>
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 #include <optional>
 #include <random>
+#include <utility>
 
 #include "breakable.h"
 #include "chaingore/debris.h"
@@ -14,6 +16,7 @@
 #include "engine/game/light.h"
 #include "house.h"
 #include "scenery.h"
+#include "shambler.h"
 
 namespace chaingore
 {
@@ -25,7 +28,7 @@ namespace chaingore
     static constexpr int terrainBatches = side * side / tilesPerBatch;
 
   public:
-    static constexpr int batchCount = terrainBatches + 4;
+    static constexpr int batchCount = terrainBatches + 5;
 
     District( engine::game::Level& level,
               engine::game::AssetManagerInterface& assetManager,
@@ -33,6 +36,7 @@ namespace chaingore
               const std::optional< glm::vec3 >& viewOffset,
               const bool& fadeRoofs, std::mt19937::result_type seed )
         : m_scenery{ level, assetManager, destruction },
+          m_assetManager{ assetManager },
           m_player{ player },
           m_viewOffset{ viewOffset },
           m_fadeRoofs{ fadeRoofs },
@@ -54,8 +58,10 @@ namespace chaingore
         perimeter();
       else if ( m_buildStep == terrainBatches + 2 )
         farmyard();
-      else
+      else if ( m_buildStep == terrainBatches + 3 )
         hamlets();
+      else
+        woodlandPatrols();
 
       return ++m_buildStep;
     }
@@ -72,6 +78,7 @@ namespace chaingore
     }
 
     Scenery m_scenery;
+    engine::game::AssetManagerInterface& m_assetManager;
     const Player& m_player;
     const std::optional< glm::vec3 >& m_viewOffset;
     const bool& m_fadeRoofs;
@@ -238,6 +245,28 @@ namespace chaingore
       for ( const float i : { -3.63F, -2.18F, 2.2F, 3.51F } )
         m_scenery.breakable( "thicket", { 153.8F + i, 0, 145.07F }, .24F,
                              "bramble", {}, FragmentKind::Leaves );
+    }
+
+    auto woodlandPatrols() -> void
+    {
+      const auto worker = m_assetManager.loadModel( "shambler" );
+      const auto canvas = m_assetManager.loadModel( "torn-canvas" );
+      const auto patrol = [ & ]( glm::vec3 home, glm::vec3 end,
+                                 float pace ) -> void
+      {
+        auto npc = std::make_unique< Shambler >( worker, canvas, m_player, home,
+                                                 end, pace );
+        auto& target = *npc;
+        m_scenery.level().add( std::move( npc ) );
+        m_scenery.addDestructible( target );
+      };
+      // The first worker emerges between the barn and the farmhouse.
+      patrol( { 143.6F, 0, 145.79F }, { 147.4F, 0, 146.75F }, 1.F );
+      patrol( { 160.7F, 0, 144.5F }, { 159.86F, 0, 151.8F }, .86F );
+      patrol( { 159.83F, 0, 160.3F }, { 155.1F, 0, 156.5F }, 1.09F );
+      patrol( { 135.F, 0, 157.5F }, { 143.3F, 0, 156.99F }, .94F );
+      patrol( { 135.F, 0, 139.55F }, { 141.9F, 0, 134.25F }, .81F );
+      patrol( { 164.97F, 0, 153.4F }, { 167.9F, 0, 161.41F }, 1.05F );
     }
 
     auto hamlets() -> void

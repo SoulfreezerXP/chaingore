@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "id": "shambler",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/shambler-material-0/",
+      "boneIndex": 0
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "animationClips": [
+    "Shamble",
+    "Sway",
+    "Collapse"
+  ]
+}
