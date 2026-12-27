@@ -17,7 +17,7 @@ namespace chaingore
   {
   public:
     auto load( engine::game::AssetManagerInterface& assetManager ) -> void;
-    auto layout( glm::vec2 viewport ) -> void;
+    auto layout( glm::vec2 viewport, float stamina ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
 

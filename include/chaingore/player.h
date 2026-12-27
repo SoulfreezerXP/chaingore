@@ -36,6 +36,10 @@ namespace chaingore
       return m_chainsawInHands && activeOverlayName().empty();
     }
     [[nodiscard]] auto isSwinging() const -> bool;
+    [[nodiscard]] auto stamina() const -> float
+    {
+      return m_stamina;
+    }
     auto placeChainsaw( engine::game::ModelEntity& chainsaw ) const -> void;
     auto update( double deltaTime ) -> void override;
 
@@ -47,6 +51,8 @@ namespace chaingore
     std::string_view m_freeLoop{ "Idle_Loop" };
     std::string_view m_carryLoop{ "Carry_Idle" };
     bool m_chainsawInHands{};
+    float m_stamina{ 1.F };
+    float m_recoveryDelay{};
     float m_walkSpeed{ 0.0F };
     float m_walkAcceleration{ 0.0F };
     glm::vec2 m_walkDirection{ 0.0F };

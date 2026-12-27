@@ -20,7 +20,7 @@ namespace chaingore
     m_staminaFill.setColor( { 0.42F, 0.78F, 0.18F, 1.0F } );
   }
 
-  auto Hud::layout( glm::vec2 viewport ) -> void
+  auto Hud::layout( glm::vec2 viewport, float stamina ) -> void
   {
     if ( viewport.x <= 0 || viewport.y <= 0 )
       return;
@@ -34,9 +34,8 @@ namespace chaingore
       item.setDimensions( { scale * size / viewport, 0.0F } );
     };
 
-    // Preview values. The first 20 design pixels sit under the skull.
+    // Health is a preview. Both bars start 20 pixels under the skull.
     constexpr float health = 0.86F;
-    constexpr float stamina = 0.68F;
     const glm::vec2 vitals{ 22 * scale, 68 };
     const auto top = vitals + scale * glm::vec2{ 54, 16 };
     const auto bottom = vitals + scale * glm::vec2{ 54, 41 };

@@ -190,6 +190,21 @@ namespace chaingore
     // Choose the gait from intent. Only the stride rate follows actual speed.
     const auto motion = velocity();
     const float speed = std::hypot( motion.x, motion.z );
+    constexpr float sprintThreshold = 5.F;
+
+    // Let the gauge show effort without interrupting movement or a swing.
+    const float drain = ( speed >= sprintThreshold ? .11F : 0.F ) +
+                        ( isSwinging() ? .085F : 0.F );
+    if ( drain > 0.F )
+    {
+      m_stamina = std::max( 0.F, m_stamina - dt * drain );
+      m_recoveryDelay = .45F;
+    }
+    else if ( m_recoveryDelay > 0.F )
+      m_recoveryDelay -= dt;
+    else
+      m_stamina = std::min( 1.F, m_stamina + dt * .24F );
+
     if ( targetSpeed < movingThreshold || speed < movingThreshold )
     {
       if ( previousSpeed >= movingThreshold )
@@ -206,7 +221,7 @@ namespace chaingore
     {
       setGait( "Walk_Loop", "Carry_Walk", 0.10F, speed );
     }
-    else if ( targetSpeed < 5.0F )
+    else if ( targetSpeed < sprintThreshold )
     {
       setGait( "Jog_Fwd_Loop", "Carry_Jog", 0.12F, speed / 5.8F );
     }

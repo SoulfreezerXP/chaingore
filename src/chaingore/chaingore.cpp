@@ -30,8 +30,8 @@ namespace chaingore
   namespace
   {
     constexpr glm::vec3 defaultOffset{ 20.0F, 20.0F, 20.0F };
-    constexpr float jogSpeed = 4.4F;
-    constexpr float runSpeed = 5.7F;
+    constexpr float jogSpeed = 4.6F;
+    constexpr float runSpeed = 6.0F;
     constexpr float walkSpeed = 1.9F;
     constexpr float pi = std::numbers::pi_v< float >;
     constexpr float closePitch = 0.23F;
@@ -232,7 +232,6 @@ namespace chaingore
         m_loadingScreen.reset();
     }
 
-    m_hud.layout( viewport );
     auto* selected = m_activeCamera;
     glm::vec2 mouseDelta{ 0.0F };
     bool resetView = false;
@@ -402,6 +401,8 @@ namespace chaingore
       m_destruction.advanceBreaks( m_world.activeLevel(),
                                    static_cast< float >( deltaTime ) );
     }
+    if ( m_player )
+      m_hud.layout( viewport, m_player->stamina() );
   }
 
   auto ChainGore::draw( const engine::game::EngineToolsInterface& tools, engine::game::RenderSubmissionInterface& renderer ) const
