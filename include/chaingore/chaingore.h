@@ -17,7 +17,6 @@ namespace engine::game
 {
   class AssetManagerInterface;
   class Camera;
-  class Entity;
 }
 
 namespace chaingore
@@ -67,7 +66,6 @@ namespace chaingore
     glm::vec2 m_orbit{ 0.0F };
 
     engine::game::Camera* m_thirdPersonCamera{};
-    engine::game::Entity* m_cameraPivot{};
     glm::vec2 m_closeOrbit{ 0.0F };
     std::array< glm::vec2, 5 > m_mouseDeltaHistory{};
 

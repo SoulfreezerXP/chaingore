@@ -22,7 +22,6 @@
 #include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
-#include "engine/game/group_entity.h"
 #include "engine/game/level.h"
 
 namespace chaingore
@@ -105,15 +104,6 @@ namespace chaingore
     m_player->placeChainsaw( *chainsaw );
     level.add( std::move( chainsaw ) );
 
-    // Follow a point at shoulder height. Turning the player leaves the
-    // camera free to orbit while the pivot moves with the player's body.
-    auto pivot = std::make_unique< engine::game::GroupEntity >();
-    pivot->setPosition( m_player->position() +
-                        glm::vec3{ 0.0F, 0.28F * m_player->naturalDimensions().y, 0.0F } );
-    m_cameraPivot = pivot.get();
-    level.add( std::move( pivot ) );
-    m_player->attachChild( *m_cameraPivot );
-
     // Distinct camera poses keep a lens switch from interpolating between
     // different viewing distances. Only the active camera submits a view.
     using engine::game::Projection;
@@ -123,7 +113,8 @@ namespace chaingore
       auto camera = std::make_unique< engine::game::Camera >();
       camera->setProjection( projection );
       camera->setVisible( false );
-      camera->follow( *m_player, defaultOffset );
+      if ( projection != Projection::Perspective )
+        camera->follow( *m_player, defaultOffset );
       auto* view = camera.get();
       level.add( std::move( camera ) );
       return view;
@@ -158,24 +149,44 @@ namespace chaingore
     }
 
     // Mouse deltas already represent travel since the last tick.
-    constexpr float sensitivity = 0.0015F;
+    constexpr float sensitivity = 0.001F;
+    // At low angles the eye stops descending, but the gaze can keep tilting
+    // up. Keep the player in the lower part of the 50-degree field of view.
+    const auto perspective = [ this ]( float yaw, float pitch, float distance,
+                                       float pivotHeight ) -> void
+    {
+      // Keep the longer sight line above low fences in the overview.
+      const float eyeHeight =
+          m_activeCamera == m_perspectiveCamera ? 1.5F : .40F;
+      const float minHeight = eyeHeight - .5F * m_player->naturalDimensions().y;
+      const float lowestOrbit =
+          std::asin( ( minHeight - pivotHeight ) / distance );
+      auto offset =
+          orbitOffset( yaw, std::max( pitch, lowestOrbit ), distance );
+      offset.y += pivotHeight;
+      m_activeCamera->setPosition( m_player->position() + offset );
+      m_activeCamera->setRotation(
+          { pitch, std::remainder( yaw - pi, 2.F * pi ), 0 } );
+    };
+
     if ( m_activeCamera == m_thirdPersonCamera )
     {
       m_closeOrbit.x = std::remainder(
           m_closeOrbit.x - sensitivity * mouseDelta.x, 2.0F * pi );
       m_closeOrbit.y = std::clamp( m_closeOrbit.y + sensitivity * mouseDelta.y,
-                                   -0.22F, 1.32F );
-      m_activeCamera->follow(
-          *m_cameraPivot,
-          orbitOffset( m_closeOrbit.x, m_closeOrbit.y, 3.65F ) );
+                                   -0.50F, 1.32F );
+      perspective( m_closeOrbit.x, m_closeOrbit.y, 3.65F,
+                   .28F * m_player->naturalDimensions().y );
       return;
     }
 
     const float initialPitch = std::atan2(
         defaultOffset.y, std::hypot( defaultOffset.x, defaultOffset.z ) );
     m_orbit.x = std::remainder( m_orbit.x - sensitivity * mouseDelta.x, 2.0F * pi );
+    const float minimumPitch =
+        m_activeCamera == m_perspectiveCamera ? -.25F : .10F;
     m_orbit.y = std::clamp( m_orbit.y + sensitivity * mouseDelta.y,
-                            0.10F - initialPitch, 1.42F - initialPitch );
+                            minimumPitch - initialPitch, 1.42F - initialPitch );
 
     if ( m_activeCamera == m_orthographicCamera && m_orbit == glm::vec2{ 0.0F } )
     {
@@ -190,7 +201,10 @@ namespace chaingore
               m_orthographicCamera->projectionMatrix( 1.0F )[ 1 ][ 1 ];
     const float yaw = pi * 0.25F + m_orbit.x;
     const float pitch = initialPitch + m_orbit.y;
-    m_activeCamera->follow( *m_player, orbitOffset( yaw, pitch, distance ) );
+    if ( m_activeCamera == m_perspectiveCamera )
+      perspective( yaw, pitch, distance, 0.F );
+    else
+      m_activeCamera->follow( *m_player, orbitOffset( yaw, pitch, distance ) );
   }
 
   auto ChainGore::resetInput() -> void
@@ -337,8 +351,7 @@ namespace chaingore
       if ( resetView || selected != m_activeCamera || mouseDelta != glm::vec2{ 0.0F } )
       {
         updateCamera( *selected, mouseDelta );
-        // Cameras follow after the player moves. Use the orbit offset so
-        // walls can test the new player position in the same tick.
+        // Walls use the eye offset to test the sight line after movement.
         if ( m_activeCamera == m_orthographicCamera )
           m_viewOffset.reset();
         else
@@ -388,6 +401,10 @@ namespace chaingore
 
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_activeCamera, aspectRatio );
+    // Free look follows the resolved player position, including wall slides.
+    if ( m_viewOffset && ( m_activeCamera == m_perspectiveCamera ||
+                           m_activeCamera == m_thirdPersonCamera ) )
+      m_activeCamera->setPosition( m_player->position() + *m_viewOffset );
     if ( m_player && m_chainsaw )
     {
       m_player->placeChainsaw( *m_chainsaw );
@@ -434,7 +451,6 @@ namespace chaingore
     m_activeCamera = nullptr;
     m_orthographicCamera = m_perspectiveCamera = m_telephotoCamera = nullptr;
     m_thirdPersonCamera = nullptr;
-    m_cameraPivot = nullptr;
     m_orbit = glm::vec2{ 0.0F };
   }
 }  // namespace chaingore
