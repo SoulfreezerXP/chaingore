@@ -1,25 +1,25 @@
 {
   "version": 2,
-  "id": "elm",
+  "id": "sapling-material-0",
   "color": [
     1,
     1,
     1,
     1
   ],
-  "alphaMode": 1,
-  "alphaCutoff": 0.34,
-  "specularStrength": 0,
-  "roughness": 0.84,
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.85,
   "layers": [
     {
-      "colorTexture": "/textures/elm.png",
+      "colorTexture": "/textures/sapling-image-0-color.png",
       "normalTexture": null,
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
-      "normalScale": 0.7,
+      "normalScale": 1.0,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 1
+      "blendWeight": 1.0
     }
   ]
 }

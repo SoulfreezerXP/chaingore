@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/sapling-material-default/",
+      "material": "/materials/sapling-material-0/",
       "boneIndex": -1
     }
   ],

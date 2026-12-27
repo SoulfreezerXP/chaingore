@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/elder-material-default/",
+      "material": "/materials/elder-material-0/",
       "boneIndex": -1
     }
   ],

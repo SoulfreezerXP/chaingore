@@ -57,11 +57,11 @@ namespace chaingore
     auto tree( glm::vec3 base ) -> void
     {
       const auto variant = between( 0, 1 );
-      const float yaw = between( .47F, 1.05F );
+      const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
       if ( variant < .49F )
-        m_scene.prop( "elder", base, yaw, "black-oak", { .52F, 3, .54F } );
+        m_scene.prop( "elder", base, yaw, {}, { .52F, 3, .54F } );
       else if ( variant < .79F )
-        m_scene.prop( "sapling", base, yaw, "elm", { .43F, 2.7F, .42F } );
+        m_scene.prop( "sapling", base, yaw, {}, { .43F, 2.7F, .42F } );
       else
         m_scene.prop( "ash", base, between( -3, 3 ), "rail", { .6F, 3, .6F } );
       m_scene.prop( "thicket", base, between( -1, 1 ), "bramble" );
