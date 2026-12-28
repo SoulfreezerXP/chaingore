@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -220,10 +221,18 @@ namespace renderer
     [[nodiscard]] auto materialInfo( engine::game::AssetId materialId ) const
         -> MaterialInfo;
     auto prepareSkinning() -> void;
+    enum class ModelPass : std::uint8_t
+    {
+      Shadow,
+      CameraDepth,
+      Color
+    };
+
     // Reuse presentation matrices across camera and shadow passes.
     auto drawModels( std::span< const ModelSubmission > models,
                      std::span< const PresentedModel > presented,
-                     bool shadowPass, const glm::vec3* hazeOrigin = nullptr )
+                     ModelPass pass, const glm::vec3* hazeOrigin = nullptr,
+                     float minCoverage = 0.0F )
         -> void;
     static auto intersectsClip( glm::vec3 lower, glm::vec3 upper,
                                 const glm::mat4& mvp ) -> bool;
@@ -245,7 +254,7 @@ namespace renderer
     auto drawBlendedPart( const BlendedPart& draw ) -> void;
     static auto queueCameraInstance( std::vector< InstanceDraw >& draws,
                                      InstanceDraw draw ) -> void;
-    auto drawBatches( std::vector< InstanceDraw >& draws, bool shadowPass )
+    auto drawBatches( std::vector< InstanceDraw >& draws, bool depthPass )
         -> void;
     auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,

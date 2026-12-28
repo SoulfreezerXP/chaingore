@@ -456,7 +456,7 @@ layout(std140) uniform Skeleton { mat4 bones[BONE_CAPACITY]; };
 uniform bool uAnimated;
 uniform int uPartBone;
 uniform mat4 uMatrix[INSTANCE_CAPACITY];
-uniform bool uShadowPass;
+uniform bool uDepthPass;
 uniform mat4 uModel[INSTANCE_CAPACITY];
 out vec3 worldPosition;
 out vec3 worldNormal;
@@ -483,7 +483,7 @@ void main()
   surfaceTexcoord = surfaceUv;
   maskTexcoord = maskUv;
   vertexColor = color;
-  if (uShadowPass)
+  if (uDepthPass)
   {
     worldPosition = vec3(0.0);
     worldNormal = vec3(0.0, 1.0, 0.0);
@@ -519,7 +519,7 @@ uniform vec3 uViewDirection;
 uniform bool uPerspective;
 uniform float uHazeDistance;
 uniform bool uScreen;
-uniform bool uShadowPass;
+uniform bool uDepthPass;
 uniform int uLightCount;
 struct LightData
 {
@@ -680,7 +680,7 @@ void main()
       fragment += "    surface = mix(surface, texture(uMaps[" +
                   std::to_string( slot ) +
                   "], vec3(surfaceTexcoord, layer.x)), w);\n";
-      fragment += "    if (!uShadowPass && !uScreen && uLightCount > 0) {\n";
+      fragment += "    if (!uDepthPass && !uScreen && uLightCount > 0) {\n";
       fragment
           .append(
               "      vec3 layerNormal = layer.y < 0.0 ? geometric : "
@@ -696,7 +696,7 @@ void main()
     fragment += R"glsl(
   surface *= uMaterial[0] * vertexColor;
   if (surface.a < uMaterial[1].x) discard;
-  if (uScreen || uShadowPass) { result = surface; return; }
+  if (uScreen || uDepthPass) { result = surface; return; }
   vec3 diffuse = uAmbientLight;
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
@@ -2065,9 +2065,12 @@ void main()
 
   auto RendererRich::drawModels( std::span< const ModelSubmission > models,
                                  std::span< const PresentedModel > presented,
-                                 bool shadowPass, const glm::vec3* hazeOrigin )
+                                 ModelPass pass, const glm::vec3* hazeOrigin,
+                                 float minCoverage )
       -> void
   {
+    const bool depthPass = pass != ModelPass::Color;
+    const bool prepass = pass == ModelPass::CameraDepth;
     auto& draws = m_instanceDraws;
     draws.clear();
     draws.reserve( models.size() );
@@ -2082,7 +2085,11 @@ void main()
       if ( opacity <= 0.0F )
         continue;
       const auto& model = models[ i ];
-      if ( shadowPass && !model.m_castsShadow )
+      if ( pass == ModelPass::Shadow && !model.m_castsShadow )
+        continue;
+
+      if ( prepass && ( opacity != 1.0F ||
+                        m_currentPoses[ model.m_poseIndex ].m_boneCount != 0 ) )
         continue;
 
       // Only omit geometry entirely hidden by mist. Keep off-screen casters.
@@ -2107,7 +2114,7 @@ void main()
                               modelBuffers.m_center + half, mvp ) )
           continue;
       }
-      if ( !shadowPass && animated && !draws.empty() )
+      if ( !depthPass && animated && !draws.empty() )
       {
         if ( boundOpacity != 1.0F )
         {
@@ -2128,8 +2135,10 @@ void main()
         const auto material = model.m_materialOverride.m_materialId == AssetId::None
                                   ? part.m_material
                                   : model.m_materialOverride;
-        // Translucent surfaces do not cast solid shadows.
-        if ( shadowPass &&
+        // Only fully covered parts can occlude without reading a material.
+        if ( prepass && material.m_alphaMode != engine::game::AlphaMode::Opaque )
+          continue;
+        if ( depthPass &&
              material.m_alphaMode == engine::game::AlphaMode::Blend )
           continue;
 
@@ -2142,6 +2151,18 @@ void main()
           glUniform1i( uniform( "uPartBone" ), part.m_boneIndex );
         else if ( !intersectsClip( buffers.m_lower, buffers.m_upper, mvp ) )
           continue;
+        if ( prepass )
+        {
+          // Estimate pixel coverage from the transformed box at its center.
+          // Skipping a small occluder never skips its regular color draw.
+          const auto half = ( buffers.m_upper - buffers.m_lower ) * 0.5F;
+          const auto center = mvp * glm::vec4{ buffers.m_lower + half, 1.0F };
+          const auto extent = glm::abs( mvp[ 0 ] ) * half.x +
+                              glm::abs( mvp[ 1 ] ) * half.y +
+                              glm::abs( mvp[ 2 ] ) * half.z;
+          if ( extent.x * extent.y < minCoverage * center.w * center.w )
+            continue;
+        }
         // Blend after opaque geometry and sky. Queue individual parts,
         // since a model may contain both opaque and translucent materials.
         if ( material.m_alphaMode == engine::game::AlphaMode::Blend )
@@ -2153,10 +2174,10 @@ void main()
           continue;
         }
         const bool depthOnly =
-            shadowPass && material.m_alphaMode == engine::game::AlphaMode::Opaque;
+            depthPass && material.m_alphaMode == engine::game::AlphaMode::Opaque;
         // Group rigid depth writers only at identical opacity. Keep
         // skinning per model and translucent parts in depth order.
-        if ( !animated && ( !shadowPass || opacity == 1.0F ) )
+        if ( !animated && ( !depthPass || opacity == 1.0F ) )
         {
           const InstanceDraw draw{
               .m_meshBuffers = &buffers,
@@ -2164,14 +2185,14 @@ void main()
               .m_model = &matrix,
               .m_mvp = mvp,
               .m_opacity = opacity };
-          if ( shadowPass )
+          if ( depthPass )
             draws.push_back( draw );
           else
             queueCameraInstance( draws, draw );
           continue;
         }
         if ( material.m_materialId != previousMaterialId && !( depthOnly && opaqueDepth ) )
-          bindMaterial( m_assetReader->materialData( material.m_materialId ), shadowPass );
+          bindMaterial( m_assetReader->materialData( material.m_materialId ), depthPass );
         if ( opacity != boundOpacity )
         {
           glUniform1f( uniform( "uOpacity" ), opacity );
@@ -2188,7 +2209,7 @@ void main()
     if ( boundOpacity != 1.0F )
       glUniform1f( uniform( "uOpacity" ), 1.0F );
     if ( !draws.empty() )
-      drawBatches( draws, shadowPass );
+      drawBatches( draws, depthPass );
   }
 
   auto RendererRich::queueCameraInstance( std::vector< InstanceDraw >& draws,
@@ -2232,9 +2253,9 @@ void main()
   }
 
   auto RendererRich::drawBatches( std::vector< InstanceDraw >& draws,
-                                  bool shadowPass ) -> void
+                                  bool depthPass ) -> void
   {
-    if ( shadowPass )
+    if ( depthPass )
       std::ranges::sort(
           draws,
           []( const InstanceDraw& a, const InstanceDraw& b ) -> bool
@@ -2261,7 +2282,7 @@ void main()
       {
         if ( draw.m_materialId != AssetId::None )
           bindMaterial( m_assetReader->materialData( draw.m_materialId ),
-                        shadowPass );
+                        depthPass );
         else
           bindPlainMaterial();
       }
@@ -2274,13 +2295,13 @@ void main()
              next.m_materialId != draw.m_materialId )
           break;
 
-        if ( !shadowPass )
+        if ( !depthPass )
           models[ count ] = *next.m_model;
         transforms[ count++ ] = next.m_mvp;
       }
       const auto instances = static_cast< GLsizei >( count );
       glUniformMatrix4fv( location, instances, GL_FALSE, glm::value_ptr( transforms.front() ) );
-      if ( !shadowPass )
+      if ( !depthPass )
         glUniformMatrix4fv( modelLocation, instances, GL_FALSE,
                             glm::value_ptr( models.front() ) );
       glBindVertexArray( draw.m_meshBuffers->m_vao );
@@ -2672,7 +2693,7 @@ void main()
     glUseProgram( m_program );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
     glUniform1f( uniform( "uOpacity" ), 1.0F );
-    glUniform1i( uniform( "uShadowPass" ), GL_TRUE );
+    glUniform1i( uniform( "uDepthPass" ), GL_TRUE );
     glUniform1i( uniform( "uShadowMaps" ), static_cast< GLint >( shadowUnit ) );
 
     resetMaterialUnits();
@@ -2705,7 +2726,7 @@ void main()
         glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ i ] );
         m_viewProjection = shadowMatrices[ i ];
         glClear( GL_DEPTH_BUFFER_BIT );
-        drawModels( scene, presented, true );
+        drawModels( scene, presented, ModelPass::Shadow );
       }
 
       glDisable( GL_POLYGON_OFFSET_FILL );
@@ -2724,7 +2745,6 @@ void main()
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindSampler( shadowUnit, 0 );
     glBindTexture( GL_TEXTURE_2D_ARRAY, m_shadowTexture ? m_shadowTexture : m_dummyShadowTexture );
-    glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
     glUniform3fv( uniform( "uAmbientLight" ), 1, glm::value_ptr( ambient ) );
     glUniform1i( uniform( "uLightCount" ),
                  static_cast< GLint >( lights.size() ) );
@@ -2759,8 +2779,22 @@ void main()
                           static_cast< GLsizei >( shadowMatrices.size() ),
                           GL_FALSE, glm::value_ptr( shadowMatrices.front() ) );
     m_cachedShadowMatrices.swap( shadowMatrices );
-    drawModels( scene, presented, false,
-                perspective ? &cameraPosition : nullptr );
+    const auto* hazeOrigin = perspective ? &cameraPosition : nullptr;
+    if ( !m_overviewActive )
+    {
+      // Bias depth away from the camera so the original GL_LESS color pass
+      // still resolves coplanar surfaces in submission order.
+      constexpr float minPixels = 32768.0F;
+      const auto pixels = static_cast< float >( width ) * static_cast< float >( height );
+      glColorMask( GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+      glEnable( GL_POLYGON_OFFSET_FILL );
+      glPolygonOffset( 0.0F, 2.0F );
+      drawModels( scene, presented, ModelPass::CameraDepth, hazeOrigin, minPixels / pixels );
+      glDisable( GL_POLYGON_OFFSET_FILL );
+      glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+    }
+    glUniform1i( uniform( "uDepthPass" ), GL_FALSE );
+    drawModels( scene, presented, ModelPass::Color, hazeOrigin );
     drawBoxes();
 
     if ( perspective )
@@ -2811,7 +2845,7 @@ void main()
       glUniform3f( uniform( "uAmbientLight" ), 1.12F, 1.08F, 1.F );
       glUniform1i( uniform( "uLightCount" ), 0 );
       drawModels( allModels.subspan( m_insetStart ),
-                  std::span{ presented }.subspan( m_insetStart ), false );
+                  std::span{ presented }.subspan( m_insetStart ), ModelPass::Color );
       drawEffects( insetView, m_insetCamera->position(), false, true );
       glDisable( GL_SCISSOR_TEST );
       glViewport( 0, 0, width, height );
@@ -2866,7 +2900,7 @@ void main()
       }
       prepareProgram( 1, 0, 0 );
       glUseProgram( m_program );
-      glUniform1i( uniform( "uShadowPass" ), GL_FALSE );
+      glUniform1i( uniform( "uDepthPass" ), GL_FALSE );
       resetMaterialUnits();
       const auto shadowUnit = static_cast< GLuint >( m_textureBindings.size() );
       glUniform1i( uniform( "uShadowMaps" ),
