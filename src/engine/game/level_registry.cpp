@@ -295,7 +295,8 @@ namespace engine::game
   template < typename Visitor >
   auto LevelRegistry::visitCellCandidates( glm::vec3 position,
                                            glm::vec3 dimensions,
-                                           Visitor visit ) const -> void
+                                           Visitor visit,
+                                           const CellRange* covered ) const -> void
   {
     if ( !std::isfinite( dimensions.x ) || !std::isfinite( dimensions.y ) ||
          !std::isfinite( dimensions.z ) ||
@@ -326,6 +327,16 @@ namespace engine::game
       return;
     }
 
+    // A view query has already visited every entity in its own cells.
+    // Exclude those cells when a shadow query extends the same selection.
+    const auto visited = [ covered ]( const Cell& key ) -> bool
+    {
+      return covered &&
+             covered->m_first[ 0 ] <= key[ 0 ] && key[ 0 ] <= covered->m_last[ 0 ] &&
+             covered->m_first[ 1 ] <= key[ 1 ] && key[ 1 ] <= covered->m_last[ 1 ] &&
+             covered->m_first[ 2 ] <= key[ 2 ] && key[ 2 ] <= covered->m_last[ 2 ];
+    };
+
     // For large sparse ranges, visit occupied cells in the requested X interval.
     if ( count > static_cast< double >( m_cells.size() ) )
     {
@@ -335,7 +346,7 @@ namespace engine::game
       {
         const auto& key = entry->first;
         if ( key[ 1 ] >= first[ 1 ] && key[ 1 ] <= last[ 1 ] &&
-             key[ 2 ] >= first[ 2 ] && key[ 2 ] <= last[ 2 ] )
+             key[ 2 ] >= first[ 2 ] && key[ 2 ] <= last[ 2 ] && !visited( key ) )
           std::ranges::for_each( entry->second, visit );
       }
     }
@@ -344,7 +355,10 @@ namespace engine::game
         for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
           for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
           {
-            const auto entry = m_cells.find( Cell{ x, y, z } );
+            const Cell key{ x, y, z };
+            if ( visited( key ) )
+              continue;
+            const auto entry = m_cells.find( key );
             if ( entry != m_cells.end() )
               std::ranges::for_each( entry->second, visit );
           }
@@ -380,6 +394,9 @@ namespace engine::game
       std::span< Entity* > candidates, std::span< const Light* const > lights,
       const SearchRegion& view, const SearchRegion& world ) const -> void
   {
+    const auto half = view.m_dimensions * 0.5F;
+    const CellRange covered{ .m_first = cell( view.m_position - half ),
+                             .m_last = cell( view.m_position + half ) };
     for ( const auto* source : lights )
     {
       const auto& light = *source;
@@ -423,7 +440,7 @@ namespace engine::game
             auto* entity = m_registrations[ index ].m_entity;
             if ( !candidates[ index ] && entity->castsShadow() )
               candidates[ index ] = entity;
-          } );
+          }, &covered );
     }
   }
 

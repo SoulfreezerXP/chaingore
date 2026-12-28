@@ -83,7 +83,8 @@ namespace engine::game
     auto addCells( std::size_t index ) -> void;
     template < typename Visitor >
     auto visitCellCandidates( glm::vec3 position, glm::vec3 dimensions,
-                              Visitor visit ) const -> void;
+                              Visitor visit,
+                              const CellRange* covered = nullptr ) const -> void;
 
     static auto regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion;
     static auto viewRegion( const Camera& camera, float aspectRatio,
