@@ -285,7 +285,13 @@ namespace renderer
     GLuint m_dummyShadowTexture{};
     std::vector< GLuint > m_shadowFramebuffers;
     std::size_t m_layerSlots{};
-    std::size_t m_lightSlots{};
+    struct LightUniforms
+    {
+      GLint m_type{}, m_position{}, m_direction{}, m_color{};
+      GLint m_radius{}, m_cone{}, m_shadow{};
+    };
+    std::vector< LightUniforms > m_lightUniforms;
+    GLint m_materialLocation{};
     std::size_t m_shadowSlots{};
     bool m_shadowDirty{ true };
     std::vector< glm::mat4 > m_cachedShadowMatrices;
@@ -334,6 +340,13 @@ namespace renderer
     std::vector< Submission< engine::game::Decal > > m_decals;
     std::vector< glm::vec4 > m_clips;
     std::vector< EffectQuad > m_effects;
+    // Reuse storage between passes. The submissions still own the frame data.
+    std::vector< PresentedModel > m_presented;
+    std::vector< InstanceDraw > m_instanceDraws;
+    std::vector< const Submission< engine::game::Light >* > m_activeLights;
+    std::vector< glm::mat4 > m_lightTransforms;
+    std::vector< glm::mat4 > m_shadowMatrices;
+    std::vector< GLint > m_shadowIndices;
     std::vector< BlendedPart > m_blended;
     std::vector< ModelSubmission > m_modelSubmissions;
     GLuint m_overviewProgram{};

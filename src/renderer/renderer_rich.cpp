@@ -406,8 +406,8 @@ void main()
     layers = std::max( layers, std::size_t{ 1 } );
 
     // Reuse the compiled shader while the active lights fit its uniform arrays.
-    if ( m_program && m_layerSlots >= layers && m_lightSlots >= lights &&
-         m_shadowSlots >= shadowMaps )
+    if ( m_program && m_layerSlots >= layers &&
+         m_lightUniforms.size() >= lights && m_shadowSlots >= shadowMaps )
       return;
 
     GLint units{};
@@ -422,7 +422,8 @@ void main()
     // Reserve room for nearby lights entering the frustum during a turn.
     // Fall back to the exact request if spare slots would exceed the GPU budget.
     const auto layerCapacity = std::max( layers, m_layerSlots );
-    const auto lightCapacity = std::bit_ceil( std::max( { lights, m_lightSlots, std::size_t{ 16 } } ) );
+    const auto lightCapacity = std::bit_ceil(
+        std::max( { lights, m_lightUniforms.size(), std::size_t{ 16 } } ) );
     const auto shadowCapacity = std::bit_ceil( std::max( { shadowMaps, m_shadowSlots, std::size_t{ 4 } } ) );
     if ( std::cmp_less_equal( 32 + layerCapacity * vectorsPerLayer +
                                   lightCapacity * 7 + shadowCapacity * 4,
@@ -741,7 +742,23 @@ void main()
     m_textureBindings.resize( static_cast< std::size_t >( units - 1 ) );
     m_materialUnits.resize( layers * texturesPerLayer );
     m_materialParameters.resize( materialSize );
-    m_lightSlots = lights;
+    // Uniform locations belong to the linked program, even after a resize.
+    m_materialLocation = glGetUniformLocation( program, "uMaterial[0]" );
+    m_lightUniforms.resize( lights );
+    for ( std::size_t i = 0; i < lights; ++i )
+    {
+      const auto location = [ program, i ]( const char* field ) -> GLint
+      {
+        return glGetUniformLocation( program, lightUniform( i, field ).c_str() );
+      };
+      m_lightUniforms[ i ] = { .m_type = location( "type" ),
+                               .m_position = location( "position" ),
+                               .m_direction = location( "direction" ),
+                               .m_color = location( "color" ),
+                               .m_radius = location( "radius" ),
+                               .m_cone = location( "cone" ),
+                               .m_shadow = location( "shadow" ) };
+    }
     m_shadowSlots = shadowMaps;
   }
 
@@ -1229,7 +1246,7 @@ void main()
   auto RendererRich::bindPlainMaterial() -> void
   {
     constexpr std::array header{ glm::vec4{ 1.0F }, glm::vec4{ 0.0F } };
-    glUniform4fv( uniform( "uMaterial[0]" ),
+    glUniform4fv( m_materialLocation,
                   static_cast< GLsizei >( header.size() ),
                   glm::value_ptr( header.front() ) );
   }
@@ -1286,7 +1303,7 @@ void main()
           m_materialUnits.data() );
     const auto count =
         materialHeaderSize + vectorsPerLayer * material.m_layers.size();
-    glUniform4fv( uniform( "uMaterial[0]" ), static_cast< GLsizei >( count ),
+    glUniform4fv( m_materialLocation, static_cast< GLsizei >( count ),
                   glm::value_ptr( m_materialParameters.front() ) );
   }
 
@@ -2051,7 +2068,8 @@ void main()
                                  bool shadowPass, const glm::vec3* hazeOrigin )
       -> void
   {
-    std::vector< InstanceDraw > draws;
+    auto& draws = m_instanceDraws;
+    draws.clear();
     draws.reserve( models.size() );
 
     // Only immutable model materials are shared. Box colors change per draw.
@@ -2494,7 +2512,8 @@ void main()
     std::size_t layers = 1;
     // The presentation pose is identical for every pass within this frame.
     prepareSkinning();
-    std::vector< PresentedModel > presented;
+    auto& presented = m_presented;
+    presented.clear();
     presented.reserve( m_modelSubmissions.size() );
 
     for ( const auto& model : m_modelSubmissions )
@@ -2516,10 +2535,14 @@ void main()
     const auto scene =
         allModels.first( m_insetCamera ? m_insetStart : allModels.size() );
     glm::vec3 ambient{ m_overviewActive ? 1.F : 0.F };
-    std::vector< const Submission< engine::game::Light >* > lights;
-    std::vector< glm::mat4 > lightTransforms;
-    std::vector< glm::mat4 > shadowMatrices;
-    std::vector< GLint > shadowIndices;
+    auto& lights = m_activeLights;
+    auto& lightTransforms = m_lightTransforms;
+    auto& shadowMatrices = m_shadowMatrices;
+    auto& shadowIndices = m_shadowIndices;
+    lights.clear();
+    lightTransforms.clear();
+    shadowMatrices.clear();
+    shadowIndices.clear();
 
     // Transform each entity's local visual bounds at its presentation pose.
     glm::vec3 lower{ std::numeric_limits< float >::max() };
@@ -2721,23 +2744,21 @@ void main()
       const auto color = light->color() * light->intensity();
       const glm::vec3 direction{ orientation[ 2 ] };
 
-      glUniform1i( uniform( lightUniform( i, "type" ).c_str() ), static_cast< GLint >( light->type() ) );
-      glUniform3fv( uniform( lightUniform( i, "position" ).c_str() ), 1, glm::value_ptr( position ) );
-      glUniform3fv( uniform( lightUniform( i, "direction" ).c_str() ), 1, glm::value_ptr( direction ) );
-      glUniform3fv( uniform( lightUniform( i, "color" ).c_str() ), 1, glm::value_ptr( color ) );
-      glUniform1f( uniform( lightUniform( i, "radius" ).c_str() ), light->radius() );
-      glUniform1f( uniform( lightUniform( i, "cone" ).c_str() ), std::cos( light->openingAngle() * 0.5F ) );
-      glUniform1i( uniform( lightUniform( i, "shadow" ).c_str() ), shadowIndices[ i ] );
+      const auto& locations = m_lightUniforms[ i ];
+      glUniform1i( locations.m_type, static_cast< GLint >( light->type() ) );
+      glUniform3fv( locations.m_position, 1, glm::value_ptr( position ) );
+      glUniform3fv( locations.m_direction, 1, glm::value_ptr( direction ) );
+      glUniform3fv( locations.m_color, 1, glm::value_ptr( color ) );
+      glUniform1f( locations.m_radius, light->radius() );
+      glUniform1f( locations.m_cone, std::cos( light->openingAngle() * 0.5F ) );
+      glUniform1i( locations.m_shadow, shadowIndices[ i ] );
     }
 
-    for ( std::size_t i = 0; i < shadowMatrices.size(); ++i )
-    {
-      const auto name = "uShadowMatrix[" + std::to_string( i ) + "]";
-      glUniformMatrix4fv( uniform( name.c_str() ), 1, GL_FALSE,
-                          glm::value_ptr( shadowMatrices[ i ] ) );
-    }
-
-    m_cachedShadowMatrices = std::move( shadowMatrices );
+    if ( !shadowMatrices.empty() )
+      glUniformMatrix4fv( uniform( "uShadowMatrix[0]" ),
+                          static_cast< GLsizei >( shadowMatrices.size() ),
+                          GL_FALSE, glm::value_ptr( shadowMatrices.front() ) );
+    m_cachedShadowMatrices.swap( shadowMatrices );
     drawModels( scene, presented, false,
                 perspective ? &cameraPosition : nullptr );
     drawBoxes();
