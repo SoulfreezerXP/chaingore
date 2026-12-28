@@ -3,8 +3,10 @@ addToLibrary({
   $webAudio: {
     context: null,
     effects: new Map(),
-    musicId: null,
+    musicBus: null,
+    outgoing: null,
     music: null,
+    gamePaused: false,
     paused: false,
     listening: false,
 
@@ -13,15 +15,43 @@ addToLibrary({
       webAudio.listening = true;
       window.addEventListener('keydown', webAudio.unlock);
       window.addEventListener('pointerdown', webAudio.unlock);
+      window.addEventListener('blur', webAudio.syncPlayback);
+      window.addEventListener('focus', webAudio.syncPlayback);
+      webAudio.syncPlayback();
+    },
+
+    // Two windows can both be visible. Only the focused one owns playback.
+    // Regaining focus must never override an explicit engine pause.
+    syncPlayback() {
+      webAudio.paused = webAudio.gamePaused || !document.hasFocus();
+      if (!webAudio.paused) {
+        webAudio.unlock();
+        return;
+      }
+      webAudio.music?.audio.pause();
+      webAudio.outgoing?.audio.pause();
+      webAudio.context?.suspend().catch(console.warn);
+    },
+
+    ensureContext() {
+      if (!webAudio.context) {
+        webAudio.context = new AudioContext();
+        if (webAudio.paused) webAudio.context.suspend().catch(console.warn);
+      }
+      return webAudio.context;
     },
 
     unlock() {
       if (webAudio.paused) return;
       const ctx = webAudio.context;
       if (ctx && ctx.state === 'suspended') ctx.resume().catch(console.warn);
-      const music = webAudio.music;
-      if (music && music.paused) {
-        music.play().catch(error => {
+      webAudio.resumeTrack(webAudio.music);
+      webAudio.resumeTrack(webAudio.outgoing);
+    },
+
+    resumeTrack(track) {
+      if (track?.audio.paused) {
+        track.audio.play().catch(error => {
           if (error.name !== 'NotAllowedError' && error.name !== 'AbortError')
             console.warn(error);
         });
@@ -33,7 +63,7 @@ addToLibrary({
       if (cached) return cached;
       if (typeof window === 'undefined' || !window.AudioContext) return null;
       webAudio.listen();
-      const ctx = webAudio.context || (webAudio.context = new AudioContext());
+      const ctx = webAudio.ensureContext();
       // The decoder takes ownership. Never keep a view into the Wasm heap.
       const encoded = HEAPU8.slice(bytes, bytes + byteCount).buffer;
       const buffer = ctx.decodeAudioData(encoded).catch(error => {
@@ -53,12 +83,37 @@ addToLibrary({
       return voice;
     },
 
+    // Keep an interrupted ramp continuous, including on repeated hits.
+    ramp(param, target, seconds) {
+      const now = webAudio.context.currentTime;
+      const current = param.value;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(current, now);
+      param.linearRampToValueAtTime(target, now + seconds);
+    },
+
+    disposeTrack(track) {
+      if (!track) return;
+      track.audio.onplaying = track.audio.ontimeupdate = track.audio.onerror = null;
+      track.audio.pause();
+      track.source?.disconnect();
+      track.gain?.disconnect();
+      URL.revokeObjectURL(track.audio.src);
+      track.audio.removeAttribute('src');
+      track.audio.load();
+    },
+
+    stopOutgoing() {
+      webAudio.disposeTrack(webAudio.outgoing);
+      webAudio.outgoing = null;
+    },
+
     stopMusic() {
-      if (!webAudio.music) return;
-      webAudio.music.pause();
-      URL.revokeObjectURL(webAudio.music.src);
+      webAudio.stopOutgoing();
+      webAudio.disposeTrack(webAudio.music);
       webAudio.music = null;
-      webAudio.musicId = null;
+      webAudio.musicBus?.disconnect();
+      webAudio.musicBus = null;
     }
   },
 
@@ -121,20 +176,85 @@ addToLibrary({
   },
 
   webPlayMusic__deps: ['$webAudio'],
-  webPlayMusic(soundId, bytes, byteCount) {
+  webPlayMusic(soundId, bytes, byteCount, fadeSeconds, startSeconds) {
     if (typeof Audio === 'undefined') return;
-    webAudio.stopMusic();
     webAudio.listen();
+    // Stream compressed music through independent gains. The shared bus lets
+    // short accents duck both tracks without cancelling either fade.
+    const ctx = window.AudioContext && webAudio.ensureContext();
+    if (ctx && !webAudio.musicBus) {
+      webAudio.musicBus = ctx.createGain();
+      webAudio.musicBus.connect(ctx.destination);
+    }
     const blob = new Blob([HEAPU8.subarray(bytes, bytes + byteCount)], {type: 'audio/mpeg'});
-    const music = webAudio.music = new Audio(URL.createObjectURL(blob));
-    webAudio.musicId = soundId;
-    music.loop = true;
+    const audio = new Audio(URL.createObjectURL(blob));
+    audio.loop = true;
+    // Set the initial playback position once, before the first play request.
+    if (startSeconds > 0) audio.currentTime = startSeconds;
+    const track = {soundId, audio};
+    const fade = ctx && fadeSeconds > 0;
+    if (ctx) {
+      track.source = ctx.createMediaElementSource(audio);
+      track.gain = ctx.createGain();
+      track.gain.gain.value = fade ? 0 : 1;
+      track.source.connect(track.gain);
+      track.gain.connect(webAudio.musicBus);
+    }
+
+    // Only the two audible tracks can survive a replacement. If the previous
+    // request never started, keep the original outgoing track instead.
+    if (webAudio.music?.audio.onplaying) {
+      webAudio.disposeTrack(webAudio.music);
+    } else {
+      webAudio.stopOutgoing();
+      webAudio.outgoing = webAudio.music;
+    }
+    webAudio.music = track;
+    if (!fade) webAudio.stopOutgoing();
+    audio.onerror = () => {
+      if (webAudio.music !== track) return;
+      console.warn('Cannot play music', soundId);
+      webAudio.disposeTrack(track);
+      webAudio.music = webAudio.outgoing;
+      webAudio.outgoing = null;
+      if (webAudio.music?.gain) webAudio.ramp(webAudio.music.gain.gain, 1, 0.05);
+    };
+    if (fade) {
+      // Wait until playback actually starts, including after an autoplay block.
+      audio.onplaying = () => {
+        audio.onplaying = null;
+        webAudio.ramp(track.gain.gain, 1, fadeSeconds);
+        if (!webAudio.outgoing) return;
+        webAudio.ramp(webAudio.outgoing.gain.gain, 0, fadeSeconds);
+        const end = ctx.currentTime + fadeSeconds;
+        // Only cleanup depends on media events. The audio clock runs both
+        // ramps and stops advancing when the game suspends the context.
+        audio.ontimeupdate = () => {
+          if (ctx.currentTime < end) return;
+          audio.ontimeupdate = null;
+          if (webAudio.music === track) webAudio.stopOutgoing();
+        };
+      };
+    }
     webAudio.unlock();
+  },
+
+  webDuckMusic__deps: ['$webAudio'],
+  webDuckMusic(gain, recoverySeconds, holdSeconds) {
+    if (!webAudio.music || !webAudio.musicBus || webAudio.paused) return;
+    const level = webAudio.musicBus.gain;
+    const attack = 0.018;
+    const target = Math.min(gain, level.value);
+    webAudio.ramp(level, target, attack);
+    const release = webAudio.context.currentTime + attack + holdSeconds;
+    if (holdSeconds > 0) level.setValueAtTime(target, release);
+    level.linearRampToValueAtTime(1, release + recoverySeconds);
   },
 
   webReleaseSound__deps: ['$webAudio'],
   webReleaseSound(soundId) {
-    if (webAudio.musicId === soundId) webAudio.stopMusic();
+    if (webAudio.music?.soundId === soundId) webAudio.stopMusic();
+    else if (webAudio.outgoing?.soundId === soundId) webAudio.stopOutgoing();
     const effect = webAudio.effects.get(soundId);
     if (!effect) return;
     webAudio.effects.delete(soundId);
@@ -143,13 +263,8 @@ addToLibrary({
 
   webPauseSounds__deps: ['$webAudio'],
   webPauseSounds(paused) {
-    webAudio.paused = !!paused;
-    if (!paused) {
-      webAudio.unlock();
-      return;
-    }
-    if (webAudio.music) webAudio.music.pause();
-    if (webAudio.context) webAudio.context.suspend().catch(console.warn);
+    webAudio.gamePaused = !!paused;
+    webAudio.syncPlayback();
   },
 
   webReleaseSounds__deps: ['$webAudio'],
@@ -157,12 +272,15 @@ addToLibrary({
     if (webAudio.listening) {
       window.removeEventListener('keydown', webAudio.unlock);
       window.removeEventListener('pointerdown', webAudio.unlock);
+      window.removeEventListener('blur', webAudio.syncPlayback);
+      window.removeEventListener('focus', webAudio.syncPlayback);
     }
     webAudio.listening = false;
     webAudio.stopMusic();
     webAudio.effects.clear();
     if (webAudio.context) webAudio.context.close().catch(console.warn);
     webAudio.context = null;
+    webAudio.gamePaused = false;
     webAudio.paused = false;
   }
 });

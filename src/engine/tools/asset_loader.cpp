@@ -394,8 +394,18 @@ namespace engine::tools
   auto AssetLoader::readSoundData( std::string_view name ) const
       -> game::Sound::Data
   {
-    const auto path =
-        m_rootDirectory / "sounds" / ( checkedAssetName( name ) + ".mp3" );
+    const auto folder = m_rootDirectory / "sounds";
+    const auto id = checkedAssetName( name );
+    const auto wav = folder / ( id + ".wav" );
+    const auto mp3 = folder / ( id + ".mp3" );
+    const bool hasWav = std::filesystem::exists( wav );
+    const bool hasMp3 = std::filesystem::exists( mp3 );
+    if ( hasWav && hasMp3 )
+      throw std::runtime_error( "Ambiguous sound ID: " + id );
+    if ( !hasWav && !hasMp3 )
+      throw std::runtime_error( "Missing sound: " + id );
+
+    const auto& path = hasWav ? wav : mp3;
     std::ifstream input{ path, std::ios::binary | std::ios::ate };
     const std::streamoff size = input.tellg();
     if ( size <= 0 || !std::in_range< std::size_t >( size ) ||

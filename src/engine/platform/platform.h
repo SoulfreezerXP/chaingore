@@ -28,7 +28,10 @@ namespace engine::platform
     static auto playSound( const game::Sound& sound ) -> void;
     static auto startSoundLoop( const game::Sound& sound ) -> void;
     static auto stopSoundLoop( game::AssetId soundId ) -> void;
-    static auto playMusic( const game::Sound& sound ) -> void;
+    static auto playMusic( const game::Sound& sound, float fadeSeconds,
+                           float startSeconds ) -> void;
+    static auto duckMusic( float gain, float recoverySeconds,
+                           float holdSeconds ) -> void;
     static auto releaseSound( game::AssetId soundId ) -> void;
     static auto pauseSounds( bool paused ) -> void;
     static auto terminate() -> void;

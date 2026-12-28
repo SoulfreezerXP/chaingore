@@ -29,7 +29,10 @@ extern "C"
                           std::size_t byteCount ) -> void;
   auto webStopSoundLoop( std::uint64_t soundId ) -> void;
   auto webPlayMusic( std::uint64_t soundId, const char* bytes,
-                     std::size_t byteCount ) -> void;
+                     std::size_t byteCount, float fadeSeconds,
+                     float startSeconds ) -> void;
+  auto webDuckMusic( float gain, float recoverySeconds, float holdSeconds )
+      -> void;
   auto webReleaseSound( std::uint64_t soundId ) -> void;
   auto webPauseSounds( int paused ) -> void;
   auto webReleaseSounds() -> void;
@@ -219,11 +222,18 @@ namespace engine::platform
     webStopSoundLoop( std::to_underlying( soundId ) );
   }
 
-  auto Platform::playMusic( const game::Sound& sound ) -> void
+  auto Platform::playMusic( const game::Sound& sound, float fadeSeconds,
+                            float startSeconds ) -> void
   {
     const auto bytes = sound.encodedBytes();
-    webPlayMusic( std::to_underlying( sound.id() ), bytes.data(),
-                  bytes.size() );
+    webPlayMusic( std::to_underlying( sound.id() ), bytes.data(), bytes.size(),
+                  fadeSeconds, startSeconds );
+  }
+
+  auto Platform::duckMusic( float gain, float recoverySeconds,
+                            float holdSeconds ) -> void
+  {
+    webDuckMusic( gain, recoverySeconds, holdSeconds );
   }
 
   auto Platform::releaseSound( game::AssetId soundId ) -> void

@@ -1,5 +1,8 @@
 #include "sound_engine.h"
 
+#include <cmath>
+#include <stdexcept>
+
 #include "../platform/platform.h"
 #include "engine/game/asset_id.h"
 #include "engine/game/asset_reader_interface.h"
@@ -31,9 +34,25 @@ namespace engine::tools
     platform::Platform::stopSoundLoop( soundId );
   }
 
-  auto SoundEngine::playMusic( game::AssetId soundId ) -> void
+  auto SoundEngine::playMusic( game::AssetId soundId, float fadeSeconds,
+                               float startSeconds ) -> void
   {
-    platform::Platform::playMusic( m_assetReader.sound( soundId ) );
+    if ( !std::isfinite( fadeSeconds ) || fadeSeconds < 0.F )
+      throw std::invalid_argument( "Invalid music fade duration" );
+    if ( !std::isfinite( startSeconds ) || startSeconds < 0.F )
+      throw std::invalid_argument( "Invalid music start offset" );
+    platform::Platform::playMusic( m_assetReader.sound( soundId ), fadeSeconds,
+                                   startSeconds );
+  }
+
+  auto SoundEngine::duckMusic( float gain, float recoverySeconds,
+                               float holdSeconds ) -> void
+  {
+    if ( !( gain >= 0.F && gain <= 1.F ) || !std::isfinite( recoverySeconds ) ||
+         recoverySeconds <= 0.F || !std::isfinite( holdSeconds ) ||
+         holdSeconds < 0.F )
+      throw std::invalid_argument( "Invalid music ducking envelope" );
+    platform::Platform::duckMusic( gain, recoverySeconds, holdSeconds );
   }
 
   auto SoundEngine::setPaused( bool paused ) -> void

@@ -15,8 +15,15 @@ namespace engine::game
     // At most one loop per sound. Repeated starts keep playback position.
     virtual auto startLoop( AssetId soundId ) -> void = 0;
     virtual auto stopLoop( AssetId soundId ) -> void = 0;
-    // Replace the single looping music track.
-    virtual auto playMusic( AssetId soundId ) -> void = 0;
+    // Replace the looping track immediately or crossfade on playback.
+    // The start offset applies only to initial playback. Loops use the full
+    // track.
+    virtual auto playMusic( AssetId soundId, float fadeSeconds = 0.F,
+                            float startSeconds = 0.F ) -> void = 0;
+    // Lower music gain to [0,1], optionally hold, then recover to unity.
+    // A new request restarts the envelope from the current gain.
+    virtual auto duckMusic( float gain, float recoverySeconds,
+                            float holdSeconds = 0.F ) -> void = 0;
 
   protected:
     virtual ~SoundEngineInterface() = default;

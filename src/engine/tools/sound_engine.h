@@ -24,7 +24,10 @@ namespace engine::tools
     auto play( game::AssetId soundId ) -> void override;
     auto startLoop( game::AssetId soundId ) -> void override;
     auto stopLoop( game::AssetId soundId ) -> void override;
-    auto playMusic( game::AssetId soundId ) -> void override;
+    auto playMusic( game::AssetId soundId, float fadeSeconds = 0.F,
+                    float startSeconds = 0.F ) -> void override;
+    auto duckMusic( float gain, float recoverySeconds, float holdSeconds = 0.F )
+        -> void override;
 
     auto setPaused( bool paused ) -> void;
     auto releaseSound( game::AssetId soundId ) -> void;
