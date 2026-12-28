@@ -15,5 +15,7 @@ namespace engine::game
     bool m_blocking{ true };
     // Disable to keep the offset and box orientation fixed in world axes.
     bool m_rotateWithEntity{ true };
+    // Opt in only when the box faces represent the visible surface.
+    bool m_receivesDecals{};
   };
 }  // namespace engine::game

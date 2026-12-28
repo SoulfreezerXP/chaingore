@@ -12,6 +12,7 @@ namespace engine::game
   class ParticleBatch;
   class Decal;
   class ModelEntity;
+  class FilledArea;
   class Sprite;
   class Rectangle;
   class Text;
@@ -61,6 +62,7 @@ namespace engine::game
     // Position is the top-left corner in normalized viewport coordinates.
     // Z rotation turns the quad clockwise about its centre in screen pixels.
     virtual auto pushSprite( const Sprite* sprite ) -> void = 0;
+    virtual auto pushFilledArea( const FilledArea* area ) -> void = 0;
     virtual auto pushRectangle( const Rectangle* rectangle ) -> void = 0;
     virtual auto pushText( const Text* text ) -> void = 0;
   };

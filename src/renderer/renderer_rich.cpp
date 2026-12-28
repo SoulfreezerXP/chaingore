@@ -18,6 +18,7 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/ext/quaternion_float.hpp>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
@@ -38,12 +39,15 @@
 #include "engine/game/bone.h"
 #include "engine/game/box.h"
 #include "engine/game/camera.h"
+#include "engine/game/decal.h"
 #include "engine/game/entity.h"
+#include "engine/game/filled_area.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
+#include "engine/game/particle_batch.h"
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
 #include "engine/game/texture.h"
@@ -324,7 +328,7 @@ void main()
     m_skyRays = glGetUniformLocation( m_skyProgram, "uRays" );
 
     // A screen pass also works before the first camera or scene shader.
-    constexpr auto quadVertex = R"glsl(#version 300 es
+    static constexpr auto quadVertex = R"glsl(#version 300 es
 uniform vec4 uRect;
 uniform vec4 uRotation;
 out vec2 uv;
@@ -347,11 +351,48 @@ void main()
   result = uColor * texture(uTexture, vec3(uv, uSlice));
 }
 )glsl";
-    m_quadProgram = linkProgram( quadVertex, quadFragment );
-    m_quadRotation = glGetUniformLocation( m_quadProgram, "uRotation" );
-    m_quadRect = glGetUniformLocation( m_quadProgram, "uRect" );
-    m_quadColor = glGetUniformLocation( m_quadProgram, "uColor" );
-    m_quadSlice = glGetUniformLocation( m_quadProgram, "uSlice" );
+    const auto makeQuad = []( const char* fragment ) -> QuadProgram
+    {
+      const auto program = linkProgram( quadVertex, fragment );
+      return { .m_program = program,
+               .m_rect = glGetUniformLocation( program, "uRect" ),
+               .m_rotation = glGetUniformLocation( program, "uRotation" ),
+               .m_color = glGetUniformLocation( program, "uColor" ),
+               .m_slice = glGetUniformLocation( program, "uSlice" ) };
+    };
+    m_quad = makeQuad( quadFragment );
+    // Keep the normal quad shader and its texture fetch independent of fills.
+    const std::string fillFragment =
+        "#version 300 es\n#define SAMPLES " +
+        std::to_string( engine::game::FilledArea::Surface{}.size() ) + R"glsl(
+precision highp float;
+uniform highp sampler2DArray uTexture;
+uniform highp sampler2DArray uMask;
+uniform float uSlice;
+uniform float uMaskSlice;
+uniform vec4 uColor;
+uniform float uSurface[SAMPLES];
+in vec2 uv;
+out vec4 result;
+void main()
+{
+  float x = clamp(uv.x, 0.0, 1.0) * float(SAMPLES - 1);
+  int i = min(int(x), SAMPLES - 2);
+  float h = mix(uSurface[i], uSurface[i+1], x - float(i));
+  float d = uv.y + h - 1.0;
+  float coverage = clamp(0.5 + d / max(fwidth(d), 0.000001), 0.0, 1.0);
+  result = uColor * texture(uTexture, vec3(uv, uSlice));
+  result.a *= texture(uMask, vec3(uv, uMaskSlice)).a *
+              (h <= 0.0 ? 0.0 : h >= 1.0 ? 1.0 : coverage);
+}
+)glsl";
+    m_fill = makeQuad( fillFragment.c_str() );
+    m_surface = glGetUniformLocation( m_fill.m_program, "uSurface[0]" );
+    m_maskSlice = glGetUniformLocation( m_fill.m_program, "uMaskSlice" );
+    glUseProgram( m_fill.m_program );
+    glUniform1i( glGetUniformLocation( m_fill.m_program, "uMask" ), 1 );
+
+    prepareEffects();
 
     // Debug boxes are generated and owned entirely by this renderer.
     m_boxBuffers =
@@ -831,7 +872,9 @@ void main()
       glDeleteTextures( 1, &m_overviewDepth );
       glDeleteFramebuffers( 1, &m_overviewFramebuffer );
       glDeleteProgram( m_overviewProgram );
-      glDeleteProgram( m_quadProgram );
+      glDeleteProgram( m_effectProgram );
+      glDeleteProgram( m_quad.m_program );
+      glDeleteProgram( m_fill.m_program );
       glDeleteProgram( m_skyProgram );
       glDeleteProgram( m_program );
     }
@@ -933,8 +976,12 @@ void main()
       m_textureSlices.try_emplace( id );
     };
     collect( requestedTextureId );
+    for ( const auto& particle : m_particles )
+      collect( particle.m_instance.m_textureId );
+    for ( const auto& mark : m_decals ) collect( mark.m_entity->textureId() );
     for ( const auto& quad : m_screenQuads )
       collect( quad.m_textureId );
+    for ( const auto& fill : m_fills ) collect( fill.m_maskId );
     for ( const auto& model : m_modelSubmissions )
       for ( const auto& part : m_modelBuffers.at( model.m_modelId ).m_parts )
       {
@@ -1136,7 +1183,6 @@ void main()
     glUniform1i( uniform( "uLayerCount" ), 0 );
     glUniform1f( uniform( "uCutoff" ), 0.0F );
     glUniform4f( uniform( "uColor" ), 1.0F, 1.0F, 1.0F, 1.0F );
-    glDisable( GL_BLEND );
   }
 
   auto RendererRich::bindMaterial( const engine::game::Material::Data& material,
@@ -1185,14 +1231,6 @@ void main()
       glUniform4fv( uniform( "uLayer[0]" ), count, glm::value_ptr( m_layerParameters.front() ) );
       glUniform1fv( uniform( "uNormalScale[0]" ), count, m_normalScales.data() );
     }
-
-    if ( material.m_alphaMode == engine::game::AlphaMode::Blend )
-    {
-      glEnable( GL_BLEND );
-      glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
-    }
-    else
-      glDisable( GL_BLEND );
   }
 
   auto RendererRich::drawBoxes() -> void
@@ -1256,12 +1294,14 @@ void main()
     m_boxes.clear();
     m_debugEntities.clear();
     m_lights.clear();
-    m_particleBatches.clear();
+    m_previousParticles.swap( m_particles );
+    m_particles.clear();
     m_decals.clear();
     m_modelSubmissions.clear();
     m_insetCamera = nullptr;
     m_submittingInset = false;
     m_screenQuads.clear();
+    m_fills.clear();
     m_texts.clear();
   }
 
@@ -1513,18 +1553,39 @@ void main()
     m_lights.push_back( { .m_entity = light, .m_poseIndex = recordPose( *light ) } );
   }
 
-  auto RendererRich::pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void
+  auto RendererRich::pushParticleBatch(
+      const engine::game::ParticleBatch* particleBatch ) -> void
   {
     if ( m_submittingInset || m_overviewActive )
       return;
-    m_particleBatches.push_back( particleBatch );
+    // Stable emission order lets us merge surviving serials in one pass.
+    // The snapshots contain values only. Reused storage has a new serial.
+    std::size_t old = 0;
+    for ( const auto& instance : particleBatch->instances() )
+    {
+      while ( old < m_previousParticles.size() &&
+              ( m_previousParticles[ old ].m_batch != particleBatch->id() ||
+                m_previousParticles[ old ].m_instance.m_serial <
+                    instance.m_serial ) )
+        ++old;
+      const bool found =
+          old < m_previousParticles.size() &&
+          m_previousParticles[ old ].m_instance.m_serial == instance.m_serial;
+      m_particles.push_back(
+          { .m_batch = particleBatch->id(),
+            .m_instance = instance,
+            .m_previous = found ? old : m_previousParticles.size() } );
+    }
   }
 
   auto RendererRich::pushDecal( const engine::game::Decal* decal ) -> void
   {
     if ( m_submittingInset || m_overviewActive )
       return;
-    m_decals.push_back( decal );
+    const auto index = recordPose( *decal );
+    if ( const auto* receiver = decal->receiver() )
+      m_currentPoses[ index ].m_opacity *= receiver->opacity();
+    m_decals.push_back( { .m_entity = decal, .m_poseIndex = index } );
   }
 
   auto RendererRich::pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void
@@ -1561,6 +1622,17 @@ void main()
     submitQuad( *sprite, sprite->color(), sprite->textureId() );
   }
 
+  auto RendererRich::pushFilledArea( const engine::game::FilledArea* area )
+      -> void
+  {
+    const auto index = m_screenQuads.size();
+    submitQuad( *area, area->color(), area->textureId() );
+    if ( m_screenQuads.size() != index )
+      m_fills.push_back( { .m_quadIndex = index,
+                           .m_maskId = area->maskId(),
+                           .m_surface = area->surface() } );
+  }
+
   auto RendererRich::pushRectangle( const engine::game::Rectangle* rectangle ) -> void
   {
     submitQuad( *rectangle, rectangle->color(), AssetId::None );
@@ -1585,7 +1657,8 @@ void main()
 
   auto RendererRich::drawScreenQuads( int width, int height ) -> void
   {
-    glUseProgram( m_quadProgram );
+    GLuint active = 0;
+    auto fill = m_fills.begin();
     glBindVertexArray( 0 );
     glDisable( GL_DEPTH_TEST );
     glEnable( GL_BLEND );
@@ -1593,13 +1666,29 @@ void main()
 
     const auto aspect =
         static_cast< float >( width ) / static_cast< float >( height );
-    for ( const auto& quad : m_screenQuads )
+    for ( std::size_t i = 0; i < m_screenQuads.size(); ++i )
     {
+      const auto& quad = m_screenQuads[ i ];
+      const bool filled = fill != m_fills.end() && fill->m_quadIndex == i;
+      const auto& program = filled ? m_fill : m_quad;
+      if ( active != program.m_program )
+      {
+        active = program.m_program;
+        glUseProgram( active );
+      }
+      if ( filled )
+      {
+        glUniform1fv( m_surface,
+                      static_cast< GLsizei >( fill->m_surface.size() ),
+                      fill->m_surface.data() );
+        glUniform1f( m_maskSlice, bindTexture( fill->m_maskId, 1, false ) );
+        ++fill;
+      }
       const auto c = std::cos( quad.m_angle ), sine = std::sin( quad.m_angle );
-      glUniform4f( m_quadRotation, c, sine * aspect, -sine / aspect, c );
-      glUniform4fv( m_quadRect, 1, glm::value_ptr( quad.m_rect ) );
-      glUniform4fv( m_quadColor, 1, glm::value_ptr( quad.m_color ) );
-      glUniform1f( m_quadSlice, bindTexture( quad.m_textureId, 0, false ) );
+      glUniform4f( program.m_rotation, c, sine * aspect, -sine / aspect, c );
+      glUniform4fv( program.m_rect, 1, glm::value_ptr( quad.m_rect ) );
+      glUniform4fv( program.m_color, 1, glm::value_ptr( quad.m_color ) );
+      glUniform1f( program.m_slice, bindTexture( quad.m_textureId, 0, false ) );
       glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
     }
     glDisable( GL_BLEND );
@@ -1857,6 +1946,36 @@ void main()
     }
   }
 
+  auto RendererRich::bindSkin( const Pose& pose ) -> void
+  {
+    if ( m_uploadedBoneOffset != pose.m_boneOffset )
+    {
+      glBufferSubData(
+          GL_UNIFORM_BUFFER, 0,
+          static_cast< GLsizeiptr >( pose.m_boneCount * sizeof( glm::mat4 ) ),
+          &m_skinMatrices[ pose.m_boneOffset ] );
+      m_uploadedBoneOffset = pose.m_boneOffset;
+    }
+    glUniform1i( uniform( "uAnimated" ), GL_TRUE );
+  }
+
+  auto RendererRich::drawBlendedPart( const BlendedPart& draw ) -> void
+  {
+    const auto& pose = m_currentPoses[ draw.m_poseIndex ];
+    if ( pose.m_boneCount != 0 )
+    {
+      bindSkin( pose );
+      glUniform1i( uniform( "uPartBone" ), draw.m_part->m_boneIndex );
+    }
+    bindMaterial( m_assetReader->materialData( draw.m_material ), false );
+    glUniform1f( uniform( "uOpacity" ),
+                 presentationOpacity( draw.m_poseIndex ) );
+    drawMesh( draw.m_part->m_meshBuffers, draw.m_model,
+              m_viewProjection * draw.m_model );
+    if ( pose.m_boneCount != 0 )
+      glUniform1i( uniform( "uAnimated" ), GL_FALSE );
+  }
+
   auto RendererRich::drawModels( std::span< const ModelSubmission > models,
                                  std::span< const glm::mat4 > matrices,
                                  bool shadowPass, const glm::vec3* hazeOrigin )
@@ -1895,16 +2014,7 @@ void main()
       const auto& pose = m_currentPoses[ models[ i ].m_poseIndex ];
       const bool animated = pose.m_boneCount != 0;
       if ( animated )
-      {
-        if ( m_uploadedBoneOffset != pose.m_boneOffset )
-        {
-          glBufferSubData( GL_UNIFORM_BUFFER, 0,
-                           static_cast< GLsizeiptr >( pose.m_boneCount * sizeof( glm::mat4 ) ),
-                           &m_skinMatrices[ pose.m_boneOffset ] );
-          m_uploadedBoneOffset = pose.m_boneOffset;
-        }
-        glUniform1i( uniform( "uAnimated" ), GL_TRUE );
-      }
+        bindSkin( pose );
 
       auto& parts = m_modelBuffers.at( model.m_modelId ).m_parts;
       for ( std::size_t j = 0; j < parts.size(); ++j )
@@ -1927,6 +2037,16 @@ void main()
           glUniform1i( uniform( "uPartBone" ), part.m_boneIndex );
         else if ( !intersectsClip( buffers, mvp ) )
           continue;
+        // Blend after opaque geometry and sky. Queue individual parts,
+        // since a model may contain both opaque and translucent materials.
+        if ( material.m_alphaMode == engine::game::AlphaMode::Blend )
+        {
+          m_blended.push_back( { .m_part = &part,
+                                 .m_material = material.m_materialId,
+                                 .m_poseIndex = model.m_poseIndex,
+                                 .m_model = matrix } );
+          continue;
+        }
         const bool depthOnly =
             shadowPass && material.m_alphaMode == engine::game::AlphaMode::Opaque;
         // Batched casters share the default coverage. Draw partial coverage
@@ -2002,9 +2122,216 @@ void main()
     }
   }
 
+  auto RendererRich::prepareEffects() -> void
+  {
+    // Five vec4s per instance, below WebGL2's minimum uniform budget.
+    const std::string vertex = "#version 300 es\n#define CAPACITY " +
+                               std::to_string( instanceCapacity ) + R"glsl(
+uniform mat4 uViewProjection;
+uniform vec4 uData[5 * CAPACITY];
+out vec3 uv;
+out vec4 tint;
+out float coverage;
+void main()
+{
+  int i = 5 * gl_InstanceID;
+  vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec3 center = uData[i].xyz;
+  vec3 world = center + uData[i+1].xyz * (p.x-0.5) + uData[i+2].xyz * (0.5-p.y);
+  gl_Position = uViewProjection * vec4(world, 1.0);
+  uv = vec3(mix(uData[i+3].xy, uData[i+3].zw, p), uData[i].w);
+  tint = uData[i+4];
+  coverage = uData[i+1].w;
+}
+)glsl";
+    constexpr auto fragment = R"glsl(#version 300 es
+precision highp float;
+uniform highp sampler2DArray uTexture;
+in vec3 uv;
+in vec4 tint;
+in float coverage;
+out vec4 result;
+void main()
+{
+  // Use the same screen coverage as a fading supporting surface.
+  if (coverage < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy),
+       vec2(0.06711056, 0.00583715)))) >= coverage) discard;
+  result = texture(uTexture, uv) * tint;
+}
+)glsl";
+    m_effectProgram = linkProgram( vertex.c_str(), fragment );
+    m_effectProjection =
+        glGetUniformLocation( m_effectProgram, "uViewProjection" );
+    m_effectData = glGetUniformLocation( m_effectProgram, "uData[0]" );
+  }
+
+  auto RendererRich::drawEffects( const glm::mat4& view, glm::vec3 eye,
+                                  bool perspective, bool inset ) -> void
+  {
+    if ( m_blended.empty() &&
+         ( inset || ( m_decals.empty() && m_particles.empty() ) ) )
+      return;
+
+    const auto axes = glm::transpose( glm::mat3{ view } );
+    for ( auto& draw : m_blended )
+    {
+      const auto& mesh = draw.m_part->m_meshBuffers;
+      const auto center =
+          draw.m_model *
+          glm::vec4{ ( mesh.m_lower + mesh.m_upper ) * .5F, 1.F };
+      draw.m_depth = glm::dot( axes[ 2 ], glm::vec3{ center } - eye );
+    }
+    std::ranges::sort( m_blended, {}, &BlendedPart::m_depth );
+    const auto append = [ & ]( AssetId texture, glm::vec3 center,
+                               glm::vec3 width, glm::vec3 height, glm::vec4 uv,
+                               glm::vec4 color, float coverage ) -> void
+    {
+      if ( perspective )
+        color.a *= 1.F - glm::smoothstep( hazeDistance * .28F, hazeDistance,
+                                          glm::distance( eye, center ) );
+      if ( color.a <= 0.F || coverage <= 0.F )
+        return;
+      const auto clip = m_viewProjection * glm::vec4{ center, 1.F };
+      const auto radius =
+          .5F * ( glm::abs( m_viewProjection * glm::vec4{ width, 0.F } ) +
+                  glm::abs( m_viewProjection * glm::vec4{ height, 0.F } ) );
+      if ( std::abs( clip.x ) > clip.w + radius.w + radius.x ||
+           std::abs( clip.y ) > clip.w + radius.w + radius.y ||
+           std::abs( clip.z ) > clip.w + radius.w + radius.z )
+        return;
+      if ( texture != AssetId::None && !m_textureSlices.contains( texture ) )
+        bindTexture( texture, 0, false );
+      const auto slice =
+          texture == AssetId::None
+              ? TextureSlice{ .m_page = m_whiteTexture, .m_layerIndex = 0.F }
+              : m_textureSlices.at( texture );
+      m_effects.push_back(
+          { .m_texture = texture,
+            .m_page = slice.m_page,
+            .m_depth = glm::dot( axes[ 2 ], center - eye ),
+            .m_data = { glm::vec4{ center, slice.m_layerIndex },
+                        glm::vec4{ width, coverage }, glm::vec4{ height, 0.F },
+                        uv, color } } );
+    };
+
+    glUseProgram( m_effectProgram );
+    glUniformMatrix4fv( m_effectProjection, 1, GL_FALSE,
+                        glm::value_ptr( m_viewProjection ) );
+    glBindVertexArray( 0 );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    glDepthMask( GL_FALSE );
+    const auto flush = [ & ]( std::span< const EffectQuad > effects ) -> void
+    {
+      std::array< glm::vec4, 5 * instanceCapacity > data;
+      for ( std::size_t i = 0; i < effects.size(); )
+      {
+        const auto& first = effects[ i ];
+        bindTexture( first.m_texture, 0, false );
+        std::size_t count = 0;
+        while ( i < effects.size() && count < instanceCapacity &&
+                effects[ i ].m_page == first.m_page )
+        {
+          std::ranges::copy( effects[ i ].m_data, data.data() + count * 5 );
+          ++count;
+          ++i;
+        }
+        glUniform4fv( m_effectData, static_cast< GLsizei >( count * 5 ),
+                      glm::value_ptr( data.front() ) );
+        glDrawArraysInstanced( GL_TRIANGLE_STRIP, 0, 4,
+                               static_cast< GLsizei >( count ) );
+      }
+    };
+
+    if ( !inset )
+    {
+      // Preserve insertion order on the same surface. Crop the original UVs
+      // along with the quad so the visible part never stretches after a cut.
+      glEnable( GL_POLYGON_OFFSET_FILL );
+      glPolygonOffset( -1.F, -1.F );
+      for ( const auto& mark : m_decals )
+      {
+        const auto* decal = mark.m_entity;
+        const auto center = presentationPosition( mark.m_poseIndex );
+        const auto frame =
+            glm::mat3_cast( presentationOrientation( mark.m_poseIndex ) );
+        if ( glm::dot( frame[ 2 ], perspective ? eye - center : axes[ 2 ] ) <=
+             0.F )
+          continue;
+        const glm::vec2 size{ decal->dimensions() };
+        m_clips.clear();
+        decal->appendClips( m_clips );
+        for ( const auto& rect : m_clips )
+        {
+          const glm::vec2 lo{ rect }, hi{ rect.z, rect.w };
+          const auto offset = ( lo + hi ) * .5F;
+          const glm::vec4 uv{ .5F + lo.x / size.x, .5F - hi.y / size.y,
+                              .5F + hi.x / size.x, .5F - lo.y / size.y };
+          append( decal->textureId(),
+                  center + frame[ 0 ] * offset.x + frame[ 1 ] * offset.y,
+                  frame[ 0 ] * ( hi.x - lo.x ), frame[ 1 ] * ( hi.y - lo.y ),
+                  uv, decal->color(), presentationOpacity( mark.m_poseIndex ) );
+        }
+      }
+      flush( m_effects );
+      m_effects.clear();
+      glDisable( GL_POLYGON_OFFSET_FILL );
+
+      for ( const auto& particle : m_particles )
+      {
+        const auto& p = particle.m_instance;
+        const auto& old =
+            particle.m_previous < m_previousParticles.size()
+                ? m_previousParticles[ particle.m_previous ].m_instance
+                : p;
+        const float t = m_interpolationAlpha;
+        const auto size = glm::mix( old.m_size, p.m_size, t );
+        const float angle = glm::mix( old.m_angle, p.m_angle, t );
+        const float c = std::cos( angle ), s = std::sin( angle );
+        append( p.m_textureId, glm::mix( old.m_position, p.m_position, t ),
+                ( axes[ 0 ] * c + axes[ 1 ] * s ) * size.x,
+                ( axes[ 1 ] * c - axes[ 0 ] * s ) * size.y, { 0, 0, 1, 1 },
+                glm::mix( old.m_color, p.m_color, t ), 1.F );
+      }
+      std::ranges::sort( m_effects, {}, &EffectQuad::m_depth );
+    }
+
+    // Merge sorted parts and particle batches without depth writes.
+    std::span< const EffectQuad > remaining{ m_effects };
+    for ( const auto& draw : m_blended )
+    {
+      const auto split = std::ranges::lower_bound( remaining, draw.m_depth, {},
+                                                   &EffectQuad::m_depth );
+      if ( split != remaining.begin() )
+      {
+        glUseProgram( m_effectProgram );
+        glBindVertexArray( 0 );
+        flush( { remaining.begin(), split } );
+        remaining = { split, remaining.end() };
+      }
+      glUseProgram( m_program );
+      drawBlendedPart( draw );
+    }
+    if ( !m_blended.empty() )
+    {
+      glUniform1f( uniform( "uOpacity" ), 1.F );
+      m_blended.clear();
+      glUseProgram( m_effectProgram );
+      glBindVertexArray( 0 );
+    }
+    flush( remaining );
+    m_effects.clear();
+    glDepthMask( GL_TRUE );
+    glDisable( GL_BLEND );
+    glUseProgram( m_program );
+  }
+
   auto RendererRich::drawScene( const Submission< engine::game::Camera >& submission,
                                  int width, int height ) -> void
   {
+    // Opaque and alpha-tested geometry share the depth-writing pass.
+    // Blending is enabled once when the translucent queue is drawn.
+    glDisable( GL_BLEND );
     const auto& camera = *submission.m_entity;
     const auto cameraPosition = presentationPosition( submission.m_poseIndex );
     const auto cameraProjection = camera.projectionMatrix(
@@ -2283,12 +2610,13 @@ void main()
       glUseProgram( m_skyProgram );
       glUniformMatrix3fv( m_skyRays, 1, GL_FALSE, glm::value_ptr( rays ) );
       glBindVertexArray( 0 );
-      glDisable( GL_BLEND );
       glDepthFunc( GL_LEQUAL );
       glDrawArrays( GL_TRIANGLES, 0, 3 );
       glDepthFunc( GL_LESS );
       glUseProgram( m_program );
     }
+
+    drawEffects( view, cameraPosition, perspective );
 
     if ( m_insetCamera )
     {
@@ -2321,6 +2649,7 @@ void main()
       glUniform1i( uniform( "uLightCount" ), 0 );
       drawModels( allModels.subspan( m_insetStart ),
                   std::span{ matrices }.subspan( m_insetStart ), false );
+      drawEffects( insetView, m_insetCamera->position(), false, true );
       glDisable( GL_SCISSOR_TEST );
       glViewport( 0, 0, width, height );
     }

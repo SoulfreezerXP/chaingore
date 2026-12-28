@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+
+#include "engine/game/surface_hit.h"
+
 #include <glm/ext/vector_float3.hpp>
 #include <utility>
 #include <vector>
@@ -47,6 +51,11 @@ namespace engine::game
     // Resolve translation and sliding, queue reciprocal contacts; do not move entities.
     [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& source,
                                         glm::vec3 targetPosition ) const -> MovementResult;
+
+    // First blocking entry along a finite segment. Ignores triggers and
+    // boxes containing the origin. No movement or contact notifications.
+    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to ) const
+        -> std::optional< SurfaceHit >;
 
   private:
     const LevelRegistry& m_levelRegistry;

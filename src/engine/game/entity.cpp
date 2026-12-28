@@ -61,6 +61,18 @@ namespace engine::game
     m_level = &level;
   }
 
+  auto Entity::level() const -> const Level&
+  {
+    if ( !m_level )
+      throw std::logic_error( "Entity has no owning level" );
+    return *m_level;
+  }
+
+  auto Entity::sharesLevel( const Entity& other ) const -> bool
+  {
+    return m_level && other.m_level == m_level;
+  }
+
   auto Entity::id() const -> EntityId
   {
     return m_id;
@@ -145,7 +157,7 @@ namespace engine::game
 
   auto Entity::trigger( Entity& target, TriggerType type ) -> void
   {
-    if ( !m_level || target.m_level != m_level )
+    if ( !sharesLevel( target ) )
       throw std::invalid_argument( "Trigger entities must belong to the same level" );
 
     m_level->queueTrigger( *this, target, type );
@@ -274,7 +286,7 @@ namespace engine::game
       if ( ancestor == &child )
         return;
 
-    if ( !m_level || child.m_level != m_level )
+    if ( !sharesLevel( child ) )
       throw std::invalid_argument( "Attached entities must belong to the same level" );
 
     const auto inverse = glm::transpose( rotationMatrix( m_rotation ) );

@@ -40,10 +40,13 @@ set(SOURCES
   src/engine/game/camera.cpp
   src/engine/game/light.cpp
   src/engine/game/particle_emitter.cpp
+  src/engine/game/particle_system.cpp
+  src/engine/game/decal_system.cpp
   src/engine/game/decal_emitter.cpp
   src/engine/game/decal.cpp
   src/engine/game/box.cpp
   src/engine/game/sprite.cpp
+  src/engine/game/filled_area.cpp
   src/engine/game/rectangle.cpp
   src/engine/game/text.cpp
   src/engine/game/particle_batch.cpp
@@ -94,10 +97,13 @@ set(HEADERS
   include/engine/game/camera.h
   include/engine/game/light.h
   include/engine/game/particle_emitter.h
+  src/engine/game/particle_system.h
+  src/engine/game/decal_system.h
   include/engine/game/decal_emitter.h
   include/engine/game/decal.h
   include/engine/game/box.h
   include/engine/game/sprite.h
+  include/engine/game/filled_area.h
   include/engine/game/rectangle.h
   include/engine/game/text.h
   include/engine/game/particle_batch.h
@@ -112,6 +118,7 @@ set(HEADERS
   src/engine/tools/sound_engine.h
   src/engine/tools/asset_manager.h
   src/engine/tools/asset_loader.h
+  include/engine/game/surface_hit.h
   include/engine/game/collision_shape.h
   src/engine/tools/event_queue.h
   src/engine/tools/input_processor.h

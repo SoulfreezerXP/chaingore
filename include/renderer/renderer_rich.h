@@ -3,6 +3,7 @@
 #include <GLES3/gl3.h>
 #include <emscripten/html5_webgl.h>
 
+#include <array>
 #include <cstddef>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -17,7 +18,9 @@
 #include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
 #include "engine/game/entity.h"
+#include "engine/game/filled_area.h"
 #include "engine/game/material.h"
+#include "engine/game/particle_batch.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 
@@ -28,7 +31,6 @@ namespace engine::game
   class Camera;
   class Box;
   class Light;
-  class ParticleBatch;
   class Decal;
   class ModelEntity;
   class Sprite;
@@ -75,6 +77,8 @@ namespace renderer
     auto pushDecal( const engine::game::Decal* decal ) -> void override;
     auto pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void override;
     auto pushSprite( const engine::game::Sprite* sprite ) -> void override;
+    auto pushFilledArea( const engine::game::FilledArea* area )
+        -> void override;
     auto pushRectangle( const engine::game::Rectangle* rectangle ) -> void override;
     auto pushText( const engine::game::Text* text ) -> void override;
 
@@ -130,6 +134,13 @@ namespace renderer
       engine::game::AssetId m_textureId;
     };
 
+    struct Fill
+    {
+      std::size_t m_quadIndex;
+      engine::game::AssetId m_maskId;
+      engine::game::FilledArea::Surface m_surface;
+    };
+
     struct MeshBuffers
     {
       GLuint m_vao{};
@@ -170,6 +181,15 @@ namespace renderer
       std::vector< PartBuffers > m_parts;
     };
 
+    struct BlendedPart
+    {
+      const PartBuffers* m_part;
+      engine::game::AssetId m_material;
+      std::size_t m_poseIndex;
+      glm::mat4 m_model;
+      float m_depth{};
+    };
+
     struct ShadowDraw
     {
       const MeshBuffers* m_meshBuffers;
@@ -204,6 +224,8 @@ namespace renderer
     auto bindTexture( engine::game::AssetId textureId, GLuint unit, bool repeat )
         -> float;
     auto bindOpaqueShadow() -> void;
+    auto bindSkin( const Pose& pose ) -> void;
+    auto drawBlendedPart( const BlendedPart& draw ) -> void;
     auto drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void;
     auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
@@ -219,11 +241,18 @@ namespace renderer
     GLuint m_program{};
     GLuint m_skyProgram{};
     GLint m_skyRays{};
-    GLuint m_quadProgram{};
-    GLint m_quadRect{};
-    GLint m_quadRotation{};
-    GLint m_quadColor{};
-    GLint m_quadSlice{};
+    struct QuadProgram
+    {
+      GLuint m_program{};
+      GLint m_rect{};
+      GLint m_rotation{};
+      GLint m_color{};
+      GLint m_slice{};
+    };
+    QuadProgram m_quad;
+    QuadProgram m_fill;
+    GLint m_surface{};
+    GLint m_maskSlice{};
     GLuint m_whiteTexture{};
     std::vector< TextureBinding > m_textureBindings{ 1 };
     std::vector< glm::vec4 > m_layerParameters;
@@ -258,8 +287,29 @@ namespace renderer
     std::vector< Submission< engine::game::Box > > m_boxes;
     std::vector< const engine::game::Entity* > m_debugEntities;
     std::vector< Submission< engine::game::Light > > m_lights;
-    std::vector< const engine::game::ParticleBatch* > m_particleBatches;
-    std::vector< const engine::game::Decal* > m_decals;
+    struct ParticlePose
+    {
+      engine::game::EntityId m_batch;
+      engine::game::ParticleBatch::Instance m_instance;
+      std::size_t m_previous;
+    };
+    struct EffectQuad
+    {
+      engine::game::AssetId m_texture;
+      GLuint m_page;
+      float m_depth;
+      std::array< glm::vec4, 5 > m_data;
+    };
+    auto prepareEffects() -> void;
+    auto drawEffects( const glm::mat4& view, glm::vec3 eye, bool perspective,
+                      bool inset = false ) -> void;
+    GLuint m_effectProgram{};
+    GLint m_effectProjection{}, m_effectData{};
+    std::vector< ParticlePose > m_particles, m_previousParticles;
+    std::vector< Submission< engine::game::Decal > > m_decals;
+    std::vector< glm::vec4 > m_clips;
+    std::vector< EffectQuad > m_effects;
+    std::vector< BlendedPart > m_blended;
     std::vector< ModelSubmission > m_modelSubmissions;
     GLuint m_overviewProgram{};
     GLint m_overviewBounds{};
@@ -278,6 +328,7 @@ namespace renderer
     std::size_t m_insetPoseStart{};
     float m_detailThreshold{};
     std::vector< ScreenQuad > m_screenQuads;
+    std::vector< Fill > m_fills;
     std::vector< const engine::game::Text* > m_texts;
 
     std::unordered_map< std::string, GLint > m_uniforms;

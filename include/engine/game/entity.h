@@ -105,6 +105,10 @@ namespace engine::game
     virtual auto draw( RenderSubmissionInterface& renderer ) const -> void = 0;
 
   protected:
+    // Only valid after insertion. The level repairs this link when moved.
+    [[nodiscard]] auto level() const -> const Level&;
+    [[nodiscard]] auto sharesLevel( const Entity& other ) const -> bool;
+
     // Refresh the level registration after changing visual bounds, collision shapes or update policy.
     // Does nothing when the entity does not belong to a level.
     auto updateLevelRegistry() -> void;

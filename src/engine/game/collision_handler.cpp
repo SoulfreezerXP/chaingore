@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
@@ -17,6 +18,7 @@
 #include "engine/game/collidable.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
+#include "engine/game/surface_hit.h"
 #include "engine/game/trigger.h"
 #include "level_registry.h"
 #include "trigger_queue.h"
@@ -206,6 +208,70 @@ namespace engine::game
                                           const Collidable& collidable ) -> glm::vec3
   {
     return collisionExtentAt( entity.position(), entity.rotation(), collidable );
+  }
+
+  auto CollisionHandler::traceSegment( glm::vec3 from, glm::vec3 to ) const
+      -> std::optional< SurfaceHit >
+  {
+    const auto delta = to - from;
+    if ( delta == glm::vec3{} )
+      return std::nullopt;
+
+    std::optional< SurfaceHit > result;
+    float closest = 1.F;
+    for ( const auto& entry :
+          m_levelRegistry.query( from + .5F * delta,
+                                 glm::abs( delta ) + 2.F * distanceTolerance ) )
+    {
+      const auto* body = dynamic_cast< const Collidable* >( entry.m_entity );
+      if ( !body )
+        continue;
+      for ( const auto& shape : body->collisionShapes() )
+      {
+        if ( !shape.m_blocking )
+          continue;
+        const auto box = makeBox( *entry.m_entity, shape );
+        // Clip the segment against the three pairs of oriented box planes.
+        float first = -1.F, last = closest;
+        glm::vec3 normal{}, up{};
+        for ( int i = 0; i < 3; ++i )
+        {
+          const auto axis = box.m_axes[ static_cast< std::size_t >( i ) ];
+          const float p = glm::dot( from - box.m_center, axis );
+          const float v = glm::dot( delta, axis );
+          const float h = box.m_halfExtent[ i ];
+          if ( std::abs( v ) <= axisTolerance )
+          {
+            if ( std::abs( p ) > h )
+            {
+              last = -1.F;
+              break;
+            }
+            continue;
+          }
+          const float a = ( -h - p ) / v, b = ( h - p ) / v;
+          if ( std::min( a, b ) > first )
+          {
+            first = std::min( a, b );
+            normal = v > 0.F ? -axis : axis;
+            up = i == 1 ? ( v > 0.F ? box.m_axes[ 2 ] : -box.m_axes[ 2 ] )
+                        : box.m_axes[ 1 ];
+          }
+          last = std::min( last, std::max( a, b ) );
+        }
+        if ( first >= 0.F && first <= last && ( !result || first < closest ) )
+        {
+          closest = first;
+          result = SurfaceHit{ .m_entity = entry.m_entity,
+                               .m_point = from + first * delta,
+                               .m_normal = normal,
+                               .m_up = up,
+                               .m_rotateWithEntity = shape.m_rotateWithEntity,
+                               .m_receivesDecals = shape.m_receivesDecals };
+        }
+      }
+    }
+    return result;
   }
 
   auto CollisionHandler::checkCollisions( const Entity& entity, const Collidable& source,

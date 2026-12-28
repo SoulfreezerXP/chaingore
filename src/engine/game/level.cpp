@@ -2,12 +2,16 @@
 
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 #include "collision_handler.h"
 #include "engine/game/collidable.h"
+#include "decal_system.h"
 #include "engine/game/entity.h"
+#include "particle_system.h"
+#include "engine/game/surface_hit.h"
 #include "engine/game/trigger.h"
 #include "level_registry.h"
 #include "trigger_queue.h"
@@ -17,7 +21,10 @@ namespace engine::game
   Level::Level()
       : m_levelRegistry{ std::make_unique< LevelRegistry >() },
         m_triggerQueue{ std::make_unique< TriggerQueue >() },
-        m_collisionHandler{ std::make_unique< CollisionHandler >( *m_levelRegistry, *m_triggerQueue ) }
+        m_collisionHandler{ std::make_unique< CollisionHandler >(
+            *m_levelRegistry, *m_triggerQueue ) },
+        m_particleSystem{ std::make_unique< ParticleSystem >() },
+        m_decalSystem{ std::make_unique< DecalSystem >() }
   {
   }
 
@@ -27,7 +34,9 @@ namespace engine::game
       : m_entities{ std::move( other.m_entities ) },
         m_levelRegistry{ std::move( other.m_levelRegistry ) },
         m_triggerQueue{ std::move( other.m_triggerQueue ) },
-        m_collisionHandler{ std::move( other.m_collisionHandler ) }
+        m_collisionHandler{ std::move( other.m_collisionHandler ) },
+        m_particleSystem{ std::move( other.m_particleSystem ) },
+        m_decalSystem{ std::move( other.m_decalSystem ) }
   {
     for ( const auto& entity : m_entities ) entity->bindToLevel( *this );
   }
@@ -37,6 +46,8 @@ namespace engine::game
     if ( this != &other )
     {
       m_entities = std::move( other.m_entities );
+      m_particleSystem = std::move( other.m_particleSystem );
+      m_decalSystem = std::move( other.m_decalSystem );
       m_collisionHandler = std::move( other.m_collisionHandler );
       m_levelRegistry = std::move( other.m_levelRegistry );
       m_triggerQueue = std::move( other.m_triggerQueue );
@@ -84,10 +95,20 @@ namespace engine::game
     m_triggerQueue->push( source, target, type );
   }
 
+  auto Level::traceSegment( glm::vec3 from, glm::vec3 to ) const
+      -> std::optional< SurfaceHit >
+  {
+    return m_collisionHandler->traceSegment( from, to );
+  }
+
   auto Level::update( double deltaTime, const Camera* camera, float aspectRatio ) -> void
   {
     for ( auto* entity : m_levelRegistry->updateCandidates( camera, aspectRatio ) )
       entity->update( deltaTime );
+
+    // Expiry continues outside the view. New contacts start at age zero.
+    m_decalSystem->update( deltaTime );
+    m_particleSystem->update( *this, deltaTime );
 
     // Deliver queued triggers only after all entity updates have completed.
     m_triggerQueue->dispatch();
@@ -99,5 +120,7 @@ namespace engine::game
     for ( auto* entity : m_levelRegistry->drawCandidates( camera, aspectRatio ) )
       if ( entity->isVisible() )
         entity->draw( renderer );
+    m_decalSystem->draw( renderer );
+    m_particleSystem->draw( renderer );
   }
 }  // namespace engine::game
