@@ -13,8 +13,8 @@
 #include <glm/matrix.hpp>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
-#include <unordered_set>
 #include <vector>
 
 #include "collision_handler.h"
@@ -157,20 +157,22 @@ namespace engine::game
 
   auto LevelRegistry::add( Entity& entity ) -> void
   {
-    m_registrations.emplace( &entity, EntityRegistration{ .m_type = entryType( entity ),
-                                                         .m_order = m_registrations.size(),
-                                                         .m_cells = std::nullopt } );
+    if ( m_indices.try_emplace( &entity, m_registrations.size() ).second )
+      m_registrations.push_back( { .m_entity = &entity,
+                                   .m_type = entryType( entity ),
+                                   .m_cells = std::nullopt } );
     update( entity );
   }
 
   auto LevelRegistry::update( Entity& entity ) -> void
   {
-    auto& registration = m_registrations.at( &entity );
+    const auto index = m_indices.at( &entity );
+    auto& registration = m_registrations[ index ];
 
     if ( entity.updatePolicy() == UpdatePolicy::Always )
-      m_alwaysUpdatedEntities.insert( &entity );
+      m_alwaysUpdatedEntities.insert( index );
     else
-      m_alwaysUpdatedEntities.erase( &entity );
+      m_alwaysUpdatedEntities.erase( index );
 
     std::optional< CellRange > range;
     if ( registration.m_type == LevelRegistryEntryType::Geometry )
@@ -192,9 +194,9 @@ namespace engine::game
 
     // Non-geometry entities and global lights remain visible independently of cells.
     if ( range )
-      m_globalEntities.erase( &entity );
+      m_globalEntities.erase( index );
     else
-      m_globalEntities.insert( &entity );
+      m_globalEntities.insert( index );
 
     // Collision shapes can extend outside the visible geometry. Keep the same
     // cell index conservative for both rendering and collision queries.
@@ -220,13 +222,14 @@ namespace engine::game
            range->m_last == registration.m_cells->m_last ) )
       return;
 
-    removeCells( entity, registration );
+    removeCells( index );
     registration.m_cells = range;
-    addCells( entity, registration );
+    addCells( index );
   }
 
-  auto LevelRegistry::removeCells( Entity& entity, const EntityRegistration& registration ) -> void
+  auto LevelRegistry::removeCells( std::size_t index ) -> void
   {
+    const auto& registration = m_registrations[ index ];
     if ( !registration.m_cells )
       return;
 
@@ -236,7 +239,7 @@ namespace engine::game
         for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
         {
           const auto cellEntry = m_cells.find( Cell{ x, y, z } );
-          std::erase( cellEntry->second, &entity );
+          std::erase( cellEntry->second, index );
           if ( cellEntry->second.empty() )
             m_cells.erase( cellEntry );
         }
@@ -250,8 +253,9 @@ namespace engine::game
       }
   }
 
-  auto LevelRegistry::addCells( Entity& entity, const EntityRegistration& registration ) -> void
+  auto LevelRegistry::addCells( std::size_t index ) -> void
   {
+    const auto& registration = m_registrations[ index ];
     if ( !registration.m_cells )
       return;
 
@@ -259,7 +263,7 @@ namespace engine::game
     for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
       for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
         for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
-          m_cells[ Cell{ x, y, z } ].push_back( &entity );
+          m_cells[ Cell{ x, y, z } ].push_back( index );
 
     if ( registration.m_type == LevelRegistryEntryType::Geometry )
       for ( std::size_t axis = 0; axis < m_geometryAxes.size(); ++axis )
@@ -288,9 +292,10 @@ namespace engine::game
     return regionFromExtrema( minimum, maximum );
   }
 
-  auto LevelRegistry::collectCellCandidates(
-      glm::vec3 position, glm::vec3 dimensions,
-      std::unordered_set< Entity* >& candidates ) const -> void
+  template < typename Visitor >
+  auto LevelRegistry::visitCellCandidates( glm::vec3 position,
+                                           glm::vec3 dimensions,
+                                           Visitor visit ) const -> void
   {
     if ( !std::isfinite( dimensions.x ) || !std::isfinite( dimensions.y ) ||
          !std::isfinite( dimensions.z ) ||
@@ -310,13 +315,13 @@ namespace engine::game
     constexpr double comparisonsPerLookup = 8.0;
     if ( count * comparisonsPerLookup > static_cast< double >( m_registrations.size() ) )
     {
-      for ( const auto& [ entity, registration ] : m_registrations )
+      for ( std::size_t i = 0; i < m_registrations.size(); ++i )
       {
-        const auto& cells = registration.m_cells;
+        const auto& cells = m_registrations[ i ].m_cells;
         if ( cells && cells->m_first[ 0 ] <= last[ 0 ] && cells->m_last[ 0 ] >= first[ 0 ] &&
              cells->m_first[ 1 ] <= last[ 1 ] && cells->m_last[ 1 ] >= first[ 1 ] &&
              cells->m_first[ 2 ] <= last[ 2 ] && cells->m_last[ 2 ] >= first[ 2 ] )
-          candidates.insert( entity );
+          visit( i );
       }
       return;
     }
@@ -331,7 +336,7 @@ namespace engine::game
         const auto& key = entry->first;
         if ( key[ 1 ] >= first[ 1 ] && key[ 1 ] <= last[ 1 ] &&
              key[ 2 ] >= first[ 2 ] && key[ 2 ] <= last[ 2 ] )
-          candidates.insert( entry->second.begin(), entry->second.end() );
+          std::ranges::for_each( entry->second, visit );
       }
     }
     else
@@ -341,35 +346,43 @@ namespace engine::game
           {
             const auto entry = m_cells.find( Cell{ x, y, z } );
             if ( entry != m_cells.end() )
-              candidates.insert( entry->second.begin(), entry->second.end() );
+              std::ranges::for_each( entry->second, visit );
           }
   }
 
   auto LevelRegistry::query( glm::vec3 position, glm::vec3 dimensions ) const
       -> std::vector< LevelRegistryEntry >
   {
-    std::unordered_set< Entity* > candidates;
-    collectCellCandidates( position, dimensions, candidates );
-    std::vector< LevelRegistryEntry > result;
-    result.reserve( candidates.size() );
-    for ( auto* entity : ordered( candidates ) )
-      result.push_back( LevelRegistryEntry{ .m_entity = entity,
-                                            .m_type = m_registrations.at( entity ).m_type } );
+    // Local queries store only the indices visited in the selected cells.
+    std::vector< std::size_t > indices;
+    visitCellCandidates( position, dimensions,
+                         [ &indices ]( std::size_t index ) -> void
+                         {
+                           indices.push_back( index );
+                         } );
+    if ( !std::ranges::is_sorted( indices ) )
+      std::ranges::sort( indices );
+    const auto unique = std::ranges::unique( indices );
+    indices.erase( unique.begin(), unique.end() );
 
+    std::vector< LevelRegistryEntry > result;
+    result.reserve( indices.size() );
+    for ( const auto index : indices )
+    {
+      const auto& entry = m_registrations[ index ];
+      result.push_back(
+          { .m_entity = entry.m_entity, .m_type = entry.m_type } );
+    }
     return result;
   }
 
-  auto LevelRegistry::includeShadowCasters( std::unordered_set< Entity* >& candidates,
-                                            const SearchRegion& view, const SearchRegion& world ) const -> void
+  auto LevelRegistry::includeShadowCasters(
+      std::span< Entity* > candidates, std::span< const Light* const > lights,
+      const SearchRegion& view, const SearchRegion& world ) const -> void
   {
-    // Collect casters separately so inserting them cannot invalidate iteration.
-    std::unordered_set< Entity* > casters;
-    for ( auto* entity : candidates )
+    for ( const auto* source : lights )
     {
-      if ( m_registrations.at( entity ).m_type != LevelRegistryEntryType::Light )
-        continue;
-
-      const auto& light = static_cast< const Light& >( *entity );
+      const auto& light = *source;
       if ( !light.isVisible() || !light.considersLightBlocking() ||
            light.intensity() == 0.0F || light.type() == LightType::Ambient ||
            ( light.type() != LightType::Directional && light.radius() <= 0.0F ) ||
@@ -403,79 +416,69 @@ namespace engine::game
         region = regionFromExtrema( minimum, maximum );
       }
 
-      collectCellCandidates( region.m_position, region.m_dimensions, casters );
+      visitCellCandidates(
+          region.m_position, region.m_dimensions,
+          [ this, candidates ]( std::size_t index ) -> void
+          {
+            auto* entity = m_registrations[ index ].m_entity;
+            if ( !candidates[ index ] && entity->castsShadow() )
+              candidates[ index ] = entity;
+          } );
     }
-
-    std::erase_if( casters,
-                   []( const Entity* entity ) -> bool
-                   {
-                     return !entity->castsShadow();
-                   } );
-    candidates.merge( casters );
   }
 
   auto LevelRegistry::viewCandidates( const Camera* camera, float aspectRatio,
-                                       float padding ) const -> std::unordered_set< Entity* >
+                                      float padding ) const
+      -> std::vector< Entity* >
   {
     const auto world = geometryRegion();
     auto view = camera && std::isfinite( aspectRatio ) && aspectRatio > 0.0F && world
                     ? viewRegion( *camera, aspectRatio, *world ) : std::nullopt;
 
-    auto candidates = m_globalEntities;
+    // The slot is both the duplicate check and the final registration order.
+    // Leave gaps until the caller has merged its policy-specific entries.
+    std::vector< Entity* > candidates( m_registrations.size() );
     if ( !view )
     {
-      // Without a usable camera region, retain the previous unculled behavior.
-      for ( const auto& entry : m_registrations )
-        candidates.insert( entry.first );
-
+      for ( std::size_t i = 0; i < m_registrations.size(); ++i )
+        candidates[ i ] = m_registrations[ i ].m_entity;
       return candidates;
     }
 
+    // Only lights in the original view can expand the shadow selection.
+    std::vector< const Light* > lights;
+    const auto include = [ & ]( std::size_t index ) -> void
+    {
+      if ( candidates[ index ] )
+        return;
+      const auto& entry = m_registrations[ index ];
+      candidates[ index ] = entry.m_entity;
+      if ( entry.m_type == LevelRegistryEntryType::Light )
+        lights.push_back( static_cast< const Light* >( entry.m_entity ) );
+    };
+    std::ranges::for_each( m_globalEntities, include );
     const auto size = view->m_dimensions * padding;
     view->m_dimensions += glm::vec3{ size.x, 0.0F, size.z } * 2.0F;
-    // Merge spatial queries before sorting the final update or draw list.
-    collectCellCandidates( view->m_position, view->m_dimensions, candidates );
-    includeShadowCasters( candidates, *view, *world );
+    visitCellCandidates( view->m_position, view->m_dimensions, include );
+    includeShadowCasters( candidates, lights, *view, *world );
     return candidates;
-  }
-
-  auto LevelRegistry::ordered( const std::unordered_set< Entity* >& candidates ) const
-      -> std::vector< Entity* >
-  {
-    // Registration order is a dense index. Large selections can be placed
-    // directly without two hash lookups for every comparison in a sort.
-    if ( candidates.size() > m_registrations.size() / 16 )
-    {
-      std::vector< Entity* > result( m_registrations.size() );
-      for ( auto* entity : candidates )
-        result[ m_registrations.at( entity ).m_order ] = entity;
-      std::erase( result, nullptr );
-      return result;
-    }
-
-    std::vector< Entity* > result( candidates.begin(), candidates.end() );
-    std::ranges::sort( result, [this]( Entity* a, Entity* b ) -> bool
-    {
-      return m_registrations.at( a ).m_order < m_registrations.at( b ).m_order;
-    } );
-    return result;
   }
 
   auto LevelRegistry::updateCandidates( const Camera* camera, float aspectRatio ) const
       -> std::vector< Entity* >
   {
     // Near includes half the visible world width and depth on each side.
-    auto candidates = viewCandidates( camera, aspectRatio, 0.5F );
-    candidates.insert( m_alwaysUpdatedEntities.begin(),
-                       m_alwaysUpdatedEntities.end() );
-    std::erase_if( candidates,
+    auto result = viewCandidates( camera, aspectRatio, 0.5F );
+    for ( const auto index : m_alwaysUpdatedEntities )
+      result[ index ] = m_registrations[ index ].m_entity;
+    std::erase_if( result,
                    []( const Entity* entity ) -> bool
                    {
-                     return entity->updatePolicy() == UpdatePolicy::Never;
+                     return !entity ||
+                            entity->updatePolicy() == UpdatePolicy::Never;
                    } );
 
     // A following camera must update after its target.
-    auto result = ordered( candidates );
     std::ranges::stable_partition( result, []( const Entity* entity ) -> bool
     {
       return dynamic_cast< const Camera* >( entity ) == nullptr;
@@ -486,6 +489,8 @@ namespace engine::game
   auto LevelRegistry::drawCandidates( const Camera* camera, float aspectRatio ) const
       -> std::vector< Entity* >
   {
-    return ordered( viewCandidates( camera, aspectRatio, 0.0F ) );
+    auto result = viewCandidates( camera, aspectRatio, 0.0F );
+    std::erase( result, nullptr );
+    return result;
   }
 }  // namespace engine::game

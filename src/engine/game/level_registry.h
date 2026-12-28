@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -15,6 +16,7 @@ namespace engine::game
 {
   class Camera;
   class Entity;
+  class Light;
 
   // Determines how the registry indexes an entity.
   enum class LevelRegistryEntryType : std::uint8_t
@@ -60,11 +62,11 @@ namespace engine::game
       Cell m_last;
     };
 
-    // Internal registration data, keyed by entity pointer.
+    // Indices remain stable when the level grows.
     struct EntityRegistration
     {
+      Entity* m_entity;
       LevelRegistryEntryType m_type;
-      std::size_t m_order;
       std::optional< CellRange > m_cells;
     };
 
@@ -77,30 +79,31 @@ namespace engine::game
 
     static auto entryType( const Entity& entity ) -> LevelRegistryEntryType;
     static auto cell( glm::vec3 position ) -> Cell;
-    auto removeCells( Entity& entity, const EntityRegistration& registration ) -> void;
-    auto addCells( Entity& entity, const EntityRegistration& registration ) -> void;
-    auto collectCellCandidates(
-        glm::vec3 position, glm::vec3 dimensions,
-        std::unordered_set< Entity* >& candidates ) const -> void;
+    auto removeCells( std::size_t index ) -> void;
+    auto addCells( std::size_t index ) -> void;
+    template < typename Visitor >
+    auto visitCellCandidates( glm::vec3 position, glm::vec3 dimensions,
+                              Visitor visit ) const -> void;
 
     static auto regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion;
     static auto viewRegion( const Camera& camera, float aspectRatio,
                             const SearchRegion& world ) -> std::optional< SearchRegion >;
     [[nodiscard]] auto geometryRegion() const -> std::optional< SearchRegion >;
     [[nodiscard]] auto viewCandidates( const Camera* camera, float aspectRatio,
-                                      float padding ) const -> std::unordered_set< Entity* >;
-    auto includeShadowCasters( std::unordered_set< Entity* >& candidates,
-                               const SearchRegion& view, const SearchRegion& world ) const -> void;
-    [[nodiscard]] auto ordered( const std::unordered_set< Entity* >& candidates ) const
+                                       float padding ) const
         -> std::vector< Entity* >;
+    auto includeShadowCasters( std::span< Entity* > candidates,
+                               std::span< const Light* const > lights,
+                               const SearchRegion& view,
+                               const SearchRegion& world ) const -> void;
 
     static constexpr float cellSize{ 4.0F };
-    // Sparse cells and the registration data of each entity.
-    std::map< Cell, std::vector< Entity* > > m_cells;
-    std::unordered_map< Entity*, EntityRegistration > m_registrations;
-    // Global lights and non-geometry entities remain relevant independently of grid queries.
-    std::unordered_set< Entity* > m_globalEntities;
-    std::unordered_set< Entity* > m_alwaysUpdatedEntities;
+    // Cells and policy sets store indices into the same registration order.
+    std::map< Cell, std::vector< std::size_t > > m_cells;
+    std::vector< EntityRegistration > m_registrations;
+    std::unordered_map< Entity*, std::size_t > m_indices;
+    std::unordered_set< std::size_t > m_globalEntities;
+    std::unordered_set< std::size_t > m_alwaysUpdatedEntities;
     // Cell-range endpoints allow occupied geometry bounds without scanning entities.
     std::array< std::multiset< int >, 3 > m_geometryAxes;
   };

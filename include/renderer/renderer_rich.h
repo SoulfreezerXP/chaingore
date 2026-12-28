@@ -124,6 +124,7 @@ namespace renderer
     {
       GLuint m_texture{};
       GLuint m_sampler{};
+      std::size_t m_lastUse{};
     };
 
     struct ScreenQuad
@@ -181,6 +182,14 @@ namespace renderer
       std::vector< PartBuffers > m_parts;
     };
 
+    // Per-frame state shared by the camera and its shadow passes.
+    struct PresentedModel
+    {
+      glm::mat4 m_matrix;
+      ModelBuffers* m_buffers;
+      float m_opacity;
+    };
+
     struct BlendedPart
     {
       const PartBuffers* m_part;
@@ -190,11 +199,14 @@ namespace renderer
       float m_depth{};
     };
 
-    struct ShadowDraw
+    struct InstanceDraw
     {
       const MeshBuffers* m_meshBuffers;
-      engine::game::AssetId m_maskMaterialId;
+      engine::game::AssetId m_materialId;
+      const glm::mat4* m_model;
       glm::mat4 m_mvp;
+      glm::vec3 m_lower{};
+      glm::vec3 m_upper{};
     };
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -209,9 +221,10 @@ namespace renderer
     auto prepareSkinning() -> void;
     // Reuse presentation matrices across camera and shadow passes.
     auto drawModels( std::span< const ModelSubmission > models,
-                     std::span< const glm::mat4 > matrices, bool shadowPass,
-                     const glm::vec3* hazeOrigin = nullptr ) -> void;
-    static auto intersectsClip( const MeshBuffers& buffers,
+                     std::span< const PresentedModel > presented,
+                     bool shadowPass, const glm::vec3* hazeOrigin = nullptr )
+        -> void;
+    static auto intersectsClip( glm::vec3 lower, glm::vec3 upper,
                                 const glm::mat4& mvp ) -> bool;
     auto prepareOverview() -> void;
     auto drawOverview( int width, int height ) -> void;
@@ -223,10 +236,16 @@ namespace renderer
     auto prepareTextureArrays( engine::game::AssetId requestedTextureId ) -> void;
     auto bindTexture( engine::game::AssetId textureId, GLuint unit, bool repeat )
         -> float;
-    auto bindOpaqueShadow() -> void;
+    auto resetMaterialUnits() -> void;
+    auto bindMaterialTexture( engine::game::AssetId textureId, GLuint slot,
+                              bool repeat ) -> float;
+    auto bindPlainMaterial() -> void;
     auto bindSkin( const Pose& pose ) -> void;
     auto drawBlendedPart( const BlendedPart& draw ) -> void;
-    auto drawShadowBatches( std::vector< ShadowDraw >& shadows ) -> void;
+    static auto queueCameraInstance( std::vector< InstanceDraw >& draws,
+                                     InstanceDraw draw ) -> void;
+    auto drawBatches( std::vector< InstanceDraw >& draws, bool shadowPass )
+        -> void;
     auto bindMaterial( const engine::game::Material::Data& material, bool shadowPass ) -> void;
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
                    const glm::mat4& mvp ) -> void;
@@ -234,6 +253,7 @@ namespace renderer
     auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
                      engine::game::AssetId textureId ) -> void;
     auto drawScreenQuads( int width, int height ) -> void;
+    auto prepareMetrics( int width, int height ) -> void;
     auto drawMetrics( int width, int height ) -> void;
     auto uniform( const char* name ) -> GLint;
 
@@ -255,8 +275,9 @@ namespace renderer
     GLint m_maskSlice{};
     GLuint m_whiteTexture{};
     std::vector< TextureBinding > m_textureBindings{ 1 };
-    std::vector< glm::vec4 > m_layerParameters;
-    std::vector< GLfloat > m_normalScales;
+    std::vector< GLint > m_materialUnits;
+    std::size_t m_materialSerial{};
+    std::vector< glm::vec4 > m_materialParameters;
     GLuint m_repeatSampler{};
     GLuint m_clampSampler{};
     GLuint m_shadowTexture{};
@@ -269,6 +290,9 @@ namespace renderer
     std::vector< glm::mat4 > m_cachedShadowMatrices;
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
+    GLsizei m_metricsVertexCount{};
+    int m_metricsWidth{};
+    int m_metricsHeight{};
     GLuint m_boneBuffer{};
     std::size_t m_boneCapacity{};
     std::size_t m_uploadedBoneOffset{};
