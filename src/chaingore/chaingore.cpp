@@ -289,6 +289,8 @@ namespace chaingore
         resetInput();
         mouseDelta = glm::vec2{ 0.0F };
       }
+      else if ( event.m_key == Key::I && pressed )
+        m_hud.toggleInventory();
       else if ( event.m_key == Key::M && pressed )
         m_hud.toggleMap();
       else if ( event.m_key == Key::H && pressed )
@@ -418,6 +420,9 @@ namespace chaingore
 
     if ( m_player && m_chainsaw )
       m_chainsaw->updateMotor( deltaTime, *m_player, *m_levelSounds );
+    // Sample the same swing as the motor before the animation can end this tick.
+    if ( m_player && m_activeCamera )
+      m_hud.updateTanks( deltaTime, *m_player, *m_activeCamera );
 
     const auto aspectRatio = viewport.y > 0.0F ? viewport.x / viewport.y : 0.0F;
     m_world.update( deltaTime, m_activeCamera, aspectRatio );
@@ -438,7 +443,7 @@ namespace chaingore
       m_destruction.advanceBreaks( m_world.activeLevel(),
                                    static_cast< float >( deltaTime ) );
     }
-    if ( m_player )
+    if ( m_player && m_activeCamera )
       m_hud.layout( viewport, m_player->stamina(), *m_player );
   }
 

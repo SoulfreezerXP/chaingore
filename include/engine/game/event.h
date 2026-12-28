@@ -33,6 +33,7 @@ namespace engine::game
     ShiftRight,
     MouseLeft,
     M,
+    I,
     Enter
   };
 
