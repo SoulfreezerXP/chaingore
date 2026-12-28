@@ -11,6 +11,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
@@ -984,10 +985,24 @@ void main()
                   mesh.m_vertices.data(), GL_STATIC_DRAW );
 
     glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, buffers.m_indexBuffer );
-    glBufferData(
-        GL_ELEMENT_ARRAY_BUFFER,
-        static_cast< GLsizeiptr >( mesh.m_indices.size() * sizeof( GLuint ) ),
-        mesh.m_indices.data(), GL_STATIC_DRAW );
+    // WebGL reserves the all-ones value for primitive restart. Keep
+    // both the original index order and a wide path for larger meshes.
+    const auto fitsShort = []( std::uint32_t index ) -> bool
+    {
+      return index < std::numeric_limits< GLushort >::max();
+    };
+    if ( std::ranges::all_of( mesh.m_indices, fitsShort ) )
+    {
+      const std::vector< GLushort > indices{ mesh.m_indices.begin(), mesh.m_indices.end() };
+      glBufferData( GL_ELEMENT_ARRAY_BUFFER,
+                    static_cast< GLsizeiptr >( indices.size() * sizeof( GLushort ) ),
+                    indices.data(), GL_STATIC_DRAW );
+      buffers.m_indexType = GL_UNSIGNED_SHORT;
+    }
+    else
+      glBufferData( GL_ELEMENT_ARRAY_BUFFER,
+                    static_cast< GLsizeiptr >( mesh.m_indices.size() * sizeof( GLuint ) ),
+                    mesh.m_indices.data(), GL_STATIC_DRAW );
 
     bindAttributes();
     buffers.m_indexCount = static_cast< GLsizei >( mesh.m_indices.size() );
@@ -1220,7 +1235,7 @@ void main()
                         glm::value_ptr( matrix ) );
 
     glBindVertexArray( buffers.m_vao );
-    glDrawElements( GL_TRIANGLES, buffers.m_indexCount, GL_UNSIGNED_INT, nullptr );
+    glDrawElements( GL_TRIANGLES, buffers.m_indexCount, buffers.m_indexType, nullptr );
   }
 
   auto RendererRich::resetMaterialUnits() -> void
@@ -2484,7 +2499,7 @@ void main()
                             glm::value_ptr( models.front() ) );
       glBindVertexArray( draw.m_meshBuffers->m_vao );
       glDrawElementsInstanced( GL_TRIANGLES, draw.m_meshBuffers->m_indexCount,
-                               GL_UNSIGNED_INT, nullptr, instances );
+                               draw.m_meshBuffers->m_indexType, nullptr, instances );
       first += count;
     }
     if ( batchOpacity != 1.0F )

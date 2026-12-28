@@ -149,6 +149,7 @@ namespace renderer
       GLuint m_vertexBuffer{};
       GLuint m_indexBuffer{};
       GLsizei m_indexCount{};
+      GLenum m_indexType{ GL_UNSIGNED_INT };
       glm::vec3 m_lower{ 0.0F };
       glm::vec3 m_upper{ 0.0F };
     };
