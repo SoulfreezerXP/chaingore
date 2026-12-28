@@ -205,6 +205,7 @@ namespace renderer
       engine::game::AssetId m_materialId;
       const glm::mat4* m_model;
       glm::mat4 m_mvp;
+      float m_opacity;
       glm::vec3 m_lower{};
       glm::vec3 m_upper{};
     };

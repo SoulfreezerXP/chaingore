@@ -2089,7 +2089,7 @@ void main()
                               modelBuffers.m_center + half, mvp ) )
           continue;
       }
-      if ( !shadowPass && ( animated || opacity != 1.0F ) && !draws.empty() )
+      if ( !shadowPass && animated && !draws.empty() )
       {
         if ( boundOpacity != 1.0F )
         {
@@ -2136,15 +2136,16 @@ void main()
         }
         const bool depthOnly =
             shadowPass && material.m_alphaMode == engine::game::AlphaMode::Opaque;
-        // Only batch rigid depth writers with full coverage. Skinning and
-        // opacity remain per entity. Blended parts keep their depth order.
-        if ( !animated && opacity == 1.0F )
+        // Group rigid depth writers only at identical opacity. Keep
+        // skinning per model and translucent parts in depth order.
+        if ( !animated && ( !shadowPass || opacity == 1.0F ) )
         {
           const InstanceDraw draw{
               .m_meshBuffers = &buffers,
               .m_materialId = depthOnly ? AssetId::None : material.m_materialId,
               .m_model = &matrix,
-              .m_mvp = mvp };
+              .m_mvp = mvp,
+              .m_opacity = opacity };
           if ( shadowPass )
             draws.push_back( draw );
           else
@@ -2193,7 +2194,9 @@ void main()
     for ( std::size_t k = 1; k <= limit; ++k )
     {
       const auto& prior = draws[ draws.size() - k ];
-      if ( prior.m_meshBuffers == &buffers &&
+      if ( ( prior.m_opacity == 1.0F ) != ( draw.m_opacity == 1.0F ) )
+        break;
+      if ( prior.m_opacity == draw.m_opacity && prior.m_meshBuffers == &buffers &&
            prior.m_materialId == draw.m_materialId )
       {
         insertion -= static_cast< std::ptrdiff_t >( k - 1 );
@@ -2227,9 +2230,15 @@ void main()
     std::array< glm::mat4, modelInstanceCapacity > models;
     const auto location = uniform( "uMatrix[0]" );
     const auto modelLocation = uniform( "uModel[0]" );
+    float batchOpacity = 1.0F;
     for ( std::size_t first = 0; first < draws.size(); )
     {
       const auto& draw = draws[ first ];
+      if ( batchOpacity != draw.m_opacity )
+      {
+        batchOpacity = draw.m_opacity;
+        glUniform1f( uniform( "uOpacity" ), batchOpacity );
+      }
       if ( first == 0 || draw.m_materialId != draws[ first - 1 ].m_materialId )
       {
         if ( draw.m_materialId != AssetId::None )
@@ -2243,7 +2252,7 @@ void main()
       while ( count < modelInstanceCapacity && first + count < draws.size() )
       {
         const auto& next = draws[ first + count ];
-        if ( next.m_meshBuffers != draw.m_meshBuffers ||
+        if ( next.m_opacity != draw.m_opacity || next.m_meshBuffers != draw.m_meshBuffers ||
              next.m_materialId != draw.m_materialId )
           break;
 
@@ -2261,6 +2270,8 @@ void main()
                                GL_UNSIGNED_INT, nullptr, instances );
       first += count;
     }
+    if ( batchOpacity != 1.0F )
+      glUniform1f( uniform( "uOpacity" ), 1.0F );
   }
 
   auto RendererRich::prepareEffects() -> void
