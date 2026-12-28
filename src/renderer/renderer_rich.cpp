@@ -453,7 +453,9 @@ layout(location=4) in vec2 maskUv;
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
 layout(std140) uniform Skeleton { mat4 bones[BONE_CAPACITY]; };
-uniform bool uAnimated;
+// Zero selects rigid geometry. Positive values are one-based offsets
+// into the current skeleton block, including its first matrix.
+uniform int uSkin;
 uniform int uPartBone;
 uniform mat4 uMatrix[INSTANCE_CAPACITY];
 uniform bool uDepthPass;
@@ -468,14 +470,15 @@ void main()
   vec4 p = vec4(position, 1.0);
   mat4 model = uModel[gl_InstanceID];
   mat3 basis = mat3(model);
-  if (uAnimated)
+  if (uSkin > 0)
   {
+    int first = uSkin - 1;
     mat4 skin = mat4(0.0);
     for (int i = 0; i < 4; ++i)
       if (weights[i] > 0.0)
-        skin += weights[i] * bones[joints[i]];
+        skin += weights[i] * bones[first + int(joints[i])];
     if (skin[3][3] == 0.0)
-      skin = uPartBone >= 0 ? bones[uPartBone] : mat4(1.0);
+      skin = uPartBone >= 0 ? bones[first + uPartBone] : mat4(1.0);
     p = skin * p;
     basis *= mat3(skin);
   }
@@ -1645,6 +1648,7 @@ void main()
     m_insetCamera = &camera;
     m_insetStart = m_modelSubmissions.size();
     m_insetPoseStart = m_currentPoses.size();
+    m_insetBoneStart = m_currentBones.size();
     // Reject details smaller than two pixels in an orthographic inset.
     int width{}, height{};
     emscripten_get_canvas_element_size( "#canvas", &width, &height );
@@ -2062,9 +2066,9 @@ void main()
 
   auto RendererRich::prepareSkinning( std::span< const ModelSubmission > models ) -> void
   {
-    m_skinMatrices.resize( m_currentBones.size() );
+    m_skinMatrices.resize( m_insetCached ? m_insetBoneStart : m_currentBones.size() );
     m_uploadedBoneOffset = m_skinMatrices.size();
-    if ( m_currentBones.empty() )
+    if ( m_skinMatrices.empty() )
       return;
 
     for ( const auto& model : models )
@@ -2104,15 +2108,34 @@ void main()
 
   auto RendererRich::bindSkin( const Pose& pose ) -> void
   {
-    if ( m_uploadedBoneOffset != pose.m_boneOffset )
+    // Share one upload across the shadow, camera and inset passes.
+    // On smaller blocks try one view at a time, then a single rig.
+    std::size_t offset = 0;
+    auto count = m_skinMatrices.size();
+    if ( count > m_boneCapacity && m_insetCamera )
     {
-      glBufferSubData(
-          GL_UNIFORM_BUFFER, 0,
-          static_cast< GLsizeiptr >( pose.m_boneCount * sizeof( glm::mat4 ) ),
-          &m_skinMatrices[ pose.m_boneOffset ] );
-      m_uploadedBoneOffset = pose.m_boneOffset;
+      if ( pose.m_boneOffset < m_insetBoneStart )
+        count = m_insetBoneStart;
+      else
+      {
+        offset = m_insetBoneStart;
+        count -= offset;
+      }
     }
-    glUniform1i( uniform( "uAnimated" ), GL_TRUE );
+    if ( count > m_boneCapacity )
+    {
+      offset = pose.m_boneOffset;
+      count = pose.m_boneCount;
+    }
+    if ( m_uploadedBoneOffset != offset )
+    {
+      glBufferSubData( GL_UNIFORM_BUFFER, 0,
+                       static_cast< GLsizeiptr >( count * sizeof( glm::mat4 ) ),
+                       &m_skinMatrices[ offset ] );
+      m_uploadedBoneOffset = offset;
+    }
+    const auto first = pose.m_boneOffset - offset;
+    glUniform1i( uniform( "uSkin" ), static_cast< GLint >( first + 1 ) );
   }
 
   auto RendererRich::drawBlendedPart( const BlendedPart& draw ) -> void
@@ -2129,7 +2152,7 @@ void main()
     drawMesh( draw.m_part->m_meshBuffers, draw.m_model,
               m_viewProjection * draw.m_model );
     if ( pose.m_boneCount != 0 )
-      glUniform1i( uniform( "uAnimated" ), GL_FALSE );
+      glUniform1i( uniform( "uSkin" ), 0 );
   }
 
   auto RendererRich::collectShadowCasters( std::span< const ModelSubmission > scene,
@@ -2358,7 +2381,7 @@ void main()
         drawMesh( buffers, matrix, mvp );
       }
       if ( animated )
-        glUniform1i( uniform( "uAnimated" ), GL_FALSE );
+        glUniform1i( uniform( "uSkin" ), 0 );
     }
 
     if ( boundOpacity != 1.0F )

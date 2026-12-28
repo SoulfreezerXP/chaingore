@@ -404,6 +404,7 @@ namespace renderer
     const engine::game::Camera* m_insetCamera{};
     std::size_t m_insetStart{};
     std::size_t m_insetPoseStart{};
+    std::size_t m_insetBoneStart{};
     float m_detailThreshold{};
     std::vector< ScreenQuad > m_screenQuads;
     std::vector< Fill > m_fills;
