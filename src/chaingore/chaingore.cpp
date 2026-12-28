@@ -61,12 +61,12 @@ namespace chaingore
     if ( !m_levelSounds )
     {
       m_levelSounds.emplace( tools.assetManager(), tools.soundEngine() );
-      m_levelSounds->playMusic();
+      m_levelSounds->playLevelMusic();
       return 1.0F / totalBatches;
     }
     if ( !m_player )
     {
-      prepareLevel( tools.assetManager() );
+      prepareLevel( tools.assetManager(), *m_levelSounds );
       return static_cast< float >( setupBatches ) / totalBatches;
     }
     if ( !m_district )
@@ -79,7 +79,8 @@ namespace chaingore
   }
 
   auto ChainGore::prepareLevel(
-      engine::game::AssetManagerInterface& assetManager ) -> void
+      engine::game::AssetManagerInterface& assetManager,
+      const LevelSounds& sounds ) -> void
   {
     m_hud.load( assetManager );
 
@@ -134,7 +135,7 @@ namespace chaingore
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
     m_district = std::make_unique< District >(
-        m_world.activeLevel(), assetManager, m_destruction, *m_player,
+        m_world.activeLevel(), assetManager, m_destruction, *m_player, sounds,
         m_viewOffset, m_fadeRoofs, 1742U );
   }
 

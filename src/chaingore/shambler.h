@@ -10,6 +10,7 @@
 #include "engine/game/collidable_model_entity.h"
 #include "engine/game/level.h"
 #include "engine/game/model.h"
+#include "gore.h"
 
 namespace chaingore
 {
@@ -19,8 +20,7 @@ namespace chaingore
                          public Destructible
   {
   public:
-    Shambler( std::shared_ptr< const engine::game::Model > model,
-              std::shared_ptr< const engine::game::Model > canvas,
+    Shambler( std::shared_ptr< const engine::game::Model > model, Gore gore,
               const Player& player, glm::vec3 home, glm::vec3 destination,
               float pace );
     auto update( double deltaTime ) -> void override;
@@ -33,7 +33,7 @@ namespace chaingore
                         float dt ) -> bool override;
 
   private:
-    std::shared_ptr< const engine::game::Model > m_canvas;
+    Gore m_gore;
     const Player& m_player;
     glm::vec3 m_home;
     glm::vec3 m_destination;

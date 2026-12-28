@@ -45,7 +45,8 @@ namespace chaingore
   private:
     [[nodiscard]] auto loadNextBatch(
         engine::game::EngineToolsInterface& tools ) -> float;
-    auto prepareLevel( engine::game::AssetManagerInterface& assetManager )
+    auto prepareLevel( engine::game::AssetManagerInterface& assetManager,
+                       const LevelSounds& sounds )
         -> void;
     auto resetInput() -> void;
     auto updateCamera( engine::game::Camera& selected, glm::vec2 mouseDelta )

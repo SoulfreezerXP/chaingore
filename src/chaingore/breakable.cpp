@@ -42,7 +42,12 @@ namespace chaingore
       return std::nullopt;
     auto hit = traceScenery( *this, base, tip, radius, lowPropReach );
     if ( hit )
-      hit->m_soft = m_kind == FragmentKind::Leaves;
+    {
+      if ( m_kind == FragmentKind::Leaves )
+        hit->m_impact = Impact::Soft;
+      else if ( m_kind == FragmentKind::Glass )
+        hit->m_impact = Impact::Glass;
+    }
     return hit;
   }
 
@@ -89,12 +94,17 @@ namespace chaingore
       setCollisionShapes( {} );
   }
 
+  auto Breakable::dismiss() -> void
+  {
+    sever();
+    setVisible( false );
+  }
+
   auto Breakable::cut( Contact hit, glm::vec3, std::uint64_t, Debris& debris )
       -> void
   {
     const auto point = position() + yawed( hit.m_localPoint, rotation().y );
-    sever();
-    setVisible( false );
+    dismiss();
     debris.burst( m_kind, position(), naturalDimensions(), rotation().y, point,
                   m_shards );
   }

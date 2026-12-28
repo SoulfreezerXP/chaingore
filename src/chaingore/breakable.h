@@ -31,6 +31,7 @@ namespace chaingore
     [[nodiscard]] auto trace( glm::vec3 base, glm::vec3 tip,
                               float radius ) const
         -> std::optional< Contact > override;
+    auto dismiss() -> void;
     auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
               Debris& debris ) -> void override;
 

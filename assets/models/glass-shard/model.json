@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "glass-shard",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/glass-shard-material-default/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

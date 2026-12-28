@@ -36,6 +36,7 @@ namespace chaingore
     ++m_swingId;
     m_hasPreviousBlade = false;
     m_playedContact = false;
+    m_playedFleshContact = false;
     m_playedBreak = false;
     m_playedStoneImpact = false;
   }
@@ -43,7 +44,7 @@ namespace chaingore
   auto Destruction::advanceBreaks( engine::game::Level& level, float dt )
       -> void
   {
-    m_debris.update( dt );
+    m_debris.update( level, dt );
     std::erase_if( m_breaking,
                    [ & ]( Destructible* target ) -> bool
                    {
@@ -156,15 +157,29 @@ namespace chaingore
             return true;
           nearest = *hit;
         }
+        nearest.m_bladeTravel = glm::mix(
+            base - m_previousBase, tip - m_previousTip, nearest.m_fraction );
         target->cut( nearest, attacker, m_swingId, m_debris );
         if ( std::ranges::find( m_breaking, target ) == m_breaking.end() )
           m_breaking.push_back( target );
+        if ( nearest.m_impact == Destructible::Impact::Flesh )
+        {
+          if ( !m_playedFleshContact )
+          {
+            levelSounds.playFleshContact();
+            m_playedFleshContact = true;
+          }
+          return true;
+        }
         if ( !m_playedContact )
         {
           levelSounds.playSawContact();
           m_playedContact = true;
         }
-        if ( !nearest.m_soft && !m_playedBreak )
+        if ( nearest.m_impact == Destructible::Impact::Glass )
+          levelSounds.playGlassBreak();
+        else if ( nearest.m_impact == Destructible::Impact::Solid &&
+                  !m_playedBreak )
         {
           levelSounds.playWallBreak();
           m_playedBreak = true;

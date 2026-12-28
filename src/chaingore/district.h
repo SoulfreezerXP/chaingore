@@ -14,9 +14,11 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
+#include "gore.h"
 #include "house.h"
 #include "scenery.h"
 #include "shambler.h"
+#include "wildlife.h"
 
 namespace chaingore
 {
@@ -32,12 +34,14 @@ namespace chaingore
 
     District( engine::game::Level& level,
               engine::game::AssetManagerInterface& assetManager,
-              Destruction& destruction, const Player& player,
+              Destruction& destruction, Player& player,
+              const LevelSounds& sounds,
               const std::optional< glm::vec3 >& viewOffset,
               const bool& fadeRoofs, std::mt19937::result_type seed )
         : m_scenery{ level, assetManager, destruction },
           m_assetManager{ assetManager },
           m_player{ player },
+          m_sounds{ sounds },
           m_viewOffset{ viewOffset },
           m_fadeRoofs{ fadeRoofs },
           m_random{ seed }
@@ -72,6 +76,10 @@ namespace chaingore
     auto lights() -> void
     {
       using engine::game::LightType;
+      auto& shoulder = m_scenery.light(
+          LightType::Point, { 1.F, .84F, .66F }, 1.24F,
+          m_player.position() + glm::vec3{ -.36F, 1.16F, -.68F }, 2.85F );
+      m_player.attachChild( shoulder );
       m_scenery.light( LightType::Ambient, { .60F, .66F, .86F }, .54F );
       m_scenery.light( LightType::Directional, { .69F, .8F, 1 }, .65F, {}, 0,
                        { 1.53F, -.42F, 0 }, true );
@@ -79,7 +87,8 @@ namespace chaingore
 
     Scenery m_scenery;
     engine::game::AssetManagerInterface& m_assetManager;
-    const Player& m_player;
+    Player& m_player;
+    const LevelSounds& m_sounds;
     const std::optional< glm::vec3 >& m_viewOffset;
     const bool& m_fadeRoofs;
     std::mt19937 m_random;
@@ -103,10 +112,42 @@ namespace chaingore
             .setCastsShadow( false );
     }
 
+    auto pine( glm::vec3 base, float yaw ) -> void
+    {
+      auto& tree = m_scenery.tree( "black-pine", base, yaw,
+                                   { .48F, 3.4F, .48F }, "rail" );
+      tree.setMaterialOverride( m_assetManager.loadMaterial( "pine" ) );
+      m_scenery.breakable( "thicket", base, yaw, "bramble", {},
+                           FragmentKind::Leaves );
+    }
+
+    auto serviceLamp( glm::vec3 base, float yaw, glm::vec3 color ) -> void
+    {
+      const glm::vec3 facing{ std::sin( yaw ), 0, std::cos( yaw ) };
+      const auto pivot =
+          m_assetManager.loadModel( "work-light" )->localCenter();
+      auto& fixture =
+          m_scenery.breakable( "work-light", base + pivot.z * facing, yaw, {},
+                               {}, FragmentKind::Metal );
+      fixture.setCollisionShapes(
+          { { .m_position = { 0, 0, -pivot.z },
+              .m_dimensions = { .18F, 2.68F, .18F } } } );
+      // Position the source just in front of the cage, in the post's local +Z.
+      const auto offset = .84F * facing + glm::vec3{ 0, 2.07F, 0 };
+      auto& light = m_scenery.light( engine::game::LightType::Point, color,
+                                     2.9F, base + offset, 5.7F );
+      fixture.attachChild( light );
+    }
+
     auto tree( glm::vec3 base ) -> void
     {
       const auto variant = between( 0, 1 );
       const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
+      if ( variant < .22F )
+      {
+        pine( base, yaw );
+        return;
+      }
       if ( variant < .49F )
         m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F },
                         "elder-material-0" );
@@ -158,7 +199,7 @@ namespace chaingore
         if ( forest )
         {
           const bool grove = ( x + 2 * z ) % 5 != 0;
-          for ( int i = 0; i < ( grove ? 14 : 4 ); ++i )
+          for ( int i = 0; i < ( grove ? 17 : 6 ); ++i )
           {
             const auto p = center + glm::vec3{ between( -9.45F, 9.45F ), 0,
                                                between( -9.45F, 9.45F ) };
@@ -206,8 +247,18 @@ namespace chaingore
 
     auto farmyard() -> void
     {
-      House{ m_scenery,         m_player,           m_viewOffset, m_fadeRoofs,
-             House::Kind::Farm, { 141.8F, 0, 151 }, quarterTurn };
+      const glm::vec3 farmhouse{ 141.8F, 0, 151 };
+      const House farm{ m_scenery,         m_player,  m_viewOffset, m_fadeRoofs,
+                        House::Kind::Farm, farmhouse, quarterTurn };
+      const auto raven = m_assetManager.loadModel( "raven" );
+      for ( int i = 0; i < 5; ++i )
+      {
+        auto bird = std::make_unique< Raven >( raven, m_player, m_sounds,
+                                               farmhouse, i );
+        auto& perched = *bird;
+        m_scenery.level().add( std::move( bird ) );
+        farm.perch( perched, 1.28F * static_cast< float >( i - 2 ) );
+      }
       House{ m_scenery,
              m_player,
              m_viewOffset,
@@ -216,6 +267,29 @@ namespace chaingore
              { 153.8F, 0, 140.8F },
              0 };
       m_scenery.fire( { 147.36F, 0, 154.47F } );
+      m_scenery.campfire( { 151.7F, 0, 153.43F } );
+      m_scenery.mark( "grime", { 151.7F, .25F, 153.43F },
+                      { 151.7F, -.1F, 153.43F }, { 2.8F, 2.5F } );
+      m_scenery.mark( "grime", { 153.2F, .25F, 149.4F },
+                      { 153.2F, -.1F, 149.4F }, { 2.2F, 3.3F } );
+      serviceLamp( { 155.7F, 0, 149.54F }, -1.08F, { .045F, .44F, 1.F } );
+      serviceLamp( { 150.06F, 0, 145.14F }, .33F, { .05F, .78F, .63F } );
+      pine( { 141.26F, 0, 144.15F }, -.74F );
+      pine( { 143.78F, 0, 141.1F }, .59F );
+      pine( { 137.12F, 0, 148.64F }, 1.7F );
+      pine( { 136.78F, 0, 153.18F }, -.24F );
+      pine( { 147.83F, 0, 138.76F }, -1.2F );
+      pine( { 159.98F, 0, 142.6F }, 1.F );
+      for ( const auto& base :
+            { glm::vec3{ 144.9F, 0, 146.35F }, glm::vec3{ 148.8F, 0, 144.51F },
+              glm::vec3{ 154.87F, 0, 148.94F },
+              glm::vec3{ 145.74F, 0, 155.36F } } )
+      {
+        verge( base );
+        verge( base + glm::vec3{ .57F, 0, -.49F } );
+        m_scenery.breakable( "thicket", base, .76F, "bramble", {},
+                             FragmentKind::Leaves );
+      }
       m_scenery.breakable( "wind-pump", { 146.08F, 0, 158.67F }, .95F, "iron",
                            { 1.4F, 4, 1.4F }, FragmentKind::Metal );
       m_scenery.breakable( "pickup", { 156.85F, 0, 147.92F }, 1.06F, {},
@@ -235,7 +309,12 @@ namespace chaingore
       fence( { 153.19F, 0, 155.32F }, 2, -quarterTurn );
       fence( { 146.04F, 0, 144.06F }, 2, quarterTurn );
       tree( { 145.12F, 0, 144.69F } );
-      tree( { 158.72F, 0, 154.45F } );
+      const glm::vec3 roost{ 159.45F, 0, 153.16F };
+      m_scenery.tree( "sapling", roost, .71F, { .43F, 2.7F, .42F },
+                      "sapling-material-0" );
+      const auto bat = m_assetManager.loadModel( "bat" );
+      for ( int i = 0; i < 4; ++i )
+        m_scenery.level().add( std::make_unique< Bat >( bat, roost, i ) );
       m_scenery.stone( { 154.23F, 0, 154.57F }, .64F, { 1, .94F, 1 } );
       for ( const float i : { -4.0F, -2.14F, 2.1F, 3.54F } )
       {
@@ -250,11 +329,11 @@ namespace chaingore
     auto woodlandPatrols() -> void
     {
       const auto worker = m_assetManager.loadModel( "shambler" );
-      const auto canvas = m_assetManager.loadModel( "torn-canvas" );
+      const Gore gore{ m_scenery.level(), m_assetManager };
       const auto patrol = [ & ]( glm::vec3 home, glm::vec3 end,
                                  float pace ) -> void
       {
-        auto npc = std::make_unique< Shambler >( worker, canvas, m_player, home,
+        auto npc = std::make_unique< Shambler >( worker, gore, m_player, home,
                                                  end, pace );
         auto& target = *npc;
         m_scenery.level().add( std::move( npc ) );
@@ -294,6 +373,8 @@ namespace chaingore
                  0 };
           if ( garage )
           {
+            serviceLamp( c + glm::vec3{ -3.76F, 0, -2.72F }, .68F,
+                         { 1.F, .095F, .045F } );
             m_scenery.breakable( "pickup", c + glm::vec3{ 7.18F, 0, -1.69F },
                                  .18F, {}, { 4.24F, 1.55F, 1.86F },
                                  FragmentKind::Metal, -1.10F );

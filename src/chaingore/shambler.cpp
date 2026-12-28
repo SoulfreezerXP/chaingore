@@ -19,6 +19,7 @@
 #include "engine/game/level.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
+#include "gore.h"
 #include "segment_box.h"
 
 namespace chaingore
@@ -31,11 +32,10 @@ namespace chaingore
   }  // namespace
 
   Shambler::Shambler( std::shared_ptr< const engine::game::Model > model,
-                      std::shared_ptr< const engine::game::Model > canvas,
-                      const Player& player, glm::vec3 home,
+                      Gore gore, const Player& player, glm::vec3 home,
                       glm::vec3 destination, float pace )
       : CollidableModelEntity{ std::move( model ) },
-        m_canvas{ std::move( canvas ) },
+        m_gore{ std::move( gore ) },
         m_player{ player },
         m_home{ home },
         m_destination{ destination },
@@ -108,7 +108,7 @@ namespace chaingore
       return std::nullopt;
     return Contact{ .m_fraction = *entry,
                     .m_localPoint = origin + *entry * delta,
-                    .m_soft = true };
+                    .m_impact = Impact::Flesh };
   }
 
   auto Shambler::cut( Contact hit, glm::vec3 attacker, std::uint64_t,
@@ -121,25 +121,17 @@ namespace chaingore
     setAnimation( "Collapse", .045F, false );
     setAnimationSpeed( 1.F );
 
-    const auto center = position() + hit.m_localPoint;
-    const auto forward = position() - attacker;
-    for ( int i = 0; i < 13; ++i )
-    {
-      const auto angle = static_cast< float >( i ) * 2.4F;
-      const float c = std::cos( angle ), s = std::sin( angle );
-      const auto speed =
-          forward + glm::vec3{ c * 2.7F,
-                               1.2F + static_cast< float >( i % 5 ) * .84F,
-                               s * 2.7F };
-      debris.launch( m_canvas, center, speed, { 13.F * s, 16.F * c, 12 }, .025F,
-                     { angle, 0, angle } );
-    }
+    m_gore.burst( position() + hit.m_localPoint, position() - attacker,
+                  hit.m_bladeTravel, debris );
   }
 
   auto Shambler::advanceBreaks( engine::game::Level&, Destruction&, float dt )
       -> bool
   {
     // The animation finishes even if the player immediately turns away.
+    constexpr float collapse = .38F;
+    if ( m_fallTime < collapse && m_fallTime + dt >= collapse )
+      m_gore.bleed( position() );
     m_fallTime += dt;
     ModelEntity::update( static_cast< double >( dt ) );
     setOpacity( 1.F - glm::smoothstep( .72F, 1.25F, m_fallTime ) );

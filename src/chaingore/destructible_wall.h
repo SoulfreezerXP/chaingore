@@ -10,11 +10,13 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "breakable.h"
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "engine/game/collidable.h"
@@ -61,7 +63,8 @@ namespace chaingore
       const auto axis = glm::abs( normal );
       const auto span = dimensionsOf( width, height );
       setDimensions( span + axis * .24F );
-      m_collisionShapes.push_back( { .m_dimensions = dimensions() } );
+      m_collisionShapes.push_back(
+          { .m_dimensions = dimensions(), .m_receivesDecals = true } );
       addLayer( outside, span + axis * .16F, normal * .04F, 2.24F );
       addLayer( inside, span + axis * .08F, normal * -.08F, 2.24F );
     }
@@ -73,9 +76,36 @@ namespace chaingore
                             .m_size = extent,
                             .m_offset = offset,
                             .m_repeatMetres = repeat } );
-      addPiece( m_layers.back(), extent, offset );
+      if ( m_windows.empty() && m_gaps.empty() )
+        addPiece( m_layers.back(), extent, offset );
+      else
+        rebuild();
       setDimensions(
           glm::max( dimensions(), glm::abs( offset ) * 2.F + extent ) );
+    }
+
+    // Apertures are independent of the growing saw cuts. Width and height
+    // are the clear span between jambs, relative to the wall's local axes.
+    auto addWindow( engine::game::ModelEntity& frame, Breakable& pane ) -> void
+    {
+      const auto p = local( pane.position() );
+      const auto half = pane.naturalDimensions() * .5F;
+      // This wall recipe supports a single row of disjoint windows.
+      if ( std::abs( p[ m_widthAxis ] ) + half.x > .5F * m_width ||
+           std::abs( p.y ) + half.y > .5F * m_height )
+        throw std::invalid_argument( "Window outside wall" );
+      for ( const auto& other : m_windows )
+        if ( p[ m_widthAxis ] - half.x < other.m_right &&
+             p[ m_widthAxis ] + half.x > other.m_left )
+          throw std::invalid_argument( "Overlapping window spans" );
+      m_windows.push_back( { .m_left = p[ m_widthAxis ] - half.x,
+                             .m_right = p[ m_widthAxis ] + half.x,
+                             .m_bottom = p.y - half.y,
+                             .m_top = p.y + half.y,
+                             .m_frame = &frame,
+                             .m_pane = &pane } );
+      std::ranges::sort( m_windows, {}, &Window::m_left );
+      rebuild();
     }
 
     auto addDetail( engine::game::ModelEntity& item ) -> void
@@ -202,6 +232,14 @@ namespace chaingore
       int m_burstRadius{};
     };
 
+    struct Window
+    {
+      float m_left, m_right, m_bottom, m_top;
+      engine::game::ModelEntity* m_frame;
+      Breakable* m_pane;
+    };
+    std::vector< Window > m_windows;
+
     struct Layer
     {
       std::string m_surface;
@@ -322,6 +360,22 @@ namespace chaingore
     {
       // Small, fast splinters reveal the cut instead of filling the opening.
       auto origin = center( x, y, 1, 1 );
+      const float u = origin[ m_widthAxis ];
+      for ( const auto& window : m_windows )
+      {
+        if ( u + m_columnWidth * .5F < window.m_left ||
+             u - m_columnWidth * .5F > window.m_right ||
+             origin.y + cell * .5F < window.m_bottom ||
+             origin.y - cell * .5F > window.m_top )
+          continue;
+        // A cut through the support takes the frame and any unbroken
+        // pane with it, including its collision shape.
+        window.m_frame->setVisible( false );
+        window.m_pane->dismiss();
+        if ( u >= window.m_left && u <= window.m_right &&
+             origin.y >= window.m_bottom && origin.y <= window.m_top )
+          return;
+      }
       std::uniform_real_distribution< float > spread{ -1, 1 };
       const bool small = burst || spread( m_random ) < -.36F;
       const auto angles = glm::vec3{ spread( m_random ), spread( m_random ),
@@ -368,17 +422,18 @@ namespace chaingore
       decltype( m_pieces ) previousPieces;
       previousPieces.swap( m_pieces );
       m_pieces.reserve( previousPieces.size() );
-      const auto add = [ & ]( int x, int y, int w, int h ) -> void
+      const auto solid = [ & ]( float left, float right, float bottom,
+                                float top ) -> void
       {
-        if ( w == 0 || h == 0 )
+        if ( right - left <= .0001F || top - bottom <= .0001F )
           return;
-        const auto offset = center( x, y, w, h );
-        auto size = dimensionsOf(
-            static_cast< float >( w ) * m_columnWidth,
-            std::min( m_height, static_cast< float >( y + h ) * cell ) -
-                static_cast< float >( y ) * cell );
+        const auto offset =
+            dimensionsOf( ( left + right ) * .5F, ( bottom + top ) * .5F );
+        auto size = dimensionsOf( right - left, top - bottom );
         size[ 2 - m_widthAxis ] = .24F;
-        m_collisionShapes.push_back( { .m_position = offset, .m_dimensions = size } );
+        m_collisionShapes.push_back( { .m_position = offset,
+                                       .m_dimensions = size,
+                                       .m_receivesDecals = true } );
         for ( const auto& layer : m_layers )
         {
           auto extent = layer.m_size;
@@ -403,6 +458,32 @@ namespace chaingore
           if ( extent[ m_widthAxis ] > .0001F && extent.y > .0001F )
             addPiece( layer, extent, point, region );
         }
+      };
+      // Split each surviving strip around the row of windows before
+      // computing collision, decals and the original UVs of every layer.
+      const auto add = [ & ]( int x, int y, int w, int h ) -> void
+      {
+        if ( w <= 0 || h <= 0 )
+          return;
+        float start = static_cast< float >( x ) * m_columnWidth - m_width * .5F;
+        const float end =
+            static_cast< float >( x + w ) * m_columnWidth - m_width * .5F;
+        const float bottom = static_cast< float >( y ) * cell - m_height * .5F;
+        const float top =
+            std::min( m_height, static_cast< float >( y + h ) * cell ) -
+            m_height * .5F;
+        for ( const auto& window : m_windows )
+        {
+          if ( window.m_right <= start || window.m_left >= end ||
+               window.m_top <= bottom || window.m_bottom >= top )
+            continue;
+          solid( start, window.m_left, bottom, top );
+          const float first = std::max( start, window.m_left );
+          start = std::min( end, window.m_right );
+          solid( first, start, bottom, window.m_bottom );
+          solid( first, start, window.m_top, top );
+        }
+        solid( start, end, bottom, top );
       };
       // One box per uninterrupted run. Identical gaps share both remaining
       // boxes.

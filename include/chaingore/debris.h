@@ -12,6 +12,7 @@
 namespace engine::game
 {
   class AssetManagerInterface;
+  class Level;
   struct Material;
   struct Model;
   class RenderSubmissionInterface;
@@ -25,13 +26,19 @@ namespace chaingore
   {
     Wood,
     Metal,
-    Leaves
+    Leaves,
+    Glass
   };
 
   // Short-lived visual fragments. No colliders or permanent level entries.
   class Debris
   {
   public:
+    struct Flight
+    {
+      float m_lifetime;
+      bool m_trace;
+    };
     struct Shards
     {
       std::array< std::shared_ptr< const engine::game::Model >, 3 > m_shapes{};
@@ -44,13 +51,14 @@ namespace chaingore
     auto launch( std::shared_ptr< const engine::game::Model > model,
                  glm::vec3 origin, glm::vec3 velocity, glm::vec3 spin,
                  float floor, glm::vec3 rotation = {},
-                 std::shared_ptr< const engine::game::Material > surface = {} )
+                 std::shared_ptr< const engine::game::Material > surface = {},
+                 Flight flight = { .m_lifetime = 1.58F, .m_trace = false } )
         -> void;
     auto burst( FragmentKind kind, glm::vec3 center, glm::vec3 size, float yaw,
                 glm::vec3 impact, const Shards& shards ) -> void;
     auto scatter( const Shards& shards, int count, glm::vec3 center,
                   glm::vec3 size, float yaw, glm::vec3 impact ) -> void;
-    auto update( float dt ) -> void;
+    auto update( const engine::game::Level& level, float dt ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
 
@@ -59,10 +67,11 @@ namespace chaingore
     {
       std::unique_ptr< engine::game::ModelEntity > m_body;
       float m_restHeight;
-      float m_age{};
+      float m_remaining;
+      bool m_trace;
     };
     using Model = std::shared_ptr< const engine::game::Model >;
-    std::array< Shards, 3 > m_shards;
+    std::array< Shards, 4 > m_shards;
     Model m_wallShard;
     Model m_wallChip;
     std::vector< Fragment > m_fragments;

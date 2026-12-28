@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "engine/game/asset_manager_interface.h"
+#include "engine/game/level.h"
 #include "engine/game/material.h"
 #include "engine/game/model_entity.h"
 #include "scenery.h"
@@ -41,6 +42,9 @@ namespace chaingore
         .m_shapes = { m_wallShard, m_wallChip,
                       shard( "iron", { .05F, .043F, .078F } ) },
         .m_surface = boxes.loadMaterial( "iron" ) };
+    const auto sliver = assetManager.loadModel( "glass-shard" );
+    m_shards[ std::to_underlying( FragmentKind::Glass ) ].m_shapes = {
+        sliver, sliver, sliver };
     m_shards[ std::to_underlying( FragmentKind::Leaves ) ].m_shapes = {
         shard( "rail", { .19F, .023F, .022F } ),
         shard( "beam", { .1F, .02F, .026F } ),
@@ -54,8 +58,8 @@ namespace chaingore
 
   auto Debris::launch( Model model, glm::vec3 origin, glm::vec3 velocity,
                        glm::vec3 spin, float floor, glm::vec3 rotation,
-                       std::shared_ptr< const engine::game::Material > surface )
-      -> void
+                       std::shared_ptr< const engine::game::Material > surface,
+                       Flight flight ) -> void
   {
     if ( m_fragments.size() == capacity )
       m_fragments.erase( m_fragments.begin(), m_fragments.begin() + 32 );
@@ -69,8 +73,10 @@ namespace chaingore
     body->setVelocity( velocity );
     body->setAngularVelocity( spin );
     const auto height = floor + .5F * body->naturalDimensions().y;
-    m_fragments.push_back(
-        { .m_body = std::move( body ), .m_restHeight = height } );
+    m_fragments.push_back( { .m_body = std::move( body ),
+                             .m_restHeight = height,
+                             .m_remaining = flight.m_lifetime,
+                             .m_trace = flight.m_trace } );
   }
 
   auto Debris::burst( FragmentKind kind, glm::vec3 center, glm::vec3 size,
@@ -113,20 +119,36 @@ namespace chaingore
     }
   }
 
-  auto Debris::update( float dt ) -> void
+  auto Debris::update( const engine::game::Level& level, float dt ) -> void
   {
     for ( auto& fragment : m_fragments )
     {
       auto& body = *fragment.m_body;
-      fragment.m_age += dt;
+      fragment.m_remaining -= dt;
       auto velocity = body.velocity();
       if ( velocity != glm::vec3{} )
       {
         velocity.y -= 12.F * dt;
         auto next = body.position() + velocity * dt;
-        if ( next.y <= fragment.m_restHeight )
+        float rest = fragment.m_restHeight;
+        if ( fragment.m_trace )
         {
-          next.y = fragment.m_restHeight;
+          // Sweep the centre before advancing. Even a fast chip can hit
+          // a thin pane between ticks. Use the live shapes after a breach.
+          if ( const auto hit = level.traceSegment( body.position(), next ) )
+          {
+            const auto normal = hit->m_normal;
+            next = hit->m_point + normal * .002F;
+            if ( normal.y > .9F )
+              rest = std::max(
+                  rest, hit->m_point.y + .5F * body.naturalDimensions().y );
+            else
+              velocity -= 1.32F * glm::dot( velocity, normal ) * normal;
+          }
+        }
+        if ( next.y <= rest )
+        {
+          next.y = rest;
           if ( velocity.y < -2.4F )
           {
             velocity *= .44F;
@@ -144,13 +166,12 @@ namespace chaingore
         body.setPosition( next );
         body.setRotation( body.rotation() + body.angularVelocity() * dt );
       }
-      body.setOpacity(
-          std::clamp( ( 1.58F - fragment.m_age ) * 3.F, 0.F, 1.F ) );
+      body.setOpacity( std::clamp( fragment.m_remaining * 3.F, 0.F, 1.F ) );
     }
     std::erase_if( m_fragments,
                    []( const Fragment& f ) -> bool
                    {
-                     return f.m_age >= 1.58F;
+                     return f.m_remaining <= 0.F;
                    } );
   }
 

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "old-glass",
+  "color": [
+    1.0,
+    1.08,
+    1.12,
+    1
+  ],
+  "alphaMode": 2,
+  "alphaCutoff": 0.34,
+  "specularStrength": 1.5,
+  "roughness": 0.21,
+  "layers": [
+    {
+      "colorTexture": "/textures/old-glass.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

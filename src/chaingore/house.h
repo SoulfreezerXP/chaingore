@@ -78,6 +78,14 @@ namespace chaingore
       furnish();
     }
 
+    auto perch( engine::game::ModelEntity& bird, float along ) const -> void
+    {
+      const float height = m_height + m_rise + .125F;
+      bird.setPosition(
+          world( { along, height + bird.naturalDimensions().y * .5F, 0 } ) );
+      m_roof->attachChild( bird );
+    }
+
   private:
     Scenery& m_scenery;
     glm::vec3 m_center;
@@ -90,7 +98,6 @@ namespace chaingore
     engine::game::GroupEntity* m_shell{};
     engine::game::GroupEntity* m_roof{};
     engine::game::GroupEntity* m_front{};
-    DestructibleWall* m_leftWing{};
     DestructibleWall* m_rightWing{};
 
     auto createGroup() -> engine::game::GroupEntity&
@@ -126,6 +133,23 @@ namespace chaingore
         support->addDetail( item );
     }
 
+    auto window( engine::game::Entity& group, DestructibleWall& panel,
+                 glm::vec3 sill, float turn ) -> void
+    {
+      const float yaw = m_yaw + turn;
+      auto& frame = m_scenery.prop( "casement", world( sill ), yaw, "beam" );
+      group.attachChild( frame );
+      auto& pane = m_scenery.breakable( "glass-pane", world( sill ), yaw,
+                                        "old-glass", {}, FragmentKind::Glass );
+      auto size = pane.naturalDimensions();
+      size.z = .018F;
+      pane.setPosition( frame.position() );
+      pane.setCollisionShapes( { { .m_dimensions = size } } );
+      pane.setCastsShadow( false );
+      frame.attachChild( pane );
+      panel.addWindow( frame, pane );
+    }
+
     auto walls( const Player& player, const std::optional< glm::vec3 >& viewOffset,
                 const bool& fadeRoofs ) -> void
     {
@@ -143,7 +167,8 @@ namespace chaingore
       floor->setCastsShadow( false );
 
       std::vector< CollisionShape > shapes{
-          { .m_dimensions = { m_width, .02F, m_depth } },
+          { .m_dimensions = { m_width, .02F, m_depth },
+            .m_receivesDecals = true },
           { .m_position = { 0, h, .28F },
             .m_dimensions = { m_width - .4F, m_height, m_depth + .5F },
             .m_blocking = false } };
@@ -180,7 +205,8 @@ namespace chaingore
           m_shell->attachChild( side );
         auto& flank = wall( side, { s * x, h, 0 }, { s, 0, 0 }, m_depth - .24F );
         auto& front = wall( *m_front, { s * ( x - wing * .5F ), h, z }, { 0, 0, 1 }, wing );
-        ( s < 0 ? m_leftWing : m_rightWing ) = &front;
+        if ( s > 0 )
+          m_rightWing = &front;
         auto& frontPost = cover( *m_front, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, z } );
         auto& rearPost = cover( side, "beam", { .21F, m_height + .12F, .21F }, { s * x, h, -z } );
         front.addDetail( frontPost );
@@ -191,12 +217,14 @@ namespace chaingore
                         { -s * .15F, .12F - h, 0 } );
         front.addLayer( "masonry", { wing, .39F, .28F }, { 0, .19F - h, 0 } );
         flank.addLayer( "masonry", { .29F, .39F, m_depth - .2F }, { 0, .19F - h, 0 } );
-        detail( back, "sash", { s * x * .59F, .82F, -z + .141F }, "candle-window", 0, &rear );
+        window( back, rear, { s * x * .59F, .82F, -z }, 0 );
+        if ( m_kind != Kind::Barn )
+          window( *m_front, front, { s * ( x - wing * .5F ), .78F, z }, 0 );
         if ( s == m_side )
         {
           for ( const float end : { -1.0F, 1.0F } )
-            detail( side, "sash", { s * ( x + .138F ), .81F, end * z * .45F },
-                    end < 0 ? "shutter" : "candle-window", s * quarterTurn, &flank );
+            window( side, flank, { s * x, .81F, end * z * .45F },
+                    s * quarterTurn );
           detail( side, "vine", { s * ( x + .161F ), m_height - 1.44F, -z * .62F },
                   "ivy", s * quarterTurn, &flank );
         }
@@ -207,6 +235,11 @@ namespace chaingore
       cover( *m_front, m_outside, size, center );
       floor->addWallSection( *m_front, center, size );
       shapes.push_back( { .m_position = center, .m_dimensions = size } );
+      m_scenery.mark(
+          "cobweb", world( { -x + .93F, m_height - .76F, z + .3F } ),
+          world( { -x + .93F, m_height - .76F, z } ), { 1.42F, 1.38F } );
+      m_scenery.mark( "grime", world( { x - 1.F, .75F, z + .3F } ),
+                      world( { x - 1.F, .75F, z } ), { 1.64F, 1.48F } );
       entrance();
       floor->setCollisionShapes( std::move( shapes ) );
       m_scenery.level().add( std::move( floor ) );
@@ -257,6 +290,7 @@ namespace chaingore
                chimney + glm::vec3{ 0, 1.17F, 0 } );
         cover( *m_roof, "iron", { .47F, .08F, .48F },
                chimney + glm::vec3{ 0, 1.29F, 0 } );
+        m_scenery.smoke( *m_roof, world( chimney + glm::vec3{ 0, 1.33F, 0 } ) );
       }
     }
 
@@ -289,9 +323,6 @@ namespace chaingore
               { .m_position = { .96F, y, 0 },
                 .m_dimensions = { .217F, 2.34F, .38F } } } );
         m_front->attachChild( jambs );
-        for ( const float s : { -1.0F, 1.0F } )
-          detail( *m_front, "sash", { s * x * .64F, .78F, z + .147F },
-                  s < 0 ? "candle-window" : "shutter", 0, s < 0 ? m_leftWing : m_rightWing );
       }
 
       if ( m_kind == Kind::Farm )
@@ -415,8 +446,12 @@ namespace chaingore
       auto& bench =
           prop( "workbench", 0, -z + .82F, 0, { 2.4F, .88F, .83F }, "beam" );
       prop( "seat", -.17F, -z + 1.73F, .12F, { 1.58F, .5F, .49F }, "rail" );
-      bench.attachChild( m_scenery.prop(
-          "lamp", world( { -.87F, .91F, -z + .91F } ), .78F, "lantern" ) );
+      auto& lamp = m_scenery.prop( "lamp", world( { -.87F, .91F, -z + .91F } ),
+                                   .78F, "lantern" );
+      bench.attachChild( lamp );
+      lamp.attachChild( m_scenery.light(
+          engine::game::LightType::Point, { 1.F, .42F, .125F }, 1.58F,
+          world( { -.87F, 1.28F, -z + 1.05F } ), 2.72F ) );
     }
   };
 }  // namespace chaingore

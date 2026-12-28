@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <map>
 #include <memory>
@@ -25,6 +26,7 @@
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
+#include "engine/game/particle_emitter.h"
 #include "falling_tree.h"
 
 namespace chaingore
@@ -149,7 +151,8 @@ namespace chaingore
       center.y -= size.y * .5F;
       auto tile = std::make_unique< engine::game::CollidableModelEntity >(
           boxModel( surface, size, 2.5F ) );
-      tile->setCollisionShapes( { { .m_dimensions = size } } );
+      tile->setCollisionShapes(
+          { { .m_dimensions = size, .m_receivesDecals = true } } );
       tile->setPosition( center );
       tile->setRotation( { 0, yaw, 0 } );
       tile->setCastsShadow( false );
@@ -198,7 +201,7 @@ namespace chaingore
     }
 
     auto tree( std::string_view name, glm::vec3 base, float yaw,
-               glm::vec3 trunk, std::string_view bark ) -> void
+               glm::vec3 trunk, std::string_view bark ) -> Breakable&
     {
       auto tree = std::make_unique< FallingTree >(
           m_assetManager.loadModel( name ),
@@ -206,7 +209,7 @@ namespace chaingore
           m_assetManager.loadModel( "sawn-bough" ),
           m_assetManager.loadMaterial( bark ), base, yaw, trunk,
           splinters( bark, std::max( trunk.x * .5F, .22F ), false ) );
-      install( std::move( tree ) );
+      return install( std::move( tree ) );
     }
 
     auto post( std::string_view surface, glm::vec3 center, float yaw,
@@ -239,23 +242,11 @@ namespace chaingore
       return result;
     }
 
-    auto fire( glm::vec3 base ) -> void
-    {
-      auto& barrel = breakable( "drum", base, 0.0F, {}, { .64F, .94F, .61F },
-                                FragmentKind::Metal );
-      auto& flames =
-          prop( "embers", base + glm::vec3{ 0, .85F, 0 }, .78F, "bonfire" );
-      flames.setCastsShadow( false );
-      barrel.attachChild( flames );
-      auto glow = std::make_unique< Firelight >();
-      glow->setColor( { 1, .32F, .085F } );
-      glow->setPosition( base + glm::vec3{ 0, 1.28F, 0 } );
-      glow->setRadius( 4.75F );
-      glow->setConsidersLightBlocking( false );
-      auto& light = *glow;
-      m_level.add( std::move( glow ) );
-      barrel.attachChild( light );
-    }
+    auto fire( glm::vec3 base ) -> void;
+    auto mark( std::string_view texture, glm::vec3 from, glm::vec3 to,
+               glm::vec2 size ) -> void;
+    auto campfire( glm::vec3 base ) -> void;
+    auto smoke( engine::game::Entity& parent, glm::vec3 source ) -> void;
 
     auto level() -> engine::game::Level&
     {
@@ -263,12 +254,18 @@ namespace chaingore
     }
 
   private:
+    auto attachEmitter( engine::game::Entity& parent, glm::vec3 source,
+                        engine::game::ParticleEmitter::Settings settings )
+        -> void;
+    auto addFirelightAndSmoke( engine::game::Entity& parent, glm::vec3 source )
+        -> void;
+
     // Reuse the prop finish. The scripted atlases keep the main finish in
     // the first quadrant. The cot uses vertex colours rather than a texture.
     auto shardsFor( std::string_view name, std::string_view surface,
                     FragmentKind kind, float length ) -> Debris::Shards
     {
-      if ( kind == FragmentKind::Leaves )
+      if ( kind == FragmentKind::Leaves || kind == FragmentKind::Glass )
         return {};
       const bool atlas = surface.empty();
       if ( atlas )

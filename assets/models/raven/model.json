@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "id": "raven",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/raven-material-0/",
+      "boneIndex": 0
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "animationClips": [
+    "Perch",
+    "Fly"
+  ]
+}

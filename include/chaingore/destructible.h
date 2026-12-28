@@ -23,11 +23,20 @@ namespace chaingore
   class Destructible
   {
   public:
+    enum class Impact : std::uint8_t
+    {
+      Solid,
+      Soft,
+      Flesh,
+      Glass
+    };
+
     struct Contact
     {
       float m_fraction;
       glm::vec3 m_localPoint;
-      bool m_soft{};
+      Impact m_impact{ Impact::Solid };
+      glm::vec3 m_bladeTravel{};
     };
 
     virtual ~Destructible() = default;
@@ -81,6 +90,7 @@ namespace chaingore
     glm::vec3 m_previousBase{}, m_previousTip{};
     bool m_hasPreviousBlade{};
     bool m_playedContact{};
+    bool m_playedFleshContact{};
     bool m_playedBreak{};
     bool m_playedStoneImpact{};
   };

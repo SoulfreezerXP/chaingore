@@ -18,7 +18,10 @@ namespace chaingore
     LevelSounds( engine::game::AssetManagerInterface& assetManager,
                  engine::game::SoundEngineInterface& soundEngine );
 
-    auto playMusic() const -> void;
+    auto playGlassBreak() const -> void;
+    auto playRavens() const -> void;
+    auto playLevelMusic() const -> void;
+    auto playFleshContact() const -> void;
     auto startChainsawIdle() const -> void;
     auto stopChainsawIdle() const -> void;
     auto playChainsawSwing() const -> void;
@@ -28,11 +31,17 @@ namespace chaingore
 
   private:
     engine::game::SoundEngineInterface& m_soundEngine;
-    std::shared_ptr< const engine::game::Sound > m_music;
+    std::shared_ptr< const engine::game::Sound > m_levelMusic;
+    std::shared_ptr< const engine::game::Sound > m_contactRev;
+    std::shared_ptr< const engine::game::Sound > m_goreContact;
+    std::shared_ptr< const engine::game::Sound > m_goreBones;
+    std::shared_ptr< const engine::game::Sound > m_goreSplatter;
     std::shared_ptr< const engine::game::Sound > m_chainsawIdle;
     std::shared_ptr< const engine::game::Sound > m_chainsawSwing;
     std::shared_ptr< const engine::game::Sound > m_stoneImpact;
     std::shared_ptr< const engine::game::Sound > m_sawContact;
     std::shared_ptr< const engine::game::Sound > m_wallBreak;
+    std::shared_ptr< const engine::game::Sound > m_glassBreak;
+    std::shared_ptr< const engine::game::Sound > m_ravens;
   };
 }  // namespace chaingore
