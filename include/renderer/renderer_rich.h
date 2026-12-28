@@ -220,7 +220,7 @@ namespace renderer
     auto prepareShadowMaps( std::size_t count ) -> void;
     [[nodiscard]] auto materialInfo( engine::game::AssetId materialId ) const
         -> MaterialInfo;
-    auto prepareSkinning() -> void;
+    auto prepareSkinning( std::span< const ModelSubmission > models ) -> void;
     enum class ModelPass : std::uint8_t
     {
       Shadow,
@@ -237,6 +237,8 @@ namespace renderer
     static auto intersectsClip( glm::vec3 lower, glm::vec3 upper,
                                 const glm::mat4& mvp ) -> bool;
     auto prepareOverview() -> void;
+    auto cacheInset( int x, int y, int width, int height ) -> void;
+    auto drawCachedInset() -> void;
     auto drawOverview( int width, int height ) -> void;
     auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
     static auto compileShader( GLenum type, const char* source ) -> GLuint;
@@ -368,6 +370,14 @@ namespace renderer
     glm::vec4 m_overviewRect{};
     double m_overviewExpires{};
     bool m_overviewActive{};
+    // Inset poses are fixed within a tick. Capture only after two
+    // consecutive ticks with repeated presentations.
+    GLuint m_insetTexture{};
+    int m_insetWidth{}, m_insetHeight{};
+    unsigned m_insetFrames{};
+    bool m_repeatedInset{};
+    bool m_captureInset{};
+    bool m_insetCached{};
     bool m_submittingInset{};
     glm::vec4 m_insetRect{};
     const engine::game::Camera* m_insetCamera{};

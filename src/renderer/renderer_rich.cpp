@@ -890,6 +890,7 @@ void main()
       glDeleteVertexArrays( 1, &m_screenVao );
       glDeleteBuffers( 1, &m_screenBuffer );
       glDeleteBuffers( 1, &m_boneBuffer );
+      glDeleteTextures( 1, &m_insetTexture );
       glDeleteTextures( 1, &m_overviewColor );
       glDeleteTextures( 1, &m_overviewDepth );
       glDeleteFramebuffers( 1, &m_overviewFramebuffer );
@@ -1372,6 +1373,10 @@ void main()
     m_particles.clear();
     m_decals.clear();
     m_modelSubmissions.clear();
+    m_captureInset = m_repeatedInset && m_insetFrames > 1;
+    m_repeatedInset = m_insetFrames > 1;
+    m_insetFrames = 0;
+    m_insetCached = false;
     m_insetCamera = nullptr;
     m_submittingInset = false;
     m_screenQuads.clear();
@@ -1569,6 +1574,48 @@ void main()
     glBindVertexArray( 0 );
     glDrawArrays( GL_TRIANGLES, 0, 3 );
     std::ranges::fill( m_textureBindings, TextureBinding{} );
+  }
+
+  auto RendererRich::cacheInset( int x, int y, int width, int height ) -> void
+  {
+    glActiveTexture( GL_TEXTURE0 );
+    if ( width != m_insetWidth || height != m_insetHeight )
+    {
+      glDeleteTextures( 1, &m_insetTexture );
+      glGenTextures( 1, &m_insetTexture );
+      glBindTexture( GL_TEXTURE_2D_ARRAY, m_insetTexture );
+      // The default framebuffer has no alpha channel. Copy its resolved
+      // RGB pixels without a CPU readback or a second scene framebuffer.
+      glTexStorage3D( GL_TEXTURE_2D_ARRAY, 1, GL_RGB8, width, height, 1 );
+      glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+      glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+      m_insetWidth = width;
+      m_insetHeight = height;
+    }
+    else
+      glBindTexture( GL_TEXTURE_2D_ARRAY, m_insetTexture );
+    m_textureBindings.front().m_texture = 0;
+    glCopyTexSubImage3D( GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, x, y, width, height );
+    m_insetCached = true;
+  }
+
+  auto RendererRich::drawCachedInset() -> void
+  {
+    glDisable( GL_DEPTH_TEST );
+    glDisable( GL_BLEND );
+    glBindVertexArray( 0 );
+    glActiveTexture( GL_TEXTURE0 );
+    glBindTexture( GL_TEXTURE_2D_ARRAY, m_insetTexture );
+    glBindSampler( 0, 0 );
+    m_textureBindings.front() = {};
+    glUseProgram( m_quad.m_program );
+    glUniform4f( m_quad.m_rect, 0.F, 0.F, 1.F, 1.F );
+    // The framebuffer copy uses a bottom-left origin.
+    glUniform4f( m_quad.m_rotation, 1.F, 0.F, 0.F, -1.F );
+    glUniform4f( m_quad.m_color, 1.F, 1.F, 1.F, 1.F );
+    glUniform1f( m_quad.m_slice, 0.F );
+    glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
+    glUseProgram( m_program );
   }
 
   auto RendererRich::beginInset( const engine::game::Camera& camera,
@@ -1991,14 +2038,14 @@ void main()
              .m_layerCount = data.m_layers.size() };
   }
 
-  auto RendererRich::prepareSkinning() -> void
+  auto RendererRich::prepareSkinning( std::span< const ModelSubmission > models ) -> void
   {
     m_skinMatrices.resize( m_currentBones.size() );
     m_uploadedBoneOffset = m_skinMatrices.size();
     if ( m_currentBones.empty() )
       return;
 
-    for ( const auto& model : m_modelSubmissions )
+    for ( const auto& model : models )
     {
       const auto& pose = m_currentPoses[ model.m_poseIndex ];
       if ( pose.m_boneCount == 0 )
@@ -2531,13 +2578,18 @@ void main()
     const bool perspective = cameraProjection[ 3 ][ 3 ] == 0.0F;
     const auto view = cameraView( submission.m_poseIndex );
     std::size_t layers = 1;
-    // The presentation pose is identical for every pass within this frame.
-    prepareSkinning();
+    const std::span< const ModelSubmission > allModels{ m_modelSubmissions };
+    const auto scene =
+        allModels.first( m_insetCamera ? m_insetStart : allModels.size() );
+    // The camera rect and its poses are submitted once per tick. When
+    // the pixels are available we can also skip their transforms and bones.
+    const auto visible = m_insetCached ? scene : allModels;
+    prepareSkinning( visible );
     auto& presented = m_presented;
     presented.clear();
-    presented.reserve( m_modelSubmissions.size() );
+    presented.reserve( visible.size() );
 
-    for ( const auto& model : m_modelSubmissions )
+    for ( const auto& model : visible )
     {
       auto& buffers = m_modelBuffers.at( model.m_modelId );
       presented.push_back(
@@ -2552,9 +2604,6 @@ void main()
           layers = std::max( layers, part.m_material.m_layerCount );
     }
 
-    const std::span< const ModelSubmission > allModels{ m_modelSubmissions };
-    const auto scene =
-        allModels.first( m_insetCamera ? m_insetStart : allModels.size() );
     glm::vec3 ambient{ m_overviewActive ? 1.F : 0.F };
     auto& lights = m_activeLights;
     auto& lightTransforms = m_lightTransforms;
@@ -2828,9 +2877,16 @@ void main()
           std::max( 1, static_cast< int >( std::round( pixels.w ) ) );
       const auto x = static_cast< int >( std::round( pixels.x ) );
       const auto y = height - h - static_cast< int >( std::round( pixels.y ) );
+      ++m_insetFrames;
+      glViewport( x, y, w, h );
+      if ( m_insetCached )
+      {
+        drawCachedInset();
+        glViewport( 0, 0, width, height );
+        return;
+      }
       glEnable( GL_SCISSOR_TEST );
       glScissor( x, y, w, h );
-      glViewport( x, y, w, h );
       glDepthMask( GL_TRUE );
       glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
       // Reuse the material and skinning pass, without another shadow pass.
@@ -2847,6 +2903,14 @@ void main()
       drawModels( allModels.subspan( m_insetStart ),
                   std::span{ presented }.subspan( m_insetStart ), ModelPass::Color );
       drawEffects( insetView, m_insetCamera->position(), false, true );
+      if ( m_captureInset && x >= 0 && y >= 0 &&
+           x <= width - w && y <= height - h )
+      {
+        cacheInset( x, y, w, h );
+        // Composite the HUD over the same resolved samples on every
+        // presentation, including the frame that populates the cache.
+        drawCachedInset();
+      }
       glDisable( GL_SCISSOR_TEST );
       glViewport( 0, 0, width, height );
     }
@@ -2872,7 +2936,10 @@ void main()
     emscripten_get_canvas_element_size( "#canvas", &oldWidth, &oldHeight );
 
     if ( width != oldWidth || height != oldHeight )
+    {
+      m_insetCached = false;
       emscripten_set_canvas_element_size( "#canvas", width, height );
+    }
 
     // Bound names may have been deleted and reused between frames.
     std::ranges::fill( m_textureBindings, TextureBinding{} );
