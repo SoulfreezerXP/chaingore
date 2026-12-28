@@ -221,9 +221,16 @@ namespace renderer
     [[nodiscard]] auto materialInfo( engine::game::AssetId materialId ) const
         -> MaterialInfo;
     auto prepareSkinning( std::span< const ModelSubmission > models ) -> void;
+    [[nodiscard]] auto collectShadowCasters( std::span< const ModelSubmission > scene,
+                                             std::span< const PresentedModel > presented )
+        -> bool;
+    auto drawShadowMaps( std::span< const ModelSubmission > scene,
+                         std::span< const PresentedModel > presented ) -> void;
     enum class ModelPass : std::uint8_t
     {
       Shadow,
+      FixedShadow,
+      MovingShadow,
       CameraDepth,
       Color
     };
@@ -306,6 +313,20 @@ namespace renderer
     std::size_t m_shadowSlots{};
     bool m_shadowDirty{ true };
     std::vector< glm::mat4 > m_cachedShadowMatrices;
+
+    // A depth layer stays valid only for the exact same rigid geometry.
+    struct FixedCaster
+    {
+      engine::game::AssetId m_model;
+      engine::game::AssetId m_material;
+      glm::mat4 m_matrix;
+      friend auto operator==( const FixedCaster&, const FixedCaster& ) -> bool = default;
+    };
+    std::vector< FixedCaster > m_fixedCasters;
+    std::vector< FixedCaster > m_nextCasters;
+    std::vector< std::size_t > m_fixedIndices;
+    std::vector< std::size_t > m_movingIndices;
+    std::array< bool, 4 > m_fixedDepthReady{};
     GLuint m_screenVao{};
     GLuint m_screenBuffer{};
     GLsizei m_metricsVertexCount{};

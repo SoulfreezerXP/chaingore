@@ -738,6 +738,7 @@ void main()
     m_program = program;
     m_uniforms.clear();
     m_shadowDirty = true;
+    m_fixedDepthReady.fill( false );
     m_layerSlots = layers;
     m_textureBindings.resize( static_cast< std::size_t >( units - 1 ) );
     m_materialUnits.resize( layers * texturesPerLayer );
@@ -837,6 +838,9 @@ void main()
 
   auto RendererRich::unregisterResource( AssetType type, AssetId id ) -> void
   {
+    // IDs may be reused with different geometry or cutout textures.
+    m_fixedDepthReady.fill( false );
+    m_shadowDirty = true;
     if ( type == AssetType::Model )
     {
       const auto entry = m_modelBuffers.find( id );
@@ -1957,9 +1961,13 @@ void main()
     if ( maxLayers < 0 || std::cmp_greater( count, maxLayers ) )
       throw std::runtime_error( "Rich renderer: shadow map array exceeds hardware limit" );
 
-    // Keep the depth array across changes to the number of active passes.
-    count = std::min( std::bit_ceil( std::max( count, std::size_t{ 4 } ) ),
+    // The low layers always belong to the live maps. Reserve a bounded
+    // number of high layers for rigid depth, even with many point lights.
+    const auto capacity = std::bit_ceil( std::max( count, std::size_t{ 4 } ) );
+    const auto extra = std::min( count, m_fixedDepthReady.size() );
+    count = std::min( std::max( capacity, count + extra ),
                       static_cast< std::size_t >( maxLayers ) );
+    m_fixedDepthReady.fill( false );
     glDeleteFramebuffers( static_cast< GLsizei >( m_shadowFramebuffers.size() ),
                           m_shadowFramebuffers.data() );
     m_shadowFramebuffers.clear();
@@ -2110,6 +2118,84 @@ void main()
       glUniform1i( uniform( "uAnimated" ), GL_FALSE );
   }
 
+  auto RendererRich::collectShadowCasters( std::span< const ModelSubmission > scene,
+                                           std::span< const PresentedModel > presented )
+      -> bool
+  {
+    // Movement and fading can start or stop on any tick. Compare the
+    // actual geometry instead of retaining entity or asset pointers.
+    m_fixedIndices.clear();
+    m_movingIndices.clear();
+    m_nextCasters.clear();
+    for ( std::size_t i = 0; i < scene.size(); ++i )
+    {
+      const auto& model = scene[ i ];
+      if ( !model.m_castsShadow || presented[ i ].m_opacity <= 0.0F )
+        continue;
+      if ( m_currentPoses[ model.m_poseIndex ].m_boneCount != 0 ||
+           presented[ i ].m_opacity != 1.0F || poseVariesWithinTick( model.m_poseIndex ) )
+      {
+        m_movingIndices.push_back( i );
+        continue;
+      }
+      m_fixedIndices.push_back( i );
+      m_nextCasters.push_back( { .m_model = model.m_modelId,
+                                 .m_material = model.m_materialOverride.m_materialId,
+                                 .m_matrix = presented[ i ].m_matrix } );
+    }
+    const bool stable = !m_fixedIndices.empty() && !m_movingIndices.empty() &&
+                        m_shadowMatrices.size() == m_cachedShadowMatrices.size() &&
+                        m_fixedCasters == m_nextCasters;
+    m_fixedCasters.swap( m_nextCasters );
+    return stable;
+  }
+
+  auto RendererRich::drawShadowMaps( std::span< const ModelSubmission > scene,
+                                     std::span< const PresentedModel > presented ) -> void
+  {
+    const bool stable = collectShadowCasters( scene, presented );
+    if ( !stable )
+      m_fixedDepthReady.fill( false );
+
+    glViewport( 0, 0, shadowSize, shadowSize );
+    glDepthMask( GL_TRUE );
+    glEnable( GL_POLYGON_OFFSET_FILL );
+    glPolygonOffset( 1.0F, 1.0F );
+    const auto slots = std::min( m_fixedDepthReady.size(),
+                                 m_shadowFramebuffers.size() - m_shadowMatrices.size() );
+    for ( std::size_t i = 0; i < m_shadowMatrices.size(); ++i )
+    {
+      const auto target = m_shadowFramebuffers[ i ];
+      m_viewProjection = m_shadowMatrices[ i ];
+      // Changing projections and geometry use the regular single pass.
+      if ( !stable || i >= slots || m_viewProjection != m_cachedShadowMatrices[ i ] )
+      {
+        if ( i < slots )
+          m_fixedDepthReady[ i ] = false;
+        glBindFramebuffer( GL_FRAMEBUFFER, target );
+        glClear( GL_DEPTH_BUFFER_BIT );
+        drawModels( scene, presented, ModelPass::Shadow );
+        continue;
+      }
+
+      const auto source = m_shadowFramebuffers[ m_shadowFramebuffers.size() - 1 - i ];
+      if ( !m_fixedDepthReady[ i ] )
+      {
+        glBindFramebuffer( GL_FRAMEBUFFER, source );
+        glClear( GL_DEPTH_BUFFER_BIT );
+        drawModels( scene, presented, ModelPass::FixedShadow );
+        m_fixedDepthReady[ i ] = true;
+      }
+      glBindFramebuffer( GL_READ_FRAMEBUFFER, source );
+      glBindFramebuffer( GL_DRAW_FRAMEBUFFER, target );
+      glBlitFramebuffer( 0, 0, shadowSize, shadowSize, 0, 0, shadowSize, shadowSize,
+                         GL_DEPTH_BUFFER_BIT, GL_NEAREST );
+      drawModels( scene, presented, ModelPass::MovingShadow );
+    }
+    glDisable( GL_POLYGON_OFFSET_FILL );
+    m_shadowDirty = false;
+  }
+
   auto RendererRich::drawModels( std::span< const ModelSubmission > models,
                                  std::span< const PresentedModel > presented,
                                  ModelPass pass, const glm::vec3* hazeOrigin,
@@ -2126,8 +2212,16 @@ void main()
     auto previousMaterialId = AssetId::None;
     bool opaqueDepth = false;
     float boundOpacity = 1.0F;
-    for ( std::size_t i = 0; i < models.size(); ++i )
+    std::span< const std::size_t > indices;
+    if ( pass == ModelPass::FixedShadow )
+      indices = m_fixedIndices;
+    else if ( pass == ModelPass::MovingShadow )
+      indices = m_movingIndices;
+    const bool subset = pass == ModelPass::FixedShadow || pass == ModelPass::MovingShadow;
+    const auto count = subset ? indices.size() : models.size();
+    for ( std::size_t item = 0; item < count; ++item )
     {
+      const auto i = subset ? indices[ item ] : item;
       const auto opacity = presented[ i ].m_opacity;
       if ( opacity <= 0.0F )
         continue;
@@ -2764,23 +2858,7 @@ void main()
               } ) );
 
     if ( redrawShadows )
-    {
-      glViewport( 0, 0, shadowSize, shadowSize );
-      glDepthMask( GL_TRUE );
-      glEnable( GL_POLYGON_OFFSET_FILL );
-      glPolygonOffset( 1.0F, 1.0F );
-
-      for ( std::size_t i = 0; i < shadowMatrices.size(); ++i )
-      {
-        glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ i ] );
-        m_viewProjection = shadowMatrices[ i ];
-        glClear( GL_DEPTH_BUFFER_BIT );
-        drawModels( scene, presented, ModelPass::Shadow );
-      }
-
-      glDisable( GL_POLYGON_OFFSET_FILL );
-      m_shadowDirty = false;
-    }
+      drawShadowMaps( scene, presented );
 
     // The camera pass owns its framebuffer, viewport and depth state.
     glBindFramebuffer( GL_FRAMEBUFFER,
