@@ -544,23 +544,27 @@ vec3 safeNormal(vec3 v, vec3 fallback)
 
 // Construct a tangent frame from position/UV derivatives. No change to
 // Vertex or the asset format is needed; mirrored UVs retain handedness.
-vec3 mappedNormal(vec3 n, vec2 uv, vec3 sampleNormal, float strength)
+mat3 normalFrame(vec3 n, vec2 uv)
 {
   vec3 dx = dFdx(worldPosition);
   vec3 dy = dFdy(worldPosition);
   vec2 du = dFdx(uv);
   vec2 dv = dFdy(uv);
   float det = du.x * dv.y - du.y * dv.x;
-  if (abs(det) < 1e-12) return n;
+  if (abs(det) < 1e-12) return mat3(0.0);
   vec3 t = (dx * dv.y - dy * du.y) / det;
   vec3 b = (dy * du.x - dx * dv.x) / det;
   t -= n * dot(t, n);
-  if (dot(t, t) < 1e-12) return n;
+  if (dot(t, t) < 1e-12) return mat3(0.0);
   t = normalize(t);
   b = cross(n, t) * (dot(cross(n, t), b) < 0.0 ? -1.0 : 1.0);
+  return mat3(t, b, n);
+}
+vec3 mappedNormal(vec3 n, mat3 frame, vec3 sampleNormal, float strength)
+{
   vec3 v = sampleNormal * 2.0 - 1.0;
   v.xy *= strength;
-  return safeNormal(mat3(t, b, n) * v, n);
+  return safeNormal(frame * v, n);
 }
 
 int pointFace(vec3 d)
@@ -663,6 +667,10 @@ void main()
   vec4 surface = vec4(1.0);
   vec3 geometric = safeNormal(worldNormal, vec3(0.0, 1.0, 0.0));
   vec3 n = geometric;
+  // Every layer uses the same surface UVs and geometric normal.
+  bool lit = !uDepthPass && !uScreen && uLightCount > 0;
+  mat3 frame = mat3(0.0);
+  bool hasFrame = false;
 )glsl";
 
     for ( std::size_t i = 0; i < layers; ++i )
@@ -680,11 +688,17 @@ void main()
       fragment += "    surface = mix(surface, texture(uMaps[" +
                   std::to_string( slot ) +
                   "], vec3(surfaceTexcoord, layer.x)), w);\n";
-      fragment += "    if (!uDepthPass && !uScreen && uLightCount > 0) {\n";
+      fragment += R"glsl(    if (lit) {
+      if (!hasFrame && layer.y >= 0.0)
+      {
+        frame = normalFrame(geometric, surfaceTexcoord);
+        hasFrame = true;
+      }
+)glsl";
       fragment
           .append(
               "      vec3 layerNormal = layer.y < 0.0 ? geometric : "
-              "mappedNormal(geometric, surfaceTexcoord, texture(uMaps[" )
+              "mappedNormal(geometric, frame, texture(uMaps[" )
           .append( std::to_string( slot + 1 ) )
           .append( "], vec3(surfaceTexcoord, layer.y)).rgb, uMaterial[" )
           .append( std::to_string( offset + 1 ) )
@@ -705,7 +719,7 @@ void main()
 
     // Constant indices avoid dynamic reads of the light struct array on
     // common scenes. Bound shader growth and keep all remaining lights.
-    constexpr std::size_t unrollLimit = 8;
+    constexpr std::size_t unrollLimit = 12;
     const auto direct = std::min( lights, unrollLimit );
     for ( std::size_t i = 0; i < direct; ++i )
     {
