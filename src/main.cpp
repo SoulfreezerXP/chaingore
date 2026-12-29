@@ -4,8 +4,42 @@
 #include <memory>
 
 #include "engine/engine.h"
-#include "renderer/renderer_rich.h"
-#include "chaingore/chaingore.h"
+#include "engine/game/engine_tools_interface.h"
+#include "engine/game/event.h"
+#include "engine/game/event_reader_interface.h"
+#include "engine/game/game_interface.h"
+#include "engine/game/render_submission_interface.h"
+#include "engine/renderer/renderer_interface.h"
+
+namespace
+{
+  class EmptyGame final : public engine::game::GameInterface
+  {
+  public:
+    auto initialize( engine::game::EngineToolsInterface& ) -> void override
+    {
+    }
+
+    auto update( engine::game::EngineToolsInterface&, double,
+                 engine::game::EventReaderInterface& events ) -> void override
+    {
+      // The event queue must be empty before the next tick.
+      engine::game::Event event;
+      while ( events.pop( event ) )
+      {
+      }
+    }
+
+    auto draw( const engine::game::EngineToolsInterface&,
+               engine::game::RenderSubmissionInterface& ) const -> void override
+    {
+    }
+
+    auto terminate() -> void override
+    {
+    }
+  };
+}  // namespace
 
 auto main() -> int
 {
@@ -13,8 +47,8 @@ auto main() -> int
   {
     static engine::Engine engine{ "assets" };
 
-    engine.run( std::make_unique< chaingore::ChainGore >(),
-                std::make_unique< renderer::RendererRich >() );
+    engine.run( std::make_unique< EmptyGame >(),
+                std::unique_ptr< engine::renderer::RendererInterface >{} );
 
     return EXIT_SUCCESS;
   }
