@@ -13,8 +13,8 @@
   "roughness": 0.65,
   "layers": [
     {
-      "colorTexture": "/textures/rust.png",
-      "normalTexture": "/textures/rust-n.png",
+      "colorTexture": "/textures/rust.uv-1m-color.png",
+      "normalTexture": "/textures/rust.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

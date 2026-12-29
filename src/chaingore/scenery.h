@@ -271,21 +271,21 @@ namespace chaingore
       if ( atlas )
       {
         if ( name == "drum" )
-          surface = "drum-material-0";
+          surface = "drum-metal";
         else if ( name == "woodstove" )
-          surface = "woodstove-material-0";
+          surface = "woodstove-metal";
         else if ( name == "club-chair" )
-          surface = "club-chair-material-0";
+          surface = "club-chair-leather";
         else if ( name == "lockbox" )
-          surface = "lockbox-material-0";
+          surface = "lockbox-metal";
         else if ( name == "dresser" )
-          surface = "dresser-material-0";
+          surface = "dresser-boards";
         else if ( name == "pickup" )
-          surface = "pickup-material-0";
+          surface = "pickup-paint";
         else if ( name == "truck" )
-          surface = "truck-material-0";
-        else if ( name == "fuel-pump-scripted" )
-          surface = "fuel-pump-scripted-material-0";
+          surface = "truck-paint";
+        else if ( name == "fuel-pump" )
+          surface = "fuel-pump-paint";
         else
           return {};
       }

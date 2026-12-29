@@ -13,8 +13,8 @@
   "roughness": 0.58,
   "layers": [
     {
-      "colorTexture": "/textures/pasture.png",
-      "normalTexture": "/textures/pasture-n.png",
+      "colorTexture": "/textures/pasture.uv-1m-color.png",
+      "normalTexture": "/textures/pasture.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.55,
@@ -22,8 +22,8 @@
       "blendWeight": 1
     },
     {
-      "colorTexture": "/textures/dirt.png",
-      "normalTexture": "/textures/dirt-n.png",
+      "colorTexture": "/textures/dirt.uv-1m-color.png",
+      "normalTexture": "/textures/dirt.uv-1m-normal.png",
       "blendMaskTexture": "/textures/track-1.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.55,
@@ -31,8 +31,8 @@
       "blendWeight": 1
     },
     {
-      "colorTexture": "/textures/cobble.png",
-      "normalTexture": "/textures/cobble-n.png",
+      "colorTexture": "/textures/cobble.uv-1m-color.png",
+      "normalTexture": "/textures/cobble.uv-1m-normal.png",
       "blendMaskTexture": "/textures/track-2.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.55,
@@ -40,8 +40,8 @@
       "blendWeight": 0.7
     },
     {
-      "colorTexture": "/textures/mud.png",
-      "normalTexture": "/textures/mud-n.png",
+      "colorTexture": "/textures/mud.uv-1m-color.png",
+      "normalTexture": "/textures/mud.uv-1m-normal.png",
       "blendMaskTexture": "/textures/track-3.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.55,

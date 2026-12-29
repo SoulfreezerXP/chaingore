@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/oak.png",
-      "normalTexture": "/textures/oak-n.png",
+      "colorTexture": "/textures/oak.uv-1m-color.png",
+      "normalTexture": "/textures/oak.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
@@ -22,8 +22,8 @@
       "blendWeight": 1
     },
     {
-      "colorTexture": "/textures/barn-red.png",
-      "normalTexture": "/textures/barn-red-n.png",
+      "colorTexture": "/textures/barn-red.uv-1m-color.png",
+      "normalTexture": "/textures/barn-red.uv-1m-normal.png",
       "blendMaskTexture": "/textures/eroded.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
@@ -31,8 +31,8 @@
       "blendWeight": 0.7
     },
     {
-      "colorTexture": "/textures/dirt.png",
-      "normalTexture": "/textures/dirt-n.png",
+      "colorTexture": "/textures/dirt.uv-1m-color.png",
+      "normalTexture": "/textures/dirt.uv-1m-normal.png",
       "blendMaskTexture": "/textures/damp-base.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

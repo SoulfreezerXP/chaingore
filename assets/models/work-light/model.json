@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/work-light-material-default/",
+      "material": "/materials/work-light-metal/",
       "boneIndex": -1
     }
   ],

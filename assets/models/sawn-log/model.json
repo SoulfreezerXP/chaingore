@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/sawn-log-material-default/",
+      "material": "/materials/sawn-log-wood/",
       "boneIndex": -1
     }
   ],

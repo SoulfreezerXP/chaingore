@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/placard-material-default/",
+      "material": "/materials/placard-boards/",
       "boneIndex": -1
     }
   ],

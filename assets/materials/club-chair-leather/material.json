@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "club-chair-leather",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.85,
+  "layers": [
+    {
+      "colorTexture": "/textures/club-chair-leather-color.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 1.0,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

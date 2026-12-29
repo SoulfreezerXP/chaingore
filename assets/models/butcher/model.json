@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "id": "butcher",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/butcher-body/",
+      "boneIndex": 0
+    }
+  ],
+  "bones": "bones.bin",
+  "animations": "animations.bin",
+  "animationClips": [
+    "Shamble",
+    "Sway",
+    "Rush",
+    "Chop",
+    "Sweep",
+    "Recoil",
+    "Collapse"
+  ]
+}

@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/truck-material-0/",
+      "material": "/materials/truck-paint/",
       "boneIndex": -1
     }
   ],

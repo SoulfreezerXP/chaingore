@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/torn-canvas-material-default/",
+      "material": "/materials/torn-canvas-cloth/",
       "boneIndex": -1
     }
   ],

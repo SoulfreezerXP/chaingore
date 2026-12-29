@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/raven-material-0/",
+      "material": "/materials/raven-plumage/",
       "boneIndex": 0
     }
   ],

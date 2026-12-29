@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/clapboard.png",
-      "normalTexture": "/textures/clapboard-n.png",
+      "colorTexture": "/textures/clapboard.uv-1m-color.png",
+      "normalTexture": "/textures/clapboard.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

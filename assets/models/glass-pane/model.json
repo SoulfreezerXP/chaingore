@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/glass-pane-material-default/",
+      "material": "/materials/glass-pane-glass/",
       "boneIndex": -1
     }
   ],

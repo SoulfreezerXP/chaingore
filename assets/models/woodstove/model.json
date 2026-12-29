@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/woodstove-material-0/",
+      "material": "/materials/woodstove-metal/",
       "boneIndex": -1
     }
   ],

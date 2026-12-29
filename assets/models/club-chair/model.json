@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/club-chair-material-0/",
+      "material": "/materials/club-chair-leather/",
       "boneIndex": -1
     }
   ],

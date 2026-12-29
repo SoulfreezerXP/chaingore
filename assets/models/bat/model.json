@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/bat-material-0/",
+      "material": "/materials/bat-hide/",
       "boneIndex": 0
     }
   ],

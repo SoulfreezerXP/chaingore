@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/chainsaw-material-0/",
+      "material": "/materials/chainsaw-painted-metal/",
       "boneIndex": 0
     }
   ],

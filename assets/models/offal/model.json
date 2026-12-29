@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/offal-material-default/",
+      "material": "/materials/offal-tissue/",
       "boneIndex": -1
     }
   ],

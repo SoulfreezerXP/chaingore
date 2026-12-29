@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/barn-red.png",
-      "normalTexture": "/textures/barn-red-n.png",
+      "colorTexture": "/textures/barn-red.uv-1m-color.png",
+      "normalTexture": "/textures/barn-red.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

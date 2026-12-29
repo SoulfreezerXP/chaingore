@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/shake.png",
-      "normalTexture": "/textures/shake-n.png",
+      "colorTexture": "/textures/shake.uv-1m-color.png",
+      "normalTexture": "/textures/shake.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.9,
@@ -22,8 +22,8 @@
       "blendWeight": 1
     },
     {
-      "colorTexture": "/textures/clapboard.png",
-      "normalTexture": "/textures/clapboard-n.png",
+      "colorTexture": "/textures/clapboard.uv-1m-color.png",
+      "normalTexture": "/textures/clapboard.uv-1m-normal.png",
       "blendMaskTexture": "/textures/eroded.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.9,
@@ -31,8 +31,8 @@
       "blendWeight": 0.27
     },
     {
-      "colorTexture": "/textures/moss.png",
-      "normalTexture": "/textures/moss-n.png",
+      "colorTexture": "/textures/moss.uv-1m-color.png",
+      "normalTexture": "/textures/moss.uv-1m-normal.png",
       "blendMaskTexture": "/textures/trailing-moss.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.9,

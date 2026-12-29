@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "porch-rail.uv-1m",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/porch-rail-wood/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

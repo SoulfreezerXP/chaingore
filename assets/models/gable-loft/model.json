@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/gable-loft-material-default/",
+      "material": "/materials/gable-loft-boards/",
       "boneIndex": -1
     }
   ],

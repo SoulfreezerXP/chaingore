@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "packing-case-wood",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.1,
+  "roughness": 0.85,
+  "layers": [
+    {
+      "colorTexture": "/textures/packing-case-wood.uv-1m-color.png",
+      "normalTexture": null,
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 1.0,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1.0
+    }
+  ]
+}

@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/ember-bed-material-default/",
+      "material": "/materials/ember-bed-coals/",
       "boneIndex": -1
     }
   ],

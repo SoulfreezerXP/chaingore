@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/fieldstone.png",
-      "normalTexture": "/textures/fieldstone-n.png",
+      "colorTexture": "/textures/fieldstone.uv-1m-color.png",
+      "normalTexture": "/textures/fieldstone.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
@@ -22,8 +22,8 @@
       "blendWeight": 1
     },
     {
-      "colorTexture": "/textures/fieldstone.png",
-      "normalTexture": "/textures/fieldstone-n.png",
+      "colorTexture": "/textures/fieldstone.uv-1m-color.png",
+      "normalTexture": "/textures/fieldstone.uv-1m-normal.png",
       "blendMaskTexture": "/textures/eroded.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
@@ -31,8 +31,8 @@
       "blendWeight": 0.57
     },
     {
-      "colorTexture": "/textures/dirt.png",
-      "normalTexture": "/textures/dirt-n.png",
+      "colorTexture": "/textures/dirt.uv-1m-color.png",
+      "normalTexture": "/textures/dirt.uv-1m-normal.png",
       "blendMaskTexture": "/textures/damp-base.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
@@ -40,8 +40,8 @@
       "blendWeight": 0.45
     },
     {
-      "colorTexture": "/textures/moss.png",
-      "normalTexture": "/textures/moss-n.png",
+      "colorTexture": "/textures/moss.uv-1m-color.png",
+      "normalTexture": "/textures/moss.uv-1m-normal.png",
       "blendMaskTexture": "/textures/trailing-moss.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

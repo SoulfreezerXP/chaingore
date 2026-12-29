@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "barn-door.uv-1m",
+  "parts": [
+    {
+      "mesh": "meshes/mesh-0.bin",
+      "material": "/materials/barn-door-wood/",
+      "boneIndex": -1
+    }
+  ],
+  "bones": null,
+  "animations": null,
+  "animationClips": []
+}

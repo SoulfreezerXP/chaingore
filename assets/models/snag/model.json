@@ -4,7 +4,7 @@
   "parts": [
     {
       "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/snag-material-default/",
+      "material": "/materials/snag-bark/",
       "boneIndex": -1
     }
   ],

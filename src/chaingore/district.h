@@ -149,11 +149,10 @@ namespace chaingore
         return;
       }
       if ( variant < .49F )
-        m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F },
-                        "elder-material-0" );
+        m_scenery.tree( "elder", base, yaw, { .52F, 3, .54F }, "elder-bark" );
       else if ( variant < .79F )
         m_scenery.tree( "sapling", base, yaw, { .43F, 2.7F, .42F },
-                        "sapling-material-0" );
+                        "sapling-bark" );
       else
         m_scenery.tree( "ash", base, between( -3, 3 ), { .6F, 3, .6F },
                         "rail" );
@@ -167,8 +166,9 @@ namespace chaingore
       for ( int i = 0; i < sections; ++i )
       {
         const auto p = start + step * static_cast< float >( i );
-        m_scenery.breakable( "split-rail", p, yaw + between( -.04F, .04F ),
-                             "rail", { 3, 1.15F, .22F } );
+        m_scenery.breakable( "split-rail.uv-1m", p,
+                             yaw + between( -.04F, .04F ), "rail",
+                             { 3, 1.15F, .22F } );
         verge( p + glm::vec3{ .04F, 0, .36F } );
       }
     }
@@ -237,9 +237,9 @@ namespace chaingore
         for ( int i = 0; i < 100; ++i )
         {
           const float along = 1.5F + 3 * static_cast< float >( i );
-          m_scenery.breakable( "split-rail", { along, 0, 150 + s * 149 }, 0,
-                               "rail", { 3, 1.15F, .22F } );
-          m_scenery.breakable( "split-rail", { 150 + s * 149, 0, along },
+          m_scenery.breakable( "split-rail.uv-1m", { along, 0, 150 + s * 149 },
+                               0, "rail", { 3, 1.15F, .22F } );
+          m_scenery.breakable( "split-rail.uv-1m", { 150 + s * 149, 0, along },
                                quarterTurn, "rail", { 3, 1.15F, .22F } );
         }
       }
@@ -299,10 +299,10 @@ namespace chaingore
                            { .78F, .65F, .6F } );
       m_scenery.breakable( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn,
                            "beam", { 1.28F, .9F, .93F } );
-      m_scenery.breakable( "packing-case", { 146.19F, 0, 153.57F }, .39F,
+      m_scenery.breakable( "packing-case.uv-1m", { 146.19F, 0, 153.57F }, .39F,
                            "rail", { .84F, .7F, .84F } );
-      m_scenery.breakable( "packing-case", { 150.19F, 0, 145.76F }, .2F, "beam",
-                           { .84F, .7F, .84F } );
+      m_scenery.breakable( "packing-case.uv-1m", { 150.19F, 0, 145.76F }, .2F,
+                           "beam", { .84F, .7F, .84F } );
       m_scenery.breakable( "drum", { 150.93F, 0, 145.41F }, -.57F, {},
                            { .64F, .9F, .6F }, FragmentKind::Metal );
       fence( { 154.6F, 0, 153.73F }, 2, -.08F );
@@ -311,7 +311,7 @@ namespace chaingore
       tree( { 145.12F, 0, 144.69F } );
       const glm::vec3 roost{ 159.45F, 0, 153.16F };
       m_scenery.tree( "sapling", roost, .71F, { .43F, 2.7F, .42F },
-                      "sapling-material-0" );
+                      "sapling-bark" );
       const auto bat = m_assetManager.loadModel( "bat" );
       for ( int i = 0; i < 4; ++i )
         m_scenery.level().add( std::make_unique< Bat >( bat, roost, i ) );
@@ -330,14 +330,17 @@ namespace chaingore
     {
       const auto worker = m_assetManager.loadModel( "shambler" );
       const Gore gore{ m_scenery.level(), m_assetManager };
-      const auto patrol = [ & ]( glm::vec3 home, glm::vec3 end,
-                                 float pace ) -> void
+      const auto spawn = [ & ]( std::unique_ptr< Shambler > npc ) -> void
       {
-        auto npc = std::make_unique< Shambler >( worker, gore, m_player, home,
-                                                 end, pace );
         auto& target = *npc;
         m_scenery.level().add( std::move( npc ) );
         m_scenery.addDestructible( target );
+      };
+      const auto patrol = [ & ]( glm::vec3 home, glm::vec3 end,
+                                 float pace ) -> void
+      {
+        spawn( std::make_unique< Shambler >( worker, gore, m_player, home, end,
+                                             pace ) );
       };
       // The first worker emerges between the barn and the farmhouse.
       patrol( { 143.6F, 0, 145.79F }, { 147.4F, 0, 146.75F }, 1.F );
@@ -346,6 +349,17 @@ namespace chaingore
       patrol( { 135.F, 0, 157.5F }, { 143.3F, 0, 156.99F }, .94F );
       patrol( { 135.F, 0, 139.55F }, { 141.9F, 0, 134.25F }, .81F );
       patrol( { 164.97F, 0, 153.4F }, { 167.9F, 0, 161.41F }, 1.05F );
+
+      // The torso and stance block movement. The swinging cleaver does not.
+      const ShamblerProfile butcher{ .m_body = { 1.8F, 5.24F, 1.56F },
+                                     .m_walkStride = 2.08F,
+                                     .m_runStride = 3.6F,
+                                     .m_followRange = 16.F,
+                                     .m_recoils = 3 };
+      spawn( std::make_unique< Shambler >(
+          m_assetManager.loadModel( "butcher" ), gore, m_player,
+          glm::vec3{ 149.4F, 0, 147.F }, glm::vec3{ 150.F, 0, 151.F }, 1.F,
+          butcher ) );
     }
 
     auto hamlets() -> void
@@ -382,7 +396,7 @@ namespace chaingore
               m_scenery.breakable( "drum", c + glm::vec3{ 5.48F + d, 0, 3.4F },
                                    d, {}, { .64F, .9F, .6F },
                                    FragmentKind::Metal );
-            m_scenery.breakable( "packing-case",
+            m_scenery.breakable( "packing-case.uv-1m",
                                  c + glm::vec3{ -4.93F, 0, -4.32F }, .33F,
                                  "rail", { .84F, .7F, .84F } );
           }
@@ -398,8 +412,9 @@ namespace chaingore
             for ( const float d : { 4.4F, 6.1F, 7.8F } )
               m_scenery.breakable( "woodpile", c + glm::vec3{ d, 0, 5.1F }, 0,
                                    "beam", { 1.28F, .9F, .93F } );
-            m_scenery.breakable( "workbench", c + glm::vec3{ 5.2F, 0, 7.41F },
-                                 -.24F, "rail", { 2.4F, .88F, .83F } );
+            m_scenery.breakable( "workbench.uv-1m",
+                                 c + glm::vec3{ 5.2F, 0, 7.41F }, -.24F, "rail",
+                                 { 2.4F, .88F, .83F } );
           }
           else if ( x == z )
           {

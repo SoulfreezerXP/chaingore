@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/fieldstone.png",
-      "normalTexture": "/textures/fieldstone-n.png",
+      "colorTexture": "/textures/fieldstone.uv-1m-color.png",
+      "normalTexture": "/textures/fieldstone.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,

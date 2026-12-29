@@ -13,8 +13,8 @@
   "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": "/textures/oak.png",
-      "normalTexture": "/textures/oak-n.png",
+      "colorTexture": "/textures/oak.uv-1m-color.png",
+      "normalTexture": "/textures/oak.uv-1m-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
