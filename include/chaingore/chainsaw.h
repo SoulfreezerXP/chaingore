@@ -1,9 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
-#include <glm/ext/vector_float3.hpp>
 #include <memory>
 
+#include "engine/game/collision_mesh.h"
 #include "engine/game/model_entity.h"
 
 namespace engine::game
@@ -21,18 +22,14 @@ namespace chaingore
   public:
     explicit Chainsaw( std::shared_ptr< const engine::game::Model > model );
 
-    struct Blade
-    {
-      glm::vec3 m_base;
-      glm::vec3 m_tip;
-    };
-
-    [[nodiscard]] auto blade() const -> Blade;
+    [[nodiscard]] auto blade() const
+        -> std::array< engine::game::CollisionBox, 2 >;
     auto updateMotor( double deltaTime, const Player& player,
                       const LevelSounds& levelSounds ) -> void;
 
   private:
-    std::size_t m_barTipBoneIndex{};
+    std::size_t m_barShapeIndex{};
+    std::size_t m_tipShapeIndex{};
     bool m_motorRunning{};
     float m_chainSpeed{};
   };

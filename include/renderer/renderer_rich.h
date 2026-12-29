@@ -22,6 +22,7 @@
 #include "engine/game/filled_area.h"
 #include "engine/game/material.h"
 #include "engine/game/particle_batch.h"
+#include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
 
@@ -63,6 +64,10 @@ namespace renderer
     auto beginTick() -> void override;
     auto endTick() -> void override;
     auto render( double alpha ) -> void override;
+    auto setCollisionDebug( engine::renderer::CollisionDebug layers ) -> void override
+    {
+      m_collisionDebug = layers;
+    }
     auto setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void override;
 
     auto beginOverview( const engine::game::Camera& camera, glm::vec4 rect )
@@ -73,6 +78,13 @@ namespace renderer
     auto pushCamera( const engine::game::Camera* camera ) -> void override;
     auto pushBox( const engine::game::Box* box ) -> void override;
     auto pushDebugEntity( const engine::game::Entity* entity ) -> void override;
+    auto setCollisionDebugRange( glm::vec3 center, float radius ) -> void override
+    {
+      m_collisionDebugCenter = center;
+      m_collisionDebugRadius = radius;
+    }
+    auto pushCollisionDebug( std::span< const engine::game::Entity* const > entities )
+        -> void override;
     auto pushLight( const engine::game::Light* light ) -> void override;
     auto pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void override;
     auto pushDecal( const engine::game::Decal* decal ) -> void override;
@@ -168,6 +180,7 @@ namespace renderer
       MaterialInfo m_materialOverride;
       std::size_t m_poseIndex;
       glm::vec3 m_maxDimensions;
+      glm::vec3 m_maxDimensionsOffset;
       bool m_castsShadow;
     };
 
@@ -188,6 +201,7 @@ namespace renderer
     struct PresentedModel
     {
       glm::mat4 m_matrix;
+      glm::vec3 m_maxDimensionsCenter;
       ModelBuffers* m_buffers;
       float m_opacity;
     };
@@ -270,6 +284,18 @@ namespace renderer
     auto drawMesh( const MeshBuffers& buffers, const glm::mat4& matrix,
                    const glm::mat4& mvp ) -> void;
     auto drawBoxes() -> void;
+    auto drawCollisionMeshes( int width, int height ) -> void;
+    engine::renderer::CollisionDebug m_collisionDebug;
+    glm::vec3 m_collisionDebugCenter{};
+    float m_collisionDebugRadius{};
+    GLuint m_wireProgram{};
+    GLint m_wireMatrix{};
+    GLint m_wireViewProjection{};
+    GLint m_wireRange{};
+    GLint m_wireViewport{};
+    GLint m_wireColors{};
+    GLint m_wireColorCount{};
+    std::vector< const engine::game::Entity* > m_collisionEntities;
     auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
                      engine::game::AssetId textureId ) -> void;
     auto drawScreenQuads( int width, int height ) -> void;

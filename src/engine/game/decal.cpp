@@ -17,7 +17,7 @@
 #include <utility>
 
 #include "engine/game/asset_id.h"
-#include "engine/game/collidable.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/render_submission_interface.h"
 #include "engine/game/surface_hit.h"
@@ -110,13 +110,10 @@ namespace engine::game
       clips.emplace_back( -half, half );
       return;
     }
-    const auto* body = dynamic_cast< const Collidable* >( m_receiver );
-    if ( !body )
-      return;
     // Read the current boxes at submission. A cut can replace them after
     // the level update and before this draw, including in the impact tick.
     const auto inverse = glm::transpose( m_localFrame );
-    for ( const auto& shape : body->collisionShapes() )
+    for ( const auto& shape : m_receiver->collisionMesh() )
     {
       if ( !shape.m_blocking || !shape.m_receivesDecals ||
            shape.m_rotateWithEntity != m_rotateWithEntity )

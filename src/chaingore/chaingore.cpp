@@ -29,6 +29,7 @@
 #include "engine/game/level.h"
 #include "engine/game/light.h"
 #include "engine/game/particle_emitter.h"
+#include "engine/game/render_submission_interface.h"
 
 namespace chaingore
 {
@@ -145,10 +146,9 @@ namespace chaingore
     m_hud.load( assetManager );
     m_goreFlow.load( assetManager );
 
-    // Level
     engine::game::Level level;
 
-    // Player: position is the centre; the feet start at ground level.
+    // Offset the centre so the feet start at ground level.
     auto player =
         std::make_unique< Player >( assetManager.loadModel( "player" ) );
     player->setPosition(
@@ -281,7 +281,7 @@ namespace chaingore
     const auto hand = m_player->position() + glm::vec3{ 0, .32F, 0 };
     const auto object = m_chainsaw->position();
     return glm::distance( hand, object ) < 1.9F &&
-           !m_world.activeLevel().traceSegment( hand, object );
+           !m_world.activeLevel().traceSegment( hand, object, m_player );
   }
 
   auto ChainGore::interact( const LevelSounds& sounds ) -> void
@@ -296,7 +296,7 @@ namespace chaingore
     if ( canPickUp() )
     {
       m_sawMarker->setVisible( false );
-      m_player->equipChainsaw();
+      m_player->equipChainsaw( *m_chainsaw );
       sounds.playPickup();
     }
     else if ( !gamepadActive() && m_player->hasChainsaw() )
@@ -577,7 +577,7 @@ namespace chaingore
     m_player->update( deltaTime );
     m_hud.updateDamage( *m_player );
     if ( m_player->hasChainsaw() )
-      m_player->placeChainsaw( *m_chainsaw );
+      m_player->placeChainsaw();
     if ( m_viewOffset )
       m_activeCamera->setPosition( m_player->position() + *m_viewOffset );
     defeat.update( tools.viewportDimensions(),
@@ -834,7 +834,6 @@ namespace chaingore
         else
           m_viewOffset = m_activeCamera->position() - m_player->position();
       }
-
     }
     if ( m_dodgeHeld )
       m_dodgeSeconds = std::min( sprintHold, m_dodgeSeconds + dt );
@@ -862,12 +861,11 @@ namespace chaingore
     }
     if ( m_player->hasChainsaw() )
     {
-      m_player->placeChainsaw( *m_chainsaw );
+      m_player->placeChainsaw();
       if ( const int damage = m_player->bladeDamage(); damage > 0 )
       {
-        const auto blade = m_chainsaw->blade();
-        m_destruction.sweep( blade.m_base, blade.m_tip, m_player->position(),
-                             damage, *m_levelSounds );
+        m_destruction.sweep( m_chainsaw->blade(), m_player->position(), damage,
+                             *m_levelSounds );
       }
       // Resolve new hits in the same tick, after tracing the whole sweep.
       m_destruction.advanceBreaks( m_world.activeLevel(), dt, *m_levelSounds );
@@ -912,6 +910,8 @@ namespace chaingore
     {
       if ( m_defeat || !m_hud.drawOverview( renderer, m_world ) )
       {
+        if ( m_player )
+          renderer.setCollisionDebugRange( m_player->position(), 10.F );
         m_world.draw( renderer, m_activeCamera, aspectRatio );
         m_destruction.draw( renderer );
         if ( !m_defeat )

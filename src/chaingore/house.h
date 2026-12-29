@@ -144,7 +144,7 @@ namespace chaingore
       auto size = pane.naturalDimensions();
       size.z = .018F;
       pane.setPosition( frame.position() );
-      pane.setCollisionShapes( { { .m_dimensions = size } } );
+      pane.setCollisionMesh( { { .m_dimensions = size } } );
       pane.setCastsShadow( false );
       frame.attachChild( pane );
       panel.addWindow( frame, pane );
@@ -192,7 +192,7 @@ namespace chaingore
         m_scenery.level().add( std::move( panel ) );
         group.attachChild( result );
         m_scenery.addDestructible( result );
-        floor->addWallSection( group, p, result.dimensions(), &result );
+        floor->addWallSection( group, result );
         return result;
       };
       auto& back = createGroup();
@@ -232,16 +232,16 @@ namespace chaingore
       const float lintel = m_kind == Kind::Barn ? 2.85F : 2.31F;
       const glm::vec3 size{ m_entry, m_height - lintel, .24F };
       const glm::vec3 center{ 0, ( m_height + lintel ) * .5F, z };
-      cover( *m_front, m_outside, size, center );
-      floor->addWallSection( *m_front, center, size );
-      shapes.push_back( { .m_position = center, .m_dimensions = size } );
+      auto& header = cover( *m_front, m_outside, size, center );
+      header.setCollisionMesh( { { .m_dimensions = size } } );
+      floor->addWallSection( *m_front, header );
       m_scenery.mark(
           "cobweb", world( { -x + .93F, m_height - .76F, z + .3F } ),
           world( { -x + .93F, m_height - .76F, z } ), { 1.42F, 1.38F } );
       m_scenery.mark( "grime", world( { x - 1.F, .75F, z + .3F } ),
                       world( { x - 1.F, .75F, z } ), { 1.64F, 1.48F } );
       entrance();
-      floor->setCollisionShapes( std::move( shapes ) );
+      floor->setCollisionMesh( std::move( shapes ) );
       m_scenery.level().add( std::move( floor ) );
     }
 
@@ -317,7 +317,7 @@ namespace chaingore
         auto& jambs = m_scenery.breakable( "door-frame.uv-1m", world( frame ),
                                            m_yaw, "beam", {} );
         const float y = 1.17F - jambs.naturalDimensions().y * .5F;
-        jambs.setCollisionShapes(
+        jambs.setCollisionMesh(
             { { .m_position = { -.96F, y, 0 },
                 .m_dimensions = { .217F, 2.34F, .38F } },
               { .m_position = { .96F, y, 0 },

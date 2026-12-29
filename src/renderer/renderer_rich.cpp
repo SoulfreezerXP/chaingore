@@ -52,6 +52,7 @@
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
 #include "engine/game/texture.h"
+#include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 
 namespace renderer
@@ -921,6 +922,7 @@ void main()
       glDeleteProgram( m_quad.m_program );
       glDeleteProgram( m_fill.m_program );
       glDeleteProgram( m_skyProgram );
+      glDeleteProgram( m_wireProgram );
       glDeleteProgram( m_program );
     }
 
@@ -1384,6 +1386,136 @@ void main()
     }
   }
 
+  auto RendererRich::drawCollisionMeshes( int width, int height ) -> void
+  {
+    if ( !m_wireProgram )
+    {
+      constexpr auto vertex = R"(#version 300 es
+uniform mat4 uMatrix;
+uniform mat4 uViewProjection;
+uniform vec2 uViewport;
+uniform highp int uColorCount;
+out vec3 vWorld;
+flat out vec2 vStart;
+flat out vec2 vStep;
+void main() {
+  // Eight vertices per axis, two endpoints per parallel edge.
+  int i = gl_VertexID;
+  vec3 p = vec3(i & 1, (i >> 1) & 1, (i >> 2) & 1) - 0.5;
+  vec4 world = uMatrix * vec4(i < 8 ? p : i < 16 ? p.zxy : p.yzx, 1.0);
+  vWorld = world.xyz;
+  gl_Position = uViewProjection * world;
+  if (uColorCount > 1) {
+    // Measure along the projected edge, even for vertical or diagonal lines.
+    vec4 axis = uViewProjection * uMatrix[i / 8];
+    vec4 a = gl_Position - float(i & 1) * axis;
+    vec4 b = a + axis;
+    if (a.w <= 0.0) { vec4 tmp = a; a = b; b = tmp; }
+    vStart = (a.xy / max(a.w, 0.0001) + 1.0) * 0.5 * uViewport;
+    vec2 edge = (b.xy / max(b.w, 0.0001) + 1.0) * 0.5 * uViewport - vStart;
+    float pixels = max(length(edge), 1.0);
+    // Short edges still get one full sequence of colours.
+    vStep = edge / pixels / min(10.0, pixels / float(uColorCount));
+  }
+})";
+      constexpr auto fragment = R"(#version 300 es
+precision highp float;
+uniform vec4 uColors[4];
+uniform highp int uColorCount;
+out vec4 color;
+in vec3 vWorld;
+flat in vec2 vStart;
+flat in vec2 vStep;
+uniform vec4 uRange;
+void main() {
+  float fade = uRange.w > 0.0
+      ? 1.0 - smoothstep(0.35, 1.0, distance(vWorld, uRange.xyz) / uRange.w)
+      : 1.0;
+  int index = 0;
+  if (uColorCount > 1)
+    index = int(max(0.0, dot(gl_FragCoord.xy - vStart, vStep))) % uColorCount;
+  color = uColors[index];
+  color.a *= fade;
+})";
+      m_wireProgram = linkProgram( vertex, fragment );
+      m_wireMatrix = glGetUniformLocation( m_wireProgram, "uMatrix" );
+      m_wireViewProjection = glGetUniformLocation( m_wireProgram, "uViewProjection" );
+      m_wireRange = glGetUniformLocation( m_wireProgram, "uRange" );
+      m_wireViewport = glGetUniformLocation( m_wireProgram, "uViewport" );
+      m_wireColors = glGetUniformLocation( m_wireProgram, "uColors[0]" );
+      m_wireColorCount = glGetUniformLocation( m_wireProgram, "uColorCount" );
+    }
+    glUseProgram( m_wireProgram );
+    glUniform2f( m_wireViewport, static_cast< float >( width ), static_cast< float >( height ) );
+    glUniformMatrix4fv( m_wireViewProjection, 1, GL_FALSE, glm::value_ptr( m_viewProjection ) );
+    glUniform4fv( m_wireRange, 1, glm::value_ptr(
+        glm::vec4{ m_collisionDebugCenter, m_collisionDebugRadius } ) );
+    glBindVertexArray( 0 );
+    glDisable( GL_DEPTH_TEST );
+    glEnable( GL_BLEND );
+    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+    struct Outline
+    {
+      glm::mat4 m_world;
+      std::array< glm::vec4, 4 > m_colors;
+      std::uint8_t m_count;
+    };
+    std::vector< Outline > outlines;
+    constexpr glm::vec4 meshColor{ .86F, .34F, 1.F, .95F };
+    for ( const auto* entity : m_collisionEntities )
+    {
+      outlines.clear();
+      std::size_t boundsCount{};
+      const auto wire = [ & ]( const glm::mat4& matrix, glm::vec3 size,
+                               glm::vec4 color ) -> void
+      {
+        const auto world = glm::scale( matrix, size );
+        // Compare only with this entity's three bounds. Mesh pieces all
+        // share one colour and never need pairwise comparisons.
+        for ( auto& outline : std::span{ outlines }.first( boundsCount ) )
+          if ( outline.m_world == world )
+          {
+            if ( outline.m_colors[ outline.m_count - 1U ] != color )
+              outline.m_colors[ outline.m_count++ ] = color;
+            return;
+          }
+        outlines.push_back( { .m_world = world, .m_colors = { color }, .m_count = 1 } );
+        if ( color != meshColor )
+          ++boundsCount;
+      };
+      const auto model = transform( entity->position(), entity->rotation() );
+      if ( m_collisionDebug.m_maximum )
+        wire( glm::translate( model, entity->maxDimensionsOffset() ),
+              entity->maxDimensions(), { 1.F, .12F, .08F, .62F } );
+      if ( m_collisionDebug.m_natural )
+        wire( model, entity->naturalDimensions(), { .1F, .48F, 1.F, .8F } );
+      if ( m_collisionDebug.m_current )
+        wire( model, entity->dimensions(), { .12F, 1.F, .43F, .75F } );
+      if ( m_collisionDebug.m_mesh )
+        for ( const auto& box : entity->collisionMesh() )
+        {
+          const auto parent = box.m_rotateWithEntity
+                                  ? model
+                                  : glm::translate( glm::mat4{ 1.F }, entity->position() );
+          wire( parent * transform( box.m_position, box.m_rotation ),
+                box.m_dimensions, meshColor );
+        }
+      for ( const auto& outline : outlines )
+      {
+        const auto mvp = m_viewProjection * outline.m_world;
+        if ( !intersectsClip( glm::vec3{ -.5F }, glm::vec3{ .5F }, mvp ) )
+          continue;
+        glUniformMatrix4fv( m_wireMatrix, 1, GL_FALSE, glm::value_ptr( outline.m_world ) );
+        glUniform4fv( m_wireColors, outline.m_count, glm::value_ptr( outline.m_colors.front() ) );
+        glUniform1i( m_wireColorCount, outline.m_count );
+        glDrawArrays( GL_LINES, 0, 24 );
+      }
+    }
+    glDisable( GL_BLEND );
+    glEnable( GL_DEPTH_TEST );
+    glUseProgram( m_program );
+  }
+
   auto RendererRich::beginTick() -> void
   {
     // Swap only compact value snapshots; no previous-tick entity pointers
@@ -1404,6 +1536,8 @@ void main()
     m_cameras.clear();
     m_boxes.clear();
     m_debugEntities.clear();
+    m_collisionEntities.clear();
+    m_collisionDebugRadius = 0.F;
     m_lights.clear();
     m_previousParticles.swap( m_particles );
     m_particles.clear();
@@ -1705,6 +1839,35 @@ void main()
     m_debugEntities.push_back( entity );
   }
 
+  auto RendererRich::pushCollisionDebug(
+      std::span< const engine::game::Entity* const > entities ) -> void
+  {
+    if ( m_submittingInset || m_overviewActive ||
+         !engine::renderer::anyEnabled( m_collisionDebug ) )
+      return;
+
+    for ( const auto* entity : entities )
+    {
+      if ( !entity->isVisible() || entity->opacity() <= 0.F )
+        continue;
+      const auto size = entity->maxDimensions();
+      if ( size == glm::vec3{ 0.F } )
+        continue;
+      if ( m_collisionDebugRadius > 0.F )
+      {
+        // Test the nearest point of the rotated red box. A long wall can
+        // be beside the player even when its centre is out of range.
+        const auto delta = m_collisionDebugCenter - entity->position();
+        const auto axes = glm::mat3{ transform( {}, entity->rotation() ) };
+        const auto local = glm::transpose( axes ) * delta - entity->maxDimensionsOffset();
+        const auto gap = glm::max( glm::abs( local ) - .5F * size, glm::vec3{} );
+        if ( glm::dot( gap, gap ) > m_collisionDebugRadius * m_collisionDebugRadius )
+          continue;
+      }
+      m_collisionEntities.push_back( entity );
+    }
+  }
+
   auto RendererRich::pushLight( const engine::game::Light* light ) -> void
   {
     if ( m_submittingInset || m_overviewActive )
@@ -1773,6 +1936,7 @@ void main()
               materialInfo( modelEntity->materialOverrideId() ),
           .m_poseIndex = index,
           .m_maxDimensions = modelEntity->maxDimensions(),
+          .m_maxDimensionsOffset = modelEntity->maxDimensionsOffset(),
           .m_castsShadow = modelEntity->castsShadow() } );
   }
 
@@ -2288,7 +2452,7 @@ void main()
       // Only omit geometry entirely hidden by mist. Keep off-screen casters.
       if ( hazeOrigin )
       {
-        const auto center = presentationPosition( models[ i ].m_poseIndex );
+        const auto center = presented[ i ].m_maxDimensionsCenter;
         if ( glm::distance( center, *hazeOrigin ) >
              hazeDistance + 0.5F * glm::length( model.m_maxDimensions ) )
           continue;
@@ -2303,8 +2467,8 @@ void main()
       {
         // Only the whole model bounds include all poses, including blends.
         const auto half = model.m_maxDimensions * 0.5F;
-        if ( !intersectsClip( modelBuffers.m_center - half,
-                              modelBuffers.m_center + half, mvp ) )
+        const auto center = modelBuffers.m_center + model.m_maxDimensionsOffset;
+        if ( !intersectsClip( center - half, center + half, mvp ) )
           continue;
       }
       if ( !depthPass && animated && !draws.empty() )
@@ -2738,9 +2902,12 @@ void main()
     for ( const auto& model : visible )
     {
       auto& buffers = m_modelBuffers.at( model.m_modelId );
+      const auto world = entityTransform( model.m_poseIndex );
       presented.push_back(
-          { .m_matrix = glm::translate( entityTransform( model.m_poseIndex ),
-                                        -buffers.m_center ),
+          { .m_matrix = glm::translate( world, -buffers.m_center ),
+            .m_maxDimensionsCenter =
+                glm::vec3{ world *
+                           glm::vec4{ model.m_maxDimensionsOffset, 1.F } },
             .m_buffers = &buffers,
             .m_opacity = presentationOpacity( model.m_poseIndex ) } );
       if ( model.m_materialOverride.m_materialId != AssetId::None )
@@ -2774,7 +2941,7 @@ void main()
       for ( std::size_t i = 0; i < scene.size(); ++i )
       {
         const auto& model = scene[ i ];
-        const auto center = presentationPosition( model.m_poseIndex );
+        const auto center = presented[ i ].m_maxDimensionsCenter;
         const auto half = glm::abs( model.m_maxDimensions ) * 0.5F;
         const auto axes = glm::mat3{ presented[ i ].m_matrix };
         const auto extent = glm::abs( axes[ 0 ] ) * half.x +
@@ -2993,6 +3160,8 @@ void main()
     }
 
     drawEffects( view, cameraPosition, perspective );
+    if ( !m_collisionEntities.empty() && !m_overviewActive )
+      drawCollisionMeshes( width, height );
 
     if ( m_insetCamera )
     {
@@ -3048,7 +3217,11 @@ void main()
 
   auto RendererRich::render( double alpha ) -> void
   {
-    m_interpolationAlpha = static_cast< float >( std::clamp( alpha, 0.0, 1.0 ) );
+    // Debug draws the exact simulation pose used by the collision solver.
+    m_interpolationAlpha =
+        engine::renderer::anyEnabled( m_collisionDebug )
+            ? 1.F
+            : static_cast< float >( std::clamp( alpha, 0.0, 1.0 ) );
     double cssWidth{};
     double cssHeight{};
 

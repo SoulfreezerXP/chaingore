@@ -18,5 +18,7 @@
     "Sweep",
     "Recoil",
     "Collapse"
-  ]
+  ],
+  "dimensions": "dimensions.bin",
+  "collisionMesh": "collision-mesh.bin"
 }

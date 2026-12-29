@@ -16,9 +16,6 @@
 #include "chaingore/combat.h"
 #include "chaingore/inventory.h"
 #include "engine/game/animation.h"
-#include "engine/game/bone.h"
-#include "engine/game/collidable_model_entity.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 
@@ -35,19 +32,9 @@ namespace chaingore
   }  // namespace
 
   Player::Player( std::shared_ptr< const engine::game::Model > model )
-      : CollidableModelEntity{ std::move( model ) }
+      : ModelEntity{ std::move( model ), CollisionMode::Horizontal }
   {
-    // Turning the character must not change its footprint against a wall.
-    setCollisionShapes(
-        { engine::game::CollisionShape{ .m_dimensions = { 0.56F, 1.50F, 0.44F },
-                                        .m_rotateWithEntity = false } } );
-    const auto& bones = this->model().data().m_bones;
-    const auto grip =
-        std::ranges::find( bones, "ToolGrip", &engine::game::Bone::m_name );
-    if ( grip == bones.end() || grip->m_parentIndex < 0 )
-      throw std::invalid_argument( "Expected a parented ToolGrip" );
-
-    m_gripBoneIndex = static_cast< std::size_t >( grip - bones.begin() );
+    m_gripBoneIndex = boneIndex( "ToolGrip" );
     setAnimation( m_freeLoop );
   }
 
@@ -61,16 +48,15 @@ namespace chaingore
     return glm::dot( forward, direction ) < -.5F * glm::length( direction );
   }
 
-  auto Player::guardShape( int damage, glm::vec3 direction ) const
-      -> std::optional< engine::game::CollisionShape >
+  auto Player::guardWeapon( int damage, glm::vec3 direction ) const
+      -> const engine::game::ModelEntity*
   {
-    // The raised saw covers the chest ahead of the body. An exhausted
-    // defender can only be hurt by a strike reaching the actual body.
-    if ( !guardingAgainst( direction ) || m_stamina < guardCost( damage ) )
-      return std::nullopt;
-    return engine::game::CollisionShape{
-        .m_position = { .11F, .32F, .40F },
-        .m_dimensions = { 1.18F, .70F, .37F } };
+    if ( !m_weapon || !guardingAgainst( direction ) ||
+         m_stamina < guardCost( damage ) )
+      return nullptr;
+    // The enemy can query guard contact before the end-of-tick draw placement.
+    placeChainsaw();
+    return m_weapon;
   }
 
   auto Player::takeHit( int damage, glm::vec3 direction, float push )
@@ -120,10 +106,11 @@ namespace chaingore
     return weapon && *weapon == Item::Chainsaw;
   }
 
-  auto Player::equipChainsaw() -> void
+  auto Player::equipChainsaw( engine::game::ModelEntity& saw ) -> void
   {
     if ( hasChainsaw() )
       return;
+    m_weapon = &saw;
     m_inventory.equipTwoHanded( Item::Chainsaw );
     toggleChainsaw();
   }
@@ -288,9 +275,10 @@ namespace chaingore
     setAnimationSpeed( playbackSpeed );
   }
 
-  auto Player::placeChainsaw( engine::game::ModelEntity& chainsaw ) const -> void
+  auto Player::placeChainsaw() const -> void
   {
-    chainsaw.placeAtBone( *this, m_gripBoneIndex );
+    if ( m_weapon )
+      m_weapon->placeAtBone( *this, m_gripBoneIndex );
   }
 
   auto Player::setWalkSpeed( float speed ) -> void
@@ -333,9 +321,10 @@ namespace chaingore
       return;
     }
 
-    if ( evading() || isSwinging() )
+    const bool dodging = evading();
+    if ( dodging || isSwinging() )
       m_actionPhase += dt / m_actionDuration;
-    if ( evading() )
+    if ( dodging )
     {
       moveEvasion( dt );
       ModelEntity::update( deltaTime );
@@ -350,8 +339,7 @@ namespace chaingore
     if ( directionLength > 1.0F )
       direction /= directionLength;
 
-    // Walking controls XZ only. The vertical velocity and acceleration are
-    // independent of movement input, ready for gravity and jumping.
+    // Walking changes only horizontal velocity and acceleration.
     glm::vec2 horizontalVelocity{ currentVelocity.x, currentVelocity.z };
     const bool overhead = activeOverlayName() == "Overhead_Windup" ||
                           activeOverlayName() == "Overhead";
@@ -395,7 +383,6 @@ namespace chaingore
 
     setAcceleration( currentAcceleration );
 
-    // TODO: Add gravity and grounded jumping.
     // Exact integration for constant acceleration over this fixed tick.
     // Resolve movement after setting velocity so collisions can constrain it.
     setVelocity( currentVelocity + currentAcceleration * dt );
@@ -421,7 +408,7 @@ namespace chaingore
     const float speed = std::hypot( motion.x, motion.z );
     constexpr float sprintThreshold = 5.F;
 
-    // Charge an attack once on entry, independently of its clip length.
+    // Sprint drains continuously. trySwing() already charged the attack cost.
     const float drain = speed >= sprintThreshold ? .11F : 0.F;
     if ( drain > 0.F || isSwinging() )
     {

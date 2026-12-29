@@ -5,9 +5,11 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 
 namespace engine::game
@@ -19,12 +21,15 @@ namespace engine::game
   class ModelEntity : public Entity
   {
   public:
-    explicit ModelEntity( std::shared_ptr< const Model > model );
+    explicit ModelEntity( std::shared_ptr< const Model > model,
+                          CollisionMode mode = CollisionMode::QueryOnly );
     ~ModelEntity() override;
 
     [[nodiscard]] auto dimensions() const -> glm::vec3 override;
     [[nodiscard]] auto maxDimensions() const -> glm::vec3 override;
-    [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
+    [[nodiscard]] auto maxDimensionsOffset() const -> glm::vec3 override;
+    [[nodiscard]] auto naturalDimensions() const -> glm::vec3 override;
+    [[nodiscard]] auto collisionMesh() const -> const std::vector< CollisionShape >& override;
     [[nodiscard]] auto modelId() const -> AssetId;
     [[nodiscard]] auto materialOverrideId() const -> AssetId;
 
@@ -46,6 +51,8 @@ namespace engine::game
     auto stopAnimation() -> void;
     [[nodiscard]] auto bonePose() const -> std::span< const BonePose >;
 
+    [[nodiscard]] auto boneIndex( std::string_view name ) const -> std::size_t;
+
     // Place this model's asset origin at an animated bone once. No persistent
     // attachment or scale inheritance. Normal movement constraints still apply.
     auto placeAtBone( const ModelEntity& parent, std::size_t boneIndex ) -> void;
@@ -54,10 +61,12 @@ namespace engine::game
     auto draw( RenderSubmissionInterface& renderer ) const -> void override;
 
   protected:
-    // Gameplay subclasses may inspect their own rig and local origin.
     [[nodiscard]] auto model() const -> const Model&;
 
   private:
+    auto poseChanged() -> void;
+    auto buildCollisionMesh( std::vector< CollisionShape >& shapes ) const -> void;
+    auto advancePose( double deltaTime ) -> void;
     struct Playback;
     std::unique_ptr< Playback > m_playback;
     std::shared_ptr< const Model > m_model;

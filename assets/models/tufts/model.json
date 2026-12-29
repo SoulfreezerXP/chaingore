@@ -10,5 +10,6 @@
   ],
   "bones": null,
   "animations": null,
-  "animationClips": []
+  "animationClips": [],
+  "dimensions": "dimensions.bin"
 }

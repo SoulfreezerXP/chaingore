@@ -13,5 +13,6 @@
   "animationClips": [
     "Perch",
     "Fly"
-  ]
+  ],
+  "dimensions": "dimensions.bin"
 }

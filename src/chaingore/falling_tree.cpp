@@ -40,7 +40,7 @@ namespace chaingore
     const auto center = model().localCenter();
     setPosition( root + glm::mat3{ glm::eulerAngleY( yaw ) } * center );
     setRotation( { 0, yaw, 0 } );
-    setCollisionShapes(
+    setCollisionMesh(
         { { .m_position = glm::vec3{ 0, trunk.y * .5F, 0 } - center,
             .m_dimensions = trunk } } );
   }

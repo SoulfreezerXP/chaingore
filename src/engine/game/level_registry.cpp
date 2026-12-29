@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <glm/common.hpp>
+#include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -17,9 +18,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "collision_handler.h"
 #include "engine/game/camera.h"
-#include "engine/game/collidable.h"
 #include "engine/game/entity.h"
 #include "engine/game/filled_area.h"
 #include "engine/game/group_entity.h"
@@ -38,15 +37,6 @@ namespace engine::game
                                  glm::vec3{ 0.0F, 1.0F, 0.0F } );
       matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
       return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
-    }
-
-    auto geometryExtent( const Entity& entity ) -> glm::vec3
-    {
-      const auto half = glm::abs( entity.maxDimensions() ) * 0.5F;
-      const auto rotation = rotationMatrix( entity.rotation() );
-      return glm::abs( glm::vec3{ rotation[ 0 ] } ) * half.x +
-             glm::abs( glm::vec3{ rotation[ 1 ] } ) * half.y +
-             glm::abs( glm::vec3{ rotation[ 2 ] } ) * half.z;
     }
 
   }  // namespace
@@ -164,6 +154,17 @@ namespace engine::game
     update( entity );
   }
 
+  auto LevelRegistry::maxRegion( const Entity& entity, glm::vec3 position,
+                                 glm::vec3 angles ) -> SearchRegion
+  {
+    const auto rotation = glm::mat3{ rotationMatrix( angles ) };
+    const auto size = glm::abs( entity.maxDimensions() );
+    return { .m_position = position + rotation * entity.maxDimensionsOffset(),
+             .m_dimensions = glm::abs( rotation[ 0 ] ) * size.x +
+                             glm::abs( rotation[ 1 ] ) * size.y +
+                             glm::abs( rotation[ 2 ] ) * size.z };
+  }
+
   auto LevelRegistry::update( Entity& entity ) -> void
   {
     const auto index = m_indices.at( &entity );
@@ -177,9 +178,10 @@ namespace engine::game
     std::optional< CellRange > range;
     if ( registration.m_type == LevelRegistryEntryType::Geometry )
     {
-      const auto extent = geometryExtent( entity );
-      range = CellRange{ .m_first = cell( entity.position() - extent ),
-                         .m_last = cell( entity.position() + extent ) };
+      const auto region = maxRegion( entity, entity.position(), entity.rotation() );
+      const auto extent = region.m_dimensions * .5F;
+      range = CellRange{ .m_first = cell( region.m_position - extent ),
+                         .m_last = cell( region.m_position + extent ) };
     }
     else if ( registration.m_type == LevelRegistryEntryType::Light )
     {
@@ -197,25 +199,6 @@ namespace engine::game
       m_globalEntities.erase( index );
     else
       m_globalEntities.insert( index );
-
-    // Collision shapes can extend outside the visible geometry. Keep the same
-    // cell index conservative for both rendering and collision queries.
-    if ( const auto* collidable = dynamic_cast< const Collidable* >( &entity );
-         collidable && !collidable->collisionShapes().empty() )
-    {
-      const auto extent = CollisionHandler::collisionExtent( entity, *collidable );
-      const auto first = cell( entity.position() - extent );
-      const auto last = cell( entity.position() + extent );
-
-      if ( range )
-        for ( std::size_t axis = 0; axis < first.size(); ++axis )
-        {
-          range->m_first[ axis ] = std::min( range->m_first[ axis ], first[ axis ] );
-          range->m_last[ axis ] = std::max( range->m_last[ axis ], last[ axis ] );
-        }
-      else
-        range = CellRange{ .m_first = first, .m_last = last };
-    }
 
     if ( ( !range && !registration.m_cells ) ||
          ( range && registration.m_cells && range->m_first == registration.m_cells->m_first &&

@@ -10,18 +10,16 @@
 #include "chaingore/combat.h"
 #include "chaingore/gore_balance.h"
 #include "chaingore/inventory.h"
-#include "engine/game/collidable_model_entity.h"
-#include "engine/game/collision_shape.h"
+#include "engine/game/model_entity.h"
 
 namespace engine::game
 {
   struct Model;
-  class ModelEntity;
 }  // namespace engine::game
 
 namespace chaingore
 {
-  class Player : public engine::game::CollidableModelEntity
+  class Player : public engine::game::ModelEntity
   {
   public:
     explicit Player( std::shared_ptr< const engine::game::Model > model );
@@ -43,7 +41,7 @@ namespace chaingore
       return m_inventory;
     }
     [[nodiscard]] auto hasChainsaw() const -> bool;
-    auto equipChainsaw() -> void;
+    auto equipChainsaw( engine::game::ModelEntity& saw ) -> void;
     [[nodiscard]] auto health() const -> const Combatant&
     {
       return m_body;
@@ -52,8 +50,8 @@ namespace chaingore
     {
       return m_wound;
     }
-    [[nodiscard]] auto guardShape( int damage, glm::vec3 direction ) const
-        -> std::optional< engine::game::CollisionShape >;
+    [[nodiscard]] auto guardWeapon( int damage, glm::vec3 direction ) const
+        -> const engine::game::ModelEntity*;
     [[nodiscard]] auto takeHit( int damage, glm::vec3 direction, float push )
         -> HitResult;
     [[nodiscard]] auto canStartAction() const -> bool;
@@ -61,7 +59,7 @@ namespace chaingore
     auto guard( bool held, float dt ) -> void;
     auto toggleChainsaw() -> void;
     [[nodiscard]] auto trySwing( Attack attack ) -> bool;
-    // Returns true once, on release at full charge.
+    // Returns true when full charge automatically starts the downward swing.
     [[nodiscard]] auto updateHeavyAttack( bool held ) -> bool;
     [[nodiscard]] auto bladeDamage() const -> int;
     [[nodiscard]] auto isChainsawReady() const -> bool
@@ -81,7 +79,7 @@ namespace chaingore
     {
       return !m_winded && m_stamina > 0.F;
     }
-    auto placeChainsaw( engine::game::ModelEntity& chainsaw ) const -> void;
+    auto placeChainsaw() const -> void;
     auto update( double deltaTime ) -> void override;
 
   private:
@@ -93,6 +91,7 @@ namespace chaingore
     auto setGait( std::string_view freeLoop, std::string_view carryLoop,
                   float blendSeconds, float playbackSpeed ) -> void;
 
+    engine::game::ModelEntity* m_weapon{};  // Owned by the level.
     std::size_t m_gripBoneIndex{};
     std::string_view m_freeLoop{ "Idle_Loop" };
     std::string_view m_carryLoop{ "Carry_Idle" };

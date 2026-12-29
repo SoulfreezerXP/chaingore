@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
+#include <span>
 
 namespace engine::game
 {
@@ -28,6 +30,11 @@ namespace engine::game
     virtual auto pushCamera( const Camera* camera ) -> void = 0;
     virtual auto pushBox( const Box* box ) -> void = 0;
     virtual auto pushDebugEntity( const Entity* entity ) -> void = 0;
+    // Optional world-space limit for this tick's wireframes only.
+    virtual auto setCollisionDebugRange( glm::vec3, float ) -> void {}
+    // Level owners, before composite entities submit their individual pieces.
+    // The span is valid only for this call.
+    virtual auto pushCollisionDebug( std::span< const Entity* const > ) -> void {}
     virtual auto pushLight( const Light* light ) -> void = 0;
     virtual auto pushParticleBatch( const ParticleBatch* particleBatch ) -> void = 0;
     virtual auto pushDecal( const Decal* decal ) -> void = 0;

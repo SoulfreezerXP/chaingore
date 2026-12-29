@@ -97,7 +97,7 @@ namespace engine::game
     {
       const auto& data = model.data();
       auto dimensions = model.naturalDimensions();
-      if ( data.m_animations.empty() )
+      if ( data.m_animations.empty() && data.m_collisionMesh.empty() )
         return dimensions;
 
       // Root translations are relative to the fixed model centre. Child
@@ -154,6 +154,25 @@ namespace engine::game
           if ( !weighted && part.boneIndex() >= 0 )
             include( static_cast< std::size_t >( part.boneIndex() ), vertex );
         }
+
+      // Legacy and procedural models may have volumes outside the skin.
+      // Bound their centres and edges once, including non-uniform joint scale.
+      for ( const auto& box : data.m_collisionMesh )
+      {
+        const auto half = .5F * box.m_size;
+        if ( box.m_boneIndex < 0 )
+        {
+          const auto extent = glm::abs( box.m_center - model.localCenter() ) +
+                              glm::length( half );
+          dimensions = glm::max( dimensions, 2.F * extent );
+        }
+        else
+        {
+          auto& joint = joints.at( static_cast< std::size_t >( box.m_boneIndex ) );
+          const auto radius = glm::length( box.m_center ) + half.x + half.y + half.z;
+          joint.m_radius = std::max( joint.m_radius, radius );
+        }
+      }
 
       // Propagate spheres from leaves to roots. Rotation preserves radius,
       // including rotations between keys, blended clips and rendered frames.
@@ -236,6 +255,15 @@ namespace engine::game
         clip.m_duration = std::max( clip.m_duration, times.back() );
       }
 
+    if ( m_data.m_dimensions )
+    {
+      m_localCenter = m_data.m_dimensions->m_center;
+      m_naturalDimensions = m_data.m_dimensions->m_naturalDimensions;
+      m_maxDimensions = m_data.m_dimensions->m_maxDimensions;
+      return;
+    }
+
+    // Procedural models and older native assets have no baked bounds.
     const auto [minimum, maximum] = localBounds( m_data );
     m_localCenter = ( minimum + maximum ) * 0.5F;
     m_naturalDimensions = maximum - minimum;
@@ -270,5 +298,11 @@ namespace engine::game
   auto Model::maxDimensions() const -> glm::vec3
   {
     return m_maxDimensions;
+  }
+
+  auto Model::maxDimensionsOffset() const -> glm::vec3
+  {
+    return m_data.m_dimensions ? m_data.m_dimensions->m_maxDimensionsOffset
+                               : glm::vec3{ 0.0F };
   }
 }  // namespace engine::game

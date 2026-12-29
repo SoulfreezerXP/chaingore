@@ -30,7 +30,7 @@ namespace chaingore
     Glass
   };
 
-  // Short-lived visual fragments. No colliders or permanent level entries.
+  // Fragments can trace the level but are never registered as obstacles.
   class Debris
   {
   public:

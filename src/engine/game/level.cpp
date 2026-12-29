@@ -7,9 +7,9 @@
 #include <utility>
 
 #include "collision_handler.h"
-#include "engine/game/collidable.h"
 #include "decal_system.h"
 #include "engine/game/entity.h"
+#include "engine/game/render_submission_interface.h"
 #include "particle_system.h"
 #include "engine/game/surface_hit.h"
 #include "engine/game/trigger.h"
@@ -66,7 +66,8 @@ namespace engine::game
     auto& added = *m_entities.back();
     added.bindToLevel( *this );
     m_levelRegistry->add( added );
-    m_collisionHandler->updateCollisions( added );
+    if ( added.collisionMode() != Entity::CollisionMode::QueryOnly )
+      m_collisionHandler->updateCollisions( added );
   }
 
   auto Level::updateLevelRegistry( Entity& entity ) -> void
@@ -74,16 +75,15 @@ namespace engine::game
     m_levelRegistry->update( entity );
   }
 
-  auto Level::updateCollisionState( Entity& entity ) -> void
+  auto Level::updateContacts( Entity& entity ) -> void
   {
-    updateLevelRegistry( entity );
     m_collisionHandler->updateCollisions( entity );
   }
 
-  auto Level::resolveMovement( Entity& entity, const Collidable& collidable,
+  auto Level::resolveMovement( Entity& entity,
                                glm::vec3 targetPosition ) -> glm::vec3
   {
-    const auto result = m_collisionHandler->resolveMovement( entity, collidable, targetPosition );
+    const auto result = m_collisionHandler->resolveMovement( entity, targetPosition );
 
     entity.setVelocity( result.m_velocity );
 
@@ -95,10 +95,11 @@ namespace engine::game
     m_triggerQueue->push( source, target, type );
   }
 
-  auto Level::traceSegment( glm::vec3 from, glm::vec3 to ) const
+  auto Level::traceSegment( glm::vec3 from, glm::vec3 to,
+                            const Entity* ignore ) const
       -> std::optional< SurfaceHit >
   {
-    return m_collisionHandler->traceSegment( from, to );
+    return m_collisionHandler->traceSegment( from, to, ignore );
   }
 
   auto Level::update( double deltaTime, const Camera* camera, float aspectRatio ) -> void
@@ -117,7 +118,9 @@ namespace engine::game
   auto Level::draw( RenderSubmissionInterface& renderer, const Camera* camera,
                     float aspectRatio ) const -> void
   {
-    for ( auto* entity : m_levelRegistry->drawCandidates( camera, aspectRatio ) )
+    const auto candidates = m_levelRegistry->drawCandidates( camera, aspectRatio );
+    renderer.pushCollisionDebug( candidates );
+    for ( auto* entity : candidates )
       if ( entity->isVisible() )
         entity->draw( renderer );
     m_decalSystem->draw( renderer );

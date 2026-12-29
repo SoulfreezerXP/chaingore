@@ -18,7 +18,6 @@
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "engine/game/asset_manager_interface.h"
-#include "engine/game/collidable_model_entity.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
@@ -149,9 +148,9 @@ namespace chaingore
     {
       const glm::vec3 size{ width, .08F, width };
       center.y -= size.y * .5F;
-      auto tile = std::make_unique< engine::game::CollidableModelEntity >(
+      auto tile = std::make_unique< engine::game::ModelEntity >(
           boxModel( surface, size, 2.5F ) );
-      tile->setCollisionShapes(
+      tile->setCollisionMesh(
           { { .m_dimensions = size, .m_receivesDecals = true } } );
       tile->setPosition( center );
       tile->setRotation( { 0, yaw, 0 } );
@@ -171,7 +170,7 @@ namespace chaingore
 
     auto stone( glm::vec3 base, float yaw, glm::vec3 collider ) -> void
     {
-      auto body = std::make_unique< engine::game::CollidableModelEntity >(
+      auto body = std::make_unique< engine::game::ModelEntity >(
           m_assetManager.loadModel( "outcrop" ) );
       body->setUpdatePolicy( engine::game::UpdatePolicy::Never );
       placeCollider( *body, base, yaw, collider, 0.F );
@@ -219,7 +218,7 @@ namespace chaingore
                                                  FragmentKind::Metal );
       body->setPosition( center );
       body->setRotation( { 0, yaw, 0 } );
-      body->setCollisionShapes( { { .m_dimensions = size } } );
+      body->setCollisionMesh( { { .m_dimensions = size } } );
       return install( std::move( body ) );
     }
 
@@ -357,7 +356,7 @@ namespace chaingore
     Destruction& m_destruction;
     std::shared_ptr< BoxModels > m_boxModels;
 
-    static auto placeCollider( engine::game::CollidableModelEntity& body,
+    static auto placeCollider( engine::game::ModelEntity& body,
                                glm::vec3 base, float yaw, glm::vec3 collider,
                                float colliderYaw ) -> void
     {
@@ -366,7 +365,7 @@ namespace chaingore
       body.setPosition( base );
       body.setRotation( { 0, yaw, 0 } );
       if ( collider.x > 0 )
-        body.setCollisionShapes(
+        body.setCollisionMesh(
             { { .m_position = { 0, collider.y * .5F - halfHeight, 0 },
                 .m_dimensions = collider,
                 .m_rotation = { 0, colliderYaw, 0 } } } );

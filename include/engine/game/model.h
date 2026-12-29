@@ -3,11 +3,13 @@
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 
-#include "engine/game/asset_id.h"
 #include "engine/game/animation.h"
+#include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
+#include "engine/game/collision_mesh.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
@@ -32,20 +34,32 @@ namespace engine::game
       std::int32_t m_boneIndex;
     };
 
+    struct Dimensions
+    {
+      glm::vec3 m_center;
+      glm::vec3 m_naturalDimensions;
+      glm::vec3 m_maxDimensions;
+      glm::vec3 m_maxDimensionsOffset{ 0.0F };  // Local displacement from the rest centre.
+    };
+
     // Mutable during assembly. A completed model exposes only a const view.
     struct Data
     {
       std::vector< Part > m_parts;
       std::vector< Bone > m_bones;
       std::vector< Animation > m_animations;
+      std::vector< CollisionVolume > m_collisionMesh;
+      std::optional< Dimensions > m_dimensions;
     };
 
     [[nodiscard]] auto id() const -> AssetId;
     [[nodiscard]] auto data() const -> const Data&;
     // Full extents of the original mesh about localCenter(), before animation.
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
-    // Conservative full extents about the same center across all animations.
+    // Full extents about localCenter() + maxDimensionsOffset() enclose the model
+    // and collision mesh across all clips, blends and overlays.
     [[nodiscard]] auto maxDimensions() const -> glm::vec3;
+    [[nodiscard]] auto maxDimensionsOffset() const -> glm::vec3;
     [[nodiscard]] auto localCenter() const -> glm::vec3;
     [[nodiscard]] auto boneOrder() const -> const std::vector< std::uint32_t >&;
 

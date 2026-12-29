@@ -2,6 +2,7 @@
 
 #include "engine/game/asset_id.h"
 #include "engine/game/render_submission_interface.h"
+#include "engine/renderer/collision_debug.h"
 
 namespace engine::game
 {
@@ -12,20 +13,8 @@ namespace engine::renderer
 {
   struct PerformanceMetrics;
 
-  // TODO: Interpolate camera, entity transforms and skeletal poses between
-  // fixed ticks; never advance animation or physics here.
-  // TODO: Vertex/fragment shading, GPU skinning, layered materials, lighting
-  // and correct alpha blending.
-  // TODO: Manage 2D texture arrays in multiple size buckets (e.g. 32, 64,
-  // 128, 256, 512), balancing GPU memory use and texture bindings.
-  // Repeat textures occupy full layers in the best-fitting array; preserve
-  // their UV repetition. Pack suitable clamp textures (sprites, UI, glyphs,
-  // material textures) into atlas subregions with correct edge filtering.
-  // Allocate array capacity on demand within hardware and memory limits.
-  // TODO: Instance compatible geometry/material batches to minimize draw calls
-  // while respecting transparent order.
-  // TODO: Cache GPU resources, avoid redundant uploads and release unused
-  // resources safely.
+  // The engine advances simulation and submits each completed tick.
+  // The renderer owns presentation and the lifetime of GPU resources.
   class RendererInterface : public game::RenderSubmissionInterface
   {
   public:
@@ -52,6 +41,8 @@ namespace engine::renderer
     // factor (0 = previous tick, 1 = current tick). May be called repeatedly
     // between ticks or before the first tick. Do not advance simulation.
     virtual auto render( double alpha ) -> void = 0;
+
+    virtual auto setCollisionDebug( CollisionDebug layers ) -> void = 0;
 
     // Engine-owned measurements, independent of the renderer implementation.
     virtual auto setPerformanceMetrics( const PerformanceMetrics& metrics ) -> void = 0;

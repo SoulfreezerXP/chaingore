@@ -39,6 +39,10 @@ namespace engine::game
     Enter,
     MouseMiddle,
     F1,
+    F5,
+    F6,
+    F7,
+    F8,
     Other,
     MouseRight
   };

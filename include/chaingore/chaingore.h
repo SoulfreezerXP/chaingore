@@ -107,7 +107,6 @@ namespace chaingore
     glm::vec2 m_closeOrbit{ 0.0F };
     std::array< glm::vec2, 5 > m_mouseDeltaHistory{};
 
-    // Player
     Player* m_player{};
     Chainsaw* m_chainsaw{};
     engine::game::Entity* m_sawMarker{};

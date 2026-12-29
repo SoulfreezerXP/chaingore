@@ -14,7 +14,6 @@ namespace engine::game
   class Camera;
   class ParticleSystem;
   class DecalSystem;
-  class Collidable;
   class CollisionHandler;
   class LevelRegistry;
   class RenderSubmissionInterface;
@@ -38,7 +37,8 @@ namespace engine::game
 
     // First blocking entry along a finite segment. Ignores triggers and
     // boxes containing the origin. No movement or contact notifications.
-    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to ) const
+    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to,
+                                     const Entity* ignore = nullptr ) const
         -> std::optional< SurfaceHit >;
 
   private:
@@ -49,11 +49,11 @@ namespace engine::game
 
     // Refresh registration when an owned entity changes its bounds, shapes or policy.
     auto updateLevelRegistry( Entity& entity ) -> void;
-    // Refresh spatial membership before notifying the collision handler.
-    auto updateCollisionState( Entity& entity ) -> void;
+    // The caller has already refreshed spatial membership if needed.
+    auto updateContacts( Entity& entity ) -> void;
 
-    // Resolve movement for an owned collidable entity before changing its position.
-    [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& collidable,
+    // Resolve movement for an owned entity before changing its position.
+    [[nodiscard]] auto resolveMovement( Entity& entity,
                                         glm::vec3 targetPosition ) -> glm::vec3;
     // Forward explicit notifications to the level-local queue.
     auto queueTrigger( Entity& source, Entity& target, TriggerType type ) -> void;

@@ -15,6 +15,7 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
+#include "engine/game/model_entity.h"
 #include "engine/game/particle_emitter.h"
 #include "gore.h"
 #include "house.h"
@@ -145,7 +146,7 @@ namespace chaingore
       auto& fixture =
           m_scenery.breakable( "work-light", base + pivot.z * facing, yaw, {},
                                {}, FragmentKind::Metal );
-      fixture.setCollisionShapes(
+      fixture.setCollisionMesh(
           { { .m_position = { 0, 0, -pivot.z },
               .m_dimensions = { .18F, 2.68F, .18F } } } );
       // Position the source just in front of the cage, in the post's local +Z.
@@ -394,12 +395,9 @@ namespace chaingore
               .m_endColor = { 1.F, .34F, .08F, 0 },
               .m_lifetime = .23F,
               .m_spin = 3.F } );
-      // Heel and toe of the sharpened edge in the Cleaver joint's local frame.
-      constexpr glm::vec3 heel{ -.316F, -.69F, .589F };
-      constexpr glm::vec3 toe{ -.935F, -.603F, 1.768F };
-      // The torso and stance block movement. The swinging cleaver does not.
+      auto cleaver = std::make_unique< engine::game::ModelEntity >(
+          m_assetManager.loadModel( "butcher-cleaver" ) );
       const ShamblerProfile butcher{
-          .m_body = { 1.8F, 5.24F, 1.56F },
           .m_walkStride = 2.08F,
           .m_runStride = 3.6F,
           .m_followRange = 16.F,
@@ -407,21 +405,18 @@ namespace chaingore
           .m_reward = 500,
           .m_reach = 2.65F,
           .m_spacing = 2.30F,
+          .m_recovery = .16F,
           .m_push = .51F,
           .m_recoil = .065F,
           .m_attack = { .m_clip = "Chop",
-                        .m_joint = "Cleaver",
-                        .m_base = heel,
-                        .m_tip = toe,
-                        .m_radius = .12F,
+                        .m_collisionShapeName = "Blade",
+                        .m_weapon = cleaver.get(),
                         .m_open = .48F,
                         .m_close = .57F,
                         .m_damage = 80 },
           .m_alternate = MeleeAttack{ .m_clip = "Sweep",
-                                      .m_joint = "Cleaver",
-                                      .m_base = heel,
-                                      .m_tip = toe,
-                                      .m_radius = .12F,
+                                      .m_collisionShapeName = "Blade",
+                                      .m_weapon = cleaver.get(),
                                       .m_open = .47F,
                                       .m_close = .66F,
                                       .m_damage = 50 },
@@ -430,10 +425,13 @@ namespace chaingore
           .m_guardSparks = sparks.get() };
       m_scenery.level().add( std::move( sparks ) );
       m_scenery.level().add( std::move( dust ) );
-      m_boss = spawn( std::make_unique< Shambler >(
+      auto* boss = spawn( std::make_unique< Shambler >(
           m_assetManager.loadModel( "butcher" ), gore, m_sounds, m_player,
           glm::vec3{ 164.5F, 0, 150.25F }, glm::vec3{ 171.F, 0, 149.25F }, 1.F,
           butcher ) );
+      boss->equip( *cleaver, "Cleaver" );
+      m_scenery.level().add( std::move( cleaver ) );
+      m_boss = boss;
     }
 
     auto hamlets() -> void

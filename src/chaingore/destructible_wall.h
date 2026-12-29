@@ -19,7 +19,6 @@
 #include "breakable.h"
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
-#include "engine/game/collidable.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/level.h"
@@ -34,7 +33,6 @@ namespace chaingore
   // Static wall in house-local axes. Each solid run supplies both the
   // collision box and all visible layers, including the lining and skirting.
   class DestructibleWall final : public engine::game::Entity,
-                                 public engine::game::Collidable,
                                  public Destructible
   {
     static constexpr float cell = .20F;
@@ -63,8 +61,7 @@ namespace chaingore
       const auto axis = glm::abs( normal );
       const auto span = dimensionsOf( width, height );
       setDimensions( span + axis * .24F );
-      m_collisionShapes.push_back(
-          { .m_dimensions = dimensions(), .m_receivesDecals = true } );
+      setCollisionMesh( { { .m_dimensions = dimensions(), .m_receivesDecals = true } } );
       addLayer( outside, span + axis * .16F, normal * .04F, 2.24F );
       addLayer( inside, span + axis * .08F, normal * -.08F, 2.24F );
     }
@@ -113,12 +110,6 @@ namespace chaingore
       m_details.push_back( &item );
     }
 
-    [[nodiscard]] auto collisionShapes() const
-        -> const std::vector< engine::game::CollisionShape >& override
-    {
-      return m_collisionShapes;
-    }
-
     auto update( double ) -> void override
     {
     }
@@ -134,19 +125,19 @@ namespace chaingore
       }
     }
 
-    [[nodiscard]] auto trace( glm::vec3 base, glm::vec3 tip,
-                              float radius ) const
+    [[nodiscard]] auto trace( const Cut& cut ) const
         -> std::optional< Contact > override
     {
+      const auto& [ base, tip, radius, edge ] = cut;
       const auto origin = local( base ), end = local( tip );
-      const auto halfSize = dimensions() * .5F + radius;
+      const auto halfSize = maxDimensions() * .5F + radius;
       if ( glm::any( glm::greaterThan( glm::min( origin, end ), halfSize ) ) ||
            glm::any( glm::lessThan( glm::max( origin, end ), -halfSize ) ) )
         return std::nullopt;
       const auto delta = end - origin;
       float nearest = 2;
       std::optional< Contact > result;
-      for ( const auto& shape : collisionShapes() )
+      for ( const auto& shape : collisionMesh() )
       {
         const auto half = shape.m_dimensions * .5F;
         const auto start = origin - shape.m_position;
@@ -254,7 +245,6 @@ namespace chaingore
     float m_columnWidth, m_yawCosine, m_yawSine;
     std::mt19937 m_random;
     std::vector< Layer > m_layers;
-    std::vector< engine::game::CollisionShape > m_collisionShapes;
     std::vector< std::unique_ptr< engine::game::ModelEntity > > m_pieces;
     std::vector< engine::game::ModelEntity* > m_details;
     std::map< int, Gap > m_gaps;
@@ -419,7 +409,7 @@ namespace chaingore
 
     auto rebuild() -> void
     {
-      m_collisionShapes.clear();
+      std::vector< engine::game::CollisionShape > shapes;
       // Keep unchanged shapes available for reuse until the new pieces exist.
       decltype( m_pieces ) previousPieces;
       previousPieces.swap( m_pieces );
@@ -433,7 +423,7 @@ namespace chaingore
             dimensionsOf( ( left + right ) * .5F, ( bottom + top ) * .5F );
         auto size = dimensionsOf( right - left, top - bottom );
         size[ 2 - m_widthAxis ] = .24F;
-        m_collisionShapes.push_back( { .m_position = offset,
+        shapes.push_back( { .m_position = offset,
                                        .m_dimensions = size,
                                        .m_receivesDecals = true } );
         for ( const auto& layer : m_layers )
@@ -523,7 +513,7 @@ namespace chaingore
             part->setVisible( false );
         }
       }
-      updateCollisionState();
+      setCollisionMesh( std::move( shapes ) );
     }
   };
 }  // namespace chaingore

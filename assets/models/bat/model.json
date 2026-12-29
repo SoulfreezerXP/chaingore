@@ -12,5 +12,6 @@
   "animations": "animations.bin",
   "animationClips": [
     "Fly"
-  ]
+  ],
+  "dimensions": "dimensions.bin"
 }

@@ -156,6 +156,10 @@ namespace engine::platform
     {
       constexpr std::array keys{
           std::pair{ std::string_view{ "F1" }, game::Key::F1 },
+          std::pair{ std::string_view{ "F5" }, game::Key::F5 },
+          std::pair{ std::string_view{ "F6" }, game::Key::F6 },
+          std::pair{ std::string_view{ "F7" }, game::Key::F7 },
+          std::pair{ std::string_view{ "F8" }, game::Key::F8 },
           std::pair{ std::string_view{ "Escape" }, game::Key::Escape },
           std::pair{ std::string_view{ "Enter" }, game::Key::Enter },
           std::pair{ std::string_view{ "NumpadEnter" }, game::Key::Enter },

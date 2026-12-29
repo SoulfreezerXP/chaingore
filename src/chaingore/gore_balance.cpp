@@ -100,7 +100,8 @@ namespace chaingore
     if ( !m_beacon ||
          glm::distance( player.position(), m_beacon->position() ) > 1.24F )
       return false;
-    const auto hit = level.traceSegment( player.position(), m_beacon->position() );
+    const auto hit =
+        level.traceSegment( player.position(), m_beacon->position(), &player );
     return !hit || hit->m_entity == &player;
   }
 

@@ -10,12 +10,14 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
 #include <limits>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
-#include "engine/game/collidable.h"
+#include "engine/game/collision_mesh.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/surface_hit.h"
@@ -31,13 +33,6 @@ namespace engine::game
     constexpr float axisTolerance{ 1.0e-6F };
     constexpr int maxSweeps{ 4 };
 
-    struct CollisionBox
-    {
-      glm::vec3 m_center;
-      glm::vec3 m_halfExtent;
-      std::array< glm::vec3, 3 > m_axes;
-    };
-
     struct BoxContact
     {
       float m_fraction;
@@ -51,6 +46,14 @@ namespace engine::game
       Entity* m_target;
       BoxContact m_contact;
     };
+
+    // Sharing a registry cell does not imply overlapping maximum extents.
+    auto overlapsRegion( const Entity& target, const LevelRegistry::SearchRegion& region ) -> bool
+    {
+      const auto other = LevelRegistry::maxRegion( target, target.position(), target.rotation() );
+      return glm::all( glm::lessThanEqual( glm::abs( other.m_position - region.m_position ),
+                                           .5F * ( region.m_dimensions + other.m_dimensions ) ) );
+    }
 
     auto rotationMatrix( glm::vec3 rotation ) -> glm::mat4
     {
@@ -72,32 +75,13 @@ namespace engine::game
                       glm::vec3{ orientation * glm::vec4{ shape.m_position, 0.0F } },
           .m_halfExtent = shape.m_dimensions * 0.5F,
           .m_axes = { glm::vec3{ local[ 0 ] }, glm::vec3{ local[ 1 ] },
-                      glm::vec3{ local[ 2 ] } } };
+                      glm::vec3{ local[ 2 ] } },
+          .m_name = shape.m_name };
     }
 
     auto makeBox( const Entity& entity, const CollisionShape& shape ) -> CollisionBox
     {
       return makeBox( entity.position(), entity.rotation(), shape );
-    }
-
-    auto worldHalfExtent( const CollisionBox& box ) -> glm::vec3
-    {
-      return glm::abs( box.m_axes[ 0 ] ) * box.m_halfExtent.x +
-             glm::abs( box.m_axes[ 1 ] ) * box.m_halfExtent.y +
-             glm::abs( box.m_axes[ 2 ] ) * box.m_halfExtent.z;
-    }
-
-    auto collisionExtentAt( glm::vec3 position, glm::vec3 rotation,
-                            const Collidable& collidable ) -> glm::vec3
-    {
-      glm::vec3 extent{ 0.0F };
-      for ( const auto& shape : collidable.collisionShapes() )
-      {
-        const auto box = makeBox( position, rotation, shape );
-        extent = glm::max( extent, glm::abs( box.m_center - position ) +
-                                   worldHalfExtent( box ) );
-      }
-      return extent;
     }
 
     auto projectionRadius( const CollisionBox& box, glm::vec3 axis ) -> float
@@ -198,19 +182,58 @@ namespace engine::game
     }
   }  // namespace
 
+  auto Entity::collisionBox( std::size_t index ) const -> CollisionBox
+  {
+    return makeBox( *this, collisionMesh().at( index ) );
+  }
+
+  auto Entity::contactWith( const CollisionBox& source ) const
+      -> std::optional< MeshContact >
+  {
+    // Use the movement solver's full oriented-box test, including edge axes.
+    // Approximate a point for effects only after establishing actual overlap.
+    const auto nearest = []( const CollisionBox& box, glm::vec3 p ) -> glm::vec3
+    {
+      auto point = box.m_center;
+      for ( int k = 0; k < 3; ++k )
+      {
+        const auto axis = box.m_axes[ static_cast< std::size_t >( k ) ];
+        const auto h = box.m_halfExtent[ k ];
+        point += axis * glm::clamp( glm::dot( p - box.m_center, axis ), -h, h );
+      }
+      return point;
+    };
+    for ( const auto& shape : collisionMesh() )
+    {
+      const auto target = makeBox( *this, shape );
+      if ( sweep( source, target, glm::vec3{} ) )
+      {
+        const auto point = nearest( source, target.m_center );
+        return MeshContact{ .m_source = source.m_name,
+                            .m_target = target.m_name,
+                            .m_point = nearest( target, point ) };
+      }
+    }
+    return std::nullopt;
+  }
+
+  auto Entity::contactWith( const Entity& source ) const
+      -> std::optional< MeshContact >
+  {
+    for ( const auto& shape : source.collisionMesh() )
+      if ( const auto hit = contactWith( makeBox( source, shape ) ) )
+        return hit;
+    return std::nullopt;
+  }
+
   CollisionHandler::CollisionHandler( const LevelRegistry& levelRegistry,
                                       TriggerQueue& triggerQueue )
       : m_levelRegistry{ levelRegistry }, m_triggerQueue{ triggerQueue }
   {
   }
 
-  auto CollisionHandler::collisionExtent( const Entity& entity,
-                                          const Collidable& collidable ) -> glm::vec3
-  {
-    return collisionExtentAt( entity.position(), entity.rotation(), collidable );
-  }
-
-  auto CollisionHandler::traceSegment( glm::vec3 from, glm::vec3 to ) const
+  auto CollisionHandler::traceSegment( glm::vec3 from, glm::vec3 to,
+                                       const Entity* ignore ) const
       -> std::optional< SurfaceHit >
   {
     const auto delta = to - from;
@@ -219,14 +242,18 @@ namespace engine::game
 
     std::optional< SurfaceHit > result;
     float closest = 1.F;
-    for ( const auto& entry :
-          m_levelRegistry.query( from + .5F * delta,
-                                 glm::abs( delta ) + 2.F * distanceTolerance ) )
+    const LevelRegistry::SearchRegion region{
+        .m_position = from + .5F * delta,
+        .m_dimensions = glm::abs( delta ) + 2.F * distanceTolerance };
+    for ( const auto& entry : m_levelRegistry.query( region.m_position, region.m_dimensions ) )
     {
-      const auto* body = dynamic_cast< const Collidable* >( entry.m_entity );
-      if ( !body )
+      if ( entry.m_entity == ignore )
         continue;
-      for ( const auto& shape : body->collisionShapes() )
+      const auto* body = entry.m_entity;
+      if ( body->collisionMode() == Entity::CollisionMode::QueryOnly ||
+           !overlapsRegion( *body, region ) )
+        continue;
+      for ( const auto& shape : body->collisionMesh() )
       {
         if ( !shape.m_blocking )
           continue;
@@ -274,32 +301,44 @@ namespace engine::game
     return result;
   }
 
-  auto CollisionHandler::checkCollisions( const Entity& entity, const Collidable& source,
-                                         glm::vec3 position, glm::vec3 rotation ) const
-      -> std::vector< Collision >
+  auto CollisionHandler::checkCollisions(
+      const Entity& entity, glm::vec3 position,
+      glm::vec3 rotation, bool triggersOnly ) const -> std::vector< Collision >
   {
     std::vector< Collision > result;
-    if ( source.collisionShapes().empty() )
+    if ( entity.collisionMode() == Entity::CollisionMode::QueryOnly )
       return result;
 
-    for ( const auto& entry : m_levelRegistry.query(
-              position,
-              collisionExtentAt( position, rotation, source ) * 2.0F ) )
+    std::span< const CollisionShape > shapes;
+    bool blockingOnly = false;
+    const auto region = LevelRegistry::maxRegion( entity, position, rotation );
+    for ( const auto& entry : m_levelRegistry.query( region.m_position, region.m_dimensions ) )
     {
-      if ( entry.m_entity == &entity )
+      const auto* target = entry.m_entity;
+      if ( target == &entity || target->collisionMode() == Entity::CollisionMode::QueryOnly ||
+           !overlapsRegion( *target, region ) )
         continue;
-
-      const auto* target = dynamic_cast< const Collidable* >( entry.m_entity );
-      if ( !target )
+      if ( shapes.empty() )
+      {
+        shapes = entity.collisionMesh();
+        if ( shapes.empty() )
+          return result;
+        blockingOnly = triggersOnly && std::ranges::all_of( shapes, &CollisionShape::m_blocking );
+      }
+      const auto& other = target->collisionMesh();
+      if ( other.empty() || ( blockingOnly &&
+                             std::ranges::all_of( other, &CollisionShape::m_blocking ) ) )
         continue;
 
       Collision collision{ .m_entity = entry.m_entity, .m_blocking = false,
                            .m_nonBlocking = false };
-      for ( const auto& a : source.collisionShapes() )
+      for ( const auto& a : shapes )
       {
         const auto box = makeBox( position, rotation, a );
-        for ( const auto& b : target->collisionShapes() )
+        for ( const auto& b : other )
         {
+          if ( triggersOnly && a.m_blocking && b.m_blocking )
+            continue;
           // A zero-displacement SAT test detects actual volume intersections.
           const auto hit = sweep( box, makeBox( *entry.m_entity, b ), glm::vec3{ 0.0F } );
           if ( hit && hit->m_initiallyOverlapping )
@@ -319,11 +358,8 @@ namespace engine::game
 
   auto CollisionHandler::updateCollisions( Entity& entity ) -> void
   {
-    const auto* source = dynamic_cast< const Collidable* >( &entity );
-    if ( !source )
-      return;
-
-    const auto collisions = checkCollisions( entity, *source, entity.position(), entity.rotation() );
+    // A change to an empty or query-only mesh must still close old contacts.
+    const auto collisions = checkCollisions( entity, entity.position(), entity.rotation(), true );
 
     // A previous partner may no longer be within the spatial query.
     std::erase_if( m_enterExitRelations, [&]( const auto& pair ) -> bool
@@ -356,16 +392,18 @@ namespace engine::game
     }
   }
 
-  auto CollisionHandler::resolveMovement( Entity& entity, const Collidable& source,
+  auto CollisionHandler::resolveMovement( Entity& entity,
                                            glm::vec3 targetPosition ) const -> MovementResult
   {
     auto position = entity.position();
     auto velocity = entity.velocity();
     auto remaining = targetPosition - position;
-    if ( source.collisionShapes().empty() )
+    if ( entity.collisionMode() == Entity::CollisionMode::QueryOnly )
       return MovementResult{ .m_position = targetPosition, .m_velocity = velocity };
 
-    const auto extent = collisionExtent( entity, source );
+    const auto region = LevelRegistry::maxRegion( entity, position, entity.rotation() );
+    const auto offset = region.m_position - position;
+    std::span< const CollisionShape > moving;
 
     // Each sweep covers the entire remaining path. After a blocking contact,
     // sweep the tangential remainder again to catch further walls and corners.
@@ -374,10 +412,10 @@ namespace engine::game
       if ( remaining == glm::vec3{ 0.0F } )
         break;
 
-      const auto candidates =
-          m_levelRegistry.query( position + remaining * 0.5F,
-                                 extent * 2.0F + glm::abs( remaining ) +
-                                     glm::vec3{ 2.0F * distanceTolerance } );
+      const LevelRegistry::SearchRegion path{
+          .m_position = position + offset + .5F * remaining,
+          .m_dimensions = region.m_dimensions + glm::abs( remaining ) + 2.F * distanceTolerance };
+      const auto candidates = m_levelRegistry.query( path.m_position, path.m_dimensions );
 
       float limit{ 1.0F };
       bool blocked{ false };
@@ -385,21 +423,27 @@ namespace engine::game
       for ( const auto& entry : candidates )
       {
         auto& target = *entry.m_entity;
-        if ( &target == &entity )
+        if ( &target == &entity || target.collisionMode() == Entity::CollisionMode::QueryOnly ||
+             !overlapsRegion( target, path ) )
           continue;
 
-        const auto* obstacle = dynamic_cast< const Collidable* >( &target );
-        if ( !obstacle || obstacle->collisionShapes().empty() )
+        if ( moving.empty() )
+        {
+          moving = entity.collisionMesh();
+          if ( moving.empty() )
+            return MovementResult{ .m_position = targetPosition, .m_velocity = velocity };
+        }
+        const auto& fixed = target.collisionMesh();
+        if ( fixed.empty() )
           continue;
-
-        for ( const auto& movingShape : source.collisionShapes() )
+        for ( const auto& movingShape : moving )
         {
           if ( !movingShape.m_blocking )
             continue;
 
           auto box = makeBox( entity, movingShape );
           box.m_center += position - entity.position();
-          for ( const auto& fixedShape : obstacle->collisionShapes() )
+          for ( const auto& fixedShape : fixed )
             if ( const auto hit = fixedShape.m_blocking
                                       ? sweep( box, makeBox( target, fixedShape ), remaining )
                                       : std::nullopt )
@@ -414,7 +458,7 @@ namespace engine::game
         }
       }
 
-      // Deliver reached contacts in contact-time order, with entity ID breaking ties.
+      // Order contacts within this sweep by entry time, then by entity ID.
       const auto tolerance = distanceTolerance /
           std::max( glm::length( remaining ), distanceTolerance );
       std::ranges::sort( contacts, []( const EntityContact& a, const EntityContact& b ) -> bool
@@ -438,8 +482,19 @@ namespace engine::game
         // Remove only the inward component at the first blocking contact(s).
         if ( contact.m_contact.m_blocks && contact.m_contact.m_fraction == limit )
         {
-          remaining = removeInwardComponent( remaining, contact.m_contact.m_normal );
-          velocity = removeInwardComponent( velocity, contact.m_contact.m_normal );
+          auto normal = contact.m_contact.m_normal;
+          if ( entity.collisionMode() == Entity::CollisionMode::Horizontal &&
+               remaining.y == 0.F )
+          {
+            // Project the slide normal onto the ground plane to preserve height.
+            normal.y = 0.F;
+            const auto length = glm::length( normal );
+            if ( length <= axisTolerance )
+              continue;
+            normal /= length;
+          }
+          remaining = removeInwardComponent( remaining, normal );
+          velocity = removeInwardComponent( velocity, normal );
         }
       }
 

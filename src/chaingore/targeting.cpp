@@ -34,7 +34,8 @@ namespace chaingore
                   const engine::game::Entity& body ) -> bool
     {
       const auto hit = view.m_level.traceSegment(
-          view.m_player.position() + glm::vec3{ 0, .4F, 0 }, body.position() );
+          view.m_player.position() + glm::vec3{ 0, .4F, 0 }, body.position(),
+          &view.m_player );
       return !hit || hit->m_entity == &body;
     }
   }  // namespace

@@ -1,18 +1,20 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "chaingore/combat.h"
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "chaingore/level_sounds.h"
-#include "engine/game/collidable_model_entity.h"
 #include "engine/game/level.h"
 #include "engine/game/model.h"
+#include "engine/game/model_entity.h"
 #include "gore.h"
 #include "melee.h"
 
@@ -20,24 +22,21 @@ namespace chaingore
 {
   class Player;
 
-  // Distances travelled in one complete in-place cycle, in metres.
   struct ShamblerProfile
   {
-    glm::vec3 m_body{ .52F, 1.63F, .46F };
+    // Metres travelled in one cycle of the corresponding animation.
     float m_walkStride{ .84F };
     float m_runStride{};
     float m_followRange{ 7.5F };
     int m_health{ 20 };
     std::uint32_t m_reward{ 25 };
-    float m_reach{ 1.16F };
+    float m_reach{ 1.0F };
     float m_spacing{};
+    float m_recovery{ .23F };
     float m_push{ .16F };
     float m_recoil{ .18F };
     MeleeAttack m_attack{ .m_clip = "Swipe",
-                          .m_joint = "Hand_R",
-                          .m_base = {},
-                          .m_tip = { 0, -.18F, 0 },
-                          .m_radius = .11F,
+                          .m_collisionShapeName = "Hand_R",
                           .m_open = .44F,
                           .m_close = .62F,
                           .m_damage = 50 };
@@ -47,7 +46,7 @@ namespace chaingore
     engine::game::ParticleEmitter* m_guardSparks{};
   };
 
-  class Shambler final : public engine::game::CollidableModelEntity,
+  class Shambler final : public engine::game::ModelEntity,
                          public Destructible
   {
   public:
@@ -62,9 +61,10 @@ namespace chaingore
     {
       return m_body.alive() && m_approaching;
     }
+    auto equip( engine::game::ModelEntity& weapon, std::string_view socket )
+        -> void;
     auto update( double deltaTime ) -> void override;
-    [[nodiscard]] auto trace( glm::vec3 base, glm::vec3 tip,
-                              float radius ) const
+    [[nodiscard]] auto trace( const Cut& cut ) const
         -> std::optional< Contact > override;
     auto cut( Contact hit, glm::vec3 attacker, std::uint64_t swingId,
               Debris& debris ) -> void override;
@@ -72,6 +72,14 @@ namespace chaingore
                         float dt ) -> bool override;
 
   private:
+    struct Attachment
+    {
+      engine::game::ModelEntity* m_weapon;
+      std::size_t m_socketBoneIndex;
+    };
+    std::vector< Attachment > m_equipment;
+    auto placeEquipment() const -> void;
+    auto advance( double deltaTime ) -> void;
     auto beginAttack() -> void;
     auto advanceAttack( MeleeSwing& swing, float dt ) -> void;
     auto strike( glm::vec3 contact, int damage ) -> void;

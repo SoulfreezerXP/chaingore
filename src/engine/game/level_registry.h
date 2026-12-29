@@ -37,6 +37,16 @@ namespace engine::game
   class LevelRegistry
   {
   public:
+    struct SearchRegion
+    {
+      glm::vec3 m_position;
+      glm::vec3 m_dimensions;
+    };
+
+    // World-axis enclosure of maxDimensions() with its rotated local offset.
+    [[nodiscard]] static auto maxRegion( const Entity& entity, glm::vec3 position,
+                                         glm::vec3 rotation ) -> SearchRegion;
+
     // Classify and register a newly added entity.
     auto add( Entity& entity ) -> void;
     // Refresh the occupied cells and update-policy membership.
@@ -47,7 +57,7 @@ namespace engine::game
     [[nodiscard]] auto query( glm::vec3 position, glm::vec3 dimensions ) const
         -> std::vector< LevelRegistryEntry >;
 
-    // Independent update and draw candidate lists, in level insertion order.
+    // Both lists preserve insertion order within each group. Cameras update last.
     [[nodiscard]] auto updateCandidates( const Camera* camera, float aspectRatio ) const
         -> std::vector< Entity* >;
     [[nodiscard]] auto drawCandidates( const Camera* camera, float aspectRatio ) const
@@ -68,13 +78,6 @@ namespace engine::game
       Entity* m_entity;
       LevelRegistryEntryType m_type;
       std::optional< CellRange > m_cells;
-    };
-
-    // Centred world-space region used by the view and shadow queries.
-    struct SearchRegion
-    {
-      glm::vec3 m_position;
-      glm::vec3 m_dimensions;
     };
 
     static auto entryType( const Entity& entity ) -> LevelRegistryEntryType;

@@ -169,6 +169,8 @@ namespace engine
         m_metrics.m_visible = m_inputProcessor.metricsVisible();
         m_renderer->setPerformanceMetrics( m_metrics );
       }
+      if ( m_renderer )
+        m_renderer->setCollisionDebug( m_inputProcessor.collisionDebug() );
       m_eventQueue.swapQueues();
       m_game->update( *this, dt, m_eventQueue );
 

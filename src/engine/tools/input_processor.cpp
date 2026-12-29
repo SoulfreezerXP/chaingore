@@ -54,6 +54,10 @@ namespace engine::tools
         case game::Key::MouseMiddle:
         case game::Key::MouseRight:
         case game::Key::F1:
+        case game::Key::F5:
+        case game::Key::F6:
+        case game::Key::F7:
+        case game::Key::F8:
         case game::Key::Other:
         case game::Key::MouseLeft:
         case game::Key::ReleaseAll:
@@ -87,12 +91,20 @@ namespace engine::tools
         continue;
       }
 
-      if ( event.m_key == game::Key::F1 )
+      const auto toggle = [ &event ]( game::Key key, bool& visible ) -> bool
       {
+        if ( event.m_key != key )
+          return false;
         if ( event.m_action == game::KeyAction::Pressed )
-          m_metricsVisible = !m_metricsVisible;
+          visible = !visible;
+        return true;
+      };
+      if ( toggle( game::Key::F1, m_metricsVisible ) ||
+           toggle( game::Key::F5, m_collisionDebug.m_maximum ) ||
+           toggle( game::Key::F6, m_collisionDebug.m_current ) ||
+           toggle( game::Key::F7, m_collisionDebug.m_natural ) ||
+           toggle( game::Key::F8, m_collisionDebug.m_mesh ) )
         continue;
-      }
 
       const auto other = opposite( event.m_key );
 

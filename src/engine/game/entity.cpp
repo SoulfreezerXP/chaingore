@@ -1,8 +1,13 @@
 #include "engine/game/entity.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <glm/common.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
 #include <glm/matrix.hpp>
 
 // GLM's Y-X-Z Euler conversions are part of its GTX extension.
@@ -10,9 +15,12 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
-#include "engine/game/collidable.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/level.h"
 #include "engine/game/trigger.h"
 
@@ -27,7 +35,6 @@ namespace engine::game
       return nextId++;
     }
 
-    // Entity hierarchies are shallow; recursion avoids a heap-allocated traversal stack.
     template< typename Node, typename Children, typename Action >
     // NOLINTNEXTLINE(misc-no-recursion)
     auto traverse( Node& root, const Children& children, const Action& action ) -> void
@@ -52,7 +59,12 @@ namespace engine::game
     }
   }  // namespace
 
-  Entity::Entity() : m_id{ nextEntityId() }
+  Entity::Entity() : Entity{ CollisionMode::QueryOnly }
+  {
+  }
+
+  Entity::Entity( CollisionMode mode )
+      : m_id{ nextEntityId() }, m_collisionMode{ mode }
   {
   }
 
@@ -88,6 +100,11 @@ namespace engine::game
     return m_rotation;
   }
 
+  auto Entity::naturalDimensions() const -> glm::vec3
+  {
+    return m_dimensions;
+  }
+
   auto Entity::dimensions() const -> glm::vec3
   {
     return m_dimensions;
@@ -95,7 +112,67 @@ namespace engine::game
 
   auto Entity::maxDimensions() const -> glm::vec3
   {
-    return m_dimensions;
+    return glm::max( m_dimensions, m_explicitMeshSize );
+  }
+
+  auto Entity::collisionMesh() const -> const std::vector< CollisionShape >&
+  {
+    if ( !m_explicitCollisionMesh && m_collisionMesh.empty() )
+    {
+      const auto size = naturalDimensions();
+      if ( size.x > 0.F && size.y > 0.F && size.z > 0.F )
+        m_collisionMesh.push_back( { .m_dimensions = size } );
+    }
+    return m_collisionMesh;
+  }
+
+  auto Entity::collisionMeshCache() const -> std::vector< CollisionShape >*
+  {
+    return m_explicitCollisionMesh ? nullptr : &m_collisionMesh;
+  }
+
+  auto Entity::collisionIndex( std::string_view name ) const -> std::size_t
+  {
+    const auto& boxes = collisionMesh();
+    const auto it = std::ranges::find( boxes, name, &CollisionShape::m_name );
+    if ( name.empty() || it == boxes.end() )
+      throw std::invalid_argument( "Unknown collision shape: " +
+                                   std::string{ name } );
+    return static_cast< std::size_t >( it - boxes.begin() );
+  }
+
+  auto Entity::setCollisionMesh( std::vector< CollisionShape > shapes,
+                                 CollisionMode mode ) -> void
+  {
+    // Include off-centre shapes in the fixed registration extents.
+    glm::vec3 reach{};
+    for ( const auto& shape : shapes )
+    {
+      for ( int axis = 0; axis < 3; ++axis )
+        if ( !std::isfinite( shape.m_position[ axis ] ) ||
+             !std::isfinite( shape.m_rotation[ axis ] ) ||
+             !std::isfinite( shape.m_dimensions[ axis ] ) ||
+             shape.m_dimensions[ axis ] <= 0.F )
+          throw std::invalid_argument( "Collision shapes require finite positive dimensions" );
+
+      const auto axes = rotationMatrix( shape.m_rotation );
+      const auto size = shape.m_dimensions;
+      const auto extent = 2.F * glm::abs( shape.m_position ) +
+                          glm::abs( axes[ 0 ] ) * size.x +
+                          glm::abs( axes[ 1 ] ) * size.y +
+                          glm::abs( axes[ 2 ] ) * size.z;
+      // A world-aligned shape can face any direction relative to the pivot.
+      reach = glm::max( reach, shape.m_rotateWithEntity ? extent
+                                                       : glm::vec3{ glm::length( extent ) } );
+    }
+    // Keep the registered extent when shapes are removed.
+    m_explicitMeshSize = glm::max( m_explicitMeshSize, reach );
+    m_explicitCollisionMesh = true;
+    m_collisionMode = mode;
+    m_collisionMesh = std::move( shapes );
+    updateLevelRegistry();
+    // Even switching to query-only must end any previous trigger contacts.
+    updateContacts();
   }
 
   auto Entity::opacity() const -> float
@@ -151,8 +228,15 @@ namespace engine::game
 
   auto Entity::updateCollisionState() -> void
   {
+    updateLevelRegistry();
+    if ( m_collisionMode != CollisionMode::QueryOnly )
+      updateContacts();
+  }
+
+  auto Entity::updateContacts() -> void
+  {
     if ( m_level )
-      m_level->updateCollisionState( *this );
+      m_level->updateContacts( *this );
   }
 
   auto Entity::trigger( Entity& target, TriggerType type ) -> void
@@ -175,12 +259,9 @@ namespace engine::game
     if ( m_attachments && m_attachments->m_parent )
       throw std::logic_error( "Detach an attached entity before moving it independently" );
 
-    if ( m_level )
-    {
-      if ( const auto* collidable = dynamic_cast< const Collidable* >( this );
-           collidable && !collidable->collisionShapes().empty() )
-        position = m_level->resolveMovement( *this, *collidable, position );
-    }
+    if ( m_level && m_collisionMode != CollisionMode::QueryOnly &&
+         !( m_explicitCollisionMesh && m_collisionMesh.empty() ) )
+      position = m_level->resolveMovement( *this, position );
 
     if ( m_position != position )
     {
@@ -197,7 +278,6 @@ namespace engine::game
       if ( m_attachments && m_attachments->m_parent )
         throw std::logic_error( "Detach an attached entity before rotating it independently" );
 
-      // Rotation is not physically constrained; still detect Enter/Exit.
       m_rotation = rotation;
       updateCollisionState();
       updateAttachments();
@@ -209,6 +289,8 @@ namespace engine::game
     if ( m_dimensions != dimensions )
     {
       m_dimensions = dimensions;
+      if ( !m_explicitCollisionMesh )
+        m_collisionMesh.clear();
       updateLevelRegistry();
     }
   }

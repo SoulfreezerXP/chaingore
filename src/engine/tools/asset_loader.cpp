@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <glm/ext/quaternion_geometric.hpp>
 #include <ios>
 #include <istream>
 #include <memory>
@@ -17,12 +18,14 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "engine/game/animation.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/bone.h"
+#include "engine/game/collision_mesh.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
@@ -218,6 +221,8 @@ namespace engine::tools
     }
 
     constexpr std::uint32_t meshMagic{ 0x48534d43 };       // CMSH
+    constexpr std::uint32_t collisionMagic{ 0x4c434743 };  // CGCL
+    constexpr std::uint32_t dimensionsMagic{ 0x44424743 };     // CGBD
     constexpr std::uint32_t boneMagic{ 0x4e424743 };       // CGBN
     constexpr std::uint32_t animationMagic{ 0x4e414743 };  // CGAN
 
@@ -262,6 +267,34 @@ namespace engine::tools
       return mesh;
     }
 
+    auto loadDimensions( const Path& path ) -> game::Model::Dimensions
+    {
+      std::ifstream in{ path, std::ios::binary };
+      if ( !in || readU32( in ) != dimensionsMagic )
+        throw std::runtime_error( "Invalid model dimensions: " +
+                                  path.generic_string() );
+      const auto version = readU32( in );
+      if ( version != 1 && version != 2 )
+        throw std::runtime_error( "Unsupported model dimensions version" );
+      const auto vector = [ &in ]() -> glm::vec3
+      {
+        return { readFloat( in ), readFloat( in ), readFloat( in ) };
+      };
+      const game::Model::Dimensions dimensions{
+          .m_center = vector(),
+          .m_naturalDimensions = vector(),
+          .m_maxDimensions = vector(),
+          .m_maxDimensionsOffset = version == 2 ? vector() : glm::vec3{ 0.F } };
+      finishRead( in );
+      for ( int i = 0; i < 3; ++i )
+        if ( dimensions.m_naturalDimensions[ i ] < 0.F ||
+             dimensions.m_maxDimensions[ i ] -
+                     2.F * std::abs( dimensions.m_maxDimensionsOffset[ i ] ) <
+                 dimensions.m_naturalDimensions[ i ] )
+          throw std::runtime_error( "Invalid model dimensions" );
+      return dimensions;
+    }
+
     auto loadBones( const Path& path ) -> std::vector< game::Bone >
     {
       auto in = openRead( path, boneMagic, 1 );
@@ -289,6 +322,34 @@ namespace engine::tools
       finishRead( in );
 
       return bones;
+    }
+
+    auto loadCollisionMesh( const Path& path, std::size_t boneCount )
+        -> std::vector< game::CollisionVolume >
+    {
+      auto in = openRead( path, collisionMagic, 1 );
+      std::vector< game::CollisionVolume > volumes( readCount( in, 65536 ) );
+      if ( volumes.empty() )
+        throw std::runtime_error( "Empty collision mesh" );
+      std::unordered_set< std::string > names;
+      for ( auto& box : volumes )
+      {
+        box.m_name = readString( in );
+        box.m_boneIndex = std::bit_cast< std::int32_t >( readU32( in ) );
+        box.m_center = { readFloat( in ), readFloat( in ), readFloat( in ) };
+        box.m_size = { readFloat( in ), readFloat( in ), readFloat( in ) };
+        const auto q = readArray< 4 >( in );
+        box.m_rotation = glm::quat{ q[ 3 ], q[ 0 ], q[ 1 ], q[ 2 ] };
+        if ( box.m_name.empty() || !names.insert( box.m_name ).second ||
+             box.m_boneIndex < -1 ||
+             std::cmp_greater_equal( box.m_boneIndex, boneCount ) ||
+             box.m_size.x <= 0.F || box.m_size.y <= 0.F ||
+             box.m_size.z <= 0.F ||
+             std::abs( glm::length( box.m_rotation ) - 1.F ) > .00002F )
+          throw std::runtime_error( "Invalid collision volume: " + box.m_name );
+      }
+      finishRead( in );
+      return volumes;
     }
 
     auto loadAnimations( const Path& path, std::size_t boneCount )
@@ -506,12 +567,30 @@ namespace engine::tools
     checkManifest( json, key );
 
     game::Model::Data model;
+    // Early model packages used the same binary data under shorter keys.
+    if ( ( json.contains( "dimensions" ) && json.contains( "bounds" ) ) ||
+         ( json.contains( "collisionMesh" ) && json.contains( "collision" ) ) )
+      throw std::runtime_error( "Ambiguous model files: " + key );
+    const auto dimensionsKey =
+        json.contains( "dimensions" ) ? "dimensions" : "bounds";
+    if ( json.contains( dimensionsKey ) )
+      model.m_dimensions = loadDimensions(
+          resolveReference( m_rootDirectory, folder,
+                            json.at( dimensionsKey ).get< std::string >() ) );
 
     if ( !json.at( "bones" ).is_null() )
     {
       model.m_bones = loadBones( resolveReference(
           m_rootDirectory, folder, json.at( "bones" ).get< std::string >() ) );
     }
+
+    const auto meshKey =
+        json.contains( "collisionMesh" ) ? "collisionMesh" : "collision";
+    if ( json.contains( meshKey ) )
+      model.m_collisionMesh = loadCollisionMesh(
+          resolveReference( m_rootDirectory, folder,
+                            json.at( meshKey ).get< std::string >() ),
+          model.m_bones.size() );
 
     if ( !json.at( "animations" ).is_null() )
     {

@@ -15,5 +15,7 @@
     "Extended",
     "Cut",
     "Cut_Extended"
-  ]
+  ],
+  "dimensions": "dimensions.bin",
+  "collisionMesh": "collision-mesh.bin"
 }

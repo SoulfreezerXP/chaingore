@@ -10,19 +10,17 @@
 #include <vector>
 
 #include "chaingore/player.h"
-#include "engine/game/collidable.h"
-#include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
 #include "engine/game/model.h"
+#include "engine/game/model_entity.h"
 #include "engine/game/trigger.h"
 #include "segment_box.h"
 
 namespace chaingore
 {
-  // Cutaway tests share the live wall shapes. The floor owns the fixed lintel
-  // and triggers. Door leaves and posts have independent collision shapes.
-  class HouseFloor final : public engine::game::CollidableModelEntity
+  // Cutaway tests read the same active boxes as movement, including the lintel.
+  class HouseFloor final : public engine::game::ModelEntity
   {
   public:
     HouseFloor( std::shared_ptr< const engine::game::Model > model,
@@ -30,7 +28,7 @@ namespace chaingore
                 const Player& player,
                 const std::optional< glm::vec3 >& viewOffset,
                 const bool& fadeRoofs )
-        : CollidableModelEntity{ std::move( model ) },
+        : ModelEntity{ std::move( model ) },
           m_shell{ shell },
           m_roof{ roof },
           m_player{ player },
@@ -40,9 +38,8 @@ namespace chaingore
     }
 
     // A wall may have several solid sections around an opening.
-    auto addWallSection( engine::game::Entity& group, glm::vec3 center,
-                         glm::vec3 dimensions,
-                         const engine::game::Collidable* panel = nullptr )
+    auto addWallSection( engine::game::Entity& group,
+                         const engine::game::Entity& panel )
         -> void
     {
       auto wall = std::ranges::find( m_walls, &group, &Wall::m_group );
@@ -51,7 +48,7 @@ namespace chaingore
         m_walls.push_back( Wall{ .m_group = &group, .m_sections = {} } );
         wall = m_walls.end() - 1;
       }
-      wall->m_sections.emplace_back( center, dimensions, panel );
+      wall->m_sections.push_back( &panel );
     }
 
     auto onTrigger( const std::vector< engine::game::Trigger >& triggers )
@@ -74,44 +71,15 @@ namespace chaingore
 
     auto update( double deltaTime ) -> void override
     {
-      CollidableModelEntity::update( deltaTime );
+      ModelEntity::update( deltaTime );
       updateCutaway( static_cast< float >( deltaTime ) );
     }
 
   private:
-    class Section
-    {
-    public:
-      Section( glm::vec3 center, glm::vec3 dimensions,
-               const engine::game::Collidable* panel )
-          : m_center{ center }, m_halfExtents{ dimensions * .5F }, m_panel{ panel }
-      {
-      }
-
-      // Clip the finite eye-to-chest segment against the house-local box.
-      [[nodiscard]] auto blocks( glm::vec3 eye, glm::vec3 chest ) const -> bool
-      {
-        if ( !m_panel )
-          return segmentBoxEntry( eye - m_center, chest - eye, m_halfExtents )
-              .has_value();
-        // Panels use the house axes. The static lintel keeps its own box.
-        for ( const auto& shape : m_panel->collisionShapes() )
-          if ( segmentBoxEntry( eye - m_center - shape.m_position, chest - eye,
-                                shape.m_dimensions * .5F ) )
-            return true;
-        return false;
-      }
-
-    private:
-      glm::vec3 m_center;
-      glm::vec3 m_halfExtents;
-      const engine::game::Collidable* m_panel;
-    };
-
     struct Wall
     {
       engine::game::Entity* m_group;
-      std::vector< Section > m_sections;
+      std::vector< const engine::game::Entity* > m_sections;
       float m_visibilityProgress{ 1.0F };
     };
 
@@ -131,16 +99,21 @@ namespace chaingore
                            std::abs( chest.x ) < half.x &&
                            std::abs( chest.z ) < half.z;
       const auto eye = indoors ? local( relative + *m_viewOffset ) : chest;
+      const auto blocks = [ & ]( const engine::game::Entity* panel ) -> bool
+      {
+        // The panel and the eye-to-chest segment share the house axes.
+        const auto origin = eye - local( panel->position() - position() );
+        for ( const auto& shape : panel->collisionMesh() )
+          if ( shape.m_blocking &&
+               segmentBoxEntry( origin - shape.m_position, chest - eye,
+                                shape.m_dimensions * .5F ) )
+            return true;
+        return false;
+      };
       bool restored = true;
       for ( auto& wall : m_walls )
       {
-        const bool blocked =
-            indoors &&
-            std::ranges::any_of( wall.m_sections,
-                                 [ & ]( const Section& section ) -> bool
-                                 {
-                                   return section.blocks( eye, chest );
-                                 } );
+        const bool blocked = indoors && std::ranges::any_of( wall.m_sections, blocks );
         constexpr float duration = .15F;
         wall.m_visibilityProgress =
             m_viewOffset

@@ -1,17 +1,13 @@
 #include "chaingore/chainsaw.h"
 
 #include <algorithm>
-#include <cstddef>
-#include <glm/ext/matrix_float3x3.hpp>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/euler_angles.hpp>
+#include <array>
 #include <memory>
-#include <stdexcept>
 #include <utility>
 
 #include "chaingore/level_sounds.h"
 #include "chaingore/player.h"
-#include "engine/game/bone.h"
+#include "engine/game/collision_mesh.h"
 #include "engine/game/entity.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
@@ -19,28 +15,18 @@
 namespace chaingore
 {
   Chainsaw::Chainsaw( std::shared_ptr< const engine::game::Model > model )
-      : ModelEntity{ std::move( model ) }
+      : ModelEntity{ std::move( model ) },
+        m_barShapeIndex{ collisionIndex( "Bar" ) },
+        m_tipShapeIndex{ collisionIndex( "Tip" ) }
   {
-    const auto& bones = this->model().data().m_bones;
-    const auto tip =
-        std::ranges::find( bones, "BarTip", &engine::game::Bone::m_name );
-    if ( tip == bones.end() )
-      throw std::invalid_argument( "Expected a BarTip joint" );
-    m_barTipBoneIndex = static_cast< std::size_t >( tip - bones.begin() );
     setUpdatePolicy( engine::game::UpdatePolicy::Always );
     setAnimation( "Cut" );
     setAnimationSpeed( 0.0F );
   }
 
-  auto Chainsaw::blade() const -> Blade
+  auto Chainsaw::blade() const -> std::array< engine::game::CollisionBox, 2 >
   {
-    // Guide centreline in the scripted model, including the animated nose.
-    const auto angles = rotation();
-    const glm::mat3 basis{ glm::eulerAngleYXZ( angles.y, angles.x, angles.z ) };
-    const auto base = position() + basis * ( glm::vec3{ .049F, -.074F, .36F } -
-                                             model().localCenter() );
-    const float length = .64F + bonePose()[ m_barTipBoneIndex ].m_translation.z;
-    return { .m_base = base, .m_tip = base + basis[ 2 ] * length };
+    return { collisionBox( m_barShapeIndex ), collisionBox( m_tipShapeIndex ) };
   }
 
   auto Chainsaw::updateMotor( double deltaTime, const Player& player,

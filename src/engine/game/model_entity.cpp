@@ -4,16 +4,18 @@
 #include <cmath>
 #include <cstddef>
 #include <glm/common.hpp>
+#include <glm/ext/matrix_float3x3.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
-#include <glm/ext/matrix_float3x3.hpp>
-#include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/matrix.hpp>
+
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/euler_angles.hpp>
 #include <memory>
@@ -28,6 +30,8 @@
 #include "engine/game/animation.h"
 #include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
+#include "engine/game/collision_mesh.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
@@ -116,6 +120,13 @@ namespace engine::game
       }
     }
 
+    auto localPose( const Bone& bone ) -> BonePose
+    {
+      return { .m_translation = glm::make_vec3( bone.m_translation.data() ),
+               .m_rotation = glm::make_quat( bone.m_rotation.data() ),
+               .m_scale = glm::make_vec3( bone.m_scale.data() ) };
+    }
+
     auto advance( Clip& clip, float dt, const std::vector< Bone >& bones,
                   std::vector< BonePose >& pose ) -> void
     {
@@ -129,26 +140,20 @@ namespace engine::game
       // Tracks may omit individual channels or entire bones.
       pose.resize( bones.size() );
       for ( std::size_t i = 0; i < bones.size(); ++i )
-      {
-        const auto& b = bones[ i ];
-        pose[ i ] = { .m_translation = glm::make_vec3( b.m_translation.data() ),
-                      .m_rotation = glm::make_quat( b.m_rotation.data() ),
-                      .m_scale = glm::make_vec3( b.m_scale.data() ) };
-      }
+        pose[ i ] = localPose( bones[ i ] );
 
       applyTracks( animation, clip.m_time, pose, 1.0F );
     }
 
-    // Match the renderer's skinning at the simulation pose, before entity
-    // rotation.
-    auto poseDimensions( const Model& model, std::span< const BonePose > pose )
-        -> glm::vec3
+    // Transform bone-local points into model space before inverse binding.
+    auto updateJointMatrices( const Model& model, std::span< const BonePose > pose,
+                              std::vector< glm::mat4 >& matrices ) -> void
     {
       const auto& bones = model.data().m_bones;
-      std::vector< glm::mat4 > matrices( bones.size() );
+      matrices.resize( bones.size() );
       for ( const auto i : model.boneOrder() )
       {
-        const auto& local = pose[ i ];
+        const auto local = pose.empty() ? localPose( bones[ i ] ) : pose[ i ];
         auto matrix =
             glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
         matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
@@ -158,6 +163,16 @@ namespace engine::game
               matrix;
         matrices[ i ] = matrix;
       }
+    }
+
+    // Match the renderer's skinning at the simulation pose, before entity
+    // rotation.
+    auto poseDimensions( const Model& model, std::span< const BonePose > pose )
+        -> glm::vec3
+    {
+      const auto& bones = model.data().m_bones;
+      std::vector< glm::mat4 > matrices;
+      updateJointMatrices( model, pose, matrices );
       for ( std::size_t i = 0; i < bones.size(); ++i )
         matrices[ i ] *= glm::make_mat4( bones[ i ].m_inverseBind.data() );
 
@@ -188,6 +203,7 @@ namespace engine::game
   struct ModelEntity::Playback
   {
     std::optional< glm::vec3 > m_cachedPoseDimensions;
+    std::vector< glm::mat4 > m_collisionJoints;
     Clip m_currentClip;
     Clip m_outgoingClip;
     const Animation* m_overlayAnimation{};
@@ -202,12 +218,14 @@ namespace engine::game
 
   ModelEntity::~ModelEntity() = default;
 
-  ModelEntity::ModelEntity( std::shared_ptr< const Model > model )
-      : m_model{ std::move( model ) }
+  ModelEntity::ModelEntity( std::shared_ptr< const Model > model, CollisionMode mode )
+      : Entity{ mode }, m_model{ std::move( model ) }
   {
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
 
+    if ( mode != CollisionMode::QueryOnly && m_model->data().m_collisionMesh.empty() )
+      throw std::invalid_argument( "Model has no collision mesh" );
     setDimensions( m_model->naturalDimensions() );
     setCastsShadow( true );
   }
@@ -226,7 +244,15 @@ namespace engine::game
 
   auto ModelEntity::maxDimensions() const -> glm::vec3
   {
-    return glm::max( Entity::maxDimensions(), m_model->maxDimensions() );
+    // A user-supplied reference size remains centred on the entity pivot.
+    const auto reference =
+        Entity::maxDimensions() + 2.F * glm::abs( maxDimensionsOffset() );
+    return glm::max( reference, m_model->maxDimensions() );
+  }
+
+  auto ModelEntity::maxDimensionsOffset() const -> glm::vec3
+  {
+    return m_model->maxDimensionsOffset();
   }
 
   auto ModelEntity::model() const -> const Model&
@@ -279,7 +305,6 @@ namespace engine::game
       m_playback = std::make_unique< Playback >();
 
     auto& p = *m_playback;
-    p.m_cachedPoseDimensions.reset();
     // Two changes before the first tick still share the same outgoing clip.
     // Once blending has begun, interrupt from the actual mixed pose.
     if ( p.m_blendElapsedSeconds >= p.m_blendSeconds )
@@ -295,6 +320,7 @@ namespace engine::game
       p.m_outgoingPose = p.m_basePose;
     else
       advance( p.m_currentClip, 0.0F, model().data().m_bones, p.m_basePose );
+    poseChanged();
   }
 
   auto ModelEntity::setAnimationSpeed( float speed ) -> void
@@ -321,7 +347,6 @@ namespace engine::game
       throw std::invalid_argument( "Expected a non-empty overlay clip" );
 
     auto& p = *m_playback;
-    p.m_cachedPoseDimensions.reset();
     if ( !synchronizedLoop.empty() )
     {
       const auto duration = p.m_currentClip.m_animation->m_duration;
@@ -336,6 +361,7 @@ namespace engine::game
     p.m_overlayFadeSeconds =
         std::min( blendSeconds, 0.5F * action->m_duration );
     p.m_composedPose = p.m_basePose;
+    poseChanged();
   }
 
   auto ModelEntity::activeOverlayName() const -> std::string_view
@@ -348,6 +374,7 @@ namespace engine::game
   auto ModelEntity::stopAnimation() -> void
   {
     m_playback.reset();
+    poseChanged();
   }
 
   auto ModelEntity::bonePose() const -> std::span< const BonePose >
@@ -358,19 +385,100 @@ namespace engine::game
                                           : m_playback->m_basePose;
   }
 
+  auto ModelEntity::poseChanged() -> void
+  {
+    if ( m_playback )
+      m_playback->m_cachedPoseDimensions.reset();
+
+    auto* cache = collisionMeshCache();
+    if ( !cache || model().data().m_collisionMesh.empty() )
+      return;
+
+    cache->clear();
+    if ( collisionMode() != CollisionMode::QueryOnly )
+      updateContacts();
+  }
+
+  auto ModelEntity::collisionMesh() const -> const std::vector< CollisionShape >&
+  {
+    auto* cache = collisionMeshCache();
+    if ( !cache || model().data().m_collisionMesh.empty() )
+      return Entity::collisionMesh();
+
+    if ( cache->empty() )
+      buildCollisionMesh( *cache );
+    return *cache;
+  }
+
+  auto ModelEntity::buildCollisionMesh( std::vector< CollisionShape >& shapes ) const -> void
+  {
+    const auto& boxes = model().data().m_collisionMesh;
+    const auto pose = bonePose();
+    std::vector< glm::mat4 > restJoints;
+    auto& matrices = m_playback ? m_playback->m_collisionJoints : restJoints;
+    updateJointMatrices( model(), pose, matrices );
+    const auto& bones = model().data().m_bones;
+    shapes.reserve( boxes.size() );
+    for ( const auto& box : boxes )
+    {
+      glm::mat4 joint{ 1.F };
+      auto orientation = box.m_rotation;
+      if ( box.m_boneIndex >= 0 )
+      {
+        joint = matrices.at( static_cast< std::size_t >( box.m_boneIndex ) );
+        auto ancestor = box.m_boneIndex;
+        while ( ancestor >= 0 )
+        {
+          const auto index = static_cast< std::size_t >( ancestor );
+          const auto local =
+              pose.empty() ? localPose( bones[ index ] ) : pose[ index ];
+          orientation = local.m_rotation * orientation;
+          ancestor = bones[ index ].m_parentIndex;
+        }
+      }
+      const auto axes = glm::mat4_cast( glm::normalize( orientation ) );
+      // Project all three scaled edges onto the rigid axes. This also encloses
+      // shear produced by a non-uniformly scaled parent and a rotated child.
+      const auto edges = glm::transpose( glm::mat3{ axes } ) *
+                         glm::mat3{ joint } * glm::mat3_cast( box.m_rotation );
+      const auto size = glm::abs( edges[ 0 ] ) * box.m_size.x +
+                        glm::abs( edges[ 1 ] ) * box.m_size.y +
+                        glm::abs( edges[ 2 ] ) * box.m_size.z;
+      glm::vec3 angles{};
+      glm::extractEulerAngleYXZ( axes, angles.y, angles.x, angles.z );
+      shapes.push_back( {
+          .m_position = glm::vec3{ joint * glm::vec4{ box.m_center, 1.F } } -
+                        model().localCenter(),
+          .m_dimensions = size,
+          .m_rotation = angles,
+          .m_name = box.m_name } );
+    }
+  }
+
+  auto ModelEntity::boneIndex( std::string_view name ) const -> std::size_t
+  {
+    const auto& bones = model().data().m_bones;
+    const auto it = std::ranges::find( bones, name, &Bone::m_name );
+    if ( it == bones.end() )
+      throw std::invalid_argument( "Unknown bone: " + std::string{ name } );
+    return static_cast< std::size_t >( it - bones.begin() );
+  }
+
   auto ModelEntity::placeAtBone( const ModelEntity& parent, std::size_t boneIndex ) -> void
   {
     const auto pose = parent.bonePose();
-    if ( boneIndex >= pose.size() )
+    if ( boneIndex >= parent.model().data().m_bones.size() )
       throw std::out_of_range( "Expected a bone in the current pose" );
 
     const auto& bones = parent.model().data().m_bones;
-    auto bone = pose[ boneIndex ];
+    auto bone =
+        pose.empty() ? localPose( bones[ boneIndex ] ) : pose[ boneIndex ];
     auto ancestor = bones[ boneIndex ].m_parentIndex;
     while ( ancestor >= 0 )
     {
       const auto index = static_cast< std::size_t >( ancestor );
-      const auto& joint = pose[ index ];
+      const auto joint =
+          pose.empty() ? localPose( bones[ index ] ) : pose[ index ];
       bone.m_translation = joint.m_translation +
                            joint.m_rotation * ( joint.m_scale * bone.m_translation );
       bone.m_rotation = joint.m_rotation * bone.m_rotation;
@@ -394,10 +502,15 @@ namespace engine::game
          deltaTime <= 0.0 )
       return;
 
+    advancePose( deltaTime );
+    poseChanged();
+  }
+
+  auto ModelEntity::advancePose( double deltaTime ) -> void
+  {
     const auto dt = static_cast< float >( deltaTime );
     const auto& bones = model().data().m_bones;
     auto& p = *m_playback;
-    p.m_cachedPoseDimensions.reset();
     advance( p.m_currentClip, dt, bones, p.m_basePose );
     if ( p.m_blendElapsedSeconds < p.m_blendSeconds )
     {

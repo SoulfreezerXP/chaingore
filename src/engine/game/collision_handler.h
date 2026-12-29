@@ -10,7 +10,6 @@
 
 namespace engine::game
 {
-  class Collidable;
   class Entity;
   class LevelRegistry;
   class TriggerQueue;
@@ -36,25 +35,23 @@ namespace engine::game
   public:
     CollisionHandler( const LevelRegistry& levelRegistry, TriggerQueue& triggerQueue );
 
-    // Centred world-axis half extent enclosing all collision shapes.
-    [[nodiscard]] static auto collisionExtent( const Entity& entity,
-                                                const Collidable& collidable ) -> glm::vec3;
-
     // Test a pose, not a movement path; no state changes or trigger generation.
-    [[nodiscard]] auto checkCollisions( const Entity& entity, const Collidable& source,
-                                        glm::vec3 position, glm::vec3 rotation ) const
+    [[nodiscard]] auto checkCollisions( const Entity& entity,
+                                        glm::vec3 position, glm::vec3 rotation,
+                                        bool triggersOnly = false ) const
         -> std::vector< Collision >;
 
     // After a collider changes, queue Enter/Exit for its actual intersections.
     auto updateCollisions( Entity& entity ) -> void;
 
     // Resolve translation and sliding, queue reciprocal contacts; do not move entities.
-    [[nodiscard]] auto resolveMovement( Entity& entity, const Collidable& source,
+    [[nodiscard]] auto resolveMovement( Entity& entity,
                                         glm::vec3 targetPosition ) const -> MovementResult;
 
     // First blocking entry along a finite segment. Ignores triggers and
     // boxes containing the origin. No movement or contact notifications.
-    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to ) const
+    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to,
+                                     const Entity* ignore = nullptr ) const
         -> std::optional< SurfaceHit >;
 
   private:

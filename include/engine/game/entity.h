@@ -1,10 +1,15 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <vector>
 
+#include "engine/game/collision_mesh.h"
+#include "engine/game/collision_shape.h"
 #include "engine/game/trigger.h"
 
 namespace engine::game
@@ -25,6 +30,13 @@ namespace engine::game
   class Entity
   {
   public:
+    enum class CollisionMode : std::uint8_t
+    {
+      QueryOnly,  // Direct queries only. No level traces or automatic contacts.
+      Spatial,    // Slide along blocking surfaces in three dimensions.
+      Horizontal  // Keep horizontal movement level when sliding.
+    };
+
     Entity();
     virtual ~Entity();
 
@@ -35,27 +47,50 @@ namespace engine::game
 
     [[nodiscard]] auto id() const -> EntityId;
 
-    // Cartesian, right-handed glTF coordinates: +Y up, XZ ground plane, metres.
-    // World position of the centre of the entity's reference bounds.
+    // World position and pivot. For 3D entities, +Y is up and units are metres.
     [[nodiscard]] auto position() const -> glm::vec3;
-    // Orientation about this centre; scaling also uses this centre.
+    // Euler angles in radians. The 3D orientation is Y * X * Z.
     [[nodiscard]] auto rotation() const -> glm::vec3;
 
-    // Visual bounds use full local extents in metres, before world rotation.
-    // Both boxes stay centred on position(). On each axis, double the distance
-    // to the farther side, even when a pose reaches farther in one direction.
-    // CollisionShape defines physical contact independently of both boxes.
+    // Full local extents before world rotation. Reference size for placement.
+    [[nodiscard]] virtual auto naturalDimensions() const -> glm::vec3;
 
-    // Current simulation pose. Animated models compute this on first use
-    // and cache it until the pose changes. For reference placement use
-    // Model::naturalDimensions(), measured on the original mesh.
+    // Current visual extents about position().
     [[nodiscard]] virtual auto dimensions() const -> glm::vec3;
 
-    // Stable enclosure for registration and culling. May overestimate reach
-    // to include all clips, overlays, blends and interpolated render poses.
-    // Models share this bound. Animation alone never changes registration.
+    // Stable extents enclosing both visual and collision geometry for registration.
     [[nodiscard]] virtual auto maxDimensions() const -> glm::vec3;
-    // Effective model opacity multiplies the local value by each parent's
+
+    // Fixed local offset of the maximum box only. Its world centre is
+    // position() + rotation applied to this vector. The pivot stays put.
+    [[nodiscard]] virtual auto maxDimensionsOffset() const -> glm::vec3
+    {
+      return glm::vec3{ 0.0F };
+    }
+
+    [[nodiscard]] auto collisionMode() const -> CollisionMode
+    {
+      return m_collisionMode;
+    }
+
+    // Local shapes for the current state. Query again after a pose or mesh change.
+    [[nodiscard]] virtual auto collisionMesh() const -> const std::vector< CollisionShape >&;
+    // An explicit mesh takes precedence, even when empty.
+    auto setCollisionMesh( std::vector< CollisionShape > shapes,
+                           CollisionMode mode = CollisionMode::Spatial ) -> void;
+
+    // Index in the current mesh. Throws if the name is empty or unknown.
+    [[nodiscard]] auto collisionIndex( std::string_view name ) const
+        -> std::size_t;
+    // Transform one local shape into world space.
+    [[nodiscard]] auto collisionBox( std::size_t index ) const -> CollisionBox;
+    // First touching pair in the current pose, independent of collision mode.
+    [[nodiscard]] auto contactWith( const CollisionBox& source ) const
+        -> std::optional< MeshContact >;
+    [[nodiscard]] auto contactWith( const Entity& source ) const
+        -> std::optional< MeshContact >;
+
+    // Effective opacity multiplies the local value by each parent's
     // opacity. Visibility and collision are independent of this multiplier.
     [[nodiscard]] auto opacity() const -> float;
     [[nodiscard]] auto isVisible() const -> bool;
@@ -70,7 +105,6 @@ namespace engine::game
 
     // World-space linear velocity (m/s), acceleration (m/s²),
     // angular velocity (rad/s), and mass (kg).
-    // Zero mass excludes the entity from dynamic physics integration.
     [[nodiscard]] auto velocity() const -> glm::vec3;
     [[nodiscard]] auto acceleration() const -> glm::vec3;
     [[nodiscard]] auto angularVelocity() const -> glm::vec3;
@@ -81,12 +115,13 @@ namespace engine::game
     auto setAngularVelocity( glm::vec3 angularVelocity ) -> void;
     auto setMass( float mass ) -> void;
 
-    // Blocking collisions constrain movement and velocity for level-owned collidable entities.
+    // Blocking collisions constrain movement and velocity for entities in a level.
     auto setPosition( glm::vec3 position ) -> void;
+    // Rotation updates overlap notifications without constraining the angle.
     auto setRotation( glm::vec3 rotation ) -> void;
-    // Set the reference extents for static geometry. Does not scale a mesh.
+    // Positive reference extents supply one box when no other mesh is defined.
     auto setDimensions( glm::vec3 dimensions ) -> void;
-    // Local alpha multiplier in [0, 1]. Does not modify shared materials.
+    // Local alpha multiplier in [0, 1].
     auto setOpacity( float opacity ) -> void;
     auto setVisible( bool visible ) -> void;
 
@@ -105,17 +140,23 @@ namespace engine::game
     virtual auto draw( RenderSubmissionInterface& renderer ) const -> void = 0;
 
   protected:
+    explicit Entity( CollisionMode mode );
+
+    // Per-instance storage for computed shapes. Null for explicitly assigned meshes.
+    [[nodiscard]] auto collisionMeshCache() const -> std::vector< CollisionShape >*;
+
     // Only valid after insertion. The level repairs this link when moved.
     [[nodiscard]] auto level() const -> const Level&;
     [[nodiscard]] auto sharesLevel( const Entity& other ) const -> bool;
 
-    // Refresh the level registration after changing visual bounds, collision shapes or update policy.
-    // Does nothing when the entity does not belong to a level.
+    // Refresh spatial and update-policy membership if registered.
     auto updateLevelRegistry() -> void;
-    // Notify the level after changing a collider's actual pose or shapes.
-    auto updateCollisionState() -> void;
+    // Refresh overlaps after changing shapes within the registered region.
+    auto updateContacts() -> void;
 
   private:
+    auto updateCollisionState() -> void;
+
     // Only the owning level can bind an entity on insertion or level move.
     friend class Level;
     auto bindToLevel( Level& level ) noexcept -> void;
@@ -127,6 +168,10 @@ namespace engine::game
     glm::vec3 m_position{ 0.0F };
     glm::vec3 m_rotation{ 0.0F };
     glm::vec3 m_dimensions{ 0.0F };
+    mutable std::vector< CollisionShape > m_collisionMesh;
+    glm::vec3 m_explicitMeshSize{ 0.0F };
+    CollisionMode m_collisionMode{ CollisionMode::QueryOnly };
+    bool m_explicitCollisionMesh{};
     float m_opacity{ 1.0F };
     bool m_visible{ true };
 

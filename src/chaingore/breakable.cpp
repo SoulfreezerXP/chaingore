@@ -10,9 +10,9 @@
 
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
-#include "engine/game/collidable_model_entity.h"
 #include "engine/game/collision_shape.h"
 #include "engine/game/entity.h"
+#include "engine/game/model_entity.h"
 #include "segment_box.h"
 
 namespace chaingore
@@ -28,19 +28,19 @@ namespace chaingore
 
   Breakable::Breakable( std::shared_ptr< const engine::game::Model > model,
                         FragmentKind kind, Debris::Shards shards )
-      : CollidableModelEntity{ std::move( model ) },
+      : ModelEntity{ std::move( model ) },
         m_kind{ kind },
         m_shards{ std::move( shards ) }
   {
     setUpdatePolicy( engine::game::UpdatePolicy::Never );
   }
 
-  auto Breakable::trace( glm::vec3 base, glm::vec3 tip, float radius ) const
-      -> std::optional< Contact >
+  auto Breakable::trace( const Cut& cut ) const -> std::optional< Contact >
   {
     if ( m_severed )
       return std::nullopt;
-    auto hit = traceScenery( *this, base, tip, radius, lowPropReach );
+    auto hit = traceScenery( *this, cut.m_start, cut.m_end, cut.m_radius,
+                             lowPropReach );
     if ( hit )
     {
       if ( m_kind == FragmentKind::Leaves )
@@ -51,7 +51,7 @@ namespace chaingore
     return hit;
   }
 
-  auto traceScenery( const engine::game::CollidableModelEntity& body,
+  auto traceScenery( const engine::game::Entity& body,
                      glm::vec3 base, glm::vec3 tip, float radius,
                      float minimumTop )
       -> std::optional< Destructible::Contact >
@@ -60,7 +60,7 @@ namespace chaingore
     const auto origin = yawed( base - body.position(), -body.rotation().y );
     const auto delta = yawed( tip - base, -body.rotation().y );
     std::optional< Contact > result;
-    const auto test = [ & ]( const engine::game::CollisionShape& shape ) -> void
+    for ( const auto& shape : body.collisionMesh() )
     {
       // Carry the cut down through low furniture and felled logs. Only
       // expand upwards, never sideways through a gap or down from a lintel.
@@ -79,19 +79,14 @@ namespace chaingore
         point.y = std::min( point.y, top - body.position().y );
         result = Contact{ .m_fraction = *enter, .m_localPoint = point };
       }
-    };
-    if ( body.collisionShapes().empty() )
-      test( { .m_dimensions = body.naturalDimensions() } );
-    else
-      for ( const auto& shape : body.collisionShapes() ) test( shape );
+    }
     return result;
   }
 
   auto Breakable::sever() -> void
   {
     m_severed = true;
-    if ( !collisionShapes().empty() )
-      setCollisionShapes( {} );
+    setCollisionMesh( {} );
   }
 
   auto Breakable::shatter( glm::vec3 point, Debris& debris ) -> bool

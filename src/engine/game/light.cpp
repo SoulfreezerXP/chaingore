@@ -88,8 +88,6 @@ namespace engine::game
 
   auto Light::update( double ) -> void
   {
-    // TODO: Update dynamic light behavior when needed, independently of
-    // shading.
   }
 
   auto Light::draw( RenderSubmissionInterface& renderer ) const -> void
