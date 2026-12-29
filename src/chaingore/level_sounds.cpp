@@ -9,6 +9,11 @@ namespace chaingore
                             engine::game::SoundEngineInterface& soundEngine )
       : m_soundEngine{ soundEngine },
         m_levelMusic{ assetManager.loadSound( "d-trance" ) },
+        m_packOpen{ assetManager.loadSound( "pack-open" ) },
+        m_packClose{ assetManager.loadSound( "pack-close" ) },
+        m_pickup{ assetManager.loadSound( "item-pickup" ) },
+        m_defeat{ assetManager.loadSound( "defeat" ) },
+        m_guardImpact{ assetManager.loadSound( "guard-impact" ) },
         m_contactRev{ assetManager.loadSound( "chainsaw-swing" ) },
         m_goreContact{ assetManager.loadSound( "gore-contact" ) },
         m_goreBones{ assetManager.loadSound( "gore-bones" ) },
@@ -21,6 +26,11 @@ namespace chaingore
         m_glassBreak{ assetManager.loadSound( "glass-break" ) },
         m_ravens{ assetManager.loadSound( "ravens" ) }
   {
+    m_soundEngine.preload( m_packOpen->id() );
+    m_soundEngine.preload( m_packClose->id() );
+    m_soundEngine.preload( m_pickup->id() );
+    m_soundEngine.preload( m_defeat->id() );
+    m_soundEngine.preload( m_guardImpact->id() );
     m_soundEngine.preload( m_contactRev->id() );
     m_soundEngine.preload( m_goreContact->id() );
     m_soundEngine.preload( m_goreBones->id() );
@@ -32,6 +42,33 @@ namespace chaingore
     m_soundEngine.preload( m_wallBreak->id() );
     m_soundEngine.preload( m_glassBreak->id() );
     m_soundEngine.preload( m_ravens->id() );
+  }
+
+  auto LevelSounds::playInventory( bool opening ) const -> void
+  {
+    m_soundEngine.play( ( opening ? m_packOpen : m_packClose )->id() );
+  }
+
+  auto LevelSounds::playPickup() const -> void
+  {
+    m_soundEngine.play( m_pickup->id() );
+  }
+
+  auto LevelSounds::playDefeat() const -> void
+  {
+    stopChainsawIdle();
+    m_soundEngine.stopMusic( .95F );
+    m_soundEngine.play( m_defeat->id() );
+  }
+
+  auto LevelSounds::playGuardImpact() const -> void
+  {
+    m_soundEngine.play( m_guardImpact->id() );
+  }
+
+  auto LevelSounds::playWound() const -> void
+  {
+    m_soundEngine.play( m_goreContact->id() );
   }
 
   auto LevelSounds::playGlassBreak() const -> void

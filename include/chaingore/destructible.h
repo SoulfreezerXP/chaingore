@@ -16,6 +16,7 @@ namespace engine::game
 
 namespace chaingore
 {
+  class Breakable;
   class Destruction;
   class LevelSounds;
 
@@ -37,6 +38,7 @@ namespace chaingore
       glm::vec3 m_localPoint;
       Impact m_impact{ Impact::Solid };
       glm::vec3 m_bladeTravel{};
+      int m_damage{};
     };
 
     virtual ~Destructible() = default;
@@ -63,9 +65,11 @@ namespace chaingore
     // Stone stops the blade without acquiring a damage capability.
     auto addStone( const engine::game::CollidableModelEntity& stone ) -> void;
     auto beginSwing() -> void;
-    auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
+    auto sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker, int damage,
                 const LevelSounds& levelSounds ) -> void;
-    auto advanceBreaks( engine::game::Level& level, float dt ) -> void;
+    auto breakPane( Breakable& pane, glm::vec3 point ) -> void;
+    auto advanceBreaks( engine::game::Level& level, float dt,
+                        const LevelSounds& sounds ) -> void;
     auto debris() -> Debris&;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
@@ -92,6 +96,7 @@ namespace chaingore
     bool m_playedContact{};
     bool m_playedFleshContact{};
     bool m_playedBreak{};
+    bool m_glassBroken{};
     bool m_playedStoneImpact{};
   };
 }  // namespace chaingore

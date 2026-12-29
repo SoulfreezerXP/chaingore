@@ -63,7 +63,11 @@ set(SOURCES
   src/engine/tools/input_processor.cpp
   src/engine/platform/platform_web.cpp
   src/chaingore/chaingore.cpp
+  src/chaingore/defeat_screen.cpp
+  src/chaingore/targeting.cpp
+  src/chaingore/gamepad_controls.cpp
   src/chaingore/hud.cpp
+  src/chaingore/rolling_counter.cpp
   src/chaingore/loading_screen.cpp
   src/chaingore/start_screen.cpp
   src/chaingore/level_sounds.cpp
@@ -72,8 +76,12 @@ set(SOURCES
   src/chaingore/debris.cpp
   src/chaingore/breakable.cpp
   src/chaingore/falling_tree.cpp
+  src/chaingore/gore_balance.cpp
+  src/chaingore/gore_flow.cpp
   src/chaingore/gore.cpp
   src/chaingore/gore.h
+  src/chaingore/melee.cpp
+  src/chaingore/melee.h
   src/chaingore/shambler.cpp
   src/chaingore/wildlife.cpp
   src/chaingore/chainsaw.cpp
@@ -134,7 +142,15 @@ set(HEADERS
   include/engine/game/render_submission_interface.h
   src/engine/platform/platform.h
   include/chaingore/chaingore.h
+  include/chaingore/defeat_screen.h
+  include/chaingore/targeting.h
+  include/chaingore/inventory.h
+  include/chaingore/combat.h
+  include/chaingore/gore_balance.h
+  include/chaingore/gore_flow.h
+  include/chaingore/gamepad_controls.h
   include/chaingore/hud.h
+  include/chaingore/rolling_counter.h
   include/chaingore/loading_screen.h
   include/chaingore/start_screen.h
   include/chaingore/level_sounds.h

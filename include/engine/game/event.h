@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bitset>
+#include <cstddef>
 #include <cstdint>
 #include <glm/ext/vector_float2.hpp>
 #include <optional>
@@ -34,7 +36,11 @@ namespace engine::game
     MouseLeft,
     M,
     I,
-    Enter
+    Enter,
+    MouseMiddle,
+    F1,
+    Other,
+    MouseRight
   };
 
   enum class KeyAction : std::uint8_t
@@ -53,7 +59,46 @@ namespace engine::game
   {
     Keyboard,
     MouseMotion,
-    MouseButton
+    MouseButton,
+    Gamepad
+  };
+
+  // Physical positions in the standard Gamepad layout. Both sticks use
+  // [-1, 1], with positive X to the right and positive Y down.
+  struct GamepadState
+  {
+    enum class Button : std::uint8_t
+    {
+      South,
+      East,
+      West,
+      North,
+      LeftShoulder,
+      RightShoulder,
+      LeftTrigger,
+      RightTrigger,
+      Select,
+      Start,
+      LeftStick,
+      RightStick,
+      Up,
+      Down,
+      Left,
+      Right,
+      Home,
+      Count
+    };
+
+    bool m_connected{};
+    glm::vec2 m_leftStick{};
+    glm::vec2 m_rightStick{};
+    // Travel from released (0) to fully depressed (1).
+    float m_leftTrigger{};
+    float m_rightTrigger{};
+    std::bitset< static_cast< std::size_t >( Button::Count ) > m_buttons{};
+
+    friend auto operator==( const GamepadState&, const GamepadState& )
+        -> bool = default;
   };
 
   struct Event
@@ -66,5 +111,8 @@ namespace engine::game
     std::optional< glm::vec2 > m_pointerPosition{};
     int m_deltaX{};
     int m_deltaY{};
+    // A changed snapshot of the first standard controller, including
+    // connection and disconnection. No game-specific bindings here.
+    GamepadState m_gamepad{};
   };
 }  // namespace engine::game

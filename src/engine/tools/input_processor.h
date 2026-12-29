@@ -16,7 +16,13 @@ namespace engine::tools
   public:
     auto process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void;
 
+    [[nodiscard]] auto metricsVisible() const -> bool
+    {
+      return m_metricsVisible;
+    }
+
   private:
+    bool m_metricsVisible{ true };
     std::map< game::Key, game::KeyAction > m_physicalKeyStates;
     std::map< game::Key, game::KeyAction > m_effectiveKeyStates;
   };

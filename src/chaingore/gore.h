@@ -25,6 +25,9 @@ namespace chaingore
           engine::game::AssetManagerInterface& assets );
     auto burst( glm::vec3 point, glm::vec3 forward, glm::vec3 bladeTravel,
                 Debris& debris ) const -> void;
+    auto cut( glm::vec3 point, glm::vec3 towardAttacker, int damage ) const
+        -> void;
+    auto wound( glm::vec3 point, glm::vec3 forward ) const -> void;
     auto bleed( glm::vec3 point ) const -> void;
 
   private:

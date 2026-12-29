@@ -26,6 +26,7 @@ namespace engine::tools
     auto stopLoop( game::AssetId soundId ) -> void override;
     auto playMusic( game::AssetId soundId, float fadeSeconds = 0.F,
                     float startSeconds = 0.F ) -> void override;
+    auto stopMusic( float fadeSeconds = 0.F ) -> void override;
     auto duckMusic( float gain, float recoverySeconds, float holdSeconds = 0.F )
         -> void override;
 

@@ -20,6 +20,8 @@ namespace engine::game
     // track.
     virtual auto playMusic( AssetId soundId, float fadeSeconds = 0.F,
                             float startSeconds = 0.F ) -> void = 0;
+    // Stop playback permanently, optionally fading out first.
+    virtual auto stopMusic( float fadeSeconds = 0.F ) -> void = 0;
     // Lower music gain to [0,1], optionally hold, then recover to unity.
     // A new request restarts the envelope from the current gain.
     virtual auto duckMusic( float gain, float recoverySeconds,

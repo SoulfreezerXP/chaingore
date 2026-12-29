@@ -94,18 +94,20 @@ namespace chaingore
       setCollisionShapes( {} );
   }
 
-  auto Breakable::dismiss() -> void
+  auto Breakable::shatter( glm::vec3 point, Debris& debris ) -> bool
   {
+    if ( m_severed )
+      return false;
     sever();
     setVisible( false );
+    debris.burst( m_kind, position(), naturalDimensions(), rotation().y, point,
+                  m_shards );
+    return true;
   }
 
   auto Breakable::cut( Contact hit, glm::vec3, std::uint64_t, Debris& debris )
       -> void
   {
-    const auto point = position() + yawed( hit.m_localPoint, rotation().y );
-    dismiss();
-    debris.burst( m_kind, position(), naturalDimensions(), rotation().y, point,
-                  m_shards );
+    shatter( position() + yawed( hit.m_localPoint, rotation().y ), debris );
   }
 }  // namespace chaingore

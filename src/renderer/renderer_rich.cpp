@@ -3107,7 +3107,8 @@ void main()
       glBindTexture( GL_TEXTURE_2D_ARRAY, m_dummyShadowTexture );
     }
 
-    drawMetrics( width, height );
+    if ( m_performanceMetrics.m_visible )
+      drawMetrics( width, height );
     glBindVertexArray( 0 );
     if ( !m_screenQuads.empty() )
       drawScreenQuads( width, height );

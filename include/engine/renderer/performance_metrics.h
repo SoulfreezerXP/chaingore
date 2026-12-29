@@ -9,5 +9,6 @@ namespace engine::renderer
     double m_tps{};
     double m_tickMs{};
     double m_renderMs{};
+    bool m_visible{ true };
   };
 }  // namespace engine::renderer

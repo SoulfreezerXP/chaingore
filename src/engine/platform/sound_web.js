@@ -239,6 +239,26 @@ addToLibrary({
     webAudio.unlock();
   },
 
+  webStopMusic__deps: ['$webAudio'],
+  webStopMusic(fadeSeconds) {
+    const track = webAudio.music;
+    if (!track?.gain || !fadeSeconds || track.audio.paused) {
+      webAudio.stopMusic();
+      return;
+    }
+    // Cancel pending crossfade callbacks. A subsequent play owns its own
+    // envelope, even if it starts before this fade has finished.
+    track.audio.onplaying = track.audio.onerror = null;
+    const end = webAudio.context.currentTime + fadeSeconds;
+    webAudio.ramp(track.gain.gain, 0, fadeSeconds);
+    if (webAudio.outgoing?.gain)
+      webAudio.ramp(webAudio.outgoing.gain.gain, 0, fadeSeconds);
+    track.audio.ontimeupdate = () => {
+      if (webAudio.music === track && webAudio.context.currentTime >= end)
+        webAudio.stopMusic();
+    };
+  },
+
   webDuckMusic__deps: ['$webAudio'],
   webDuckMusic(gain, recoverySeconds, holdSeconds) {
     if (!webAudio.music || !webAudio.musicBus || webAudio.paused) return;

@@ -31,6 +31,7 @@ extern "C"
   auto webPlayMusic( std::uint64_t soundId, const char* bytes,
                      std::size_t byteCount, float fadeSeconds,
                      float startSeconds ) -> void;
+  auto webStopMusic( float fadeSeconds ) -> void;
   auto webDuckMusic( float gain, float recoverySeconds, float holdSeconds )
       -> void;
   auto webReleaseSound( std::uint64_t soundId ) -> void;
@@ -45,6 +46,38 @@ namespace engine::platform
     // A user can release the pointer with Escape while the game still wants
     // relative movement. A fresh press then restores it without firing.
     game::MouseMode mouseMode{ game::MouseMode::Absolute };
+    game::GamepadState previousPad{};
+    bool focused{ true };
+
+    auto readGamepad() -> game::GamepadState
+    {
+      if ( emscripten_sample_gamepad_data() != EMSCRIPTEN_RESULT_SUCCESS )
+        return {};
+      const auto count = emscripten_get_num_gamepads();
+      for ( int index = 0; index < count; ++index )
+      {
+        EmscriptenGamepadEvent data{};
+        if ( emscripten_get_gamepad_status( index, &data ) !=
+                 EMSCRIPTEN_RESULT_SUCCESS ||
+             !data.connected ||
+             std::string_view{ data.mapping } != "standard" ||
+             data.numAxes < 4 || data.numButtons < 16 )
+          continue;
+        game::GamepadState pad{};
+        pad.m_connected = true;
+        pad.m_leftStick = { data.axis[ 0 ], data.axis[ 1 ] };
+        pad.m_rightStick = { data.axis[ 2 ], data.axis[ 3 ] };
+        using Button = game::GamepadState::Button;
+        pad.m_leftTrigger = static_cast< float >(
+            data.analogButton[ std::to_underlying( Button::LeftTrigger ) ] );
+        pad.m_rightTrigger = static_cast< float >(
+            data.analogButton[ std::to_underlying( Button::RightTrigger ) ] );
+        for ( std::size_t i = 0; i < pad.m_buttons.size(); ++i )
+          pad.m_buttons[ i ] = data.digitalButton[ i ];
+        return pad;
+      }
+      return {};
+    }
 
     auto pointerLocked() -> bool
     {
@@ -57,7 +90,9 @@ namespace engine::platform
     auto onMouseButton( int type, const EmscriptenMouseEvent* event,
                         void* data ) -> bool
     {
-      if ( event->button != 0 )
+      constexpr std::array buttons{
+          game::Key::MouseLeft, game::Key::MouseMiddle, game::Key::MouseRight };
+      if ( event->button >= buttons.size() )
         return false;
 
       if ( mouseMode == game::MouseMode::Relative && !pointerLocked() )
@@ -68,14 +103,14 @@ namespace engine::platform
       }
 
       game::Event button{ .m_type = game::EventType::MouseButton,
-                          .m_key = game::Key::MouseLeft,
+                          .m_key = buttons[ event->button ],
                           .m_action = type == EMSCRIPTEN_EVENT_MOUSEDOWN
                                           ? game::KeyAction::Pressed
                                           : game::KeyAction::Released };
       if ( mouseMode == game::MouseMode::Absolute )
         button.m_pointerPosition.emplace( event->targetX, event->targetY );
       static_cast< tools::InputQueue* >( data )->push( button );
-      return false;
+      return event->button == 1;  // Suppress browser autoscroll.
     }
 
     auto onPointerLockChange( int, const EmscriptenPointerlockChangeEvent* event,
@@ -83,10 +118,11 @@ namespace engine::platform
     {
       // Escape can release the pointer before the button-up event arrives.
       if ( !event->isActive )
-        static_cast< tools::InputQueue* >( data )->push(
-            { .m_type = game::EventType::MouseButton,
-              .m_key = game::Key::MouseLeft,
-              .m_action = game::KeyAction::Released } );
+        for ( auto key : { game::Key::MouseLeft, game::Key::MouseRight } )
+          static_cast< tools::InputQueue* >( data )->push(
+              { .m_type = game::EventType::MouseButton,
+                .m_key = key,
+                .m_action = game::KeyAction::Released } );
       return false;
     }
 
@@ -119,6 +155,7 @@ namespace engine::platform
                 void* data ) -> bool
     {
       constexpr std::array keys{
+          std::pair{ std::string_view{ "F1" }, game::Key::F1 },
           std::pair{ std::string_view{ "Escape" }, game::Key::Escape },
           std::pair{ std::string_view{ "Enter" }, game::Key::Enter },
           std::pair{ std::string_view{ "NumpadEnter" }, game::Key::Enter },
@@ -167,6 +204,12 @@ namespace engine::platform
         }
       }
 
+      // Let prompts listen for unmapped keys without swallowing browser
+      // shortcuts.
+      if ( !event->repeat && eventType == EMSCRIPTEN_EVENT_KEYDOWN )
+        static_cast< tools::InputQueue* >( data )->push(
+            { .m_key = game::Key::Other,
+              .m_action = game::KeyAction::Pressed } );
       return false;
     }
 
@@ -178,13 +221,30 @@ namespace engine::platform
       return false;
     }
 
-    auto onBlur( int, const EmscriptenFocusEvent*, void* data ) -> bool
+    auto onFocusChange( int type, const EmscriptenFocusEvent*, void* data )
+        -> bool
     {
-      static_cast< tools::InputQueue* >( data )->push( { .m_key = game::Key::ReleaseAll } );
+      focused = type == EMSCRIPTEN_EVENT_FOCUS;
+      if ( !focused )
+        static_cast< tools::InputQueue* >( data )->push(
+            { .m_key = game::Key::ReleaseAll } );
 
       return false;
     }
   }  // namespace
+
+  auto Platform::pollGamepad( tools::InputQueue& inputQueue ) -> void
+  {
+    if ( !focused )
+      return;
+    const auto pad = readGamepad();
+    if ( pad == previousPad )
+      return;
+    previousPad = pad;
+    inputQueue.push( { .m_type = game::EventType::Gamepad,
+                       .m_key = game::Key::Other,
+                       .m_gamepad = pad } );
+  }
 
   auto Platform::setMouseMode( game::MouseMode mode ) -> void
   {
@@ -229,6 +289,11 @@ namespace engine::platform
     const auto bytes = sound.encodedBytes();
     webPlayMusic( std::to_underlying( sound.id() ), bytes.data(), bytes.size(),
                   fadeSeconds, startSeconds );
+  }
+
+  auto Platform::stopMusic( float fadeSeconds ) -> void
+  {
+    webStopMusic( fadeSeconds );
   }
 
   auto Platform::duckMusic( float gain, float recoverySeconds,
@@ -285,8 +350,12 @@ namespace engine::platform
                                      &inputQueue, false, onKey );
     emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
                                    false, onKey );
+    previousPad = {};
+    focused = true;
+    emscripten_set_focus_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
+                                   false, onFocusChange );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, &inputQueue,
-                                  false, onBlur );
+                                  false, onFocusChange );
     emscripten_set_visibilitychange_callback( &engine, false, onVisibility );
 
     EmscriptenVisibilityChangeEvent visibility{};
@@ -312,6 +381,8 @@ namespace engine::platform
     emscripten_set_visibilitychange_callback( nullptr, false, nullptr );
     emscripten_set_blur_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                   false, nullptr );
+    emscripten_set_focus_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
+                                   false, nullptr );
     emscripten_set_keydown_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,
                                      false, nullptr );
     emscripten_set_keyup_callback( EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr,

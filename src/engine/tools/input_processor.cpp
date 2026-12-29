@@ -51,6 +51,10 @@ namespace engine::tools
         case game::Key::M:
         case game::Key::ShiftLeft:
         case game::Key::ShiftRight:
+        case game::Key::MouseMiddle:
+        case game::Key::MouseRight:
+        case game::Key::F1:
+        case game::Key::Other:
         case game::Key::MouseLeft:
         case game::Key::ReleaseAll:
           return std::nullopt;
@@ -67,7 +71,8 @@ namespace engine::tools
       const auto event = inputQueue.front();
       inputQueue.pop();
 
-      if ( event.m_type == game::EventType::MouseMotion )
+      if ( event.m_type == game::EventType::MouseMotion ||
+           event.m_type == game::EventType::Gamepad )
       {
         eventQueue.push( event );
         continue;
@@ -79,6 +84,13 @@ namespace engine::tools
         m_effectiveKeyStates.clear();
         eventQueue.push( event );
 
+        continue;
+      }
+
+      if ( event.m_key == game::Key::F1 )
+      {
+        if ( event.m_action == game::KeyAction::Pressed )
+          m_metricsVisible = !m_metricsVisible;
         continue;
       }
 

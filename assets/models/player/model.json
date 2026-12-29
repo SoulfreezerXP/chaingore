@@ -19,8 +19,18 @@
     "Carry_Walk",
     "Carry_Jog",
     "Carry_Sprint",
+    "Guard_Idle",
+    "Guard_Walk",
     "Draw",
     "Stow",
-    "Swing_Left_Right"
+    "Swing_Left_Right",
+    "Overhead_Windup",
+    "Overhead",
+    "Guard_Hit",
+    "Roll",
+    "Carry_Roll",
+    "Backstep",
+    "Carry_Backstep",
+    "Collapse"
   ]
 }

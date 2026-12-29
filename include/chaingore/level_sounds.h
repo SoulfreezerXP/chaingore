@@ -18,6 +18,11 @@ namespace chaingore
     LevelSounds( engine::game::AssetManagerInterface& assetManager,
                  engine::game::SoundEngineInterface& soundEngine );
 
+    auto playInventory( bool opening ) const -> void;
+    auto playPickup() const -> void;
+    auto playDefeat() const -> void;
+    auto playGuardImpact() const -> void;
+    auto playWound() const -> void;
     auto playGlassBreak() const -> void;
     auto playRavens() const -> void;
     auto playLevelMusic() const -> void;
@@ -32,6 +37,11 @@ namespace chaingore
   private:
     engine::game::SoundEngineInterface& m_soundEngine;
     std::shared_ptr< const engine::game::Sound > m_levelMusic;
+    std::shared_ptr< const engine::game::Sound > m_packOpen;
+    std::shared_ptr< const engine::game::Sound > m_packClose;
+    std::shared_ptr< const engine::game::Sound > m_pickup;
+    std::shared_ptr< const engine::game::Sound > m_defeat;
+    std::shared_ptr< const engine::game::Sound > m_guardImpact;
     std::shared_ptr< const engine::game::Sound > m_contactRev;
     std::shared_ptr< const engine::game::Sound > m_goreContact;
     std::shared_ptr< const engine::game::Sound > m_goreBones;

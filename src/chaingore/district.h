@@ -11,11 +11,14 @@
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
 #include "chaingore/player.h"
+#include "chaingore/targeting.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/level.h"
 #include "engine/game/light.h"
+#include "engine/game/particle_emitter.h"
 #include "gore.h"
 #include "house.h"
+#include "melee.h"
 #include "scenery.h"
 #include "shambler.h"
 #include "wildlife.h"
@@ -32,16 +35,27 @@ namespace chaingore
   public:
     static constexpr int batchCount = terrainBatches + 5;
 
+    static constexpr glm::vec3 farmhouse{ 141.8F, 0, 151 };
+    static constexpr glm::vec3 spawnPoint =
+        farmhouse + glm::vec3{ .07F, 0, .24F };
+    static constexpr glm::vec3 sawPosition =
+        farmhouse + glm::vec3{ -2.15F, 1.08F, -.16F };
+    [[nodiscard]] auto boss() const -> const Shambler*
+    {
+      return m_boss;
+    }
+
     District( engine::game::Level& level,
               engine::game::AssetManagerInterface& assetManager,
               Destruction& destruction, Player& player,
-              const LevelSounds& sounds,
+              const LevelSounds& sounds, Targeting& focus,
               const std::optional< glm::vec3 >& viewOffset,
               const bool& fadeRoofs, std::mt19937::result_type seed )
         : m_scenery{ level, assetManager, destruction },
           m_assetManager{ assetManager },
           m_player{ player },
           m_sounds{ sounds },
+          m_focus{ focus },
           m_viewOffset{ viewOffset },
           m_fadeRoofs{ fadeRoofs },
           m_random{ seed }
@@ -89,6 +103,8 @@ namespace chaingore
     engine::game::AssetManagerInterface& m_assetManager;
     Player& m_player;
     const LevelSounds& m_sounds;
+    Targeting& m_focus;
+    const Shambler* m_boss{};
     const std::optional< glm::vec3 >& m_viewOffset;
     const bool& m_fadeRoofs;
     std::mt19937 m_random;
@@ -247,7 +263,6 @@ namespace chaingore
 
     auto farmyard() -> void
     {
-      const glm::vec3 farmhouse{ 141.8F, 0, 151 };
       const House farm{ m_scenery,         m_player,  m_viewOffset, m_fadeRoofs,
                         House::Kind::Farm, farmhouse, quarterTurn };
       const auto raven = m_assetManager.loadModel( "raven" );
@@ -330,35 +345,94 @@ namespace chaingore
     {
       const auto worker = m_assetManager.loadModel( "shambler" );
       const Gore gore{ m_scenery.level(), m_assetManager };
-      const auto spawn = [ & ]( std::unique_ptr< Shambler > npc ) -> void
+      const auto spawn = [ & ]( std::unique_ptr< Shambler > npc ) -> Shambler*
       {
         auto& target = *npc;
         m_scenery.level().add( std::move( npc ) );
         m_scenery.addDestructible( target );
+        m_focus.add( target, target.health() );
+        return &target;
       };
       const auto patrol = [ & ]( glm::vec3 home, glm::vec3 end,
                                  float pace ) -> void
       {
-        spawn( std::make_unique< Shambler >( worker, gore, m_player, home, end,
-                                             pace ) );
+        spawn( std::make_unique< Shambler >( worker, gore, m_sounds, m_player,
+                                             home, end, pace ) );
       };
-      // The first worker emerges between the barn and the farmhouse.
-      patrol( { 143.6F, 0, 145.79F }, { 147.4F, 0, 146.75F }, 1.F );
-      patrol( { 160.7F, 0, 144.5F }, { 159.86F, 0, 151.8F }, .86F );
-      patrol( { 159.83F, 0, 160.3F }, { 155.1F, 0, 156.5F }, 1.09F );
-      patrol( { 135.F, 0, 157.5F }, { 143.3F, 0, 156.99F }, .94F );
-      patrol( { 135.F, 0, 139.55F }, { 141.9F, 0, 134.25F }, .81F );
-      patrol( { 164.97F, 0, 153.4F }, { 167.9F, 0, 161.41F }, 1.05F );
+      // Leave the porch and eastbound road clear. Workers patrol the other
+      // approaches.
+      patrol( { 149.3F, 0, 163.F }, { 150.6F, 0, 170.F }, 1.F );
+      patrol( { 145.7F, 0, 137.6F }, { 149.4F, 0, 134.25F }, .86F );
+      patrol( { 159.83F, 0, 163.F }, { 155.1F, 0, 159.F }, 1.09F );
+      patrol( { 130.F, 0, 151.5F }, { 124.3F, 0, 149.F }, .94F );
+      patrol( { 133.F, 0, 139.55F }, { 138.9F, 0, 134.25F }, .81F );
+      patrol( { 165.F, 0, 138.F }, { 160.8F, 0, 142.F }, 1.05F );
 
+      using engine::game::ParticleEmitter;
+      auto dust =
+          std::make_unique< ParticleEmitter >( ParticleEmitter::Settings{
+              .m_texture = m_assetManager.loadTexture( "smoke" ),
+              .m_launch = { 0, 1.35F, 0 },
+              .m_spread = { 3.5F, .92F, 3.5F },
+              .m_acceleration = { 0, -3.3F, 0 },
+              .m_startSize = { .34F, .24F },
+              .m_endSize = { 1.42F, .75F },
+              .m_startColor = { .94F, .65F, .34F, .69F },
+              .m_endColor = { .38F, .22F, .11F, 0 },
+              .m_lifetime = .61F,
+              .m_spin = 3.F } );
+
+      auto sparks =
+          std::make_unique< ParticleEmitter >( ParticleEmitter::Settings{
+              .m_texture = m_assetManager.loadTexture( "gore-star" ),
+              .m_launch = { 0, 2.1F, 0 },
+              .m_spread = { 3.8F, 3.2F, 3.8F },
+              .m_acceleration = { 0, -16.F, 0 },
+              .m_startSize = { .085F, .34F },
+              .m_endSize = { .018F, .06F },
+              .m_startColor = { 1.F, .95F, .72F, 1.F },
+              .m_endColor = { 1.F, .34F, .08F, 0 },
+              .m_lifetime = .23F,
+              .m_spin = 3.F } );
+      // Heel and toe of the sharpened edge in the Cleaver joint's local frame.
+      constexpr glm::vec3 heel{ -.316F, -.69F, .589F };
+      constexpr glm::vec3 toe{ -.935F, -.603F, 1.768F };
       // The torso and stance block movement. The swinging cleaver does not.
-      const ShamblerProfile butcher{ .m_body = { 1.8F, 5.24F, 1.56F },
-                                     .m_walkStride = 2.08F,
-                                     .m_runStride = 3.6F,
-                                     .m_followRange = 16.F,
-                                     .m_recoils = 3 };
-      spawn( std::make_unique< Shambler >(
-          m_assetManager.loadModel( "butcher" ), gore, m_player,
-          glm::vec3{ 149.4F, 0, 147.F }, glm::vec3{ 150.F, 0, 151.F }, 1.F,
+      const ShamblerProfile butcher{
+          .m_body = { 1.8F, 5.24F, 1.56F },
+          .m_walkStride = 2.08F,
+          .m_runStride = 3.6F,
+          .m_followRange = 16.F,
+          .m_health = 400,
+          .m_reward = 500,
+          .m_reach = 2.65F,
+          .m_spacing = 2.30F,
+          .m_push = .51F,
+          .m_recoil = .065F,
+          .m_attack = { .m_clip = "Chop",
+                        .m_joint = "Cleaver",
+                        .m_base = heel,
+                        .m_tip = toe,
+                        .m_radius = .12F,
+                        .m_open = .48F,
+                        .m_close = .57F,
+                        .m_damage = 80 },
+          .m_alternate = MeleeAttack{ .m_clip = "Sweep",
+                                      .m_joint = "Cleaver",
+                                      .m_base = heel,
+                                      .m_tip = toe,
+                                      .m_radius = .12F,
+                                      .m_open = .47F,
+                                      .m_close = .66F,
+                                      .m_damage = 50 },
+          .m_flinch = "Recoil",
+          .m_groundImpact = dust.get(),
+          .m_guardSparks = sparks.get() };
+      m_scenery.level().add( std::move( sparks ) );
+      m_scenery.level().add( std::move( dust ) );
+      m_boss = spawn( std::make_unique< Shambler >(
+          m_assetManager.loadModel( "butcher" ), gore, m_sounds, m_player,
+          glm::vec3{ 164.5F, 0, 150.25F }, glm::vec3{ 171.F, 0, 149.25F }, 1.F,
           butcher ) );
     }
 

@@ -22,6 +22,7 @@ namespace engine::platform
   {
   public:
     static auto run( Engine& engine, tools::InputQueue& inputQueue ) -> void;
+    static auto pollGamepad( tools::InputQueue& inputQueue ) -> void;
     static auto setMouseMode( game::MouseMode mode ) -> void;
     static auto requestFullscreen() -> void;
     static auto preloadSound( const game::Sound& sound ) -> void;
@@ -30,6 +31,7 @@ namespace engine::platform
     static auto stopSoundLoop( game::AssetId soundId ) -> void;
     static auto playMusic( const game::Sound& sound, float fadeSeconds,
                            float startSeconds ) -> void;
+    static auto stopMusic( float fadeSeconds ) -> void;
     static auto duckMusic( float gain, float recoverySeconds,
                            float holdSeconds ) -> void;
     static auto releaseSound( game::AssetId soundId ) -> void;

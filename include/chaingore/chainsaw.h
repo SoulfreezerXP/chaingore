@@ -28,13 +28,11 @@ namespace chaingore
     };
 
     [[nodiscard]] auto blade() const -> Blade;
-    auto toggleExtension() -> void;
     auto updateMotor( double deltaTime, const Player& player,
                       const LevelSounds& levelSounds ) -> void;
 
   private:
     std::size_t m_barTipBoneIndex{};
-    bool m_extended{};
     bool m_motorRunning{};
     float m_chainSpeed{};
   };

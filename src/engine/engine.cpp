@@ -139,6 +139,7 @@ namespace engine
     if ( m_paused && !m_terminationRequested )
       return true;
 
+    platform::Platform::pollGamepad( m_inputQueue );
     constexpr double dt = 1.0 / 50.0;
     // The first browser frame can predate initialization or a resume.
     const double newTime = std::max( frameTime, m_lastFrameTime );
@@ -162,6 +163,12 @@ namespace engine
 
       releaseResources();
       m_inputProcessor.process( m_inputQueue, m_eventQueue );
+      if ( m_renderer &&
+           m_metrics.m_visible != m_inputProcessor.metricsVisible() )
+      {
+        m_metrics.m_visible = m_inputProcessor.metricsVisible();
+        m_renderer->setPerformanceMetrics( m_metrics );
+      }
       m_eventQueue.swapQueues();
       m_game->update( *this, dt, m_eventQueue );
 
@@ -198,7 +205,8 @@ namespace engine
     if ( elapsed >= 1.0 )
     {
       if ( m_renderer )
-        m_renderer->setPerformanceMetrics( renderer::PerformanceMetrics{
+      {
+        m_metrics = {
             .m_fps = static_cast< double >( m_frameCount ) / elapsed,
             .m_tps = static_cast< double >( m_tickCount ) / elapsed,
             .m_tickMs = m_tickCount ? m_tickSeconds * 1000.0 /
@@ -207,7 +215,10 @@ namespace engine
             .m_renderMs = m_frameCount
                               ? m_renderSeconds * 1000.0 /
                                     static_cast< double >( m_frameCount )
-                              : 0.0 } );
+                              : 0.0,
+            .m_visible = m_inputProcessor.metricsVisible() };
+        m_renderer->setPerformanceMetrics( m_metrics );
+      }
 
       m_sampleStartTime = sampleEnd;
       m_frameCount = 0;

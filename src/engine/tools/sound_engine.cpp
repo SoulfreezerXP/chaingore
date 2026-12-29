@@ -45,6 +45,13 @@ namespace engine::tools
                                    startSeconds );
   }
 
+  auto SoundEngine::stopMusic( float fadeSeconds ) -> void
+  {
+    if ( !std::isfinite( fadeSeconds ) || fadeSeconds < 0.F )
+      throw std::invalid_argument( "Invalid music fade duration" );
+    platform::Platform::stopMusic( fadeSeconds );
+  }
+
   auto SoundEngine::duckMusic( float gain, float recoverySeconds,
                                float holdSeconds ) -> void
   {

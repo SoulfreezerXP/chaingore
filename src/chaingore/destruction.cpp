@@ -41,8 +41,14 @@ namespace chaingore
     m_playedStoneImpact = false;
   }
 
-  auto Destruction::advanceBreaks( engine::game::Level& level, float dt )
-      -> void
+  auto Destruction::breakPane( Breakable& pane, glm::vec3 point ) -> void
+  {
+    if ( pane.shatter( point, m_debris ) )
+      m_glassBroken = true;
+  }
+
+  auto Destruction::advanceBreaks( engine::game::Level& level, float dt,
+                                   const LevelSounds& sounds ) -> void
   {
     m_debris.update( level, dt );
     std::erase_if( m_breaking,
@@ -50,6 +56,12 @@ namespace chaingore
                    {
                      return !target->advanceBreaks( level, *this, dt );
                    } );
+    // A direct cut and the loss of the frame can occur in the same tick.
+    if ( m_glassBroken )
+    {
+      sounds.playGlassBreak();
+      m_glassBroken = false;
+    }
   }
 
   auto Destruction::debris() -> Debris&
@@ -64,7 +76,7 @@ namespace chaingore
   }
 
   auto Destruction::sweep( glm::vec3 base, glm::vec3 tip, glm::vec3 attacker,
-                           const LevelSounds& levelSounds ) -> void
+                           int damage, const LevelSounds& levelSounds ) -> void
   {
     if ( !m_hasPreviousBlade )
     {
@@ -159,6 +171,7 @@ namespace chaingore
         }
         nearest.m_bladeTravel = glm::mix(
             base - m_previousBase, tip - m_previousTip, nearest.m_fraction );
+        nearest.m_damage = damage;
         target->cut( nearest, attacker, m_swingId, m_debris );
         if ( std::ranges::find( m_breaking, target ) == m_breaking.end() )
           m_breaking.push_back( target );
@@ -177,7 +190,7 @@ namespace chaingore
           m_playedContact = true;
         }
         if ( nearest.m_impact == Destructible::Impact::Glass )
-          levelSounds.playGlassBreak();
+          m_glassBroken = true;
         else if ( nearest.m_impact == Destructible::Impact::Solid &&
                   !m_playedBreak )
         {

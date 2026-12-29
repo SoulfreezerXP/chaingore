@@ -13,8 +13,10 @@
 #include <string_view>
 #include <utility>
 
+#include "chaingore/combat.h"
 #include "chaingore/debris.h"
 #include "chaingore/destructible.h"
+#include "chaingore/gore_balance.h"
 #include "chaingore/player.h"
 #include "engine/game/animation.h"
 #include "engine/game/collidable_model_entity.h"
@@ -22,13 +24,15 @@
 #include "engine/game/level.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
+#include "engine/game/particle_emitter.h"
 #include "gore.h"
-#include "segment_box.h"
+#include "melee.h"
 
 namespace chaingore
 {
   namespace
   {
+    constexpr float releaseTime = .26F;
     constexpr float fullTurn = 2.F * std::numbers::pi_v< float >;
 
     auto cycleSpeed( const engine::game::Model& model, std::string_view name,
@@ -55,12 +59,15 @@ namespace chaingore
   }  // namespace
 
   Shambler::Shambler( std::shared_ptr< const engine::game::Model > model,
-                      Gore gore, const Player& player, glm::vec3 home,
-                      glm::vec3 destination, float pace,
+                      Gore gore, const LevelSounds& sounds, Player& player,
+                      glm::vec3 home, glm::vec3 destination, float pace,
                       ShamblerProfile profile )
       : CollidableModelEntity{ std::move( model ) },
         m_gore{ std::move( gore ) },
+        m_sounds{ sounds },
         m_player{ player },
+        m_profile{ profile },
+        m_body{ profile.m_health },
         m_home{ home },
         m_destination{ destination },
         m_pace{ pace },
@@ -68,9 +75,7 @@ namespace chaingore
             cycleSpeed( this->model(), "Shamble", profile.m_walkStride ) },
         m_runSpeed{ profile.m_runStride > 0 ? cycleSpeed( this->model(), "Rush",
                                                           profile.m_runStride )
-                                            : 0.F },
-        m_followRange{ profile.m_followRange },
-        m_recoils{ profile.m_recoils }
+                                            : 0.F }
   {
     setPosition( home + glm::vec3{ 0, naturalDimensions().y * .5F, 0 } );
     const auto heading = destination - home;
@@ -82,11 +87,120 @@ namespace chaingore
     setAnimationSpeed( pace );
   }
 
+  auto Shambler::clearToPlayer() const -> bool
+  {
+    auto from = position();
+    from.y = m_player.position().y;
+    const auto hit = level().traceSegment( from, m_player.position() );
+    return !hit || hit->m_entity == &m_player;
+  }
+
+  auto Shambler::beginAttack() -> void
+  {
+    m_backstepTime = 0.F;
+    m_alternate = !m_alternate && m_profile.m_alternate.has_value();
+    const auto& attack =
+        m_alternate ? *m_profile.m_alternate : m_profile.m_attack;
+    const auto duration = m_swing.emplace( model(), attack ).duration();
+    // A full-body clip can blend out of a frozen contact pose on a block.
+    setAnimation( attack.m_clip, .075F, false );
+    setAnimationSpeed( 1.F );
+    m_dustIn = m_profile.m_groundImpact && !m_alternate ? .56F * duration : 0.F;
+    m_cooldown = duration + .23F;
+  }
+
+  auto Shambler::advanceAttack( MeleeSwing& swing, float dt ) -> void
+  {
+    const auto guard =
+        m_player.guardShape( swing.damage(), m_player.position() - position() );
+    while ( dt > 0.F )
+    {
+      const auto step = swing.stepSize( dt );
+      ModelEntity::update( static_cast< double >( step ) );
+      dt -= step;
+      const auto contact = swing.sample( *this, m_player, guard, step );
+      if ( contact && m_player.health().alive() && clearToPlayer() )
+      {
+        strike( *contact, swing.damage() );
+        if ( m_rebound > 0.F )
+        {
+          m_swing.reset();
+          return;
+        }
+      }
+      if ( m_dustIn > 0.F )
+      {
+        m_dustIn -= step;
+        if ( m_dustIn <= 0.F )
+        {
+          const glm::vec3 forward{ std::sin( rotation().y ), 0,
+                                   std::cos( rotation().y ) };
+          auto point = position() + forward * ( .83F * m_profile.m_reach );
+          point.y = .065F;
+          m_profile.m_groundImpact->setPosition( point );
+          m_profile.m_groundImpact->emit( 18 );
+          m_sounds.playStoneImpact();
+        }
+      }
+      if ( swing.finished() )
+      {
+        m_swing.reset();
+        setAnimation( "Sway", .12F );
+        return;
+      }
+    }
+  }
+
+  auto Shambler::strike( glm::vec3 contact, int damage ) -> void
+  {
+    const auto offset = m_player.position() - position();
+    switch ( m_player.takeHit( damage, offset, m_profile.m_push ) )
+    {
+      case HitResult::Miss:
+        return;
+      case HitResult::Blocked:
+        // Freeze the outgoing clip before blending away. The blade cannot
+        // continue its swing through the defender during the blend.
+        m_rebound = .08F + releaseTime;
+        setAnimationSpeed( 0.F );
+        setAnimation( "Sway", releaseTime );
+        setAnimationSpeed( 1.F );
+        m_body.hit( 0, -offset, m_profile.m_recoil * 2.F );
+        if ( auto* sparks = m_profile.m_guardSparks )
+        {
+          sparks->setPosition( contact );
+          sparks->emit( 14 );
+        }
+        m_sounds.playGuardImpact();
+        return;
+      case HitResult::Wounded:
+        m_gore.wound( contact, glm::normalize( offset ) );
+        m_sounds.playWound();
+    }
+  }
+
   auto Shambler::update( double deltaTime ) -> void
   {
     const auto dt = static_cast< float >( deltaTime );
     if ( !( dt > 0.F ) )
       return;
+    m_cooldown = std::max( 0.F, m_cooldown - dt );
+    if ( m_rebound > 0.F )
+    {
+      if ( m_rebound <= releaseTime )
+      {
+        m_body.recoil( *this, dt );
+        ModelEntity::update( deltaTime );
+      }
+      m_rebound = std::max( 0.F, m_rebound - dt );
+      return;
+    }
+    m_body.recoil( *this, dt );
+    if ( m_swing )
+    {
+      advanceAttack( *m_swing, dt );
+      return;
+    }
     if ( !activeOverlayName().empty() )
     {
       ModelEntity::update( deltaTime );
@@ -95,7 +209,10 @@ namespace chaingore
     auto toPlayer = m_player.position() - position();
     toPlayer.y = 0;
     const float range = glm::length( toPlayer );
-    m_approaching = range < m_followRange * ( m_approaching ? 1.F : .7F );
+    m_approaching =
+        m_player.health().alive() &&
+        range < m_profile.m_followRange * ( m_approaching ? 1.F : .7F ) &&
+        ( m_approaching || clearToPlayer() );
     auto heading = m_approaching ? toPlayer : m_destination - position();
     heading.y = 0;
     if ( !m_approaching && glm::length( heading ) < .45F )
@@ -109,9 +226,31 @@ namespace chaingore
     setRotation( { 0, std::remainder( facing, fullTurn ), 0 } );
     m_detourTime = std::max( 0.F, m_detourTime - dt );
 
+    // Give a long weapon room for its edge to reach a close target.
+    if ( m_approaching && range + .01F < m_profile.m_spacing &&
+         m_backstepTime < .6F && std::abs( turn ) < .55F )
+    {
+      m_backstepTime += dt;
+      const float step =
+          std::min( m_profile.m_spacing - range, m_walkSpeed * dt );
+      setPosition( position() -
+                   glm::vec3{ std::sin( facing ), 0, std::cos( facing ) } *
+                       step );
+      setAnimation( "Shamble", .12F );
+      setAnimationSpeed( 1.F );
+      ModelEntity::update( deltaTime );
+      return;
+    }
+    if ( m_approaching && range <= m_profile.m_reach &&
+         std::abs( turn ) < .36F && m_cooldown <= 0.F && clearToPlayer() )
+    {
+      beginAttack();
+      return;
+    }
     const auto start = position();
     const float stopRange =
-        std::max( 1.08F, bodyRadius( *this ) + bodyRadius( m_player ) );
+        std::max( { 1.08F, m_profile.m_spacing,
+                    bodyRadius( *this ) + bodyRadius( m_player ) } );
     // Break into a run only on a straight approach. Walk through turns.
     m_running = m_approaching && m_runSpeed > 0 && m_detourTime == 0 &&
                 std::abs( turn ) < .55F &&
@@ -132,7 +271,7 @@ namespace chaingore
         auto origin = position();
         origin.y -= .4F * collisionShapes().front().m_dimensions.y;
         const float reach = 2.5F * bodyRadius( *this );
-        const auto clearance = [ & ]( float sign )
+        const auto clearance = [ & ]( float sign ) -> float
         {
           const auto hit =
               level().traceSegment( origin, origin + side * ( sign * reach ) );
@@ -154,16 +293,11 @@ namespace chaingore
   auto Shambler::trace( glm::vec3 base, glm::vec3 tip, float radius ) const
       -> std::optional< Contact >
   {
-    if ( collisionShapes().empty() )
-      return std::nullopt;
-    const auto origin = base - position();
-    const auto delta = tip - base;
-    const auto entry = segmentBoxEntry(
-        origin, delta, collisionShapes().front().m_dimensions * .5F + radius );
+    const auto entry = traceBody( *this, base, tip, radius );
     if ( !entry )
       return std::nullopt;
     return Contact{ .m_fraction = *entry,
-                    .m_localPoint = origin + *entry * delta,
+                    .m_localPoint = base - position() + *entry * ( tip - base ),
                     .m_impact = Impact::Flesh };
   }
 
@@ -174,17 +308,24 @@ namespace chaingore
     if ( collisionShapes().empty() || swingId == m_lastSwing )
       return;
     m_lastSwing = swingId;
-    if ( !activeOverlayName().empty() )
-      return;
-    m_gore.burst( position() + hit.m_localPoint, position() - attacker,
-                  hit.m_bladeTravel, debris );
-    if ( m_recoils > 0 )
+    m_body.hit( hit.m_damage, position() - attacker, m_profile.m_recoil );
+    m_approaching = true;
+    if ( m_body.alive() )
     {
-      --m_recoils;
-      setAnimation( "Sway", .08F );
-      playOverlay( "Recoil", .065F );
+      m_gore.cut( position() + hit.m_localPoint, attacker - position(),
+                  hit.m_damage );
+      // A blade hit never cancels a committed enemy attack.
+      if ( !m_swing && m_rebound <= 0.F && activeOverlayName().empty() &&
+           !m_profile.m_flinch.empty() && m_cooldown > 0.F )
+        playOverlay( m_profile.m_flinch, .065F );
       return;
     }
+    m_player.gore().credit( { .m_amount = m_profile.m_reward,
+                              .m_origin = position() + hit.m_localPoint } );
+    m_gore.burst( position() + hit.m_localPoint, position() - attacker,
+                  hit.m_bladeTravel, debris );
+    m_swing.reset();
+    stopAnimation();
     setCollisionShapes( {} );
     setUpdatePolicy( engine::game::UpdatePolicy::Never );
     setAnimation( "Collapse", .045F, false );

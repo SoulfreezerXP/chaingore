@@ -43,16 +43,6 @@ namespace chaingore
     return { .m_base = base, .m_tip = base + basis[ 2 ] * length };
   }
 
-  auto Chainsaw::toggleExtension() -> void
-  {
-    // Align the links before blending between bar lengths.
-    m_chainSpeed = 0.0F;
-    setAnimationSpeed( 0.0F );
-    setAnimation( m_extended ? "Extended" : "Standard", 0.0F );
-    m_extended = !m_extended;
-    setAnimation( m_extended ? "Cut_Extended" : "Cut", 0.18F );
-  }
-
   auto Chainsaw::updateMotor( double deltaTime, const Player& player,
                               const LevelSounds& levelSounds ) -> void
   {

@@ -6,6 +6,7 @@
 
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/event.h"
+#include "engine/renderer/performance_metrics.h"
 #include "tools/asset_manager.h"
 #include "tools/event_queue.h"
 #include "tools/input_processor.h"
@@ -68,6 +69,7 @@ namespace engine
     double m_lastFrameTime{};
     double m_tickAccumulator{};
 
+    renderer::PerformanceMetrics m_metrics;
     double m_sampleStartTime{};
     unsigned int m_frameCount{};
     unsigned int m_tickCount{};

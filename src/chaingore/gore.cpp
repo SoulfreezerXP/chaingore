@@ -1,6 +1,8 @@
 #include "gore.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <memory>
@@ -119,8 +121,8 @@ namespace chaingore
       source->setPosition( point );
       source->setRotation( { 0, yaw, 0 } );
     }
-    m_blood.emit( 82 );
-    m_mist.emit( 23 );
+    m_blood.emit( 96 );
+    m_mist.emit( 28 );
     m_clots.emit( 27 );
     int i = 0;
     const auto scatter = [ & ]( const auto& fragment, int count, float speed,
@@ -144,6 +146,37 @@ namespace chaingore
     scatter( m_tissue, 18, 2.2F, 4.7F );
     scatter( m_bone, 9, 2.76F, 6.F );
     scatter( m_offal, 4, 1.36F, 6.F );
+  }
+
+  auto Gore::cut( glm::vec3 point, glm::vec3 towardAttacker, int damage ) const
+      -> void
+  {
+    // Split the spray across the visible side of the cut. A single forward
+    // plume disappears into large targets. Keep the burst bounded per hit.
+    const auto force = static_cast< std::size_t >( std::clamp( damage, 0, 80 ) );
+    const float yaw = std::atan2( towardAttacker.x, towardAttacker.z );
+    for ( const auto side : { -1.F, 1.F } )
+    {
+      for ( auto* source : { &m_blood, &m_mist, &m_clots } )
+      {
+        source->setPosition( point );
+        source->setRotation( { -.18F, yaw + side * .97F, 0 } );
+      }
+      m_blood.emit( 10 + force / 3 );
+      m_mist.emit( 3 + force / 12 );
+      m_clots.emit( 1 + force / 16 );
+    }
+  }
+
+  auto Gore::wound( glm::vec3 point, glm::vec3 forward ) const -> void
+  {
+    for ( auto* emitter : { &m_blood, &m_mist } )
+    {
+      emitter->setPosition( point );
+      emitter->setRotation( { 0, std::atan2( forward.x, forward.z ), 0 } );
+    }
+    m_blood.emit( 18 );
+    m_mist.emit( 5 );
   }
 
   auto Gore::bleed( glm::vec3 point ) const -> void

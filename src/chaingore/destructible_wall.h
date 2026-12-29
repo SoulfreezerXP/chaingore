@@ -203,14 +203,14 @@ namespace chaingore
             gap.m_firstRow = std::max( 0, row - gap.m_burstRadius );
             gap.m_endRow = std::min( gap.m_targetEndRow, row + gap.m_burstRadius + 1 );
             for ( int y = gap.m_firstRow; y < gap.m_endRow; ++y )
-              eject( destruction.debris(), x, y, true );
+              eject( destruction, x, y, true );
           }
           else
           {
             if ( gap.m_firstRow != gap.m_endRow && gap.m_firstRow > 0 )
-              eject( destruction.debris(), x, --gap.m_firstRow );
+              eject( destruction, x, --gap.m_firstRow );
             if ( gap.m_endRow < gap.m_targetEndRow )
-              eject( destruction.debris(), x, gap.m_endRow++ );
+              eject( destruction, x, gap.m_endRow++ );
           }
           gap.m_delaySeconds += .020F;
           changed = true;
@@ -356,7 +356,8 @@ namespace chaingore
       m_breaking = true;
     }
 
-    auto eject( Debris& debris, int x, int y, bool burst = false ) -> void
+    auto eject( Destruction& destruction, int x, int y, bool burst = false )
+        -> void
     {
       // Small, fast splinters reveal the cut instead of filling the opening.
       auto origin = center( x, y, 1, 1 );
@@ -371,7 +372,7 @@ namespace chaingore
         // A cut through the support takes the frame and any unbroken
         // pane with it, including its collision shape.
         window.m_frame->setVisible( false );
-        window.m_pane->dismiss();
+        destruction.breakPane( *window.m_pane, world( origin ) );
         if ( u >= window.m_left && u <= window.m_right &&
              origin.y >= window.m_bottom && origin.y <= window.m_top )
           return;
@@ -396,6 +397,7 @@ namespace chaingore
         velocityLocal.y = 1.8F + 3.8F * spread( m_random );
         velocityLocal[ 2 - m_widthAxis ] *= 1.8F;
       }
+      auto& debris = destruction.debris();
       debris.launch( debris.wallFragment( small ), world( origin ),
                      world( velocityLocal ) - position(),
                      { spread( m_random ) * 16, spread( m_random ) * 18,
