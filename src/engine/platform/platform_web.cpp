@@ -49,10 +49,12 @@ namespace engine::platform
     game::GamepadState previousPad{};
     bool focused{ true };
 
-    auto readGamepad() -> game::GamepadState
+    auto readGamepad() -> game::Event
     {
+      game::Event event{ .m_type = game::EventType::Gamepad,
+                         .m_key = game::Key::Other };
       if ( emscripten_sample_gamepad_data() != EMSCRIPTEN_RESULT_SUCCESS )
-        return {};
+        return event;
       const auto count = emscripten_get_num_gamepads();
       for ( int index = 0; index < count; ++index )
       {
@@ -63,7 +65,8 @@ namespace engine::platform
              std::string_view{ data.mapping } != "standard" ||
              data.numAxes < 4 || data.numButtons < 16 )
           continue;
-        game::GamepadState pad{};
+        event.m_timestampMs = data.timestamp;
+        auto& pad = event.m_gamepad;
         pad.m_connected = true;
         pad.m_leftStick = { data.axis[ 0 ], data.axis[ 1 ] };
         pad.m_rightStick = { data.axis[ 2 ], data.axis[ 3 ] };
@@ -74,9 +77,9 @@ namespace engine::platform
             data.analogButton[ std::to_underlying( Button::RightTrigger ) ] );
         for ( std::size_t i = 0; i < pad.m_buttons.size(); ++i )
           pad.m_buttons[ i ] = data.digitalButton[ i ];
-        return pad;
+        break;
       }
-      return {};
+      return event;
     }
 
     auto pointerLocked() -> bool
@@ -106,7 +109,8 @@ namespace engine::platform
                           .m_key = buttons[ event->button ],
                           .m_action = type == EMSCRIPTEN_EVENT_MOUSEDOWN
                                           ? game::KeyAction::Pressed
-                                          : game::KeyAction::Released };
+                                          : game::KeyAction::Released,
+                          .m_timestampMs = event->timestamp };
       if ( mouseMode == game::MouseMode::Absolute )
         button.m_pointerPosition.emplace( event->targetX, event->targetY );
       static_cast< tools::InputQueue* >( data )->push( button );
@@ -122,7 +126,8 @@ namespace engine::platform
           static_cast< tools::InputQueue* >( data )->push(
               { .m_type = game::EventType::MouseButton,
                 .m_key = key,
-                .m_action = game::KeyAction::Released } );
+                .m_action = game::KeyAction::Released,
+                .m_timestampMs = emscripten_get_now() } );
       return false;
     }
 
@@ -133,8 +138,8 @@ namespace engine::platform
       {
         static_cast< tools::InputQueue* >( data )->push(
             { .m_type = game::EventType::MouseMotion,
-              .m_pointerPosition =
-                  glm::vec2{ event->targetX, event->targetY } } );
+              .m_pointerPosition = glm::vec2{ event->targetX, event->targetY },
+              .m_timestampMs = event->timestamp } );
         return false;
       }
 
@@ -146,7 +151,8 @@ namespace engine::platform
         static_cast< tools::InputQueue* >( data )->push(
             { .m_type = game::EventType::MouseMotion,
               .m_deltaX = event->movementX,
-              .m_deltaY = event->movementY } );
+              .m_deltaY = event->movementY,
+              .m_timestampMs = event->timestamp } );
 
       return false;
     }
@@ -201,7 +207,8 @@ namespace engine::platform
                 { .m_key = key,
                   .m_action = eventType == EMSCRIPTEN_EVENT_KEYDOWN
                                   ? game::KeyAction::Pressed
-                                  : game::KeyAction::Released } );
+                                  : game::KeyAction::Released,
+                  .m_timestampMs = event->timestamp } );
           }
 
           return true;
@@ -213,7 +220,8 @@ namespace engine::platform
       if ( !event->repeat && eventType == EMSCRIPTEN_EVENT_KEYDOWN )
         static_cast< tools::InputQueue* >( data )->push(
             { .m_key = game::Key::Other,
-              .m_action = game::KeyAction::Pressed } );
+              .m_action = game::KeyAction::Pressed,
+              .m_timestampMs = event->timestamp } );
       return false;
     }
 
@@ -231,7 +239,8 @@ namespace engine::platform
       focused = type == EMSCRIPTEN_EVENT_FOCUS;
       if ( !focused )
         static_cast< tools::InputQueue* >( data )->push(
-            { .m_key = game::Key::ReleaseAll } );
+            { .m_key = game::Key::ReleaseAll,
+              .m_timestampMs = emscripten_get_now() } );
 
       return false;
     }
@@ -241,13 +250,13 @@ namespace engine::platform
   {
     if ( !focused )
       return;
-    const auto pad = readGamepad();
-    if ( pad == previousPad )
+    auto event = readGamepad();
+    if ( event.m_gamepad == previousPad )
       return;
-    previousPad = pad;
-    inputQueue.push( { .m_type = game::EventType::Gamepad,
-                       .m_key = game::Key::Other,
-                       .m_gamepad = pad } );
+    previousPad = event.m_gamepad;
+    if ( !std::isfinite( event.m_timestampMs ) || event.m_timestampMs <= 0.0 )
+      event.m_timestampMs = emscripten_get_now();
+    inputQueue.push( event );
   }
 
   auto Platform::setMouseMode( game::MouseMode mode ) -> void

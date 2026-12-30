@@ -25,9 +25,22 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 
+set(GAME_EXT_SOURCES
+  src/engine/game_ext/box_sweep.cpp
+  src/engine/game_ext/camera.cpp
+  src/engine/game_ext/collision_handler.cpp
+  src/engine/game_ext/entity.cpp
+  src/engine/game_ext/level.cpp
+  src/engine/game_ext/light.cpp
+  src/engine/game_ext/model_entity.cpp
+  src/engine/game_ext/physics.cpp
+  src/engine/game_ext/scene_renderer.cpp
+  src/engine/game_ext/world.cpp
+)
 set(SOURCES
   src/main.cpp
   src/engine/engine.cpp
+  ${GAME_EXT_SOURCES}
   src/engine/game/world.cpp
   src/engine/game/level.cpp
   src/engine/game/level_registry.cpp
@@ -63,6 +76,19 @@ set(SOURCES
   src/engine/platform/platform_web.cpp
 )
 set(HEADERS
+  src/engine/game_ext/box_sweep.h
+  src/engine/game_ext/collision_handler.h
+  src/engine/game_ext/physics.h
+  include/engine/game_ext/camera.h
+  include/engine/game_ext/entity.h
+  include/engine/game_ext/entity_state.h
+  include/engine/game_ext/group_entity.h
+  include/engine/game_ext/level.h
+  include/engine/game_ext/light.h
+  include/engine/game_ext/model_entity.h
+  include/engine/game_ext/scene_renderer.h
+  include/engine/game_ext/trigger_message.h
+  include/engine/game_ext/world.h
   include/engine/game/sound_engine_interface.h
   include/engine/game/asset_id.h
   include/engine/game/asset_reader_interface.h
@@ -160,3 +186,18 @@ set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )
+
+# Standalone engine tests. The browser build remains independent of Node.
+add_executable(game_ext_tests EXCLUDE_FROM_ALL
+  tests/game_ext_tick.cpp
+  ${GAME_EXT_SOURCES}
+  src/engine/tools/event_queue.cpp
+  src/engine/tools/input_processor.cpp
+  src/engine/game/model.cpp
+  src/engine/game/material.cpp
+  src/engine/game/texture.cpp
+)
+target_include_directories(game_ext_tests PRIVATE include src)
+target_link_libraries(game_ext_tests PRIVATE glm::glm)
+target_compile_options(game_ext_tests PRIVATE -fexceptions)
+target_link_options(game_ext_tests PRIVATE -fexceptions -sENVIRONMENT=node -sEXIT_RUNTIME=1)

@@ -1,0 +1,918 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <exception>
+#include <functional>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/trigonometric.hpp>
+#include <iostream>
+#include <memory>
+#include <numbers>
+#include <optional>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "engine/game/animation.h"
+#include "engine/game/asset_id.h"
+#include "engine/game/event.h"
+#include "engine/game/model.h"
+#include "engine/game/particle_batch.h"
+#include "engine/game_ext/camera.h"
+#include "engine/game_ext/entity.h"
+#include "engine/game_ext/entity_state.h"
+#include "engine/game_ext/level.h"
+#include "engine/game_ext/light.h"
+#include "engine/game_ext/model_entity.h"
+#include "engine/game_ext/scene_renderer.h"
+#include "engine/game_ext/trigger_message.h"
+#include "engine/game_ext/world.h"
+#include "engine/tools/event_queue.h"
+#include "engine/tools/input_processor.h"
+
+namespace
+{
+  using namespace engine::game_ext;
+  constexpr double dt = 1.0 / 50.0;
+
+  static_assert( std::is_same_v< decltype( TriggerState::m_transform ),
+                                 const TransformState& > );
+  static_assert( std::is_same_v< decltype( TriggerState::m_geometry ),
+                                 const GeometryState& > );
+  static_assert( std::is_same_v< decltype( TriggerState::m_animation ),
+                                 const std::optional< AnimationState >& > );
+
+  auto check( bool ok, const char* message ) -> void
+  {
+    if ( !ok )
+      throw std::runtime_error( message );
+  }
+
+  auto near( float a, float b ) -> bool
+  {
+    return std::abs( a - b ) < .0001F;
+  }
+
+  struct Scene
+  {
+    std::vector< RenderStates > models, cameras, lights;
+    std::vector< RenderState > geometry;
+  };
+
+  class SceneProbe final : public SceneRenderer
+  {
+    Scene m_scene;
+
+  public:
+    [[nodiscard]] auto scene() const -> const Scene&
+    {
+      return m_scene;
+    }
+
+    auto submitModel( const engine::game::Model&, const RenderStates& states )
+        -> void override
+    {
+      m_scene.models.emplace_back( states );
+    }
+
+    auto submitCamera( const glm::mat4& projection, const RenderStates& states )
+        -> void override
+    {
+      check( projection[ 3 ][ 3 ] == 0.F, "wrong camera projection" );
+      m_scene.cameras.emplace_back( states );
+    }
+
+    auto submitLight( const LightSettings& light, const RenderStates& states )
+        -> void override
+    {
+      check( light.m_type == LightType::Spot && near( light.m_radius, 4.F ),
+             "light settings lost" );
+      m_scene.lights.emplace_back( states );
+    }
+
+    auto submitDebug( const RenderState& current, const engine::game::Model* )
+        -> void override
+    {
+      m_scene.geometry.emplace_back( current );
+    }
+  };
+
+  struct Record
+  {
+    std::function< void( const Level&, EntityState& ) > m_update;
+    std::function< void( const std::vector< TriggerMessage >&, TriggerState ) >
+        m_trigger;
+    std::vector< TriggerMessage > m_messages;
+    int m_calls{};
+  };
+
+  class Probe final : public Entity
+  {
+    Record m_record;
+
+  public:
+    using Entity::Entity;
+
+    auto record() -> Record&
+    {
+      return m_record;
+    }
+
+  protected:
+    auto update( double seconds, const Level& level, EntityState& next )
+        -> void override
+    {
+      check( seconds == dt, "tick duration" );
+      if ( m_record.m_update )
+        m_record.m_update( level, next );
+    }
+
+    auto onTrigger( const std::vector< TriggerMessage >& messages,
+                    TriggerState next ) -> void override
+    {
+      ++m_record.m_calls;
+      m_record.m_messages = messages;
+      if ( m_record.m_trigger )
+        m_record.m_trigger( messages, next );
+    }
+  };
+
+  auto cube( glm::vec3 center, float size = 1.F ) -> EntityState
+  {
+    EntityState state;
+    state.m_transform.m_position = center;
+    state.m_geometry.m_collisionMesh.push_back(
+        { .m_dimensions = glm::vec3{ size } } );
+    return state;
+  }
+
+  auto add( Level& level, EntityState state ) -> Probe&
+  {
+    auto probe = std::make_unique< Probe >( std::move( state ) );
+    auto& ref = *probe;
+    level.add( std::move( probe ) );
+    return ref;
+  }
+
+  auto move( Probe& probe, glm::vec3 travel ) -> void
+  {
+    probe.record().m_update = [ travel ]( const Level&,
+                                          EntityState& next ) -> void
+    {
+      next.m_transform.m_position += travel;
+      next.m_physics.m_velocity = travel / static_cast< float >( dt );
+    };
+  }
+
+  auto snapshots() -> void
+  {
+    World world;
+    Level level;
+    auto& a = add( level, cube( { 0, 0, 0 } ) );
+    auto& b = add( level, cube( { 7, 0, 0 } ) );
+    move( a, { 1, 0, 0 } );
+    b.record().m_update = [ & ]( const Level& current,
+                                 EntityState& next ) -> void
+    {
+      next.m_transform.m_position.y =
+          current.state( a.id() ).m_transform.m_position.x;
+    };
+    world.add( std::move( level ) );
+    world.add( {} );
+    world.update( dt );
+    world.activateLevel( 0 );
+    world.update( dt );
+    world.activateLevel( 1 );
+    world.update( dt );
+    world.activateLevel( 0 );
+    const auto& active = world.activeLevel();
+    check( near( active.state( b.id() ).m_transform.m_position.y, 0.F ),
+           "read pending state" );
+    check( near( active.previousState( a.id() ).m_transform.m_position.x, 0.F ),
+           "old snapshot overwritten" );
+    world.update( dt );
+    check( near( active.state( b.id() ).m_transform.m_position.y, 1.F ),
+           "wrong active level or buffer" );
+    check( a.record().m_calls == 0 && b.record().m_calls == 0,
+           "empty trigger batch" );
+  }
+
+  auto sceneSubmission() -> void
+  {
+    World world;
+    SceneProbe empty;
+    world.draw( empty );
+    Level level;
+    level.add( std::make_unique< Camera >(
+        TransformState{ .m_position = { 0, 0, -4 } },
+        Projection::Perspective ) );
+    level.add( std::make_unique< Light >(
+        LightSettings{ .m_type = LightType::Spot, .m_radius = 4.F } ) );
+    EntityState hidden;
+    hidden.m_appearance.m_visible = false;
+    add( level, hidden );
+    auto shape = cube( { 1, 0, 0 } );
+    shape.m_transform.m_scale = { 3, 2, 1 };
+    shape.m_transform.m_rotation = glm::angleAxis(
+        std::numbers::pi_v< float > * .5F, glm::vec3{ 0, 1, 0 } );
+    shape.m_geometry.m_collisionMesh.front().m_position.x = 1.F;
+    add( level, shape );
+    world.add( std::move( level ) );
+    world.add( {} );
+    world.draw( empty );
+    check( empty.scene().cameras.empty(), "inactive level submitted" );
+    world.activateLevel( 0 );
+    world.update( dt );
+    SceneProbe renderer;
+    world.draw( renderer );
+    const auto& scene = renderer.scene();
+    check( scene.cameras.size() == 1 && scene.lights.size() == 1 &&
+               scene.geometry.size() == 1 && scene.models.empty() &&
+               near( scene.cameras.front().m_previous.m_transform.m_position.z,
+                     -4.F ),
+           "unexpected visible scene" );
+    const auto& state = scene.geometry.front();
+    const auto box =
+        worldCollisionBox( state, state.m_geometry.m_collisionMesh.front() );
+    check( near( box.m_center.x, 1.F ) && near( box.m_center.z, -3.F ) &&
+               near( box.m_halfExtent.x, 1.5F ) &&
+               near( box.m_axes[ 0 ].z, -1.F ),
+           "wireframe differs from world box" );
+    world.activateLevel( 1 );
+    world.draw( empty );
+    check( empty.scene().lights.empty(),
+           "previous level submitted after switch" );
+  }
+
+  auto debugKeys() -> void
+  {
+    using engine::game::Key;
+    using engine::game::KeyAction;
+    engine::tools::InputProcessor processor;
+    engine::tools::InputQueue input;
+    engine::tools::EventQueue events;
+    const auto toggle = [ & ]( Key key ) -> void
+    {
+      input.push( { .m_key = key, .m_action = KeyAction::Pressed } );
+      input.push( { .m_key = key, .m_action = KeyAction::Released } );
+      processor.process( input, events, 0. );
+    };
+    toggle( Key::F5 );
+    check( processor.collisionDebug().m_maximum, "F5 maximum" );
+    toggle( Key::F6 );
+    check( processor.collisionDebug().m_current, "F6 current" );
+    toggle( Key::F7 );
+    check( processor.collisionDebug().m_natural, "F7 natural" );
+    toggle( Key::F8 );
+    check( processor.collisionDebug().m_mesh, "F8 mesh" );
+    for ( const auto key : { Key::F5, Key::F6, Key::F7, Key::F5 } )
+      toggle( key );
+    const auto layers = processor.collisionDebug();
+    check( layers.m_maximum && layers.m_mesh && !layers.m_natural &&
+               !layers.m_current && processor.metricsVisible(),
+           "debug layers not independent" );
+    toggle( Key::F1 );
+    check( !processor.metricsVisible() && processor.collisionDebug().m_mesh,
+           "metrics changed debug layers" );
+    events.swapQueues();
+    engine::game::Event event;
+    check( !events.pop( event ), "debug key leaked into game inputs" );
+  }
+
+  auto headOn( bool reverse ) -> void
+  {
+    Level level;
+    auto a = std::make_unique< Probe >( cube( { 0, 0, 0 } ) );
+    auto b = std::make_unique< Probe >( cube( { 5, 0, 0 } ) );
+    auto& peter = *a;
+    auto& fritz = *b;
+    move( peter, { 5, 0, 0 } );
+    move( fritz, { -3, 0, 0 } );
+    if ( reverse )
+      std::swap( a, b );
+    level.add( std::move( a ) );
+    level.add( std::move( b ) );
+    level.update( dt );
+    check( near( level.state( peter.id() ).m_transform.m_position.x, 2.5F ) &&
+               near( level.state( fritz.id() ).m_transform.m_position.x, 3.5F ),
+           "relative motion" );
+    for ( auto* e : { &peter, &fritz } )
+      check( e->record().m_calls == 1 && e->record().m_messages.size() == 1,
+             "contact repeated after correction" );
+    const auto& p = peter.record().m_messages.front();
+    const auto& f = fritz.record().m_messages.front();
+    check( p.m_sourceId == fritz.id() && f.m_sourceId == peter.id() &&
+               p.m_targetId == peter.id() && f.m_targetId == fritz.id(),
+           "recipient" );
+    check( near( p.m_fraction, .5F ) && p.m_fraction == f.m_fraction &&
+               p.m_point == f.m_point && near( p.m_point.x, 3.F ) &&
+               p.m_normal == -f.m_normal && p.m_normal.x < 0.F,
+           "mirrored contact" );
+  }
+
+  auto inputTimes() -> void
+  {
+    using engine::game::Event;
+    using engine::game::EventType;
+    using engine::game::Key;
+    using engine::game::KeyAction;
+    engine::tools::InputProcessor processor;
+    engine::tools::InputQueue input;
+    engine::tools::EventQueue events;
+    input.push( { .m_key = Key::Left,
+                  .m_action = KeyAction::Pressed,
+                  .m_timestampMs = 998.0 } );
+    input.push( { .m_key = Key::Right,
+                  .m_action = KeyAction::Pressed,
+                  .m_timestampMs = 1004.5 } );
+    input.push( { .m_key = Key::Right,
+                  .m_action = KeyAction::Released,
+                  .m_timestampMs = 1007.0 } );
+    input.push( { .m_type = EventType::MouseMotion, .m_timestampMs = 1009.5 } );
+    input.push( { .m_type = EventType::Gamepad, .m_timestampMs = 1023.0 } );
+    processor.process( input, events, 1000.0 );
+    events.swapQueues();
+    // The second press releases Left and its release restores Left.
+    Event event;
+    for ( const double offset : { -2.0, 4.5, 4.5, 7.0, 7.0, 9.5, 23.0 } )
+      check( events.pop( event ) && event.m_timestampMs == 1000.0 + offset &&
+                 event.m_tickOffsetMs == offset,
+             "lost input time or clamped tick offset" );
+    check( !events.pop( event ), "unexpected input" );
+  }
+
+  auto sameTickResponse() -> void
+  {
+    Level level;
+    auto state = cube( { 0, 0, 0 } );
+    state.m_physics.m_mass = 2.F;
+    state.m_physics.m_gravityEnabled = false;
+    auto& mover = add( level, state );
+    auto& wall = add( level, cube( { 2, 0, 0 } ) );
+    mover.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_physics.m_velocity.x = 200.F;
+    };
+    std::vector< engine::game::ParticleBatch::Instance > particles;
+    mover.record().m_trigger =
+        [ & ]( const std::vector< TriggerMessage >& messages,
+               TriggerState next ) -> void
+    {
+      check( messages.size() == 1 && near( messages.front().m_fraction, .25F ),
+             "expected first impact after a quarter tick" );
+      check( near( next.m_transform.m_position.x, 1.F ) &&
+                 near( next.m_physics.m_velocity.x, 0.F ),
+             "trigger before resolution" );
+      check( near( level.state( mover.id() ).m_transform.m_position.x, 0.F ),
+             "state published before trigger" );
+      applyImpulse( next.m_physics, messages.front().m_normal * 10.F );
+      next.m_appearance.m_opacity = .5F;
+      particles.push_back( { .m_serial = 1,
+                             .m_position = messages.front().m_point,
+                             .m_size = { .1F, .1F },
+                             .m_angle = 0.F,
+                             .m_color = { 1.F, 1.F, 1.F, 1.F },
+                             .m_textureId = engine::game::AssetId::None } );
+    };
+    wall.record().m_trigger = [ & ]( const std::vector< TriggerMessage >&,
+                                     TriggerState ) -> void
+    {
+      const auto& start = level.state( mover.id() );
+      check( near( start.m_physics.m_velocity.x, 0.F ) &&
+                 near( start.m_appearance.m_opacity, 1.F ),
+             "saw another recipient's pending changes" );
+    };
+    level.update( dt );
+    SceneProbe renderer;
+    level.draw( renderer );
+    const auto& drawn = renderer.scene().geometry.at( 0 );
+    check( near( drawn.m_transform.m_position.x, 1.F ) &&
+               near( drawn.m_appearance.m_opacity, .5F ),
+           "draw did not use collision and trigger results" );
+    const auto& hit = level.state( mover.id() );
+    check( near( hit.m_transform.m_position.x, 1.F ) &&
+               near( hit.m_physics.m_velocity.x, -5.F ) &&
+               near( hit.m_appearance.m_opacity, .5F ),
+           "trigger response missing at publication" );
+    check(
+        particles.size() == 1 && near( particles.front().m_position.x, 1.5F ),
+        "missing same-tick effect at contact point" );
+
+    mover.record().m_update = [ & ]( const Level& view, EntityState& ) -> void
+    {
+      const auto& start = view.state( mover.id() );
+      check( near( start.m_physics.m_velocity.x, -5.F ),
+             "recoil missing at tick start" );
+    };
+    level.update( dt );
+    check( near( level.state( mover.id() ).m_transform.m_position.x, .9F ) &&
+               near( level.previousState( mover.id() ).m_transform.m_position.x,
+                     1.F ) &&
+               mover.record().m_calls == 1,
+           "late or repeated recoil" );
+  }
+
+  auto freeMotion() -> void
+  {
+    Level level;
+    EntityState body;
+    body.m_physics.m_mass = 2.F;
+    body.m_physics.m_force.x = 100.F;
+    applyImpulse( body.m_physics, { 4, 0, 0 } );
+    body.m_physics.m_angularVelocity.z = std::numbers::pi_v< float >;
+    auto& light = add( level, body );
+    body.m_physics.m_mass = 4.F;
+    body.m_physics.m_velocity = {};
+    applyImpulse( body.m_physics, { 4, 0, 0 } );
+    auto& heavy = add( level, body );
+    body.m_physics.m_mass = 0.F;
+    auto& fixed = add( level, body );
+    for ( int i = 0; i < 50; ++i ) level.update( dt );
+    const auto& a = level.state( light.id() );
+    const auto& b = level.state( heavy.id() );
+    check( near( a.m_transform.m_position.y, -4.905F ) &&
+               near( b.m_transform.m_position.y, -4.905F ) &&
+               near( a.m_physics.m_velocity.y, -9.81F ),
+           "free fall should be independent of mass" );
+    check( near( a.m_transform.m_position.x, 2.99F ) &&
+               near( b.m_transform.m_position.x, 1.495F ) &&
+               near( a.m_physics.m_velocity.x, 3.F ) &&
+               near( b.m_physics.m_velocity.x, 1.5F ),
+           "force lasted more than one step or impulse ignored mass" );
+    check(
+        near( std::abs( a.m_transform.m_rotation.z ), 1.F ) &&
+            level.state( fixed.id() ).m_transform.m_position == glm::vec3{} &&
+            level.state( fixed.id() ).m_transform.m_rotation ==
+                body.m_transform.m_rotation,
+        "angular motion or mass-zero opt-out" );
+  }
+
+  auto acceleratedImpact() -> void
+  {
+    // At constant acceleration from rest, a quarter of the speed is
+    // reached after a quarter of the tick and 1/16 of the distance.
+    Level level;
+    level.setGravity( {} );
+    constexpr float speed = 200.F / 3.6F;
+    auto state = cube( { 0, 0, 0 } );
+    state.m_physics.m_mass = 80.F;
+    state.m_physics.m_acceleration.x = speed / static_cast< float >( dt );
+    auto& mover = add( level, state );
+    const float gap = .5F * speed * static_cast< float >( dt ) / 16.F;
+    add( level, cube( { 1.F + gap, 0, 0 } ) );
+    level.update( dt );
+    const auto& hit = mover.record().m_messages.at( 0 );
+    const auto& result = level.state( mover.id() );
+    check( near( hit.m_fraction, .25F ) && near( hit.m_point.x, .5F + gap ) &&
+               near( result.m_transform.m_position.x, gap ) &&
+               near( result.m_physics.m_velocity.x, 0.F ),
+           "accelerated impact was timed by distance instead of time" );
+  }
+
+  auto turnDuringTick() -> void
+  {
+    // The free path x(t) = 8t - 8t² would end back at x=0. It hits
+    // x=1.5 at t=.25, stops and accelerates away for the remaining .75.
+    Level level;
+    auto state = cube( { 0, 0, 0 } );
+    state.m_physics = { .m_velocity = { 400, 0, 0 },
+                        .m_acceleration = { -40000, 0, 0 },
+                        .m_mass = 1.F,
+                        .m_gravityEnabled = false };
+    auto& mover = add( level, state );
+    add( level, cube( { 2.5F, 0, 0 } ) );
+    level.update( dt );
+    const auto& result = level.state( mover.id() );
+    check( mover.record().m_messages.size() == 1 &&
+               near( mover.record().m_messages.front().m_fraction, .25F ) &&
+               near( result.m_transform.m_position.x, -3.F ) &&
+               near( result.m_physics.m_velocity.x, -600.F ),
+           "missed turn or incorrect remaining acceleration after impact" );
+  }
+
+  auto relativeAcceleration() -> void
+  {
+    // Both bodies accelerate and share the same fall. The initial gap of
+    // one metre closes when 3t² + t² = 1, halfway through the tick.
+    Level level;
+    auto a = cube( { 0, 0, 0 } );
+    auto b = cube( { 2, 0, 0 } );
+    a.m_physics = { .m_acceleration = { 15000, 0, 0 }, .m_mass = 2.F };
+    b.m_physics = { .m_acceleration = { -5000, 0, 0 }, .m_mass = 1.F };
+    auto& left = add( level, a );
+    auto& right = add( level, b );
+    level.update( dt );
+    const auto& hit = left.record().m_messages.at( 0 );
+    check(
+        near( hit.m_fraction, .5F ) && near( hit.m_point.x, 1.25F ) &&
+            near( hit.m_point.y, -.0004905F ) &&
+            near( level.state( left.id() ).m_transform.m_position.x, .75F ) &&
+            near( level.state( right.id() ).m_transform.m_position.x, 1.75F ),
+        "relative acceleration or common fall at contact" );
+  }
+
+  auto sustainedContact() -> void
+  {
+    Level level;
+    // Away from the origin, rounded world positions lose sub-step precision.
+    auto body = cube( { 199, 1.5F, 0 } );
+    body.m_physics = { .m_velocity = { 0, 0, .5F },
+                       .m_acceleration = { 50, 0, 0 },
+                       .m_mass = 80.F };
+    auto& mover = add( level, body );
+    auto floor = cube( { 199, -.5F, 0 } );
+    floor.m_geometry.m_collisionMesh.front().m_dimensions = { 20, 1, 20 };
+    add( level, floor );
+    auto wall = cube( { 201, 2, 0 } );
+    wall.m_geometry.m_collisionMesh.front().m_dimensions = { 1, 4, 20 };
+    auto& barrier = add( level, wall );
+    for ( int i = 0; i < 100; ++i )
+    {
+      level.update( dt );
+      if ( i < 25 )
+        continue;
+      const auto& result = level.state( mover.id() );
+      check( near( result.m_transform.m_position.x, 200.F ) &&
+                 near( result.m_transform.m_position.y, .5F ) &&
+                 near( result.m_physics.m_velocity.x, 0.F ) &&
+                 near( result.m_physics.m_velocity.y, 0.F ),
+             "accumulated blocked motion or sank into floor" );
+    }
+    check( near( level.state( mover.id() ).m_transform.m_position.z, 1.F ),
+           "lost tangential movement" );
+    barrier.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_geometry.m_collisionMesh.clear();
+    };
+    level.update( dt );
+    const auto& released = level.state( mover.id() );
+    check( near( released.m_physics.m_velocity.x, 1.F ) &&
+               near( released.m_transform.m_position.x, 200.01F ),
+           "wall erased persistent acceleration or stored speed" );
+  }
+
+  auto abortedTrigger() -> void
+  {
+    Level level;
+    auto& a = add( level, cube( { 0, 0, 0 } ) );
+    auto& b = add( level, cube( { 2, 0, 0 } ) );
+    move( a, { 3, 0, 0 } );
+    a.record().m_trigger = []( const std::vector< TriggerMessage >&,
+                               TriggerState next ) -> void
+    {
+      next.m_physics.m_acceleration.y = 5.F;
+      next.m_appearance.m_visible = false;
+    };
+    b.record().m_trigger = []( const std::vector< TriggerMessage >&,
+                               TriggerState ) -> void
+    {
+      throw std::runtime_error( "abort trigger" );
+    };
+    bool failed = false;
+    try
+    {
+      level.update( dt );
+    }
+    catch ( const std::runtime_error& )
+    {
+      failed = true;
+    }
+    const auto& published = level.state( a.id() );
+    check( failed && a.record().m_calls == 1 &&
+               published.m_appearance.m_visible &&
+               near( published.m_transform.m_position.x, 0.F ) &&
+               near( published.m_physics.m_acceleration.y, 0.F ),
+           "partial trigger publication" );
+    a.record().m_trigger = {};
+    b.record().m_trigger = {};
+    level.update( dt );
+    check( level.state( a.id() ).m_appearance.m_visible &&
+               near( level.state( a.id() ).m_transform.m_position.x, 1.F ) &&
+               a.record().m_messages.size() == 1,
+           "aborted trigger state leaked" );
+  }
+
+  auto swappedShapes() -> void
+  {
+    Level level;
+    auto left = cube( { 0, 0, 0 } );
+    auto& mesh = left.m_geometry.m_collisionMesh;
+    mesh[ 0 ].m_position.y = -2.F;
+    mesh.push_back( { .m_position = { 0, 2, 0 } } );
+    auto right = left;
+    std::swap( right.m_geometry.m_collisionMesh[ 0 ],
+               right.m_geometry.m_collisionMesh[ 1 ] );
+    right.m_transform.m_position.x = 3.F;
+    auto& peter = add( level, left );
+    auto& fritz = add( level, right );
+    move( peter, { 2, 0, 0 } );
+    move( fritz, { -2, 0, 0 } );
+    level.update( dt );
+    for ( auto* e : { &peter, &fritz } )
+    {
+      auto& record = e->record();
+      check( record.m_calls == 1 && record.m_messages.size() == 2,
+             "lost or repeated distinct shape pairs" );
+      for ( const auto& m : record.m_messages )
+        check( m.m_sourceCollisionShapeId != m.m_targetCollisionShapeId,
+               "incorrect shape pairing" );
+      check( record.m_messages[ 0 ].m_targetCollisionShapeId !=
+                 record.m_messages[ 1 ].m_targetCollisionShapeId,
+             "duplicate shape" );
+    }
+  }
+
+  auto coincidentShapes() -> void
+  {
+    Level level;
+    auto body = cube( { 0, 0, 0 } );
+    body.m_geometry.m_collisionMesh.resize( 2 );
+    auto& a = add( level, body );
+    body.m_geometry.m_collisionMesh.resize( 3 );
+    body.m_transform.m_position.x = 3.F;
+    auto& b = add( level, body );
+    move( a, { 3, 0, 0 } );
+    move( b, { -3, 0, 0 } );
+    level.update( dt );
+    std::array< std::array< unsigned, 3 >, 2 > counts{};
+    for ( const auto& hit : a.record().m_messages )
+    {
+      ++counts.at( hit.m_targetCollisionShapeId )
+            .at( hit.m_sourceCollisionShapeId );
+      check( near( hit.m_point.x, 1.5F ), "coincident point" );
+    }
+    for ( const auto& row : counts )
+      for ( const auto count : row )
+        check( count == 1, "missing or duplicate member of 2 x 3 pairs" );
+    check( a.record().m_calls == 1 && b.record().m_calls == 1 &&
+               b.record().m_messages.size() == 6,
+           "many-to-many batch" );
+  }
+
+  auto tickBoundary() -> void
+  {
+    Level level;
+    auto& actor = add( level, cube( { 0, 0, 0 } ) );
+    bool protectedState = false;
+    bool protectedTick = false;
+    actor.record().m_update = [ & ]( const Level& view,
+                                     EntityState& next ) -> void
+    {
+      try
+      {
+        ( void )view.previousState( actor.id() );
+      }
+      catch ( const std::logic_error& )
+      {
+        protectedState = true;
+      }
+      try
+      {
+        level.update( dt );
+      }
+      catch ( const std::logic_error& )
+      {
+        protectedTick = true;
+      }
+      next.m_transform.m_position.x = 1.F;
+      throw std::runtime_error( "abort" );
+    };
+    bool failed = false;
+    try
+    {
+      level.update( dt );
+    }
+    catch ( const std::runtime_error& )
+    {
+      failed = true;
+    }
+    check( protectedState && protectedTick && failed &&
+               near( level.state( actor.id() ).m_transform.m_position.x, 0.F ),
+           "incomplete tick published" );
+    bool discarded = false;
+    try
+    {
+      ( void )level.previousState( actor.id() );
+    }
+    catch ( const std::logic_error& )
+    {
+      discarded = true;
+    }
+    check( discarded, "aborted changes exposed as previous state" );
+    SceneProbe renderer;
+    bool drawRejected = false;
+    try
+    {
+      level.draw( renderer );
+    }
+    catch ( const std::logic_error& )
+    {
+      drawRejected = true;
+    }
+    check( drawRejected && renderer.scene().geometry.empty(),
+           "aborted tick drawn" );
+    move( actor, { 2, 0, 0 } );
+    level.update( dt );
+    check( near( level.state( actor.id() ).m_transform.m_position.x, 2.F ) &&
+               near( level.previousState( actor.id() ).m_transform.m_position.x,
+                     0.F ),
+           "recovery after abort" );
+  }
+
+  auto wallAndCrossing() -> void
+  {
+    Level level;
+    auto& mover = add( level, cube( { 0, 0, 0 }, .2F ) );
+    move( mover, { 10, 0, 0 } );
+    auto wall = cube( { 2, 0, 0 } );
+    wall.m_geometry.m_collisionMesh[ 0 ].m_dimensions = { .08F, 4, 4 };
+    auto& barrier = add( level, wall );
+    auto& behind = add( level, cube( { 4, 0, 0 }, .2F ) );
+    auto& crossing = add( level, cube( { 1.86F, 3, 0 }, .2F ) );
+    move( crossing, { 0, -4, 0 } );
+    level.update( dt );
+    check( near( level.state( mover.id() ).m_transform.m_position.x, 1.86F ),
+           "thin wall" );
+    check( near( level.state( crossing.id() ).m_transform.m_position.y, .2F ),
+           "missed crossing after stop" );
+    auto& hits = mover.record().m_messages;
+    check( behind.record().m_calls == 0 && mover.record().m_calls == 1 &&
+               hits.size() == 2,
+           "stale path or duplicate" );
+    check( hits[ 0 ].m_sourceId == barrier.id() &&
+               hits[ 1 ].m_sourceId == crossing.id() &&
+               hits[ 0 ].m_fraction < hits[ 1 ].m_fraction,
+           "chronological delivery" );
+  }
+
+  auto sensors() -> void
+  {
+    Level level;
+    auto state = cube( { 0, 0, 0 }, .2F );
+    state.m_geometry.m_collisionMesh[ 0 ].m_blocking = false;
+    auto& actor = add( level, state );
+    for ( const float x : { 3.F, 1.F, 2.F } )
+      add( level, cube( { x, 0, 0 }, .2F ) );
+    move( actor, { 4, 0, 0 } );
+    level.update( dt );
+    const auto& result = actor.record();
+    check( result.m_calls == 1 && result.m_messages.size() == 3 &&
+               near( level.state( actor.id() ).m_transform.m_position.x, 4.F ),
+           "three sources in one batch" );
+    check( std::ranges::is_sorted( result.m_messages, {},
+                                   &TriggerMessage::m_fraction ),
+           "sensor order" );
+    move( actor, { -4, 0, 0 } );
+    level.update( dt );
+    check( result.m_calls == 2 && result.m_messages.size() == 3,
+           "pair suppression leaked into next tick" );
+  }
+
+  auto changingGeometry() -> void
+  {
+    Level level;
+    auto state = cube( { 0, 0, 0 }, .2F );
+    state.m_geometry.m_collisionMesh[ 0 ].m_position.x = 2.F;
+    auto& rotor = add( level, state );
+    constexpr float mid = std::numbers::sqrt2_v< float >;
+    auto& obstacle = add( level, cube( { mid, mid, 0 }, .2F ) );
+    rotor.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_transform.m_rotation =
+          glm::angleAxis( glm::radians( 90.F ), glm::vec3{ 0, 0, 1 } );
+    };
+    level.update( dt );
+    check( obstacle.record().m_calls == 1, "rotation between endpoints" );
+    rotor.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_geometry.m_collisionMesh.clear();
+    };
+    move( obstacle, { -mid, 2.F - mid, 0 } );
+    level.update( dt );
+    check( obstacle.record().m_calls == 1 &&
+               level.state( rotor.id() ).m_geometry.m_collisionMesh.empty() &&
+               level.previousState( rotor.id() )
+                       .m_geometry.m_collisionMesh.size() == 1,
+           "removed shape or shared mesh" );
+  }
+
+  auto animationOnly() -> void
+  {
+    using engine::game::AnimationPath;
+    using engine::game::AssetId;
+    using engine::game::Model;
+    Model::Data data;
+    data.m_bones.resize( 2 );
+    data.m_bones[ 1 ].m_parentIndex = 0;
+    data.m_collisionMesh.push_back(
+        { .m_name = "tip", .m_boneIndex = 1, .m_size = glm::vec3{ .1F } } );
+    data.m_animations.push_back(
+        { .m_name = "sweep",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = AnimationPath::Translation,
+                .m_times = { 0.F, .02F },
+                .m_values = { { -2, 0, 0, 0 }, { 2, 0, 0, 0 } } } } } );
+    const auto model =
+        std::make_shared< const Model >( AssetId::None, std::move( data ) );
+    Level level;
+    auto source = std::make_unique< ModelEntity >(
+        model, TransformState{}, AnimationState{ .m_repeat = false } );
+    const auto id = source->id();
+    level.add( std::move( source ) );
+    auto& target = add( level, cube( { 0, 0, 0 }, .2F ) );
+    level.update( dt );
+    check( target.record().m_calls == 1 &&
+               target.record().m_messages.size() == 1 &&
+               target.record().m_messages.front().m_sourceId == id,
+           "bone-only motion" );
+    const auto& before = level.previousState( id );
+    const auto& after = level.state( id );
+    check(
+        before.m_transform.m_position == after.m_transform.m_position &&
+            near( before.m_geometry.m_collisionMesh.at( 0 ).m_position.x,
+                  -2.F ) &&
+            near( after.m_geometry.m_collisionMesh.at( 0 ).m_position.x, 2.F ),
+        "pose buffers" );
+    SceneProbe renderer;
+    level.draw( renderer );
+    const auto& pair = renderer.scene().models.at( 0 );
+    check(
+        before.m_animation && after.m_animation &&
+            pair.m_previous.m_bones.data() ==
+                before.m_animation->m_pose.data() &&
+            pair.m_current.m_bones.data() == after.m_animation->m_pose.data() &&
+            pair.m_previous.m_bones.size() == 2 &&
+            pair.m_current.m_bones.size() == 2 &&
+            near( pair.m_previous.m_bones.front().m_translation.x, -2.F ) &&
+            near( pair.m_current.m_bones.front().m_translation.x, 2.F ),
+        "renderer did not receive published bone poses" );
+    level.update( dt );
+    check( target.record().m_calls == 1, "finished clip repeated" );
+  }
+
+  auto slidingAndScale() -> void
+  {
+    Level level;
+    auto& actor = add( level, cube( { 0, 0, 0 } ) );
+    auto wall = cube( { 2, 0, 0 } );
+    wall.m_geometry.m_collisionMesh[ 0 ].m_dimensions.y = 20.F;
+    add( level, wall );
+    move( actor, { 4, 3, 0 } );
+    level.update( dt );
+    const auto& after = level.state( actor.id() );
+    check( near( after.m_transform.m_position.x, 1.F ) &&
+               near( after.m_transform.m_position.y, 3.F ) &&
+               near( after.m_physics.m_velocity.x, 0.F ) &&
+               near( after.m_physics.m_velocity.y, 150.F ),
+           "wall slide" );
+    move( actor, { -2, 0, 0 } );
+    level.update( dt );
+    check( actor.record().m_calls == 1, "departing surface triggered again" );
+    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_transform.m_scale.x = 6.F;
+    };
+    level.update( dt );
+    check( actor.record().m_calls == 2, "scale-only contact" );
+  }
+}  // namespace
+
+auto main() -> int
+{
+  try
+  {
+    snapshots();
+    sceneSubmission();
+    debugKeys();
+    headOn( false );
+    headOn( true );
+    inputTimes();
+    sameTickResponse();
+    freeMotion();
+    acceleratedImpact();
+    turnDuringTick();
+    relativeAcceleration();
+    sustainedContact();
+    abortedTrigger();
+    swappedShapes();
+    coincidentShapes();
+    tickBoundary();
+    wallAndCrossing();
+    sensors();
+    changingGeometry();
+    animationOnly();
+    slidingAndScale();
+    std::cout << "game_ext tick tests passed\n";
+    return EXIT_SUCCESS;
+  }
+  catch ( const std::exception& e )
+  {
+    std::cerr << e.what() << '\n';
+    return EXIT_FAILURE;
+  }
+}

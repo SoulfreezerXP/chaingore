@@ -15,7 +15,8 @@ namespace engine::tools
   class InputProcessor
   {
   public:
-    auto process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void;
+    auto process( InputQueue& inputQueue, EventQueue& eventQueue,
+                  double tickStartMs ) -> void;
 
     [[nodiscard]] auto metricsVisible() const -> bool
     {

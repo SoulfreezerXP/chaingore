@@ -9,6 +9,7 @@
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/game_interface.h"
 #include "engine/game/render_submission_interface.h"
+#include "engine/game_ext/world.h"
 #include "engine/renderer/renderer_interface.h"
 
 namespace
@@ -18,9 +19,11 @@ namespace
   public:
     auto initialize( engine::game::EngineToolsInterface& ) -> void override
     {
+      m_world.add( {} );
+      m_world.activateLevel( 0 );
     }
 
-    auto update( engine::game::EngineToolsInterface&, double,
+    auto update( engine::game::EngineToolsInterface&, double deltaTime,
                  engine::game::EventReaderInterface& events ) -> void override
     {
       // The event queue must be empty before the next tick.
@@ -28,6 +31,7 @@ namespace
       while ( events.pop( event ) )
       {
       }
+      m_world.update( deltaTime );
     }
 
     auto draw( const engine::game::EngineToolsInterface&,
@@ -38,6 +42,9 @@ namespace
     auto terminate() -> void override
     {
     }
+
+  private:
+    engine::game_ext::World m_world;
   };
 }  // namespace
 

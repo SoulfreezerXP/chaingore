@@ -118,5 +118,10 @@ namespace engine::game
     // A changed snapshot of the first standard controller, including
     // connection and disconnection. No game-specific bindings here.
     GamepadState m_gamepad{};
+    // Platform clock in milliseconds. Gamepads report a sample time.
+    double m_timestampMs{};
+    // Relative to the start of the tick that receives the event. During
+    // catch-up this can fall outside the tick, so keep the signed value.
+    double m_tickOffsetMs{};
   };
 }  // namespace engine::game

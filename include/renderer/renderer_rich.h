@@ -22,6 +22,8 @@
 #include "engine/game/filled_area.h"
 #include "engine/game/material.h"
 #include "engine/game/particle_batch.h"
+#include "engine/game_ext/light.h"
+#include "engine/game_ext/scene_renderer.h"
 #include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
@@ -75,6 +77,15 @@ namespace renderer
     auto beginInset( const engine::game::Camera& camera, glm::vec4 rect )
         -> bool override;
     auto endInset() -> void override;
+    auto submitModel( const engine::game::Model& model,
+                      const engine::game_ext::RenderStates& states ) -> void override;
+    auto submitCamera( const glm::mat4& squareProjection,
+                       const engine::game_ext::RenderStates& states ) -> void override;
+    auto submitLight( const engine::game_ext::LightSettings& light,
+                      const engine::game_ext::RenderStates& states ) -> void override;
+    auto submitDebug( const engine::game_ext::RenderState& current,
+                      const engine::game::Model* model ) -> void override;
+
     auto pushCamera( const engine::game::Camera* camera ) -> void override;
     auto pushBox( const engine::game::Box* box ) -> void override;
     auto pushDebugEntity( const engine::game::Entity* entity ) -> void override;
@@ -106,6 +117,21 @@ namespace renderer
       float m_opacity{ 1.0F };
       std::size_t m_boneOffset{};
       std::size_t m_boneCount{};
+      glm::vec3 m_scale{ 1.F };
+      bool m_paired{};
+      std::size_t m_historyBoneOffset{};  // Only for the original push API.
+    };
+
+    struct CameraSubmission
+    {
+      glm::mat4 m_squareProjection;
+      std::size_t m_poseIndex;
+    };
+
+    struct LightSubmission
+    {
+      engine::game_ext::LightSettings m_light;
+      std::size_t m_poseIndex;
     };
 
     template< typename T >
@@ -115,6 +141,7 @@ namespace renderer
       std::size_t m_poseIndex;
     };
 
+    auto recordPair( const engine::game_ext::RenderStates& states ) -> std::size_t;
     static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
     auto recordPose( const engine::game::Entity& entity ) -> std::size_t;
     auto recordPose( const engine::game::Entity& entity, glm::quat orientation ) -> std::size_t;
@@ -182,6 +209,8 @@ namespace renderer
       glm::vec3 m_maxDimensions;
       glm::vec3 m_maxDimensionsOffset;
       bool m_castsShadow;
+      std::span< const engine::game::BonePose > m_previousBones{};
+      std::span< const engine::game::BonePose > m_currentBones{};
     };
 
     struct PartBuffers
@@ -262,7 +291,7 @@ namespace renderer
     auto cacheInset( int x, int y, int width, int height ) -> void;
     auto drawCachedInset() -> void;
     auto drawOverview( int width, int height ) -> void;
-    auto drawScene( const Submission< engine::game::Camera >& submission, int width, int height ) -> void;
+    auto drawScene( const CameraSubmission& submission, int width, int height ) -> void;
     static auto compileShader( GLenum type, const char* source ) -> GLuint;
     static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
     static auto bindAttributes() -> void;
@@ -295,6 +324,12 @@ namespace renderer
     GLint m_wireViewport{};
     GLint m_wireColors{};
     GLint m_wireColorCount{};
+    struct DebugSubmission
+    {
+      engine::game_ext::RenderState m_current;
+      const engine::game::Model* m_model;
+    };
+    std::vector< DebugSubmission > m_debugSubmissions;
     std::vector< const engine::game::Entity* > m_collisionEntities;
     auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
                      engine::game::AssetId textureId ) -> void;
@@ -367,16 +402,18 @@ namespace renderer
     glm::mat4 m_viewProjection{ 1.0F };
     float m_interpolationAlpha{ 1.0F };
 
-    // Only the immediately preceding tick is eligible for interpolation.
+    // Both paths share the GPU matrix buffer. Paired poses expire at beginTick.
+    std::size_t m_skinCount{};
+    std::vector< Pose > m_pairedPrevious;
     std::vector< Pose > m_previousPoses;
     std::vector< Pose > m_currentPoses;
     std::vector< engine::game::BonePose > m_previousBones;
     std::vector< engine::game::BonePose > m_currentBones;
     std::vector< glm::mat4 > m_skinMatrices;
-    std::vector< Submission< engine::game::Camera > > m_cameras;
+    std::vector< CameraSubmission > m_cameras;
     std::vector< Submission< engine::game::Box > > m_boxes;
     std::vector< const engine::game::Entity* > m_debugEntities;
-    std::vector< Submission< engine::game::Light > > m_lights;
+    std::vector< LightSubmission > m_lights;
     struct ParticlePose
     {
       engine::game::EntityId m_batch;
@@ -402,7 +439,7 @@ namespace renderer
     // Reuse storage between passes. The submissions still own the frame data.
     std::vector< PresentedModel > m_presented;
     std::vector< InstanceDraw > m_instanceDraws;
-    std::vector< const Submission< engine::game::Light >* > m_activeLights;
+    std::vector< const LightSubmission* > m_activeLights;
     std::vector< glm::mat4 > m_lightTransforms;
     std::vector< glm::mat4 > m_shadowMatrices;
     std::vector< GLint > m_shadowIndices;

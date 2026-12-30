@@ -68,12 +68,14 @@ namespace engine::tools
     }
   }  // namespace
 
-  auto InputProcessor::process( InputQueue& inputQueue, EventQueue& eventQueue ) -> void
+  auto InputProcessor::process( InputQueue& inputQueue, EventQueue& eventQueue,
+                                double tickStartMs ) -> void
   {
     while ( !inputQueue.empty() )
     {
-      const auto event = inputQueue.front();
+      auto event = inputQueue.front();
       inputQueue.pop();
+      event.m_tickOffsetMs = event.m_timestampMs - tickStartMs;
 
       if ( event.m_type == game::EventType::MouseMotion ||
            event.m_type == game::EventType::Gamepad )
@@ -124,7 +126,10 @@ namespace engine::tools
            hasKeyState( m_physicalKeyStates, *other,
                         game::KeyAction::Pressed ) )
       {
-        eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Released } );
+        eventQueue.push( { .m_key = *other,
+                           .m_action = game::KeyAction::Released,
+                           .m_timestampMs = event.m_timestampMs,
+                           .m_tickOffsetMs = event.m_tickOffsetMs } );
         m_effectiveKeyStates[ *other ] = game::KeyAction::Released;
       }
 
@@ -135,7 +140,10 @@ namespace engine::tools
            hasKeyState( m_physicalKeyStates, *other,
                         game::KeyAction::Pressed ) )
       {
-        eventQueue.push( { .m_key = *other, .m_action = game::KeyAction::Pressed } );
+        eventQueue.push( { .m_key = *other,
+                           .m_action = game::KeyAction::Pressed,
+                           .m_timestampMs = event.m_timestampMs,
+                           .m_tickOffsetMs = event.m_tickOffsetMs } );
         m_effectiveKeyStates[ *other ] = game::KeyAction::Pressed;
       }
     }

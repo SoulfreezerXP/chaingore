@@ -129,7 +129,8 @@ namespace engine
     m_renderSeconds = 0.0;
 
     if ( paused )
-      m_inputQueue.push( { .m_key = game::Key::ReleaseAll } );
+      m_inputQueue.push( { .m_key = game::Key::ReleaseAll,
+                           .m_timestampMs = m_lastFrameTime * 1000.0 } );
   }
 
   auto Engine::processFrame( double frameTime ) -> bool
@@ -162,7 +163,10 @@ namespace engine
         m_renderer->beginTick();
 
       releaseResources();
-      m_inputProcessor.process( m_inputQueue, m_eventQueue );
+      // Map this simulation step to the platform clock, even after a pause
+      // or when several ticks run in one frame.
+      const double tickStartMs = ( newTime - m_tickAccumulator - dt ) * 1000.0;
+      m_inputProcessor.process( m_inputQueue, m_eventQueue, tickStartMs );
       if ( m_renderer &&
            m_metrics.m_visible != m_inputProcessor.metricsVisible() )
       {

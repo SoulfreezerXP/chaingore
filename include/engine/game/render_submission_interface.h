@@ -5,6 +5,8 @@
 #include <glm/ext/vector_float4.hpp>
 #include <span>
 
+#include "engine/game_ext/scene_renderer.h"
+
 namespace engine::game
 {
   class Entity;
@@ -21,11 +23,11 @@ namespace engine::game
 
   // Game code submits entities; renderer lifecycle remains engine-controlled.
   // Submitted entities are non-null and remain alive until the next beginTick().
-  // The renderer captures presentation history internally; submissions do not mutate entities.
-  class RenderSubmissionInterface
+  // SceneRenderer takes a published pair directly. The push methods retain their own history.
+  class RenderSubmissionInterface : public game_ext::SceneRenderer
   {
   public:
-    virtual ~RenderSubmissionInterface() = default;
+    ~RenderSubmissionInterface() override = default;
 
     virtual auto pushCamera( const Camera* camera ) -> void = 0;
     virtual auto pushBox( const Box* box ) -> void = 0;

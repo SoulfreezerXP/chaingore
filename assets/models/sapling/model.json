@@ -11,5 +11,6 @@
   "bones": null,
   "animations": null,
   "animationClips": [],
-  "dimensions": "dimensions.bin"
+  "dimensions": "dimensions.bin",
+  "collisionMesh": "collision-mesh.bin"
 }

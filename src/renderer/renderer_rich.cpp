@@ -52,6 +52,9 @@
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
 #include "engine/game/texture.h"
+#include "engine/game_ext/entity_state.h"
+#include "engine/game_ext/light.h"
+#include "engine/game_ext/scene_renderer.h"
 #include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 
@@ -59,6 +62,7 @@ namespace renderer
 {
   using engine::game::AssetId;
   using engine::game::AssetType;
+  using engine::game_ext::LightType;
 
   namespace
   {
@@ -1168,9 +1172,28 @@ void main()
     return index;
   }
 
+  auto RendererRich::recordPair( const engine::game_ext::RenderStates& states )
+      -> std::size_t
+  {
+    const auto previous = m_pairedPrevious.size();
+    const auto pose = [ previous ]( const engine::game_ext::RenderState& state ) -> Pose
+    {
+      const auto& transform = state.m_transform;
+      return { .m_entityId = {}, .m_position = transform.m_position,
+               .m_orientation = transform.m_rotation, .m_previousPoseIndex = previous,
+               .m_opacity = state.m_appearance.m_opacity, .m_scale = transform.m_scale,
+               .m_paired = true };
+    };
+    m_pairedPrevious.push_back( pose( states.m_previous ) );
+    m_currentPoses.push_back( pose( states.m_current ) );
+    return m_currentPoses.size() - 1;
+  }
+
   auto RendererRich::previousPose( std::size_t index ) const -> const Pose&
   {
     const auto& current = m_currentPoses[ index ];
+    if ( current.m_paired )
+      return m_pairedPrevious[ current.m_previousPoseIndex ];
     // New or newly visible submissions start at their current pose.
     return current.m_previousPoseIndex < m_previousPoses.size()
                ? m_previousPoses[ current.m_previousPoseIndex ]
@@ -1182,7 +1205,7 @@ void main()
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
     return old.m_position != current.m_position || old.m_orientation != current.m_orientation ||
-           old.m_opacity != current.m_opacity;
+           old.m_scale != current.m_scale || old.m_opacity != current.m_opacity;
   }
 
   auto RendererRich::presentationOpacity( std::size_t index ) const -> float
@@ -1219,7 +1242,9 @@ void main()
   {
     auto matrix = glm::mat4_cast( presentationOrientation( index ) );
     matrix[ 3 ] = glm::vec4{ presentationPosition( index ), 1.0F };
-    return matrix;
+    const auto scale = glm::mix( previousPose( index ).m_scale, m_currentPoses[ index ].m_scale,
+                                 m_interpolationAlpha );
+    return scale == glm::vec3{ 1.F } ? matrix : glm::scale( matrix, scale );
   }
 
   auto RendererRich::cameraView( std::size_t index ) const -> glm::mat4
@@ -1462,44 +1487,38 @@ void main() {
     };
     std::vector< Outline > outlines;
     constexpr glm::vec4 meshColor{ .86F, .34F, 1.F, .95F };
-    for ( const auto* entity : m_collisionEntities )
+    std::size_t boundsCount{};
+    const auto wire = [ & ]( const glm::mat4& matrix, glm::vec3 size,
+                             glm::vec4 color ) -> void
     {
-      outlines.clear();
-      std::size_t boundsCount{};
-      const auto wire = [ & ]( const glm::mat4& matrix, glm::vec3 size,
-                               glm::vec4 color ) -> void
-      {
-        const auto world = glm::scale( matrix, size );
-        // Compare only with this entity's three bounds. Mesh pieces all
-        // share one colour and never need pairwise comparisons.
-        for ( auto& outline : std::span{ outlines }.first( boundsCount ) )
-          if ( outline.m_world == world )
-          {
-            if ( outline.m_colors[ outline.m_count - 1U ] != color )
-              outline.m_colors[ outline.m_count++ ] = color;
-            return;
-          }
-        outlines.push_back( { .m_world = world, .m_colors = { color }, .m_count = 1 } );
-        if ( color != meshColor )
-          ++boundsCount;
-      };
-      const auto model = transform( entity->position(), entity->rotation() );
-      if ( m_collisionDebug.m_maximum )
-        wire( glm::translate( model, entity->maxDimensionsOffset() ),
-              entity->maxDimensions(), { 1.F, .12F, .08F, .62F } );
-      if ( m_collisionDebug.m_natural )
-        wire( model, entity->naturalDimensions(), { .1F, .48F, 1.F, .8F } );
-      if ( m_collisionDebug.m_current )
-        wire( model, entity->dimensions(), { .12F, 1.F, .43F, .75F } );
-      if ( m_collisionDebug.m_mesh )
-        for ( const auto& box : entity->collisionMesh() )
+      if ( size == glm::vec3{} )
+        return;
+      const auto world = glm::scale( matrix, size );
+      // Compare only with this entity's three bounds. Mesh pieces all
+      // share one colour and never need pairwise comparisons.
+      for ( auto& outline : std::span{ outlines }.first( boundsCount ) )
+        if ( outline.m_world == world )
         {
-          const auto parent = box.m_rotateWithEntity
-                                  ? model
-                                  : glm::translate( glm::mat4{ 1.F }, entity->position() );
-          wire( parent * transform( box.m_position, box.m_rotation ),
-                box.m_dimensions, meshColor );
+          if ( outline.m_colors[ outline.m_count - 1U ] != color )
+            outline.m_colors[ outline.m_count++ ] = color;
+          return;
         }
+      outlines.push_back( { .m_world = world, .m_colors = { color }, .m_count = 1 } );
+      if ( color != meshColor )
+        ++boundsCount;
+    };
+    const auto bounds = [ & ]( const glm::mat4& model, glm::vec3 offset, glm::vec3 maximum,
+                               glm::vec3 natural, glm::vec3 current ) -> void
+    {
+      if ( m_collisionDebug.m_maximum )
+        wire( glm::translate( model, offset ), maximum, { 1.F, .12F, .08F, .62F } );
+      if ( m_collisionDebug.m_natural )
+        wire( model, natural, { .1F, .48F, 1.F, .8F } );
+      if ( m_collisionDebug.m_current )
+        wire( model, current, { .12F, 1.F, .43F, .75F } );
+    };
+    const auto flush = [ & ]() -> void
+    {
       for ( const auto& outline : outlines )
       {
         const auto mvp = m_viewProjection * outline.m_world;
@@ -1510,6 +1529,46 @@ void main() {
         glUniform1i( m_wireColorCount, outline.m_count );
         glDrawArrays( GL_LINES, 0, 24 );
       }
+      outlines.clear();
+      boundsCount = 0;
+    };
+    for ( const auto* entity : m_collisionEntities )
+    {
+      const auto model = transform( entity->position(), entity->rotation() );
+      bounds( model, entity->maxDimensionsOffset(), entity->maxDimensions(),
+              entity->naturalDimensions(),
+              m_collisionDebug.m_current ? entity->dimensions() : glm::vec3{} );
+      if ( m_collisionDebug.m_mesh )
+        for ( const auto& box : entity->collisionMesh() )
+        {
+          const auto parent = box.m_rotateWithEntity
+                                  ? model
+                                  : glm::translate( glm::mat4{ 1.F }, entity->position() );
+          wire( parent * transform( box.m_position, box.m_rotation ),
+                box.m_dimensions, meshColor );
+        }
+      flush();
+    }
+    for ( const auto& submission : m_debugSubmissions )
+    {
+      const auto& state = submission.m_current;
+      const auto& pose = state.m_transform;
+      const auto* asset = submission.m_model;
+      const auto size = state.m_geometry.m_dimensions;
+      auto model = glm::scale( glm::mat4_cast( pose.m_rotation ), pose.m_scale );
+      model[ 3 ] = glm::vec4{ pose.m_position, 1.F };
+      bounds( model, asset ? asset->maxDimensionsOffset() : glm::vec3{},
+              asset ? asset->maxDimensions() : size,
+              asset ? asset->naturalDimensions() : size, size );
+      if ( m_collisionDebug.m_mesh )
+        for ( const auto& shape : state.m_geometry.m_collisionMesh )
+        {
+          const auto box = engine::game_ext::worldCollisionBox( state, shape );
+          glm::mat4 matrix{ glm::mat3{ box.m_axes[ 0 ], box.m_axes[ 1 ], box.m_axes[ 2 ] } };
+          matrix[ 3 ] = glm::vec4{ box.m_center, 1.F };
+          wire( matrix, 2.F * box.m_halfExtent, meshColor );
+        }
+      flush();
     }
     glDisable( GL_BLEND );
     glEnable( GL_DEPTH_TEST );
@@ -1527,6 +1586,16 @@ void main() {
     else if ( m_insetCamera )
       m_currentPoses.resize( m_insetPoseStart );
     m_overviewActive = false;
+    // Only the original push API needs a history lookup on the next tick.
+    if ( !m_pairedPrevious.empty() )
+    {
+      if ( !m_insetCamera && m_pairedPrevious.size() == m_currentPoses.size() )
+        m_currentPoses.clear();
+      else
+        std::erase_if( m_currentPoses, []( const Pose& pose ) -> bool { return pose.m_paired; } );
+      m_pairedPrevious.clear();
+    }
+    m_skinCount = 0;
     m_previousPoses.swap( m_currentPoses );
     m_currentPoses.clear();
     m_previousBones.swap( m_currentBones );
@@ -1537,6 +1606,7 @@ void main() {
     m_boxes.clear();
     m_debugEntities.clear();
     m_collisionEntities.clear();
+    m_debugSubmissions.clear();
     m_collisionDebugRadius = 0.F;
     m_lights.clear();
     m_previousParticles.swap( m_particles );
@@ -1797,7 +1867,7 @@ void main()
     m_insetCamera = &camera;
     m_insetStart = m_modelSubmissions.size();
     m_insetPoseStart = m_currentPoses.size();
-    m_insetBoneStart = m_currentBones.size();
+    m_insetBoneStart = m_skinCount;
     // Reject details smaller than two pixels in an orthographic inset.
     int width{}, height{};
     emscripten_get_canvas_element_size( "#canvas", &width, &height );
@@ -1815,11 +1885,91 @@ void main()
     m_submittingInset = false;
   }
 
+  auto RendererRich::submitCamera( const glm::mat4& squareProjection,
+                                   const engine::game_ext::RenderStates& states ) -> void
+  {
+    if ( m_submittingInset || m_overviewActive )
+      return;
+    const auto index = recordPair( states );
+    auto& current = m_currentPoses[ index ];
+    auto& previous = m_pairedPrevious.back();
+    // Turn the camera's local +Z forward into the view space -Z axis.
+    constexpr glm::quat flip{ 0.F, 0.F, 1.F, 0.F };
+    current.m_orientation = flip * glm::conjugate( current.m_orientation );
+    previous.m_orientation = flip * glm::conjugate( previous.m_orientation );
+    m_cameras.push_back( { .m_squareProjection = squareProjection, .m_poseIndex = index } );
+  }
+
+  auto RendererRich::submitLight( const engine::game_ext::LightSettings& light,
+                                  const engine::game_ext::RenderStates& states ) -> void
+  {
+    if ( m_submittingInset || m_overviewActive )
+      return;
+    m_lights.push_back( { .m_light = light, .m_poseIndex = recordPair( states ) } );
+  }
+
+  auto RendererRich::submitModel( const engine::game::Model& model,
+                                  const engine::game_ext::RenderStates& states ) -> void
+  {
+    const auto previous = states.m_previous.m_bones;
+    const auto current = states.m_current.m_bones;
+    if ( m_overviewActive && ( !previous.empty() || !current.empty() ) )
+      return;
+    if ( ( m_submittingInset || m_overviewActive ) &&
+         glm::length( states.m_current.m_transform.m_scale * model.maxDimensions() ) <
+             m_detailThreshold )
+      return;
+    const auto count = model.data().m_bones.size();
+    if ( ( !previous.empty() && previous.size() != count ) ||
+         ( !current.empty() && current.size() != count ) )
+      throw std::invalid_argument( "Pose does not match model skeleton" );
+    const auto size = std::max( previous.size(), current.size() );
+    if ( size > m_boneCapacity )
+      throw std::runtime_error( "Skeleton exceeds WebGL2 uniform block size" );
+
+    const auto index = recordPair( states );
+    auto& pose = m_currentPoses[ index ];
+    pose.m_boneCount = size;
+    pose.m_boneOffset = m_skinCount;
+    m_skinCount += size;
+    m_modelSubmissions.push_back(
+        { .m_modelId = model.id(), .m_materialOverride = materialInfo( AssetId::None ),
+          .m_poseIndex = index, .m_maxDimensions = model.maxDimensions(),
+          .m_maxDimensionsOffset = model.maxDimensionsOffset(),
+          .m_castsShadow = states.m_current.m_appearance.m_castsShadow,
+          .m_previousBones = previous, .m_currentBones = current } );
+  }
+
+  auto RendererRich::submitDebug( const engine::game_ext::RenderState& current,
+                                  const engine::game::Model* model ) -> void
+  {
+    if ( m_submittingInset || m_overviewActive ||
+         !engine::renderer::anyEnabled( m_collisionDebug ) ||
+         current.m_appearance.m_opacity <= 0.F )
+      return;
+    const auto& geometry = current.m_geometry;
+    const auto size = model ? model->maxDimensions() : geometry.m_dimensions;
+    if ( size == glm::vec3{} && geometry.m_collisionMesh.empty() )
+      return;
+    if ( m_collisionDebugRadius > 0.F && model )
+    {
+      const auto& transform = current.m_transform;
+      const auto center = glm::conjugate( transform.m_rotation ) *
+                          ( m_collisionDebugCenter - transform.m_position );
+      const auto delta = center - transform.m_scale * model->maxDimensionsOffset();
+      const auto half = .5F * glm::abs( transform.m_scale ) * size;
+      const auto gap = glm::max( glm::abs( delta ) - half, glm::vec3{} );
+      if ( glm::dot( gap, gap ) > m_collisionDebugRadius * m_collisionDebugRadius )
+        return;
+    }
+    m_debugSubmissions.push_back( { .m_current = current, .m_model = model } );
+  }
+
   auto RendererRich::pushCamera( const engine::game::Camera* camera ) -> void
   {
     if ( m_submittingInset || m_overviewActive )
       return;
-    m_cameras.push_back( { .m_entity = camera,
+    m_cameras.push_back( { .m_squareProjection = camera->projectionMatrix( 1.F ),
                            .m_poseIndex = recordPose(
                                *camera, glm::quat_cast( glm::mat3{
                                             camera->viewMatrix() } ) ) } );
@@ -1872,7 +2022,12 @@ void main()
   {
     if ( m_submittingInset || m_overviewActive )
       return;
-    m_lights.push_back( { .m_entity = light, .m_poseIndex = recordPose( *light ) } );
+    m_lights.push_back(
+        { .m_light = { .m_type = static_cast< LightType >( light->type() ),
+                       .m_color = light->color(), .m_intensity = light->intensity(),
+                       .m_radius = light->radius(), .m_openingAngle = light->openingAngle(),
+                       .m_considersLightBlocking = light->considersLightBlocking() },
+          .m_poseIndex = recordPose( *light ) } );
   }
 
   auto RendererRich::pushParticleBatch(
@@ -1926,7 +2081,9 @@ void main()
     {
       if ( bones.size() > m_boneCapacity )
         throw std::runtime_error( "Skeleton exceeds WebGL2 uniform block size" );
-      m_currentPoses[ index ].m_boneOffset = m_currentBones.size();
+      m_currentPoses[ index ].m_historyBoneOffset = m_currentBones.size();
+      m_currentPoses[ index ].m_boneOffset = m_skinCount;
+      m_skinCount += bones.size();
       m_currentPoses[ index ].m_boneCount = bones.size();
       m_currentBones.insert( m_currentBones.end(), bones.begin(), bones.end() );
     }
@@ -2245,7 +2402,7 @@ void main()
 
   auto RendererRich::prepareSkinning( std::span< const ModelSubmission > models ) -> void
   {
-    m_skinMatrices.resize( m_insetCached ? m_insetBoneStart : m_currentBones.size() );
+    m_skinMatrices.resize( m_insetCached ? m_insetBoneStart : m_skinCount );
     m_uploadedBoneOffset = m_skinMatrices.size();
     if ( m_skinMatrices.empty() )
       return;
@@ -2257,18 +2414,34 @@ void main()
         continue;
 
       const auto& old = previousPose( model.m_poseIndex );
-      const bool hasPrevious =
-          pose.m_previousPoseIndex < m_previousPoses.size() &&
-          old.m_boneCount == pose.m_boneCount;
+      auto previous = model.m_previousBones;
+      auto current = model.m_currentBones;
+      if ( !pose.m_paired )
+      {
+        current = std::span{ m_currentBones }.subspan( pose.m_historyBoneOffset, pose.m_boneCount );
+        previous = pose.m_previousPoseIndex < m_previousPoses.size() &&
+                           old.m_boneCount == pose.m_boneCount
+                       ? std::span{ m_previousBones }.subspan( old.m_historyBoneOffset, pose.m_boneCount )
+                       : current;
+      }
       const auto& asset = m_assetReader->model( model.m_modelId );
       const auto& bones = asset.data().m_bones;
       const auto offset = pose.m_boneOffset;
       for ( const auto i : asset.boneOrder() )
       {
-        auto local = m_currentBones[ offset + i ];
-        if ( hasPrevious )
-          local = engine::game::interpolate(
-              m_previousBones[ old.m_boneOffset + i ], local, m_interpolationAlpha );
+        // Starting or stopping a clip interpolates from or to the bind pose.
+        const auto joint = [ & ]( std::span< const engine::game::BonePose > poses )
+            -> engine::game::BonePose
+        {
+          if ( !poses.empty() )
+            return poses[ i ];
+          const auto& bone = bones[ i ];
+          return { .m_translation = glm::make_vec3( bone.m_translation.data() ),
+                   .m_rotation = glm::make_quat( bone.m_rotation.data() ),
+                   .m_scale = glm::make_vec3( bone.m_scale.data() ) };
+        };
+        const auto local = engine::game::interpolate( joint( previous ), joint( current ),
+                                                       m_interpolationAlpha );
 
         auto matrix = glm::scale( glm::mat4_cast( local.m_rotation ), local.m_scale );
         matrix[ 3 ] = glm::vec4{ local.m_translation, 1.0F };
@@ -2454,7 +2627,7 @@ void main()
       {
         const auto center = presented[ i ].m_maxDimensionsCenter;
         if ( glm::distance( center, *hazeOrigin ) >
-             hazeDistance + 0.5F * glm::length( model.m_maxDimensions ) )
+             hazeDistance + 0.5F * glm::length( glm::mat3{ presented[ i ].m_matrix } * model.m_maxDimensions ) )
           continue;
       }
 
@@ -2875,16 +3048,15 @@ void main()
     glUseProgram( m_program );
   }
 
-  auto RendererRich::drawScene( const Submission< engine::game::Camera >& submission,
+  auto RendererRich::drawScene( const CameraSubmission& submission,
                                  int width, int height ) -> void
   {
     // Opaque and alpha-tested geometry share the depth-writing pass.
     // Blending is enabled once when the translucent queue is drawn.
     glDisable( GL_BLEND );
-    const auto& camera = *submission.m_entity;
     const auto cameraPosition = presentationPosition( submission.m_poseIndex );
-    const auto cameraProjection = camera.projectionMatrix(
-        static_cast< float >( width ) / static_cast< float >( height ) );
+    auto cameraProjection = submission.m_squareProjection;
+    cameraProjection[ 0 ][ 0 ] *= static_cast< float >( height ) / static_cast< float >( width );
     const bool perspective = cameraProjection[ 3 ][ 3 ] == 0.0F;
     const auto view = cameraView( submission.m_poseIndex );
     std::size_t layers = 1;
@@ -2973,36 +3145,39 @@ void main()
 
     for ( const auto& lightSubmission : m_lights )
     {
-      const auto* light = lightSubmission.m_entity;
-      if ( light->type() == engine::game::LightType::Ambient )
+      const auto& light = lightSubmission.m_light;
+      if ( light.m_type == LightType::Ambient )
       {
-        ambient += light->color() * light->intensity();
+        ambient += light.m_color * light.m_intensity;
         continue;
       }
 
-      if ( light->intensity() == 0.0F ||
-           ( light->type() != engine::game::LightType::Directional && light->radius() <= 0.0F ) ||
-           ( light->type() == engine::game::LightType::Spot && light->openingAngle() <= 0.0F ) )
+      if ( light.m_intensity == 0.0F ||
+           ( light.m_type != LightType::Directional && light.m_radius <= 0.0F ) ||
+           ( light.m_type == LightType::Spot && light.m_openingAngle <= 0.0F ) )
         continue;
 
-      if ( light->type() != engine::game::LightType::Directional )
+      if ( light.m_type != LightType::Directional )
       {
         const glm::vec4 center{ presentationPosition( lightSubmission.m_poseIndex ), 1.0F };
         if ( perspective && glm::distance( glm::vec3{ center }, cameraPosition ) >
-                                hazeDistance + light->radius() )
+                                hazeDistance + light.m_radius )
           continue;
         if ( std::ranges::any_of( planes, [ & ]( glm::vec4 plane ) -> bool
         {
-          return glm::dot( plane, center ) < -light->radius();
+          return glm::dot( plane, center ) < -light.m_radius;
         } ) )
           continue;
       }
 
       lights.push_back( &lightSubmission );
-      lightTransforms.push_back( entityTransform( lightSubmission.m_poseIndex ) );
+      const auto pose = lightSubmission.m_poseIndex;
+      auto matrix = glm::mat4_cast( presentationOrientation( pose ) );
+      matrix[ 3 ] = glm::vec4{ presentationPosition( pose ), 1.F };
+      lightTransforms.push_back( matrix );
       shadowIndices.push_back( -1 );
 
-      if ( !light->considersLightBlocking() || scene.empty() )
+      if ( !light.m_considersLightBlocking || scene.empty() )
         continue;
 
       shadowIndices.back() = static_cast< GLint >( shadowMatrices.size() );
@@ -3010,30 +3185,30 @@ void main()
       const glm::vec3 position{ orientation[ 3 ] };
       const glm::vec3 direction{ orientation[ 2 ] };
       const glm::vec3 up{ orientation[ 1 ] };
-      const float nearPlane = std::min( 0.05F, light->radius() * 0.01F );
+      const float nearPlane = std::min( 0.05F, light.m_radius * 0.01F );
 
-      switch ( light->type() )
+      switch ( light.m_type )
       {
-        case engine::game::LightType::Point:
+        case LightType::Point:
         {
           const auto projection = glm::perspectiveRH_NO( 1.570796327F, 1.0F,
-                                                          nearPlane, light->radius() );
+                                                          nearPlane, light.m_radius );
 
           for ( std::size_t i = 0; i < faces.size(); ++i )
             shadowMatrices.push_back( projection *
                 glm::lookAtRH( position, position + faces[ i ], ups[ i ] ) );
           break;
         }
-        case engine::game::LightType::Spot:
+        case LightType::Spot:
         {
           const auto projection = glm::perspectiveRH_NO(
-              std::min( light->openingAngle(), 3.13F ), 1.0F,
-              nearPlane, light->radius() );
+              std::min( light.m_openingAngle, 3.13F ), 1.0F,
+              nearPlane, light.m_radius );
           shadowMatrices.push_back( projection *
               glm::lookAtRH( position, position + direction, up ) );
           break;
         }
-        case engine::game::LightType::Directional:
+        case LightType::Directional:
         {
           worldBounds();
           shadowMatrices.push_back(
@@ -3041,7 +3216,7 @@ void main()
                                        direction, up, lower, upper ) );
           break;
         }
-        case engine::game::LightType::Ambient:
+        case LightType::Ambient:
           break;
       }
     }
@@ -3104,19 +3279,19 @@ void main()
 
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
-      const auto* light = lights[ i ]->m_entity;
+      const auto& light = lights[ i ]->m_light;
       const auto& orientation = lightTransforms[ i ];
       const glm::vec3 position{ orientation[ 3 ] };
-      const auto color = light->color() * light->intensity();
+      const auto color = light.m_color * light.m_intensity;
       const glm::vec3 direction{ orientation[ 2 ] };
 
       const auto& locations = m_lightUniforms[ i ];
-      glUniform1i( locations.m_type, static_cast< GLint >( light->type() ) );
+      glUniform1i( locations.m_type, static_cast< GLint >( light.m_type ) );
       glUniform3fv( locations.m_position, 1, glm::value_ptr( position ) );
       glUniform3fv( locations.m_direction, 1, glm::value_ptr( direction ) );
       glUniform3fv( locations.m_color, 1, glm::value_ptr( color ) );
-      glUniform1f( locations.m_radius, light->radius() );
-      glUniform1f( locations.m_cone, std::cos( light->openingAngle() * 0.5F ) );
+      glUniform1f( locations.m_radius, light.m_radius );
+      glUniform1f( locations.m_cone, std::cos( light.m_openingAngle * 0.5F ) );
       glUniform1i( locations.m_shadow, shadowIndices[ i ] );
     }
 
@@ -3160,7 +3335,7 @@ void main()
     }
 
     drawEffects( view, cameraPosition, perspective );
-    if ( !m_collisionEntities.empty() && !m_overviewActive )
+    if ( ( !m_collisionEntities.empty() || !m_debugSubmissions.empty() ) && !m_overviewActive )
       drawCollisionMeshes( width, height );
 
     if ( m_insetCamera )
