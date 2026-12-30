@@ -39,6 +39,10 @@ set(GAME_EXT_SOURCES
 )
 set(SOURCES
   src/main.cpp
+  src/chaingore/chaingore.cpp
+  src/chaingore/level_demo.cpp
+  src/chaingore/player.cpp
+  src/chaingore/player_controls.cpp
   src/engine/engine.cpp
   ${GAME_EXT_SOURCES}
   src/engine/game/world.cpp
@@ -76,6 +80,10 @@ set(SOURCES
   src/engine/platform/platform_web.cpp
 )
 set(HEADERS
+  src/chaingore/chaingore.h
+  src/chaingore/level_demo.h
+  src/chaingore/player.h
+  src/chaingore/player_controls.h
   src/engine/game_ext/box_sweep.h
   src/engine/game_ext/collision_handler.h
   src/engine/game_ext/physics.h
@@ -93,6 +101,7 @@ set(HEADERS
   include/engine/game/asset_id.h
   include/engine/game/asset_reader_interface.h
   include/engine/game/asset_manager_interface.h
+  src/engine/debug_keys.h
   src/engine/engine.h
   include/engine/game/world.h
   include/engine/game/level.h

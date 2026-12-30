@@ -30,6 +30,17 @@ namespace engine::game_ext
     bool m_approaching;
   };
 
+  struct BoxOverlap
+  {
+    glm::vec3 m_normal;  // From B towards A.
+    float m_depth;
+    glm::vec3 m_point;
+  };
+
+  // Minimum separation of the two boxes in their actual end orientations.
+  auto overlap( const game::CollisionBox& a, const game::CollisionBox& b )
+      -> std::optional< BoxOverlap >;
+
   // Each centre follows the chord between its endpoints plus
   // quadratic * t * (t - 1). Projected radii vary linearly per pose interval.
   auto sweep( const game::CollisionBox& a, const game::CollisionBox& endA,

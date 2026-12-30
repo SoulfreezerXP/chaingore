@@ -21,6 +21,8 @@ namespace engine::game_ext
 {
   namespace
   {
+    constexpr unsigned maxCorrections = 8;
+
     struct Motion
     {
       CollisionBody& m_body;
@@ -29,6 +31,7 @@ namespace engine::game_ext
       float m_start{};
       std::vector< std::size_t > m_pairs{};
       unsigned m_corrections{};
+      bool m_shifted{};
     };
 
     [[nodiscard]] auto position( const Motion& motion, float fraction,
@@ -70,7 +73,7 @@ namespace engine::game_ext
       removeInward( delta, normal );
       velocity = impactVelocity + ( 1.F - fraction ) * delta;
       // Bound repeated corrections in tight corners per mover.
-      if ( ++motion.m_corrections >= 8 )
+      if ( ++motion.m_corrections >= maxCorrections )
         step.m_linear = step.m_quadratic = glm::vec3{ 0.F };
       motion.m_body.m_next.m_transform.m_position = position( motion, 1.F );
       return fraction < 1.F;
@@ -215,11 +218,26 @@ namespace engine::game_ext
       deliver( pair.m_a, pair.m_b, -hit.m_normal );
     }
 
+    // Keep an existing pair's notification flag when the search grows.
+    auto knownPair( const Shape& a, const Shape& b,
+                    const std::vector< Pair >& pairs ) -> bool
+    {
+      const auto& left = a.m_motion.m_pairs;
+      const auto& right = b.m_motion.m_pairs;
+      const auto& indices = left.size() < right.size() ? left : right;
+      for ( const auto index : indices )
+        if ( &pairs[ index ].m_a == &a && &pairs[ index ].m_b == &b )
+          return true;
+      return false;
+    }
+
     // The sorted lower bounds visit each unordered shape pair at most once.
-    auto candidates( const std::vector< Shape >& shapes ) -> std::vector< Pair >
+    auto addCandidates( const std::vector< Shape >& shapes,
+                        std::vector< Pair >& pairs ) -> void
     {
       if ( shapes.empty() )
-        return {};
+        return;
+      const bool expanding = !pairs.empty();
       // Sweep along the widest spread. A fixed axis degenerates for rows
       // of objects sharing one coordinate.
       std::vector< const Shape* > sorted;
@@ -241,7 +259,6 @@ namespace engine::game_ext
                          {
                            return shape->m_min[ axis ];
                          } );
-      std::vector< Pair > pairs;
       for ( std::size_t i = 0; i < sorted.size(); ++i )
         for ( std::size_t j = i + 1; j < sorted.size(); ++j )
         {
@@ -255,11 +272,99 @@ namespace engine::game_ext
             continue;
           if ( key( *b ) < key( *a ) )
             std::swap( a, b );
+          if ( expanding &&
+               ( ( !a->m_motion.m_shifted && !b->m_motion.m_shifted ) ||
+                 knownPair( *a, *b, pairs ) ) )
+            continue;
           a->m_motion.m_pairs.push_back( pairs.size() );
           b->m_motion.m_pairs.push_back( pairs.size() );
           pairs.push_back( { .m_a = *a, .m_b = *b } );
         }
-      return pairs;
+    }
+
+    // Stopping the centre at impact does not stop local motion, rotation or
+    // scaling. Separate the final boxes without adding speed to either body.
+    auto separate( Pair& pair ) -> bool
+    {
+      auto& a = pair.m_a.m_motion;
+      auto& b = pair.m_b.m_motion;
+      const float massA = a.m_body.m_next.m_physics.m_mass;
+      const float massB = b.m_body.m_next.m_physics.m_mass;
+      if ( massA == 0.F && massB == 0.F )
+        return false;
+      const bool blocking =
+          pair.m_a.m_path.m_end.m_blocking && pair.m_b.m_path.m_end.m_blocking;
+      if ( !blocking && pair.m_reported )
+        return false;
+
+      auto& posA = a.m_body.m_next.m_transform.m_position;
+      auto& posB = b.m_body.m_next.m_transform.m_position;
+      const auto contact =
+          overlap( boxAt( pair.m_a.m_path, 1.F, {} ),
+                   boxAt( pair.m_b.m_path, 1.F, posB - posA ) );
+      if ( !contact )
+        return false;
+      report( pair, { .m_fraction = 1.F,
+                      .m_point = posA + contact->m_point,
+                      .m_normal = contact->m_normal,
+                      .m_approaching = false } );
+      if ( !blocking )
+        return false;
+
+      // Zero mass means scripted motion. Otherwise share the correction
+      // in proportion to inverse mass.
+      const float shareA = massA == 0.F   ? 0.F
+                           : massB == 0.F ? 1.F
+                                          : massB / ( massA + massB );
+      const auto correction = contact->m_depth * contact->m_normal;
+      if ( massA > 0.F )
+      {
+        posA += shareA * correction;
+        removeInward( a.m_body.m_next.m_physics.m_velocity, contact->m_normal );
+        a.m_shifted = true;
+      }
+      if ( massB > 0.F )
+      {
+        posB -= ( 1.F - shareA ) * correction;
+        removeInward( b.m_body.m_next.m_physics.m_velocity,
+                      -contact->m_normal );
+        b.m_shifted = true;
+      }
+      return true;
+    }
+
+    auto resolveOverlaps( std::vector< Shape >& shapes,
+                          std::vector< Pair >& pairs ) -> void
+    {
+      for ( unsigned pass = 0; pass < maxCorrections; ++pass )
+      {
+        bool changed = false;
+        for ( auto& pair : pairs )
+          if ( pass == 0 || pair.m_a.m_motion.m_shifted ||
+               pair.m_b.m_motion.m_shifted )
+            changed |= separate( pair );
+        if ( !changed || pass + 1 == maxCorrections )
+          return;
+
+        // A shift moves every box on the body, including boxes which did
+        // not touch the original obstacle.
+        bool expanded = false;
+        for ( auto& shape : shapes )
+        {
+          if ( !shape.m_motion.m_shifted )
+            continue;
+          const auto end =
+              boxAt( shape.m_path, 1.F, shape.m_path.m_to.m_position );
+          const auto half = extent( end );
+          const auto low = glm::min( shape.m_min, end.m_center - half );
+          const auto high = glm::max( shape.m_max, end.m_center + half );
+          expanded |= low != shape.m_min || high != shape.m_max;
+          shape.m_min = low;
+          shape.m_max = high;
+        }
+        if ( expanded )
+          addCandidates( shapes, pairs );
+      }
     }
 
     struct Prediction
@@ -301,7 +406,8 @@ namespace engine::game_ext
             i < body.m_next.m_geometry.m_collisionMesh.size(); ++i )
         shapes.push_back( makeShape( motion, i ) );
     }
-    auto pairs = candidates( shapes );
+    std::vector< Pair > pairs;
+    addCandidates( shapes, pairs );
     std::priority_queue< Prediction > queue;
     const auto predict = [ &queue ]( Pair& pair, float start ) -> void
     {
@@ -340,5 +446,6 @@ namespace engine::game_ext
                               &pairs[ i ].m_b.m_motion != &a ) )
             predict( pairs[ i ], hit.m_fraction );
     }
+    resolveOverlaps( shapes, pairs );
   }
 }  // namespace engine::game_ext

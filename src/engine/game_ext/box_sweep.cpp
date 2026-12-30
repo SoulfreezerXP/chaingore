@@ -120,6 +120,24 @@ namespace engine::game_ext
   {
     using Axes = std::array< glm::vec3, 15 >;
 
+    auto separatingAxes( const game::CollisionBox& a,
+                         const game::CollisionBox& b ) -> Axes
+    {
+      Axes axes{};
+      auto next = std::ranges::copy( a.m_axes, axes.begin() ).out;
+      next = std::ranges::copy( b.m_axes, next ).out;
+      for ( const auto& x : a.m_axes )
+        for ( const auto& y : b.m_axes ) *next++ = glm::cross( x, y );
+      return axes;
+    }
+
+    auto contactPoint( const game::CollisionBox& a,
+                       const game::CollisionBox& b ) -> glm::vec3
+    {
+      const auto point = nearest( a, nearest( b, a.m_center ) );
+      return .5F * ( point + nearest( b, point ) );
+    }
+
     // On a monotone interval the gap falls from a positive value to zero.
     // Use the stable root of gap + (end - gap - q)*t + q*t².
     auto crossing( float gap, float end, float q ) -> float
@@ -218,17 +236,38 @@ namespace engine::game_ext
     }
   }  // namespace
 
+  auto overlap( const game::CollisionBox& a, const game::CollisionBox& b )
+      -> std::optional< BoxOverlap >
+  {
+    float depth = std::numeric_limits< float >::infinity();
+    glm::vec3 normal{};
+    for ( auto axis : separatingAxes( a, b ) )
+    {
+      const float length = glm::length( axis );
+      if ( length < 1.e-6F )
+        continue;
+      axis /= length;
+      const float offset = glm::dot( a.m_center - b.m_center, axis );
+      const float distance =
+          radius( a, axis ) + radius( b, axis ) - std::abs( offset );
+      if ( distance <= tolerance )
+        return std::nullopt;
+      if ( distance < depth )
+      {
+        depth = distance;
+        normal = offset < 0.F ? -axis : axis;
+      }
+    }
+    return BoxOverlap{
+        .m_normal = normal, .m_depth = depth, .m_point = contactPoint( a, b ) };
+  }
+
   auto sweep( const game::CollisionBox& a, const game::CollisionBox& endA,
               const game::CollisionBox& b, const game::CollisionBox& endB,
               glm::vec3 quadraticA, glm::vec3 quadraticB )
       -> std::optional< BoxHit >
   {
-    Axes axes{};
-    auto next = std::ranges::copy( a.m_axes, axes.begin() ).out;
-    next = std::ranges::copy( b.m_axes, next ).out;
-    for ( const auto& x : a.m_axes )
-      for ( const auto& y : b.m_axes ) *next++ = glm::cross( x, y );
-
+    const auto axes = separatingAxes( a, b );
     const auto travel =
         ( endA.m_center - a.m_center ) - ( endB.m_center - b.m_center );
     const auto curve = quadraticA - quadraticB;
@@ -280,17 +319,13 @@ namespace engine::game_ext
           glm::mix( a.m_halfExtent, endA.m_halfExtent, first );
       contactB.m_halfExtent =
           glm::mix( b.m_halfExtent, endB.m_halfExtent, first );
-      auto point = nearest( contactB, contactA.m_center );
-      point = nearest( contactA, point );
-      point = .5F * ( point + nearest( contactB, point ) );
-
       const auto direction = travel + ( 2.F * first - 1.F ) * curve;
       const float speed = glm::dot( direction, normal );
       const bool approaching =
           speed < -1.e-6F || ( std::abs( speed ) <= 1.e-6F &&
                                glm::dot( curve, normal ) < -1.e-6F );
       return BoxHit{ .m_fraction = first,
-                     .m_point = point,
+                     .m_point = contactPoint( contactA, contactB ),
                      .m_normal = normal,
                      .m_approaching = !contact->m_tangent && approaching };
     }

@@ -4,8 +4,10 @@
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 
+#include "debug_keys.h"
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/event.h"
+#include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 #include "tools/asset_manager.h"
 #include "tools/event_queue.h"
@@ -39,6 +41,9 @@ namespace engine
     auto requestFullscreen() -> void override;
     auto requestExit() -> void override;
 
+    // Configure shortcuts before run(). By default no keys are reserved.
+    auto setDebugKeys( DebugKeys keys ) -> void;
+
     // A null renderer permits simulation-only execution.
     auto run( std::unique_ptr< game::GameInterface > game,
               std::unique_ptr< renderer::RendererInterface > renderer ) -> void;
@@ -48,6 +53,7 @@ namespace engine
     [[nodiscard]] auto processFrame( double frameTime ) -> bool;
 
   private:
+    auto processInput( double tickStartMs ) -> void;
     auto releaseResources() -> void;
     auto shutdown() -> void;
 
@@ -62,6 +68,8 @@ namespace engine
     tools::InputQueue m_inputQueue;
     tools::InputProcessor m_inputProcessor;
     tools::EventQueue m_eventQueue;
+    DebugKeys m_debugKeys;
+    renderer::CollisionDebug m_collisionDebug;
 
     bool m_paused{};
 

@@ -1,12 +1,14 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
+#include "debug_keys.h"
 #include "engine/game/asset_id.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/event.h"
@@ -65,6 +67,22 @@ namespace engine
   auto Engine::requestExit() -> void
   {
     m_terminationRequested = true;
+  }
+
+  auto Engine::setDebugKeys( DebugKeys keys ) -> void
+  {
+    const std::array bindings{ keys.m_metrics, keys.m_maximum, keys.m_current,
+                               keys.m_natural, keys.m_mesh };
+    for ( const auto key : bindings )
+    {
+      if ( !key )
+        continue;
+      if ( key == game::Key::ReleaseAll || key == game::Key::Other )
+        throw std::invalid_argument( "Debug shortcuts require a specific key" );
+      if ( std::ranges::count( bindings, key ) > 1 )
+        throw std::invalid_argument( "Duplicate debug shortcut" );
+    }
+    m_debugKeys = keys;
   }
 
   auto Engine::run( std::unique_ptr< game::GameInterface > game,
@@ -133,6 +151,26 @@ namespace engine
                            .m_timestampMs = m_lastFrameTime * 1000.0 } );
   }
 
+  auto Engine::processInput( double tickStartMs ) -> void
+  {
+    const bool metricsVisible = m_metrics.m_visible;
+    while ( !m_inputQueue.empty() )
+    {
+      const auto& event = m_inputQueue.front();
+      if ( !consumeDebugKey( m_debugKeys, event, m_metrics, m_collisionDebug ) )
+        m_inputProcessor.process( event, m_eventQueue, tickStartMs );
+      m_inputQueue.pop();
+    }
+
+    if ( m_renderer )
+    {
+      if ( metricsVisible != m_metrics.m_visible )
+        m_renderer->setPerformanceMetrics( m_metrics );
+      m_renderer->setCollisionDebug( m_collisionDebug );
+    }
+    m_eventQueue.swapQueues();
+  }
+
   auto Engine::processFrame( double frameTime ) -> bool
   {
     if ( !m_game )
@@ -166,16 +204,7 @@ namespace engine
       // Map this simulation step to the platform clock, even after a pause
       // or when several ticks run in one frame.
       const double tickStartMs = ( newTime - m_tickAccumulator - dt ) * 1000.0;
-      m_inputProcessor.process( m_inputQueue, m_eventQueue, tickStartMs );
-      if ( m_renderer &&
-           m_metrics.m_visible != m_inputProcessor.metricsVisible() )
-      {
-        m_metrics.m_visible = m_inputProcessor.metricsVisible();
-        m_renderer->setPerformanceMetrics( m_metrics );
-      }
-      if ( m_renderer )
-        m_renderer->setCollisionDebug( m_inputProcessor.collisionDebug() );
-      m_eventQueue.swapQueues();
+      processInput( tickStartMs );
       m_game->update( *this, dt, m_eventQueue );
 
       if ( m_renderer && !m_terminationRequested )
@@ -212,17 +241,16 @@ namespace engine
     {
       if ( m_renderer )
       {
-        m_metrics = {
-            .m_fps = static_cast< double >( m_frameCount ) / elapsed,
-            .m_tps = static_cast< double >( m_tickCount ) / elapsed,
-            .m_tickMs = m_tickCount ? m_tickSeconds * 1000.0 /
-                                          static_cast< double >( m_tickCount )
-                                    : 0.0,
-            .m_renderMs = m_frameCount
-                              ? m_renderSeconds * 1000.0 /
-                                    static_cast< double >( m_frameCount )
-                              : 0.0,
-            .m_visible = m_inputProcessor.metricsVisible() };
+        m_metrics.m_fps = static_cast< double >( m_frameCount ) / elapsed;
+        m_metrics.m_tps = static_cast< double >( m_tickCount ) / elapsed;
+        m_metrics.m_tickMs =
+            m_tickCount
+                ? m_tickSeconds * 1000.0 / static_cast< double >( m_tickCount )
+                : 0.0;
+        m_metrics.m_renderMs = m_frameCount
+                                   ? m_renderSeconds * 1000.0 /
+                                         static_cast< double >( m_frameCount )
+                                   : 0.0;
         m_renderer->setPerformanceMetrics( m_metrics );
       }
 

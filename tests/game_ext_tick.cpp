@@ -7,6 +7,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
 #include <memory>
@@ -17,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/debug_keys.h"
 #include "engine/game/animation.h"
 #include "engine/game/asset_id.h"
 #include "engine/game/event.h"
@@ -31,6 +33,8 @@
 #include "engine/game_ext/scene_renderer.h"
 #include "engine/game_ext/trigger_message.h"
 #include "engine/game_ext/world.h"
+#include "engine/renderer/collision_debug.h"
+#include "engine/renderer/performance_metrics.h"
 #include "engine/tools/event_queue.h"
 #include "engine/tools/input_processor.h"
 
@@ -250,37 +254,81 @@ namespace
 
   auto debugKeys() -> void
   {
+    using engine::game::Event;
+    using engine::game::EventType;
     using engine::game::Key;
     using engine::game::KeyAction;
+    engine::DebugKeys keys;
+    engine::renderer::PerformanceMetrics metrics;
+    engine::renderer::CollisionDebug layers;
     engine::tools::InputProcessor processor;
-    engine::tools::InputQueue input;
     engine::tools::EventQueue events;
-    const auto toggle = [ & ]( Key key ) -> void
+    const auto send = [ & ]( Key key, KeyAction action ) -> void
     {
-      input.push( { .m_key = key, .m_action = KeyAction::Pressed } );
-      input.push( { .m_key = key, .m_action = KeyAction::Released } );
-      processor.process( input, events, 0. );
+      const Event event{ .m_key = key, .m_action = action };
+      if ( !engine::consumeDebugKey( keys, event, metrics, layers ) )
+        processor.process( event, events, 0. );
     };
-    toggle( Key::F5 );
-    check( processor.collisionDebug().m_maximum, "F5 maximum" );
-    toggle( Key::F6 );
-    check( processor.collisionDebug().m_current, "F6 current" );
-    toggle( Key::F7 );
-    check( processor.collisionDebug().m_natural, "F7 natural" );
-    toggle( Key::F8 );
-    check( processor.collisionDebug().m_mesh, "F8 mesh" );
-    for ( const auto key : { Key::F5, Key::F6, Key::F7, Key::F5 } )
-      toggle( key );
-    const auto layers = processor.collisionDebug();
+    const auto tap = [ & ]( Key key ) -> void
+    {
+      send( key, KeyAction::Pressed );
+      send( key, KeyAction::Released );
+    };
+    const auto expectTap = [ & ]( Key key ) -> void
+    {
+      Event event;
+      for ( const auto action : { KeyAction::Pressed, KeyAction::Released } )
+        check( events.pop( event ) && event.m_key == key &&
+                   event.m_action == action,
+               "unbound key swallowed or reordered" );
+    };
+    for ( const auto key : { Key::F1, Key::F5, Key::F6, Key::F7, Key::F8 } )
+      tap( key );
+    events.swapQueues();
+    for ( const auto key : { Key::F1, Key::F5, Key::F6, Key::F7, Key::F8 } )
+      expectTap( key );
+    check( metrics.m_visible && !engine::renderer::anyEnabled( layers ),
+           "debug bindings active by default" );
+
+    keys = { .m_metrics = Key::F1,
+             .m_maximum = Key::F5,
+             .m_current = Key::F6,
+             .m_natural = Key::F7,
+             .m_mesh = Key::F8 };
+    tap( Key::F5 );
+    check( layers.m_maximum, "F5 maximum" );
+    tap( Key::F6 );
+    check( layers.m_current, "F6 current" );
+    tap( Key::F7 );
+    check( layers.m_natural, "F7 natural" );
+    tap( Key::F8 );
+    check( layers.m_mesh, "F8 mesh" );
+    for ( const auto key : { Key::F5, Key::F6, Key::F7, Key::F5 } ) tap( key );
     check( layers.m_maximum && layers.m_mesh && !layers.m_natural &&
-               !layers.m_current && processor.metricsVisible(),
+               !layers.m_current && metrics.m_visible,
            "debug layers not independent" );
-    toggle( Key::F1 );
-    check( !processor.metricsVisible() && processor.collisionDebug().m_mesh,
+    tap( Key::F1 );
+    check( !metrics.m_visible && layers.m_mesh,
            "metrics changed debug layers" );
     events.swapQueues();
-    engine::game::Event event;
+    Event event;
     check( !events.pop( event ), "debug key leaked into game inputs" );
+
+    keys = { .m_current = Key::Left };
+    send( Key::Right, KeyAction::Pressed );
+    tap( Key::Left );
+    send( Key::Right, KeyAction::Released );
+    tap( Key::F6 );
+    events.swapQueues();
+    expectTap( Key::Right );
+    expectTap( Key::F6 );
+    check( layers.m_current && !events.pop( event ),
+           "remapped debug key interfered with directional input" );
+    for ( const auto type : { EventType::Gamepad, EventType::MouseMotion } )
+      check(
+          !engine::consumeDebugKey(
+              keys, { .m_type = type, .m_key = Key::Left }, metrics, layers ),
+          "non-key event consumed as a debug shortcut" );
   }
 
   auto headOn( bool reverse ) -> void
@@ -321,20 +369,22 @@ namespace
     using engine::game::Key;
     using engine::game::KeyAction;
     engine::tools::InputProcessor processor;
-    engine::tools::InputQueue input;
     engine::tools::EventQueue events;
-    input.push( { .m_key = Key::Left,
-                  .m_action = KeyAction::Pressed,
-                  .m_timestampMs = 998.0 } );
-    input.push( { .m_key = Key::Right,
-                  .m_action = KeyAction::Pressed,
-                  .m_timestampMs = 1004.5 } );
-    input.push( { .m_key = Key::Right,
-                  .m_action = KeyAction::Released,
-                  .m_timestampMs = 1007.0 } );
-    input.push( { .m_type = EventType::MouseMotion, .m_timestampMs = 1009.5 } );
-    input.push( { .m_type = EventType::Gamepad, .m_timestampMs = 1023.0 } );
-    processor.process( input, events, 1000.0 );
+    const auto send = [ & ]( const Event& event ) -> void
+    {
+      processor.process( event, events, 1000.0 );
+    };
+    send( { .m_key = Key::Left,
+            .m_action = KeyAction::Pressed,
+            .m_timestampMs = 998.0 } );
+    send( { .m_key = Key::Right,
+            .m_action = KeyAction::Pressed,
+            .m_timestampMs = 1004.5 } );
+    send( { .m_key = Key::Right,
+            .m_action = KeyAction::Released,
+            .m_timestampMs = 1007.0 } );
+    send( { .m_type = EventType::MouseMotion, .m_timestampMs = 1009.5 } );
+    send( { .m_type = EventType::Gamepad, .m_timestampMs = 1023.0 } );
     events.swapQueues();
     // The second press releases Left and its release restores Left.
     Event event;
@@ -553,6 +603,114 @@ namespace
     check( near( released.m_physics.m_velocity.x, 1.F ) &&
                near( released.m_transform.m_position.x, 200.01F ),
            "wall erased persistent acceleration or stored speed" );
+  }
+
+  auto changingSupport() -> void
+  {
+    Level level;
+    auto floor = cube( { 0, -.5F, 0 } );
+    floor.m_geometry.m_collisionMesh.front().m_dimensions = { 10, 1, 10 };
+    auto& ground = add( level, floor );
+    auto state = cube( { 0, .5F, 0 } );
+    state.m_physics = { .m_velocity = { .5F, 0, 0 }, .m_mass = 2.F };
+    auto& body = add( level, state );
+    body.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      auto& shape = next.m_geometry.m_collisionMesh.front();
+      shape.m_position.y = .02F - shape.m_position.y;
+    };
+    body.record().m_trigger = []( const auto& messages,
+                                  TriggerState next ) -> void
+    {
+      check( messages.size() == 1 && messages.front().m_blocking &&
+                 near( next.m_transform.m_position.y, .5F ),
+             "ground contact duplicated or delivered before pose correction" );
+    };
+    for ( int i = 0; i < 200; ++i )
+    {
+      level.update( dt );
+      const auto& result = level.state( body.id() );
+      const auto& shape = result.m_geometry.m_collisionMesh.front();
+      check( result.m_transform.m_position.y + shape.m_position.y >= .49999F,
+             "moving local shape sank into floor" );
+      if ( i % 2 == 1 )
+        check( near( result.m_physics.m_velocity.y, 0.F ),
+               "pose correction generated a bounce" );
+    }
+    check( body.record().m_calls == 100 && ground.record().m_calls == 100 &&
+               near( level.state( body.id() ).m_transform.m_position.x, 2.F ),
+           "lost ground contact or tangential motion" );
+    body.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      applyImpulse( next.m_physics, { 0, 4, 0 } );
+    };
+    level.update( dt );
+    check( level.state( body.id() ).m_transform.m_position.y > .53F &&
+               body.record().m_calls == 100,
+           "could not jump away from corrected contact" );
+    body.record().m_update = {};
+    for ( int i = 0; i < 30; ++i ) level.update( dt );
+    check( near( level.state( body.id() ).m_transform.m_position.y, .5F ),
+           "failed to land after corrected contact" );
+  }
+
+  auto rotatedOverlap() -> void
+  {
+    Level level;
+    const auto turn =
+        glm::angleAxis( glm::radians( 30.F ), glm::vec3{ 0, 0, 1 } );
+    const auto normal = turn * glm::vec3{ 1, 0, 0 };
+    auto state = cube( {} );
+    state.m_transform.m_rotation = turn;
+    state.m_physics = { .m_mass = 1.F, .m_gravityEnabled = false };
+    auto& light = add( level, state );
+    state.m_transform.m_position = normal;
+    state.m_physics.m_mass = 3.F;
+    auto& heavy = add( level, state );
+    light.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_geometry.m_collisionMesh.front().m_position.x = .2F;
+    };
+    level.update( dt );
+    check( glm::length( level.state( light.id() ).m_transform.m_position +
+                        .15F * normal ) < .0001F &&
+               glm::length( level.state( heavy.id() ).m_transform.m_position -
+                            1.05F * normal ) < .0001F &&
+               light.record().m_messages.size() == 1 &&
+               heavy.record().m_messages.size() == 1,
+           "rotated pose correction did not follow normal and inverse mass" );
+  }
+
+  auto contactAfterCorrection() -> void
+  {
+    Level level;
+    auto& wall = add( level, cube( {} ) );
+    wall.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_geometry.m_collisionMesh.front().m_position.x = .1F;
+    };
+    auto state = cube( { 1, 0, 0 } );
+    state.m_physics = { .m_mass = 1.F, .m_gravityEnabled = false };
+    auto& middle = add( level, state );
+    // Both of the last body's boxes start outside the predicted path.
+    state.m_transform.m_position.x = 2.04F;
+    state.m_physics.m_mass = .25F;
+    state.m_geometry.m_collisionMesh.push_back(
+        { .m_position = { -.02F, 0, 0 }, .m_blocking = false } );
+    auto& last = add( level, state );
+    level.update( dt );
+    check(
+        near( level.state( wall.id() ).m_transform.m_position.x, 0.F ) &&
+            near( level.state( middle.id() ).m_transform.m_position.x, 1.1F ) &&
+            near( level.state( last.id() ).m_transform.m_position.x, 2.1F ),
+        "correction missed a neighbor or blocked on a sensor" );
+    const auto& contacts = last.record().m_messages;
+    check( middle.record().m_calls == 1 &&
+               middle.record().m_messages.size() == 3 && contacts.size() == 2 &&
+               contacts[ 0 ].m_blocking != contacts[ 1 ].m_blocking &&
+               contacts[ 0 ].m_fraction == 1.F &&
+               contacts[ 1 ].m_fraction == 1.F,
+           "lost or duplicated shape pairs after correction" );
   }
 
   auto abortedTrigger() -> void
@@ -898,6 +1056,9 @@ auto main() -> int
     turnDuringTick();
     relativeAcceleration();
     sustainedContact();
+    changingSupport();
+    rotatedOverlap();
+    contactAfterCorrection();
     abortedTrigger();
     swappedShapes();
     coincidentShapes();
