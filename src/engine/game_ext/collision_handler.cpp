@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <glm/common.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
@@ -34,6 +35,11 @@ namespace engine::game_ext
       std::vector< std::size_t > m_pairs{};
       unsigned m_corrections{};
       bool m_shifted{};
+      // Displacement per unit tick imposed by moving surfaces. This ends
+      // with the pose interval and never becomes persistent velocity.
+      glm::vec3 m_push{};
+      float m_pushEnd{ 1.F };
+      unsigned m_pushes{};
       // Height span of the solid shapes at tick start.
       float m_bottom{ std::numeric_limits< float >::infinity() };
       float m_top{ -std::numeric_limits< float >::infinity() };
@@ -45,7 +51,15 @@ namespace engine::game_ext
       const auto t = fraction - motion.m_start;
       const auto& step = motion.m_body.m_step;
       return ( motion.m_origin - reference ) +
-             t * ( step.m_linear + t * step.m_quadratic );
+             t * ( step.m_linear + motion.m_push + t * step.m_quadratic );
+    }
+
+    auto restart( Motion& motion, float fraction ) -> void
+    {
+      auto& step = motion.m_body.m_step;
+      motion.m_origin = position( motion, fraction );
+      step.m_linear += 2.F * ( fraction - motion.m_start ) * step.m_quadratic;
+      motion.m_start = fraction;
     }
 
     auto removeInward( glm::vec3& value, glm::vec3 normal ) -> void
@@ -58,17 +72,15 @@ namespace engine::game_ext
     auto stop( Motion& motion, float fraction, glm::vec3 normal ) -> bool
     {
       auto& step = motion.m_body.m_step;
-      auto tangent = step.m_linear +
-                     2.F * ( fraction - motion.m_start ) * step.m_quadratic;
+      const auto tangent = step.m_linear + 2.F * ( fraction - motion.m_start ) *
+                                               step.m_quadratic;
       const float approach = glm::dot( tangent, normal );
       if ( approach > 1.e-6F ||
            ( approach >= -1.e-6F &&
              glm::dot( step.m_quadratic, normal ) >= -1.e-6F ) )
         return false;
-      motion.m_origin = position( motion, fraction );
-      motion.m_start = fraction;
-      removeInward( tangent, normal );
-      step.m_linear = tangent;
+      restart( motion, fraction );
+      removeInward( step.m_linear, normal );
       removeInward( step.m_quadratic, normal );
 
       auto& velocity = motion.m_body.m_next.m_physics.m_velocity;
@@ -150,7 +162,7 @@ namespace engine::game_ext
           low = glm::min( low, box.m_center - extent( box ) );
           high = glm::max( high, box.m_center + extent( box ) );
         }
-      // A slide can change direction, but never increases the travel budget.
+      // Allow sliding in any direction. A push can expand this bound later.
       const auto& step = motion.m_body.m_step;
       const float margin = glm::length( step.m_linear ) +
                            glm::length( step.m_quadratic ) + 1.e-5F;
@@ -191,15 +203,17 @@ namespace engine::game_ext
         -> std::optional< BoxHit >
     {
       const int steps = std::max( pair.m_a.m_steps, pair.m_b.m_steps );
+      const float until =
+          std::min( pair.m_a.m_motion.m_pushEnd, pair.m_b.m_motion.m_pushEnd );
       // Resolve in a common local frame to preserve small movements even
       // when the pair is far from the world origin.
       const auto reference = pair.m_a.m_motion.m_origin;
       auto a = box( pair.m_a, start, reference );
       auto b = box( pair.m_b, start, reference );
-      for ( int i = 1; i <= steps; ++i )
+      for ( int i = 1; i <= steps && start < until; ++i )
       {
-        const float end =
-            static_cast< float >( i ) / static_cast< float >( steps );
+        const float end = std::min(
+            until, static_cast< float >( i ) / static_cast< float >( steps ) );
         if ( end <= start )
           continue;
         const auto nextA = box( pair.m_a, end, reference );
@@ -212,7 +226,8 @@ namespace engine::game_ext
                         pair.m_b.m_motion.m_body.m_step.m_quadratic * scale ) )
         {
           hit->m_point += reference;
-          hit->m_fraction = start + hit->m_fraction * ( end - start );
+          hit->m_endFraction = end;
+          hit->m_fraction = std::min( end, start + hit->m_fraction * duration );
           return hit;
         }
         a = nextA;
@@ -249,26 +264,53 @@ namespace engine::game_ext
       deliver( pair.m_a, pair.m_b, -hit.m_normal );
     }
 
-    // Keep an existing pair's notification flag when the search grows.
-    auto knownPair( const Shape& a, const Shape& b,
-                    const std::vector< Pair >& pairs ) -> bool
+    auto intersects( glm::vec3 low, glm::vec3 high, const Shape& b ) -> bool
     {
-      const auto& left = a.m_motion.m_pairs;
-      const auto& right = b.m_motion.m_pairs;
-      const auto& indices = left.size() < right.size() ? left : right;
-      for ( const auto index : indices )
-        if ( &pairs[ index ].m_a == &a && &pairs[ index ].m_b == &b )
-          return true;
-      return false;
+      return !glm::any( glm::greaterThan( low, b.m_max ) ) &&
+             !glm::any( glm::greaterThan( b.m_min, high ) );
+    }
+
+    auto addPair( const Shape* a, const Shape* b, std::deque< Pair >& pairs )
+        -> void
+    {
+      if ( key( *b ) < key( *a ) )
+        std::swap( a, b );
+      a->m_motion.m_pairs.push_back( pairs.size() );
+      b->m_motion.m_pairs.push_back( pairs.size() );
+      constexpr auto solid = CollisionShapeAttribute::Solid;
+      pairs.push_back(
+          { .m_a = *a,
+            .m_b = *b,
+            .m_blocking =
+                hasCollisionShapeAttribute( a->m_path.m_end, solid ) &&
+                hasCollisionShapeAttribute( b->m_path.m_end, solid ),
+            .m_horizontal = blocksClimbing( *a, b->m_motion ) ||
+                            blocksClimbing( *b, a->m_motion ) } );
+    }
+
+    // Bounds only grow during a tick. Pairs in the old bounds already
+    // have a prediction and keep their original notification flag.
+    auto expand( Shape& shape, glm::vec3 low, glm::vec3 high,
+                 const std::vector< Shape >& shapes, std::deque< Pair >& pairs )
+        -> void
+    {
+      if ( low == shape.m_min && high == shape.m_max )
+        return;
+      for ( const auto& other : shapes )
+        if ( &shape.m_motion != &other.m_motion &&
+             intersects( low, high, other ) &&
+             !intersects( shape.m_min, shape.m_max, other ) )
+          addPair( &shape, &other, pairs );
+      shape.m_min = low;
+      shape.m_max = high;
     }
 
     // The sorted lower bounds visit each unordered shape pair at most once.
     auto addCandidates( const std::vector< Shape >& shapes,
-                        std::vector< Pair >& pairs ) -> void
+                        std::deque< Pair >& pairs ) -> void
     {
       if ( shapes.empty() )
         return;
-      const bool expanding = !pairs.empty();
       // Sweep along the widest spread. A fixed axis degenerates for rows
       // of objects sharing one coordinate.
       std::vector< const Shape* > sorted;
@@ -297,32 +339,74 @@ namespace engine::game_ext
           auto* b = sorted[ j ];
           if ( b->m_min[ axis ] > a->m_max[ axis ] )
             break;
-          if ( &a->m_motion == &b->m_motion ||
-               glm::any( glm::greaterThan( a->m_min, b->m_max ) ) ||
-               glm::any( glm::greaterThan( b->m_min, a->m_max ) ) )
-            continue;
-          if ( key( *b ) < key( *a ) )
-            std::swap( a, b );
-          if ( expanding &&
-               ( ( !a->m_motion.m_shifted && !b->m_motion.m_shifted ) ||
-                 knownPair( *a, *b, pairs ) ) )
-            continue;
-          a->m_motion.m_pairs.push_back( pairs.size() );
-          b->m_motion.m_pairs.push_back( pairs.size() );
-          constexpr auto solid = CollisionShapeAttribute::Solid;
-          pairs.push_back(
-              { .m_a = *a,
-                .m_b = *b,
-                .m_blocking =
-                    hasCollisionShapeAttribute( a->m_path.m_end, solid ) &&
-                    hasCollisionShapeAttribute( b->m_path.m_end, solid ),
-                .m_horizontal = blocksClimbing( *a, b->m_motion ) ||
-                                blocksClimbing( *b, a->m_motion ) } );
+          if ( &a->m_motion != &b->m_motion &&
+               intersects( a->m_min, a->m_max, *b ) )
+            addPair( a, b, pairs );
         }
     }
 
-    // Stopping the centre at impact does not stop local motion, rotation or
-    // scaling. Separate the final boxes without adding speed to either body.
+    auto poseMoves( const Shape& shape ) -> bool
+    {
+      const auto& path = shape.m_path;
+      return path.m_start.m_position != path.m_end.m_position ||
+             path.m_start.m_rotation != path.m_end.m_rotation;
+    }
+
+    // Zero mass means scripted motion. Otherwise share the correction
+    // in proportion to inverse mass.
+    auto share( float massA, float massB ) -> float
+    {
+      return massA == 0.F   ? 0.F
+             : massB == 0.F ? 1.F
+                            : massB / ( massA + massB );
+    }
+
+    // Follow the contacting side even if the shape would cross the entire
+    // other box. The gap is in metres, time in fractions of the full tick.
+    auto surfacePush( const Pair& pair, const BoxHit& hit ) -> glm::vec3
+    {
+      const auto t = hit.m_fraction;
+      const auto end = hit.m_endFraction;
+      const auto reference = pair.m_a.m_motion.m_origin;
+      const auto gap = [ & ]( float time, glm::vec3 normal ) -> float
+      {
+        return surfaceGap( box( pair.m_a, time, reference ),
+                           box( pair.m_b, time, reference ), normal );
+      };
+      // Leave existing penetration for separate(). A rotating face must
+      // be measured on its new axis, not at the reach of its farthest tip.
+      const float advance =
+          std::min( 0.F, gap( t, hit.m_normal ) ) - gap( end, hit.m_endNormal );
+      if ( advance <= 1.e-6F || end <= t )
+        return {};
+      auto normal = hit.m_endNormal;
+      if ( pair.m_horizontal )
+        normal.y = 0.F;
+      return normal * ( advance / ( end - t ) );
+    }
+
+    auto push( Motion& motion, const BoxHit& hit, glm::vec3 change,
+               std::vector< Shape >& shapes, std::deque< Pair >& pairs ) -> bool
+    {
+      if ( motion.m_body.m_next.m_physics.m_mass == 0.F )
+        return false;
+      motion.m_pushEnd = hit.m_endFraction;
+      if ( change == glm::vec3{} || motion.m_pushes >= maxCorrections )
+        return false;
+      restart( motion, hit.m_fraction );
+      ++motion.m_pushes;
+      motion.m_push += change;
+      motion.m_body.m_next.m_transform.m_position = position( motion, 1.F );
+      // The new path can reach bodies outside the original candidate set.
+      const auto extra = change * ( hit.m_endFraction - hit.m_fraction );
+      for ( auto& shape : shapes )
+        if ( &shape.m_motion == &motion )
+          expand( shape, shape.m_min + glm::min( extra, glm::vec3{} ),
+                  shape.m_max + glm::max( extra, glm::vec3{} ), shapes, pairs );
+      return true;
+    }
+
+    // Residual overlap has no swept path. Only these contacts use tick end.
     auto separate( Pair& pair ) -> bool
     {
       auto& a = pair.m_a.m_motion;
@@ -348,11 +432,7 @@ namespace engine::game_ext
       if ( !pair.m_blocking )
         return false;
 
-      // Zero mass means scripted motion. Otherwise share the correction
-      // in proportion to inverse mass.
-      const float shareA = massA == 0.F   ? 0.F
-                           : massB == 0.F ? 1.F
-                                          : massB / ( massA + massB );
+      const float shareA = share( massA, massB );
       const auto correction = contact->m_depth * contact->m_separationAxis;
       if ( massA > 0.F )
       {
@@ -372,7 +452,7 @@ namespace engine::game_ext
     }
 
     auto resolveOverlaps( std::vector< Shape >& shapes,
-                          std::vector< Pair >& pairs ) -> void
+                          std::deque< Pair >& pairs ) -> void
     {
       for ( unsigned pass = 0; pass < maxCorrections; ++pass )
       {
@@ -386,7 +466,6 @@ namespace engine::game_ext
 
         // A shift moves every box on the body, including boxes which did
         // not touch the original obstacle.
-        bool expanded = false;
         for ( auto& shape : shapes )
         {
           if ( !shape.m_motion.m_shifted )
@@ -396,12 +475,8 @@ namespace engine::game_ext
           const auto half = extent( end );
           const auto low = glm::min( shape.m_min, end.m_center - half );
           const auto high = glm::max( shape.m_max, end.m_center + half );
-          expanded |= low != shape.m_min || high != shape.m_max;
-          shape.m_min = low;
-          shape.m_max = high;
+          expand( shape, low, high, shapes, pairs );
         }
-        if ( expanded )
-          addCandidates( shapes, pairs );
       }
     }
 
@@ -444,7 +519,8 @@ namespace engine::game_ext
             i < body.m_next.m_geometry.m_collisionMesh.size(); ++i )
         shapes.push_back( makeShape( motion, i ) );
     }
-    std::vector< Pair > pairs;
+    // Predictions retain pair addresses while pushes add new candidates.
+    std::deque< Pair > pairs;
     addCandidates( shapes, pairs );
     std::priority_queue< Prediction > queue;
     const auto predict = [ &queue ]( Pair& pair, float start ) -> void
@@ -456,8 +532,31 @@ namespace engine::game_ext
     };
     for ( auto& pair : pairs ) predict( pair, 0.F );
 
-    while ( !queue.empty() )
+    float boundary = 1.F;
+    while ( !queue.empty() || boundary < 1.F )
     {
+      // Re-evaluate the moving faces when their sweep interval ends.
+      if ( boundary < 1.F &&
+           ( queue.empty() || queue.top().m_hit.m_fraction >= boundary ) )
+      {
+        const float time = boundary;
+        boundary = 1.F;
+        for ( auto& motion : motions )
+        {
+          if ( motion.m_pushEnd == time )
+          {
+            restart( motion, time );
+            motion.m_push = {};
+            motion.m_pushEnd = 1.F;
+            motion.m_pushes = 0;
+            motion.m_body.m_next.m_transform.m_position =
+                position( motion, 1.F );
+            for ( auto i : motion.m_pairs ) predict( pairs[ i ], time );
+          }
+          boundary = std::min( boundary, motion.m_pushEnd );
+        }
+        continue;
+      }
       const auto event = queue.top();
       queue.pop();
       auto& pair = *event.m_pair;
@@ -482,8 +581,25 @@ namespace engine::game_ext
           continue;
         normal /= length;
       }
-      const bool changedA = stop( a, hit.m_fraction, normal );
-      const bool changedB = stop( b, hit.m_fraction, -normal );
+      const auto massA = a.m_body.m_next.m_physics.m_mass;
+      const auto massB = b.m_body.m_next.m_physics.m_mass;
+      const bool movingSurface =
+          ( massA > 0.F || massB > 0.F ) &&
+          ( poseMoves( pair.m_a ) || poseMoves( pair.m_b ) ||
+            a.m_push != glm::vec3{} || b.m_push != glm::vec3{} );
+      bool changedA = ( !movingSurface || massA > 0.F ) &&
+                      stop( a, hit.m_fraction, normal );
+      bool changedB = ( !movingSurface || massB > 0.F ) &&
+                      stop( b, hit.m_fraction, -normal );
+      if ( movingSurface )
+      {
+        const auto correction = surfacePush( pair, hit );
+        const auto shareA = share( massA, massB );
+        changedA |= push( a, hit, shareA * correction, shapes, pairs );
+        changedB |=
+            push( b, hit, -( 1.F - shareA ) * correction, shapes, pairs );
+        boundary = std::min( boundary, hit.m_endFraction );
+      }
       if ( changedA )
         for ( const auto i : a.m_pairs ) predict( pairs[ i ], hit.m_fraction );
       if ( changedB )

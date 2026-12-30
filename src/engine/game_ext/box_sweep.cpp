@@ -161,6 +161,7 @@ namespace engine::game_ext
     {
       float m_time;
       glm::vec3 m_normal;
+      std::size_t m_axis;
       bool m_tangent;
     };
 
@@ -173,10 +174,12 @@ namespace engine::game_ext
       float last = 1.F;
       float closest = -std::numeric_limits< float >::infinity();
       glm::vec3 normal{};
+      std::size_t contactAxis{};
       bool tangent = false;
       bool departing = false;
-      for ( auto axis : axes )
+      for ( std::size_t i = 0; i < axes.size(); ++i )
       {
+        auto axis = axes[ i ];
         const float length = glm::length( axis );
         if ( length < 1.e-6F )
           continue;
@@ -202,6 +205,7 @@ namespace engine::game_ext
           {
             closest = gap;
             normal = axis * sign;
+            contactAxis = i;
           }
           if ( gap > tolerance )
           {
@@ -210,6 +214,7 @@ namespace engine::game_ext
             {
               first = enter;
               normal = axis * sign;
+              contactAxis = i;
             }
           }
           else if ( finalGap > tolerance )
@@ -232,9 +237,17 @@ namespace engine::game_ext
 
       return Contact{ .m_time = from + first * ( to - from ),
                       .m_normal = normal,
+                      .m_axis = contactAxis,
                       .m_tangent = tangent };
     }
   }  // namespace
+
+  auto surfaceGap( const game::OrientedBox& a, const game::OrientedBox& b,
+                   glm::vec3 normal ) -> float
+  {
+    return glm::dot( a.m_center - b.m_center, normal ) -
+           ( radius( a, normal ) + radius( b, normal ) );
+  }
 
   auto overlap( const game::OrientedBox& a, const game::OrientedBox& b,
                 bool horizontal ) -> std::optional< BoxOverlap >
@@ -335,15 +348,27 @@ namespace engine::game_ext
           glm::mix( a.m_halfExtent, endA.m_halfExtent, first );
       contactB.m_halfExtent =
           glm::mix( b.m_halfExtent, endB.m_halfExtent, first );
+      // The leading face of a rotating box can advance with a fixed centre.
       const auto direction = travel + ( 2.F * first - 1.F ) * curve;
-      const float speed = glm::dot( direction, normal );
+      const float growth = radius( endA, normal ) + radius( endB, normal ) -
+                           ( radius( a, normal ) + radius( b, normal ) );
+      const float speed = glm::dot( direction, normal ) - growth;
       const bool approaching =
           speed < -1.e-6F || ( std::abs( speed ) <= 1.e-6F &&
                                glm::dot( curve, normal ) < -1.e-6F );
+      auto endNormal = normal;
+      if ( a.m_axes != endA.m_axes || b.m_axes != endB.m_axes )
+      {
+        const auto axis = separatingAxes( endA, endB )[ contact->m_axis ];
+        if ( glm::length( axis ) > 1.e-6F )
+          endNormal = glm::normalize( axis ) *
+                      ( glm::dot( axis, normal ) < 0.F ? -1.F : 1.F );
+      }
       return BoxHit{ .m_fraction = first,
                      .m_point = contactPoint( contactA, contactB ),
                      .m_normal = normal,
-                     .m_approaching = !contact->m_tangent && approaching };
+                     .m_approaching = !contact->m_tangent && approaching,
+                     .m_endNormal = endNormal };
     }
     return std::nullopt;
   }

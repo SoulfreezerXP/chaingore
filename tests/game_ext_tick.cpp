@@ -685,14 +685,18 @@ namespace
            "rotated pose correction did not follow normal and inverse mass" );
   }
 
-  auto contactAfterCorrection() -> void
+  auto contactAfterCorrection( bool moving ) -> void
   {
     Level level;
-    auto& wall = add( level, cube( {} ) );
-    wall.record().m_update = []( const Level&, EntityState& next ) -> void
-    {
-      next.m_geometry.m_collisionMesh.front().m_position.x = .1F;
-    };
+    auto obstacle = cube( {} );
+    if ( !moving )
+      obstacle.m_geometry.m_collisionMesh.front().m_position.x = .1F;
+    auto& wall = add( level, obstacle );
+    if ( moving )
+      wall.record().m_update = []( const Level&, EntityState& next ) -> void
+      {
+        next.m_geometry.m_collisionMesh.front().m_position.x = .1F;
+      };
     auto state = cube( { 1, 0, 0 } );
     state.m_physics = { .m_mass = 1.F, .m_gravityEnabled = false };
     auto& middle = add( level, state );
@@ -715,10 +719,18 @@ namespace
     const auto& contacts = last.record().m_messages;
     check( middle.record().m_calls == 1 &&
                middle.record().m_messages.size() == 3 && contacts.size() == 2 &&
-               contacts[ 0 ].m_blocking != contacts[ 1 ].m_blocking &&
-               contacts[ 0 ].m_fraction == 1.F &&
-               contacts[ 1 ].m_fraction == 1.F,
+               contacts[ 0 ].m_blocking != contacts[ 1 ].m_blocking,
            "lost or duplicated shape pairs after correction" );
+    // A 10 cm push reaches the sensor after 2 cm and the solid after 4 cm.
+    // Only separation of an existing overlap happens entirely at tick end.
+    if ( moving )
+      check( !contacts[ 0 ].m_blocking &&
+                 near( contacts[ 0 ].m_fraction, .2F ) &&
+                 near( contacts[ 1 ].m_fraction, .4F ),
+             "pushed body missed the sensor or solid on its path" );
+    else
+      check( contacts[ 0 ].m_fraction == 1.F && contacts[ 1 ].m_fraction == 1.F,
+             "assigned a path to a final overlap correction" );
   }
 
   auto abortedTrigger() -> void
@@ -1298,6 +1310,99 @@ namespace
     check( target.record().m_calls == 1, "finished clip repeated" );
   }
 
+  auto boneTranslation() -> void
+  {
+    using engine::game::AnimationPath;
+    using engine::game::AssetId;
+    using engine::game::Model;
+    Model::Data data;
+    data.m_bones.resize( 1 );
+    data.m_collisionMeshTemplate.push_back(
+        { .m_name = "arm", .m_boneIndex = 0, .m_size = glm::vec3{ .1F } } );
+    data.m_animations.push_back(
+        { .m_name = "strike",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = AnimationPath::Translation,
+                .m_times = { 0.F, .02F },
+                .m_values = { { -.18F, 0, 0, 0 }, { .18F, 0, 0, 0 } } } } } );
+    const auto model =
+        std::make_shared< const Model >( AssetId::None, std::move( data ) );
+    for ( const bool solid : { true, false } )
+    {
+      Level level;
+      auto arm = std::make_unique< ModelEntity >(
+          model, TransformState{}, AnimationState{ .m_repeat = false } );
+      const auto id = arm->id();
+      level.add( std::move( arm ) );
+      auto body = cube( {}, .2F );
+      body.m_physics = { .m_mass = 80.F, .m_gravityEnabled = false };
+      Entity::setAllCollisionShapesAttribute(
+          body, CollisionShapeAttribute::Solid, solid );
+      auto& target = add( level, body );
+      // Only the pushed body crosses this sensor. Both endpoints miss it.
+      auto sensor = cube( { .28F, 0, 0 }, .02F );
+      Entity::setAllCollisionShapesAttribute(
+          sensor, CollisionShapeAttribute::Solid, false );
+      auto& probe = add( level, sensor );
+      level.update( dt );
+      const auto& messages = target.record().m_messages;
+      const auto& result = level.state( target.id() );
+      check( messages.size() == ( solid ? 2U : 1U ) &&
+                 messages.front().m_blocking == solid &&
+                 near( messages.front().m_fraction, 1.F / 12.F ),
+             "wrong contact time or duplicate bone strike" );
+      const auto& crossing = probe.record().m_messages;
+      check( solid ? crossing.size() == 1 &&
+                         crossing.front().m_sourceId == target.id() &&
+                         near( crossing.front().m_fraction, .20F / .36F )
+                   : crossing.empty(),
+             "incorrect sensor crossing during a bone push" );
+      // The leading face ends at +23 cm. The target extends 10 cm each way.
+      check( near( result.m_transform.m_position.x, solid ? .33F : 0.F ) &&
+                 result.m_physics.m_velocity == glm::vec3{} &&
+                 level.state( id ).m_transform.m_position == glm::vec3{},
+             "bone strike crossed the target or moved a sensor" );
+    }
+  }
+
+  auto boneRotation() -> void
+  {
+    using engine::game::AnimationPath;
+    using engine::game::AssetId;
+    using engine::game::Model;
+    // The blade turns about its own centre. Both endpoint poses miss.
+    Model::Data data;
+    data.m_bones.resize( 1 );
+    data.m_collisionMeshTemplate.push_back(
+        { .m_name = "blade", .m_boneIndex = 0, .m_size = { 2.F, .1F, .1F } } );
+    const auto s = std::sin( glm::radians( 22.5F ) );
+    const auto c = std::cos( glm::radians( 22.5F ) );
+    data.m_animations.push_back(
+        { .m_name = "swing",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = AnimationPath::Rotation,
+                .m_times = { 0.F, .02F },
+                .m_values = { { 0, 0, -s, c }, { 0, 0, s, c } } } } } );
+    const auto model =
+        std::make_shared< const Model >( AssetId::None, std::move( data ) );
+    Level level;
+    auto body = cube( { .65F, 0, 0 }, .1F );
+    body.m_physics = { .m_mass = 80.F, .m_gravityEnabled = false };
+    auto& target = add( level, body );
+    level.add( std::make_unique< ModelEntity >(
+        model, TransformState{}, AnimationState{ .m_repeat = false } ) );
+    level.update( dt );
+    const auto& result = level.state( target.id() );
+    const auto p = result.m_transform.m_position;
+    const auto h = std::numbers::sqrt2_v< float > * .5F;
+    check( target.record().m_messages.size() == 1 &&
+               near( ( p.y - p.x ) * h, .05F + .1F * h ) && near( p.z, 0.F ) &&
+               result.m_physics.m_velocity == glm::vec3{},
+           "rotating bone swept through a stationary target" );
+  }
+
   auto slidingAndScale() -> void
   {
     Level level;
@@ -1343,7 +1448,8 @@ auto main() -> int
     sustainedContact();
     changingSupport();
     rotatedOverlap();
-    contactAfterCorrection();
+    contactAfterCorrection( false );
+    contactAfterCorrection( true );
     abortedTrigger();
     swappedShapes();
     coincidentShapes();
@@ -1357,6 +1463,8 @@ auto main() -> int
     nonWalkableSide();
     nonWalkablePose();
     animationOnly();
+    boneTranslation();
+    boneRotation();
     slidingAndScale();
     std::cout << "game_ext tick tests passed\n";
     return EXIT_SUCCESS;

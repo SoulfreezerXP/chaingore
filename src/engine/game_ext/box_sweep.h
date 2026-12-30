@@ -27,11 +27,14 @@ namespace engine::game_ext
     glm::vec3 m_point;
     glm::vec3 m_normal;
     bool m_approaching;
+    // The same separating axis at the end of this angular interval.
+    glm::vec3 m_endNormal{};
+    float m_endFraction{ 1.F };
   };
 
   struct BoxOverlap
   {
-    glm::vec3 m_normal;  // From B towards A.
+    glm::vec3 m_normal;          // From B towards A.
     glm::vec3 m_separationAxis;  // May be constrained to the ground plane.
     float m_depth;
     glm::vec3 m_point;
@@ -40,6 +43,10 @@ namespace engine::game_ext
   // Minimum separation of the two boxes in their actual end orientations.
   auto overlap( const game::OrientedBox& a, const game::OrientedBox& b,
                 bool horizontal ) -> std::optional< BoxOverlap >;
+
+  // Signed gap on the contact normal, pointing from B towards A.
+  auto surfaceGap( const game::OrientedBox& a, const game::OrientedBox& b,
+                   glm::vec3 normal ) -> float;
 
   // Each centre follows the chord between its endpoints plus
   // quadratic * t * (t - 1). Projected radii vary linearly per pose interval.
