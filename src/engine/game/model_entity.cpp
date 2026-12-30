@@ -224,7 +224,8 @@ namespace engine::game
     if ( !m_model )
       throw std::invalid_argument( "Model entity requires a model" );
 
-    if ( mode != CollisionMode::QueryOnly && m_model->data().m_collisionMesh.empty() )
+    if ( mode != CollisionMode::QueryOnly &&
+         m_model->data().m_collisionMeshTemplate.empty() )
       throw std::invalid_argument( "Model has no collision mesh" );
     setDimensions( m_model->naturalDimensions() );
     setCastsShadow( true );
@@ -391,7 +392,7 @@ namespace engine::game
       m_playback->m_cachedPoseDimensions.reset();
 
     auto* cache = collisionMeshCache();
-    if ( !cache || model().data().m_collisionMesh.empty() )
+    if ( !cache || model().data().m_collisionMeshTemplate.empty() )
       return;
 
     cache->clear();
@@ -402,7 +403,7 @@ namespace engine::game
   auto ModelEntity::collisionMesh() const -> const std::vector< CollisionShape >&
   {
     auto* cache = collisionMeshCache();
-    if ( !cache || model().data().m_collisionMesh.empty() )
+    if ( !cache || model().data().m_collisionMeshTemplate.empty() )
       return Entity::collisionMesh();
 
     if ( cache->empty() )
@@ -412,21 +413,22 @@ namespace engine::game
 
   auto ModelEntity::buildCollisionMesh( std::vector< CollisionShape >& shapes ) const -> void
   {
-    const auto& boxes = model().data().m_collisionMesh;
+    const auto& meshTemplate = model().data().m_collisionMeshTemplate;
     const auto pose = bonePose();
     std::vector< glm::mat4 > restJoints;
     auto& matrices = m_playback ? m_playback->m_collisionJoints : restJoints;
     updateJointMatrices( model(), pose, matrices );
     const auto& bones = model().data().m_bones;
-    shapes.reserve( boxes.size() );
-    for ( const auto& box : boxes )
+    shapes.reserve( meshTemplate.size() );
+    for ( const auto& shapeTemplate : meshTemplate )
     {
       glm::mat4 joint{ 1.F };
-      auto orientation = box.m_rotation;
-      if ( box.m_boneIndex >= 0 )
+      auto orientation = shapeTemplate.m_rotation;
+      if ( shapeTemplate.m_boneIndex >= 0 )
       {
-        joint = matrices.at( static_cast< std::size_t >( box.m_boneIndex ) );
-        auto ancestor = box.m_boneIndex;
+        joint = matrices.at(
+            static_cast< std::size_t >( shapeTemplate.m_boneIndex ) );
+        auto ancestor = shapeTemplate.m_boneIndex;
         while ( ancestor >= 0 )
         {
           const auto index = static_cast< std::size_t >( ancestor );
@@ -440,18 +442,20 @@ namespace engine::game
       // Project all three scaled edges onto the rigid axes. This also encloses
       // shear produced by a non-uniformly scaled parent and a rotated child.
       const auto edges = glm::transpose( glm::mat3{ axes } ) *
-                         glm::mat3{ joint } * glm::mat3_cast( box.m_rotation );
-      const auto size = glm::abs( edges[ 0 ] ) * box.m_size.x +
-                        glm::abs( edges[ 1 ] ) * box.m_size.y +
-                        glm::abs( edges[ 2 ] ) * box.m_size.z;
+                         glm::mat3{ joint } *
+                         glm::mat3_cast( shapeTemplate.m_rotation );
+      const auto size = glm::abs( edges[ 0 ] ) * shapeTemplate.m_size.x +
+                        glm::abs( edges[ 1 ] ) * shapeTemplate.m_size.y +
+                        glm::abs( edges[ 2 ] ) * shapeTemplate.m_size.z;
       glm::vec3 angles{};
       glm::extractEulerAngleYXZ( axes, angles.y, angles.x, angles.z );
-      shapes.push_back( {
-          .m_position = glm::vec3{ joint * glm::vec4{ box.m_center, 1.F } } -
-                        model().localCenter(),
-          .m_dimensions = size,
-          .m_rotation = angles,
-          .m_name = box.m_name } );
+      shapes.push_back(
+          { .m_position =
+                glm::vec3{ joint * glm::vec4{ shapeTemplate.m_center, 1.F } } -
+                model().localCenter(),
+            .m_dimensions = size,
+            .m_rotation = angles,
+            .m_name = shapeTemplate.m_name } );
     }
   }
 

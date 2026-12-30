@@ -2,15 +2,18 @@
   "version": 2,
   "id": "vine",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/vine-foliage/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/vine-foliage/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Leaves"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null}
+  ]
 }

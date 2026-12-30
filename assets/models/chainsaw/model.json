@@ -2,20 +2,81 @@
   "version": 2,
   "id": "chainsaw",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/chainsaw-painted-metal/",
-      "boneIndex": 0
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/chainsaw-painted-metal/", "boneIndex": 0}
   ],
   "bones": "bones.bin",
+  "boneNames": [
+    {"id": 0, "name": "Chainsaw"},
+    {"id": 1, "name": "Housing"},
+    {"id": 2, "name": "Tip"},
+    {"id": 3, "name": "Cutter_00"},
+    {"id": 4, "name": "Cutter_01"},
+    {"id": 5, "name": "Cutter_02"},
+    {"id": 6, "name": "Cutter_03"},
+    {"id": 7, "name": "Cutter_04"},
+    {"id": 8, "name": "Cutter_05"},
+    {"id": 9, "name": "Cutter_06"},
+    {"id": 10, "name": "Cutter_07"},
+    {"id": 11, "name": "Cutter_08"},
+    {"id": 12, "name": "Cutter_09"},
+    {"id": 13, "name": "Cutter_10"},
+    {"id": 14, "name": "Cutter_11"},
+    {"id": 15, "name": "Cutter_12"},
+    {"id": 16, "name": "Cutter_13"},
+    {"id": 17, "name": "Cutter_14"},
+    {"id": 18, "name": "Cutter_15"},
+    {"id": 19, "name": "Cutter_16"},
+    {"id": 20, "name": "Cutter_17"},
+    {"id": 21, "name": "Cutter_18"},
+    {"id": 22, "name": "Cutter_19"},
+    {"id": 23, "name": "Cutter_20"},
+    {"id": 24, "name": "Cutter_21"},
+    {"id": 25, "name": "Cutter_22"},
+    {"id": 26, "name": "Cutter_23"},
+    {"id": 27, "name": "Cutter_24"},
+    {"id": 28, "name": "Cutter_25"},
+    {"id": 29, "name": "Cutter_26"},
+    {"id": 30, "name": "Cutter_27"},
+    {"id": 31, "name": "Cutter_28"},
+    {"id": 32, "name": "Cutter_29"},
+    {"id": 33, "name": "Cutter_30"},
+    {"id": 34, "name": "Cutter_31"},
+    {"id": 35, "name": "Cutter_32"},
+    {"id": 36, "name": "Cutter_33"},
+    {"id": 37, "name": "Cutter_34"},
+    {"id": 38, "name": "Cutter_35"},
+    {"id": 39, "name": "Cutter_36"},
+    {"id": 40, "name": "Cutter_37"},
+    {"id": 41, "name": "Cutter_38"},
+    {"id": 42, "name": "Cutter_39"},
+    {"id": 43, "name": "Cutter_40"},
+    {"id": 44, "name": "Cutter_41"},
+    {"id": 45, "name": "Cutter_42"},
+    {"id": 46, "name": "Cutter_43"},
+    {"id": 47, "name": "Cutter_44"},
+    {"id": 48, "name": "Cutter_45"},
+    {"id": 49, "name": "Cutter_46"},
+    {"id": 50, "name": "Cutter_47"}
+  ],
   "animations": "animations.bin",
-  "animationClips": [
-    "Standard",
-    "Extended",
-    "Cut",
-    "Cut_Extended"
+  "animationNames": [
+    {"id": 0, "name": "Standard"},
+    {"id": 1, "name": "Extended"},
+    {"id": 2, "name": "Cut"},
+    {"id": 3, "name": "Cut_Extended"}
   ],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Housing"},
+    {"id": 1, "name": "Grip"},
+    {"id": 2, "name": "Bar"},
+    {"id": 3, "name": "Tip"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": 1},
+    {"collisionShapeId": 1, "boneId": 1},
+    {"collisionShapeId": 2, "boneId": 1},
+    {"collisionShapeId": 3, "boneId": 2}
+  ]
 }

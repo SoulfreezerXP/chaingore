@@ -4,7 +4,6 @@
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -56,8 +55,7 @@ namespace chaingore
         EntityState state;
         state.m_transform.m_position.y = -.5F * size.y;
         state.m_geometry.m_dimensions = size;
-        state.m_geometry.m_collisionMesh.push_back(
-            { .m_dimensions = size, .m_name = "Ground" } );
+        state.m_geometry.m_collisionMesh.push_back( { .m_dimensions = size } );
         return state;
       }
     };
@@ -85,38 +83,49 @@ namespace chaingore
     auto addClearing( Level& level, AssetManagerInterface& assets ) -> void
     {
       const auto place = [ &assets, &level ]( std::string_view name, float x,
-                                              float z, float yaw ) -> void
+                                              float z, float yaw,
+                                              bool walkable ) -> void
       {
-        auto model = assets.loadModel( name );
-        const TransformState transform{
-            .m_position = { x, model->naturalDimensions().y * .5F, z },
-            .m_rotation = glm::angleAxis( yaw, glm::vec3{ 0.F, 1.F, 0.F } ) };
-        level.add( std::make_unique< ModelEntity >(
-            std::move( model ), transform, std::nullopt, PhysicsState{},
-            AppearanceState{ .m_castsShadow = true } ) );
+        const auto model = assets.loadModel( name );
+        auto initial = ModelEntity::initialState( *model );
+        initial.m_transform.m_position = {
+            x, model->naturalDimensions().y * .5F, z };
+        initial.m_transform.m_rotation =
+            glm::angleAxis( yaw, glm::vec3{ 0.F, 1.F, 0.F } );
+        initial.m_appearance.m_castsShadow = true;
+        Entity::setAllCollisionShapesAttribute(
+            initial, CollisionShapeAttribute::Walkable, walkable );
+        level.add(
+            std::make_unique< ModelEntity >( model, std::move( initial ) ) );
       };
 
-      place( "club-chair", 0.F, 0.F, -.46F );
-      place( "elder", -2.35F, -1.7F, .7F );
-      place( "sapling", 2.68F, -1.42F, -.4F );
-      place( "elder", 2.25F, -6.8F, .8F );
-      place( "sapling", -3.2F, -9.1F, .35F );
-      place( "elder", -6.1F, -10.8F, 1.5F );
-      place( "sapling", 6.4F, -11.2F, 1.8F );
-      place( "elder", -1.6F, -15.6F, -1.2F );
-      place( "elder", 9.2F, -15.F, 1.2F );
-      place( "sapling", -4.8F, -19.F, -.6F );
-      place( "elder", -11.8F, -20.1F, 2.F );
-      place( "sapling", 4.7F, -19.2F, .6F );
+      place( "club-chair", 0.F, 0.F, -.46F, true );
+
+      const auto placeTree = [ &place ]( std::string_view name, float x,
+                                         float z, float yaw ) -> void
+      {
+        place( name, x, z, yaw, false );
+      };
+      placeTree( "elder", -2.35F, -1.7F, .7F );
+      placeTree( "sapling", 2.68F, -1.42F, -.4F );
+      placeTree( "elder", 2.25F, -6.8F, .8F );
+      placeTree( "sapling", -3.2F, -9.1F, .35F );
+      placeTree( "elder", -6.1F, -10.8F, 1.5F );
+      placeTree( "sapling", 6.4F, -11.2F, 1.8F );
+      placeTree( "elder", -1.6F, -15.6F, -1.2F );
+      placeTree( "elder", 9.2F, -15.F, 1.2F );
+      placeTree( "sapling", -4.8F, -19.F, -.6F );
+      placeTree( "elder", -11.8F, -20.1F, 2.F );
+      placeTree( "sapling", 4.7F, -19.2F, .6F );
 
       // A staggered tree line behind the clearing.
       for ( int i = -5; i <= 5; ++i )
       {
         const auto x = static_cast< float >( i );
-        place( "black-pine", 4.3F * x + 1.8F,
-               -28.F + 2.7F * static_cast< float >( i % 3 ), x );
-        place( "elder", 5.1F * x - 1.2F,
-               -38.F + 1.7F * static_cast< float >( i % 4 ), -x );
+        placeTree( "black-pine", 4.3F * x + 1.8F,
+                   -28.F + 2.7F * static_cast< float >( i % 3 ), x );
+        placeTree( "elder", 5.1F * x - 1.2F,
+                   -38.F + 1.7F * static_cast< float >( i % 4 ), -x );
       }
     }
   }  // namespace

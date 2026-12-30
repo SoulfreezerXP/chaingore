@@ -2,15 +2,32 @@
   "version": 2,
   "id": "pickup",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/pickup-paint/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/pickup-paint/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Chassis"},
+    {"id": 1, "name": "Hood"},
+    {"id": 2, "name": "Cab"},
+    {"id": 3, "name": "Bed"},
+    {"id": 4, "name": "FrontWheel_L"},
+    {"id": 5, "name": "RearWheel_L"},
+    {"id": 6, "name": "FrontWheel_R"},
+    {"id": 7, "name": "RearWheel_R"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null},
+    {"collisionShapeId": 7, "boneId": null}
+  ]
 }

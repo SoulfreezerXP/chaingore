@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -7,7 +9,6 @@
 #include <vector>
 
 #include "engine/game/bone.h"
-#include "engine/game/collision_shape.h"
 
 namespace engine::game_ext
 {
@@ -43,11 +44,41 @@ namespace engine::game_ext
     std::vector< game::BonePose > m_pose{};
   };
 
+  enum class CollisionShapeAttribute : std::uint8_t
+  {
+    Blocking,
+    Walkable,  // A side contact can redirect movement up an incline.
+    Hitbox,
+    Hurtbox,
+    Count
+  };
+
+  using CollisionShapeAttributes =
+      std::array< bool, static_cast< std::size_t >(
+                            CollisionShapeAttribute::Count ) >;
+
+  // Entity-local geometry. Procedural shapes have no model template.
+  struct CollisionShape
+  {
+    glm::vec3 m_position{ 0.F };
+    glm::vec3 m_dimensions{ 1.F };
+    glm::vec3 m_rotation{ 0.F };
+    bool m_rotateWithEntity{ true };
+    std::optional< std::uint32_t > m_templateIndex{};
+    CollisionShapeAttributes m_attributes{ true, true, false, false };
+  };
+
+  [[nodiscard]] constexpr auto hasCollisionShapeAttribute(
+      const CollisionShape& shape, CollisionShapeAttribute attribute ) -> bool
+  {
+    return shape.m_attributes.at( static_cast< std::size_t >( attribute ) );
+  }
+
   struct GeometryState
   {
     // Both dimensions and collision shapes are local to the entity.
     glm::vec3 m_dimensions{ 0.0F };
-    std::vector< game::CollisionShape > m_collisionMesh;
+    std::vector< CollisionShape > m_collisionMesh;
   };
 
   struct AppearanceState

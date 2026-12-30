@@ -2,15 +2,32 @@
   "version": 2,
   "id": "gable-shed",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/gable-shed-boards/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/gable-shed-boards/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Board_0"},
+    {"id": 1, "name": "Board_1"},
+    {"id": 2, "name": "Board_2"},
+    {"id": 3, "name": "Board_3"},
+    {"id": 4, "name": "Board_4"},
+    {"id": 5, "name": "Board_5"},
+    {"id": 6, "name": "Board_6"},
+    {"id": 7, "name": "Board_7"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null},
+    {"collisionShapeId": 7, "boneId": null}
+  ]
 }

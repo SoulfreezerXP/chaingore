@@ -2,15 +2,20 @@
   "version": 2,
   "id": "woodstove",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/woodstove-metal/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/woodstove-metal/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Stove"},
+    {"id": 1, "name": "Flue"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null}
+  ]
 }

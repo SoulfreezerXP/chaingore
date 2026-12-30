@@ -9,8 +9,9 @@
 
 namespace engine::game
 {
-  // Asset definition of one shape, relative to a bone or to the model origin.
-  struct CollisionVolume
+  // One shape in the collision mesh template, relative to a bone or model
+  // origin.
+  struct CollisionShapeTemplate
   {
     std::string m_name;
     std::int32_t m_boneIndex{ -1 };
@@ -19,13 +20,13 @@ namespace engine::game
     glm::quat m_rotation{ 1.F, 0.F, 0.F, 0.F };
   };
 
-  // World-space snapshot. The shape name is borrowed from the source.
-  struct CollisionBox
+  // A shape in the coordinate frame of a query or debug view.
+  struct OrientedBox
   {
     glm::vec3 m_center;
     glm::vec3 m_halfExtent;
     std::array< glm::vec3, 3 > m_axes;
-    std::string_view m_name{};
+    std::string_view m_name{};  // Borrowed from the source shape when supplied.
   };
 
   // Shape names and an approximate world-space point for the first contact.

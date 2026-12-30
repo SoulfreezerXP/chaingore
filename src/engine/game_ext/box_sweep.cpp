@@ -43,7 +43,7 @@ namespace engine::game_ext
       return 2.F * std::acos( std::min( 1.F, std::abs( glm::dot( a, b ) ) ) );
     }
 
-    auto radius( const game::CollisionBox& box, glm::vec3 axis ) -> float
+    auto radius( const game::OrientedBox& box, glm::vec3 axis ) -> float
     {
       return box.m_halfExtent.x *
                  std::abs( glm::dot( axis, box.m_axes[ 0 ] ) ) +
@@ -52,7 +52,7 @@ namespace engine::game_ext
              box.m_halfExtent.z * std::abs( glm::dot( axis, box.m_axes[ 2 ] ) );
     }
 
-    auto nearest( const game::CollisionBox& box, glm::vec3 point ) -> glm::vec3
+    auto nearest( const game::OrientedBox& box, glm::vec3 point ) -> glm::vec3
     {
       auto result = box.m_center;
       for ( int i = 0; i < 3; ++i )
@@ -84,7 +84,7 @@ namespace engine::game_ext
   }
 
   auto boxAt( const BoxPath& path, float time, glm::vec3 position )
-      -> game::CollisionBox
+      -> game::OrientedBox
   {
     glm::quat world{ 1.F, 0.F, 0.F, 0.F };
     if ( path.m_end.m_rotateWithEntity )
@@ -120,8 +120,8 @@ namespace engine::game_ext
   {
     using Axes = std::array< glm::vec3, 15 >;
 
-    auto separatingAxes( const game::CollisionBox& a,
-                         const game::CollisionBox& b ) -> Axes
+    auto separatingAxes( const game::OrientedBox& a,
+                         const game::OrientedBox& b ) -> Axes
     {
       Axes axes{};
       auto next = std::ranges::copy( a.m_axes, axes.begin() ).out;
@@ -131,8 +131,8 @@ namespace engine::game_ext
       return axes;
     }
 
-    auto contactPoint( const game::CollisionBox& a,
-                       const game::CollisionBox& b ) -> glm::vec3
+    auto contactPoint( const game::OrientedBox& a, const game::OrientedBox& b )
+        -> glm::vec3
     {
       const auto point = nearest( a, nearest( b, a.m_center ) );
       return .5F * ( point + nearest( b, point ) );
@@ -164,9 +164,9 @@ namespace engine::game_ext
       bool m_tangent;
     };
 
-    auto interval( const Axes& axes, const game::CollisionBox& a,
-                   const game::CollisionBox& endA, const game::CollisionBox& b,
-                   const game::CollisionBox& endB, glm::vec3 curve, float from,
+    auto interval( const Axes& axes, const game::OrientedBox& a,
+                   const game::OrientedBox& endA, const game::OrientedBox& b,
+                   const game::OrientedBox& endB, glm::vec3 curve, float from,
                    float to ) -> std::optional< Contact >
     {
       float first = 0.F;
@@ -236,11 +236,13 @@ namespace engine::game_ext
     }
   }  // namespace
 
-  auto overlap( const game::CollisionBox& a, const game::CollisionBox& b )
-      -> std::optional< BoxOverlap >
+  auto overlap( const game::OrientedBox& a, const game::OrientedBox& b,
+                bool horizontal ) -> std::optional< BoxOverlap >
   {
     float depth = std::numeric_limits< float >::infinity();
     glm::vec3 normal{};
+    float horizontalDepth = depth;
+    glm::vec3 horizontalAxis{};
     for ( auto axis : separatingAxes( a, b ) )
     {
       const float length = glm::length( axis );
@@ -257,13 +259,27 @@ namespace engine::game_ext
         depth = distance;
         normal = offset < 0.F ? -axis : axis;
       }
+      if ( horizontal )
+      {
+        // Moving one metre along the projected axis closes only its
+        // horizontal component of the gap. Minimize that constrained travel.
+        axis.y = 0.F;
+        const float reach = glm::length( axis );
+        if ( reach > 1.e-6F && distance / reach < horizontalDepth )
+        {
+          horizontalDepth = distance / reach;
+          horizontalAxis = ( offset < 0.F ? -axis : axis ) / reach;
+        }
+      }
     }
-    return BoxOverlap{
-        .m_normal = normal, .m_depth = depth, .m_point = contactPoint( a, b ) };
+    return BoxOverlap{ .m_normal = normal,
+                       .m_separationAxis = horizontal ? horizontalAxis : normal,
+                       .m_depth = horizontal ? horizontalDepth : depth,
+                       .m_point = contactPoint( a, b ) };
   }
 
-  auto sweep( const game::CollisionBox& a, const game::CollisionBox& endA,
-              const game::CollisionBox& b, const game::CollisionBox& endB,
+  auto sweep( const game::OrientedBox& a, const game::OrientedBox& endA,
+              const game::OrientedBox& b, const game::OrientedBox& endB,
               glm::vec3 quadraticA, glm::vec3 quadraticB )
       -> std::optional< BoxHit >
   {

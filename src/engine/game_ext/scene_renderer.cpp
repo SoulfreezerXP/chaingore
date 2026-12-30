@@ -5,7 +5,6 @@
 #include "box_sweep.h"
 #include "engine/game/bone.h"
 #include "engine/game/collision_mesh.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game_ext/entity_state.h"
 
 namespace engine::game_ext
@@ -21,9 +20,8 @@ namespace engine::game_ext
              .m_bones = bones };
   }
 
-  auto worldCollisionBox( const RenderState& state,
-                          const game::CollisionShape& shape )
-      -> game::CollisionBox
+  auto worldOrientedBox( const RenderState& state, const CollisionShape& shape )
+      -> game::OrientedBox
   {
     const auto& pose = state.m_transform;
     return boxAt(

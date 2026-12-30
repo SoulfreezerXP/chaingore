@@ -29,7 +29,7 @@ namespace engine::game
     bool m_nonBlocking;
   };
 
-  // Continuous translation and intersection tests for oriented collision boxes.
+  // Continuous translation and intersection tests for oriented boxes.
   class CollisionHandler
   {
   public:

@@ -2,15 +2,34 @@
   "version": 2,
   "id": "workbench.uv-1m",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/workbench-wood/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/workbench-wood/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Top"},
+    {"id": 1, "name": "Apron_L"},
+    {"id": 2, "name": "FrontLeg_L"},
+    {"id": 3, "name": "RearLeg_L"},
+    {"id": 4, "name": "Apron_R"},
+    {"id": 5, "name": "FrontLeg_R"},
+    {"id": 6, "name": "RearLeg_R"},
+    {"id": 7, "name": "FrontRail"},
+    {"id": 8, "name": "RearRail"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null},
+    {"collisionShapeId": 7, "boneId": null},
+    {"collisionShapeId": 8, "boneId": null}
+  ]
 }

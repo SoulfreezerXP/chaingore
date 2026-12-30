@@ -6,6 +6,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
+#include <limits>
 #include <optional>
 #include <queue>
 #include <span>
@@ -15,6 +16,7 @@
 
 #include "box_sweep.h"
 #include "engine/game/collision_mesh.h"
+#include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/trigger_message.h"
 
 namespace engine::game_ext
@@ -32,6 +34,9 @@ namespace engine::game_ext
       std::vector< std::size_t > m_pairs{};
       unsigned m_corrections{};
       bool m_shifted{};
+      // Height span of the blocking shapes at tick start.
+      float m_bottom{ std::numeric_limits< float >::infinity() };
+      float m_top{ -std::numeric_limits< float >::infinity() };
     };
 
     [[nodiscard]] auto position( const Motion& motion, float fraction,
@@ -95,13 +100,13 @@ namespace engine::game_ext
     }
 
     [[nodiscard]] auto box( const Shape& shape, float time,
-                            glm::vec3 reference ) -> game::CollisionBox
+                            glm::vec3 reference ) -> game::OrientedBox
     {
       return boxAt( shape.m_path, time,
                     position( shape.m_motion, time, reference ) );
     }
 
-    auto extent( const game::CollisionBox& box ) -> glm::vec3
+    auto extent( const game::OrientedBox& box ) -> glm::vec3
     {
       return glm::abs( box.m_axes[ 0 ] ) * box.m_halfExtent.x +
              glm::abs( box.m_axes[ 1 ] ) * box.m_halfExtent.y +
@@ -116,8 +121,8 @@ namespace engine::game_ext
       const auto& after = to.m_geometry.m_collisionMesh;
       const auto& end = after[ id ];
       // A replacement mesh has no path from unrelated old boxes.
-      const bool same =
-          before.size() == after.size() && before[ id ].m_name == end.m_name;
+      const bool same = before.size() == after.size() &&
+                        before[ id ].m_templateIndex == end.m_templateIndex;
       const BoxPath path{ .m_from = from.m_transform,
                           .m_to = to.m_transform,
                           .m_start = same ? before[ id ] : end,
@@ -126,6 +131,12 @@ namespace engine::game_ext
       const auto a = boxAt( path, 0.F, motion.m_origin );
       auto low = a.m_center - extent( a );
       auto high = a.m_center + extent( a );
+      if ( hasCollisionShapeAttribute( end,
+                                       CollisionShapeAttribute::Blocking ) )
+      {
+        motion.m_bottom = std::min( motion.m_bottom, low.y );
+        motion.m_top = std::max( motion.m_top, high.y );
+      }
       // The centre translation is covered by the travel margin below.
       if ( path.m_from.m_rotation != path.m_to.m_rotation ||
            path.m_from.m_scale != path.m_to.m_scale ||
@@ -152,10 +163,27 @@ namespace engine::game_ext
                .m_max = high + margin };
     }
 
+    // A raised foot can clear a ledge even while the body approaches its
+    // side. Classify the approach once for the whole body. Falling from
+    // above or jumping from below still uses the actual surface normal.
+    auto blocksClimbing( const Shape& obstacle, const Motion& mover ) -> bool
+    {
+      if ( hasCollisionShapeAttribute( obstacle.m_path.m_end,
+                                       CollisionShapeAttribute::Walkable ) )
+        return false;
+      const auto start =
+          boxAt( obstacle.m_path, 0.F, obstacle.m_path.m_from.m_position );
+      const auto halfHeight = extent( start ).y;
+      return mover.m_bottom < start.m_center.y + halfHeight - 1.e-5F &&
+             mover.m_top > start.m_center.y - halfHeight + 1.e-5F;
+    }
+
     struct Pair
     {
       const Shape& m_a;
       const Shape& m_b;
+      bool m_blocking;
+      bool m_horizontal;
       bool m_reported{};
       unsigned m_revision{};
     };
@@ -200,8 +228,9 @@ namespace engine::game_ext
       if ( pair.m_reported )
         return;
       pair.m_reported = true;
-      const auto deliver = [ &hit ]( const Shape& source, const Shape& target,
-                                     glm::vec3 normal ) -> void
+      const auto deliver = [ &hit, &pair ]( const Shape& source,
+                                            const Shape& target,
+                                            glm::vec3 normal ) -> void
       {
         target.m_motion.m_body.m_messages.push_back(
             { .m_sourceId = source.m_motion.m_body.m_entity.id(),
@@ -211,8 +240,7 @@ namespace engine::game_ext
               .m_fraction = hit.m_fraction,
               .m_point = hit.m_point,
               .m_normal = normal,
-              .m_blocking = source.m_path.m_end.m_blocking &&
-                            target.m_path.m_end.m_blocking } );
+              .m_blocking = pair.m_blocking } );
       };
       deliver( pair.m_b, pair.m_a, hit.m_normal );
       deliver( pair.m_a, pair.m_b, -hit.m_normal );
@@ -278,7 +306,15 @@ namespace engine::game_ext
             continue;
           a->m_motion.m_pairs.push_back( pairs.size() );
           b->m_motion.m_pairs.push_back( pairs.size() );
-          pairs.push_back( { .m_a = *a, .m_b = *b } );
+          constexpr auto blocking = CollisionShapeAttribute::Blocking;
+          pairs.push_back(
+              { .m_a = *a,
+                .m_b = *b,
+                .m_blocking =
+                    hasCollisionShapeAttribute( a->m_path.m_end, blocking ) &&
+                    hasCollisionShapeAttribute( b->m_path.m_end, blocking ),
+                .m_horizontal = blocksClimbing( *a, b->m_motion ) ||
+                                blocksClimbing( *b, a->m_motion ) } );
         }
     }
 
@@ -292,23 +328,21 @@ namespace engine::game_ext
       const float massB = b.m_body.m_next.m_physics.m_mass;
       if ( massA == 0.F && massB == 0.F )
         return false;
-      const bool blocking =
-          pair.m_a.m_path.m_end.m_blocking && pair.m_b.m_path.m_end.m_blocking;
-      if ( !blocking && pair.m_reported )
+      if ( !pair.m_blocking && pair.m_reported )
         return false;
 
       auto& posA = a.m_body.m_next.m_transform.m_position;
       auto& posB = b.m_body.m_next.m_transform.m_position;
-      const auto contact =
-          overlap( boxAt( pair.m_a.m_path, 1.F, {} ),
-                   boxAt( pair.m_b.m_path, 1.F, posB - posA ) );
+      const auto contact = overlap( boxAt( pair.m_a.m_path, 1.F, {} ),
+                                    boxAt( pair.m_b.m_path, 1.F, posB - posA ),
+                                    pair.m_horizontal );
       if ( !contact )
         return false;
       report( pair, { .m_fraction = 1.F,
                       .m_point = posA + contact->m_point,
                       .m_normal = contact->m_normal,
                       .m_approaching = false } );
-      if ( !blocking )
+      if ( !pair.m_blocking )
         return false;
 
       // Zero mass means scripted motion. Otherwise share the correction
@@ -316,18 +350,19 @@ namespace engine::game_ext
       const float shareA = massA == 0.F   ? 0.F
                            : massB == 0.F ? 1.F
                                           : massB / ( massA + massB );
-      const auto correction = contact->m_depth * contact->m_normal;
+      const auto correction = contact->m_depth * contact->m_separationAxis;
       if ( massA > 0.F )
       {
         posA += shareA * correction;
-        removeInward( a.m_body.m_next.m_physics.m_velocity, contact->m_normal );
+        removeInward( a.m_body.m_next.m_physics.m_velocity,
+                      contact->m_separationAxis );
         a.m_shifted = true;
       }
       if ( massB > 0.F )
       {
         posB -= ( 1.F - shareA ) * correction;
         removeInward( b.m_body.m_next.m_physics.m_velocity,
-                      -contact->m_normal );
+                      -contact->m_separationAxis );
         b.m_shifted = true;
       }
       return true;
@@ -428,16 +463,24 @@ namespace engine::game_ext
 
       const auto& hit = event.m_hit;
       report( pair, hit );
-      if ( !hit.m_approaching || !pair.m_a.m_path.m_end.m_blocking ||
-           !pair.m_b.m_path.m_end.m_blocking )
+      if ( !hit.m_approaching || !pair.m_blocking )
         continue;
 
       // A stop can invalidate a predicted contact, or create one on the new
       // path. Revisit only pairs involving the corrected bodies.
       auto& a = pair.m_a.m_motion;
       auto& b = pair.m_b.m_motion;
-      const bool changedA = stop( a, hit.m_fraction, hit.m_normal );
-      const bool changedB = stop( b, hit.m_fraction, -hit.m_normal );
+      auto normal = hit.m_normal;
+      if ( pair.m_horizontal )
+      {
+        normal.y = 0.F;
+        const auto length = glm::length( normal );
+        if ( length < 1.e-6F )
+          continue;
+        normal /= length;
+      }
+      const bool changedA = stop( a, hit.m_fraction, normal );
+      const bool changedB = stop( b, hit.m_fraction, -normal );
       if ( changedA )
         for ( const auto i : a.m_pairs ) predict( pairs[ i ], hit.m_fraction );
       if ( changedB )

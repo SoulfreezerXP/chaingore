@@ -2,15 +2,24 @@
   "version": 2,
   "id": "work-light",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/work-light-metal/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/work-light-metal/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Post"},
+    {"id": 1, "name": "Base"},
+    {"id": 2, "name": "Arm"},
+    {"id": 3, "name": "Lamp"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null}
+  ]
 }

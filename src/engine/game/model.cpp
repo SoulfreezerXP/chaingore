@@ -10,13 +10,16 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
-#include "engine/game/asset_id.h"
 #include "engine/game/animation.h"
+#include "engine/game/asset_id.h"
 #include "engine/game/material.h"
 #include "engine/game/mesh.h"
 
@@ -24,6 +27,25 @@ namespace engine::game
 {
   namespace
   {
+    auto idByName( const auto& entries, std::string_view kind,
+                   std::string_view name ) -> std::uint32_t
+    {
+      std::optional< std::uint32_t > found;
+      for ( std::size_t i = 0; i < entries.size(); ++i )
+      {
+        if ( entries[ i ].m_name != name )
+          continue;
+        if ( found )
+          throw std::invalid_argument( "Ambiguous " + std::string{ kind } +
+                                       ": " + std::string{ name } );
+        found = static_cast< std::uint32_t >( i );
+      }
+      if ( !found || name.empty() )
+        throw std::invalid_argument( "Unknown " + std::string{ kind } + ": " +
+                                     std::string{ name } );
+      return *found;
+    }
+
     auto localBounds( const Model::Data& model )
         -> std::pair< glm::vec3, glm::vec3 >
     {
@@ -97,7 +119,7 @@ namespace engine::game
     {
       const auto& data = model.data();
       auto dimensions = model.naturalDimensions();
-      if ( data.m_animations.empty() && data.m_collisionMesh.empty() )
+      if ( data.m_animations.empty() && data.m_collisionMeshTemplate.empty() )
         return dimensions;
 
       // Root translations are relative to the fixed model centre. Child
@@ -155,21 +177,24 @@ namespace engine::game
             include( static_cast< std::size_t >( part.boneIndex() ), vertex );
         }
 
-      // Legacy and procedural models may have volumes outside the skin.
+      // Collision shapes can extend beyond the skin.
       // Bound their centres and edges once, including non-uniform joint scale.
-      for ( const auto& box : data.m_collisionMesh )
+      for ( const auto& shapeTemplate : data.m_collisionMeshTemplate )
       {
-        const auto half = .5F * box.m_size;
-        if ( box.m_boneIndex < 0 )
+        const auto half = .5F * shapeTemplate.m_size;
+        if ( shapeTemplate.m_boneIndex < 0 )
         {
-          const auto extent = glm::abs( box.m_center - model.localCenter() ) +
-                              glm::length( half );
+          const auto extent =
+              glm::abs( shapeTemplate.m_center - model.localCenter() ) +
+              glm::length( half );
           dimensions = glm::max( dimensions, 2.F * extent );
         }
         else
         {
-          auto& joint = joints.at( static_cast< std::size_t >( box.m_boneIndex ) );
-          const auto radius = glm::length( box.m_center ) + half.x + half.y + half.z;
+          auto& joint = joints.at(
+              static_cast< std::size_t >( shapeTemplate.m_boneIndex ) );
+          const auto radius =
+              glm::length( shapeTemplate.m_center ) + half.x + half.y + half.z;
           joint.m_radius = std::max( joint.m_radius, radius );
         }
       }
@@ -273,6 +298,23 @@ namespace engine::game
   auto Model::data() const -> const Data&
   {
     return m_data;
+  }
+
+  auto Model::getBoneIdByName( std::string_view name ) const -> std::uint32_t
+  {
+    return idByName( m_data.m_bones, "bone", name );
+  }
+
+  auto Model::getAnimationIdByName( std::string_view name ) const
+      -> std::uint32_t
+  {
+    return idByName( m_data.m_animations, "animation", name );
+  }
+
+  auto Model::getCollisionShapeIdByName( std::string_view name ) const
+      -> std::uint32_t
+  {
+    return idByName( m_data.m_collisionMeshTemplate, "collision shape", name );
   }
 
   auto Model::boneOrder() const -> const std::vector< std::uint32_t >&

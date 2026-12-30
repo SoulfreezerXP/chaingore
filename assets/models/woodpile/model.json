@@ -2,15 +2,26 @@
   "version": 2,
   "id": "woodpile",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/woodpile-wood/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/woodpile-wood/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Row_0"},
+    {"id": 1, "name": "Row_1"},
+    {"id": 2, "name": "Row_2"},
+    {"id": 3, "name": "Row_3"},
+    {"id": 4, "name": "Row_4"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null}
+  ]
 }

@@ -1,5 +1,6 @@
 #include "engine/game_ext/entity.h"
 
+#include <cstddef>
 #include <utility>
 #include <vector>
 
@@ -23,7 +24,25 @@ namespace engine::game_ext
   {
   }
 
-  auto Entity::update( double, const Level&, EntityState& ) -> void
+  auto Entity::setCollisionShapeAttribute( EntityState& state,
+                                           CollisionShapeId id,
+                                           CollisionShapeAttribute attribute,
+                                           bool value ) -> void
+  {
+    auto& shape = state.m_geometry.m_collisionMesh.at( id );
+    shape.m_attributes.at( static_cast< std::size_t >( attribute ) ) = value;
+  }
+
+  auto Entity::setAllCollisionShapesAttribute(
+      EntityState& state, CollisionShapeAttribute attribute, bool value )
+      -> void
+  {
+    for ( auto& shape : state.m_geometry.m_collisionMesh )
+      shape.m_attributes.at( static_cast< std::size_t >( attribute ) ) = value;
+  }
+
+  auto Entity::update( double, const Level&, const EntityState&, EntityState& )
+      -> void
   {
   }
 
@@ -31,6 +50,7 @@ namespace engine::game_ext
       -> void
   {
   }
+
   auto Entity::draw( SceneRenderer& renderer, const RenderStates& states ) const
       -> void
   {

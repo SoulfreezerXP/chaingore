@@ -2,15 +2,36 @@
   "version": 2,
   "id": "club-chair",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/club-chair-leather/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/club-chair-leather/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Base"},
+    {"id": 1, "name": "Seat"},
+    {"id": 2, "name": "Back"},
+    {"id": 3, "name": "Cushion"},
+    {"id": 4, "name": "Arm_L"},
+    {"id": 5, "name": "FrontLeg_L"},
+    {"id": 6, "name": "RearLeg_L"},
+    {"id": 7, "name": "Arm_R"},
+    {"id": 8, "name": "FrontLeg_R"},
+    {"id": 9, "name": "RearLeg_R"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null},
+    {"collisionShapeId": 7, "boneId": null},
+    {"collisionShapeId": 8, "boneId": null},
+    {"collisionShapeId": 9, "boneId": null}
+  ]
 }

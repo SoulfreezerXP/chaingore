@@ -78,15 +78,17 @@ namespace engine::game_ext
 
     m_previousValid = false;
     prepareNewStates();
+    const auto old = m_oldStateIndex;
     const auto next = newStateIndex();
     for ( const auto& entity : m_entities )
-      entity->update( deltaTime, *this, entity->m_states[ next ] );
+      entity->update( deltaTime, *this, entity->m_states[ old ],
+                      entity->m_states[ next ] );
 
     std::vector< CollisionBody > bodies;
     const auto dt = static_cast< float >( deltaTime );
     for ( const auto& entity : m_entities )
     {
-      const auto& start = entity->m_states[ m_oldStateIndex ];
+      const auto& start = entity->m_states[ old ];
       auto& target = entity->m_states[ next ];
       const auto step = Physics::integrate( start, target, m_gravity, dt );
       if ( !target.m_geometry.m_collisionMesh.empty() )

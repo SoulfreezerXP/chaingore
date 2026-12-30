@@ -2,18 +2,47 @@
   "version": 2,
   "id": "raven",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/raven-plumage/",
-      "boneIndex": 0
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/raven-plumage/", "boneIndex": 0}
   ],
   "bones": "bones.bin",
+  "boneNames": [
+    {"id": 0, "name": "Raven"},
+    {"id": 1, "name": "Body"},
+    {"id": 2, "name": "Head"},
+    {"id": 3, "name": "Wing_L"},
+    {"id": 4, "name": "Tip_L"},
+    {"id": 5, "name": "Wing_R"},
+    {"id": 6, "name": "Tip_R"}
+  ],
   "animations": "animations.bin",
-  "animationClips": [
-    "Perch",
-    "Fly"
+  "animationNames": [
+    {"id": 0, "name": "Perch"},
+    {"id": 1, "name": "Fly"}
   ],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Body"},
+    {"id": 1, "name": "Tail"},
+    {"id": 2, "name": "Head"},
+    {"id": 3, "name": "Beak"},
+    {"id": 4, "name": "Leg_L"},
+    {"id": 5, "name": "Wing_L"},
+    {"id": 6, "name": "Tip_L"},
+    {"id": 7, "name": "Leg_R"},
+    {"id": 8, "name": "Wing_R"},
+    {"id": 9, "name": "Tip_R"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": 1},
+    {"collisionShapeId": 1, "boneId": 1},
+    {"collisionShapeId": 2, "boneId": 2},
+    {"collisionShapeId": 3, "boneId": 2},
+    {"collisionShapeId": 4, "boneId": 1},
+    {"collisionShapeId": 5, "boneId": 3},
+    {"collisionShapeId": 6, "boneId": 4},
+    {"collisionShapeId": 7, "boneId": 1},
+    {"collisionShapeId": 8, "boneId": 5},
+    {"collisionShapeId": 9, "boneId": 6}
+  ]
 }

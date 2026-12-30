@@ -28,10 +28,19 @@ namespace engine::game_ext
       return m_id;
     }
 
+    // The caller supplies the initial state or its own writable tick state.
+    static auto setCollisionShapeAttribute( EntityState& state,
+                                            CollisionShapeId id,
+                                            CollisionShapeAttribute attribute,
+                                            bool value ) -> void;
+    static auto setAllCollisionShapesAttribute(
+        EntityState& state, CollisionShapeAttribute attribute, bool value )
+        -> void;
+
   protected:
-    // Read the shared tick start through level. Only next is writable.
+    // old and level.state(id) refer to the tick start. Only next is writable.
     virtual auto update( double deltaTime, const Level& level,
-                         EntityState& next ) -> void;
+                         const EntityState& old, EntityState& next ) -> void;
     // One batch per recipient after collision resolution, before publication.
     // Both arguments are valid only during this call.
     virtual auto onTrigger( const std::vector< TriggerMessage >& messages,

@@ -2,15 +2,30 @@
   "version": 2,
   "id": "casement",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/casement-wood/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/casement-wood/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Jamb_L"},
+    {"id": 1, "name": "Jamb_R"},
+    {"id": 2, "name": "Top"},
+    {"id": 3, "name": "Bottom"},
+    {"id": 4, "name": "Sill"},
+    {"id": 5, "name": "Crossbar"},
+    {"id": 6, "name": "Mullion"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null}
+  ]
 }

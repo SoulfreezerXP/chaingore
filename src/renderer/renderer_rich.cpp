@@ -1563,7 +1563,7 @@ void main() {
       if ( m_collisionDebug.m_mesh )
         for ( const auto& shape : state.m_geometry.m_collisionMesh )
         {
-          const auto box = engine::game_ext::worldCollisionBox( state, shape );
+          const auto box = engine::game_ext::worldOrientedBox( state, shape );
           glm::mat4 matrix{ glm::mat3{ box.m_axes[ 0 ], box.m_axes[ 1 ], box.m_axes[ 2 ] } };
           matrix[ 3 ] = glm::vec4{ box.m_center, 1.F };
           wire( matrix, 2.F * box.m_halfExtent, meshColor );

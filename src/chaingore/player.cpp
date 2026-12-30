@@ -9,12 +9,8 @@
 #include <glm/geometric.hpp>
 #include <memory>
 #include <numbers>
-#include <stdexcept>
-#include <string>
-#include <string_view>
 #include <utility>
 
-#include "engine/game/animation.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/model.h"
 #include "engine/game_ext/camera.h"
@@ -34,17 +30,6 @@ namespace chaingore
     constexpr float pi = std::numbers::pi_v< float >;
     constexpr glm::vec3 up{ 0.F, 1.F, 0.F };
     constexpr glm::vec3 forward{ 0.F, 0.F, 1.F };
-
-    auto clip( const Model& model, std::string_view name ) -> std::uint32_t
-    {
-      const auto& clips = model.data().m_animations;
-      const auto found =
-          std::ranges::find( clips, name, &engine::game::Animation::m_name );
-      if ( found == clips.end() )
-        throw std::runtime_error( "Missing player animation " +
-                                  std::string{ name } );
-      return static_cast< std::uint32_t >( found - clips.begin() );
-    }
 
     auto steer( PhysicsState& physics, glm::vec2 target, float dt ) -> void
     {
@@ -73,25 +58,32 @@ namespace chaingore
     public:
       Player( const std::shared_ptr< const Model >& model,
               const PlayerInput& input, glm::vec3 center )
-          : ModelEntity{
-                model,
-                TransformState{
-                    .m_position = center,
-                    .m_rotation = glm::angleAxis( pi + input.m_yaw, up ) },
-                AnimationState{ .m_clipIndex = clip( *model, "Idle_Loop" ) },
-                PhysicsState{ .m_mass = 80.F },
-                AppearanceState{ .m_castsShadow = true } },
+          : Player{ model, input, center,
+                    model->getAnimationIdByName( "Idle_Loop" ) }
+      {
+      }
+
+    private:
+      Player( const std::shared_ptr< const Model >& model,
+              const PlayerInput& input, glm::vec3 center, std::uint32_t idle )
+          : ModelEntity{ model,
+                         TransformState{ .m_position = center,
+                                         .m_rotation = glm::angleAxis(
+                                             pi + input.m_yaw, up ) },
+                         AnimationState{ .m_clipIndex = idle },
+                         PhysicsState{ .m_mass = 80.F },
+                         AppearanceState{ .m_castsShadow = true } },
             m_input{ input },
-            m_idle{ clip( *model, "Idle_Loop" ) },
-            m_walk{ clip( *model, "Walk_Loop" ) },
-            m_jog{ clip( *model, "Jog_Fwd_Loop" ) },
-            m_sprint{ clip( *model, "Sprint_Loop" ) }
+            m_idle{ idle },
+            m_walk{ getAnimationIdByName( "Walk_Loop" ) },
+            m_jog{ getAnimationIdByName( "Jog_Fwd_Loop" ) },
+            m_sprint{ getAnimationIdByName( "Sprint_Loop" ) }
       {
       }
 
     protected:
-      auto update( double deltaTime, const Level& level, EntityState& next )
-          -> void override
+      auto update( double deltaTime, const Level& level, const EntityState& old,
+                   EntityState& next ) -> void override
       {
         const auto dt = static_cast< float >( deltaTime );
         if ( dt <= 0.F )
@@ -120,12 +112,10 @@ namespace chaingore
               yaw + std::clamp( turn, -turnRate * dt, turnRate * dt ), up );
         }
 
-        const auto velocity = next.m_physics.m_velocity;
+        const auto velocity = old.m_physics.m_velocity;
         steer( next.m_physics, target, dt );
-        if ( next.m_animation )
-          setGait( *next.m_animation, desiredSpeed,
-                   std::hypot( velocity.x, velocity.z ) );
-        ModelEntity::update( deltaTime, level, next );
+        setGait( next, desiredSpeed, std::hypot( velocity.x, velocity.z ) );
+        ModelEntity::update( deltaTime, level, old, next );
       }
 
     private:
@@ -135,28 +125,17 @@ namespace chaingore
       const std::uint32_t m_jog;
       const std::uint32_t m_sprint;
 
-      auto setGait( AnimationState& animation, float desired,
-                    float actual ) const -> void
+      auto setGait( EntityState& next, float desired, float actual ) const
+          -> void
       {
-        const auto play = [ &animation ]( std::uint32_t index,
-                                          float rate ) -> void
-        {
-          if ( animation.m_clipIndex != index )
-          {
-            animation.m_clipIndex = index;
-            animation.m_timeSeconds = 0.F;
-          }
-          animation.m_speed = rate;
-        };
-
         if ( desired < .05F || actual < .05F )
-          play( m_idle, 1.F );
+          setAnimation( next, m_idle, 1.F );
         else if ( desired < 2.F )
-          play( m_walk, actual );
+          setAnimation( next, m_walk, actual );
         else if ( desired < 5.F )
-          play( m_jog, actual / 5.8F );
+          setAnimation( next, m_jog, actual / 5.8F );
         else
-          play( m_sprint, actual / 8.9F );
+          setAnimation( next, m_sprint, actual / 8.9F );
       }
     };
 
@@ -172,8 +151,8 @@ namespace chaingore
       }
 
     protected:
-      auto update( double, const Level& level, EntityState& next )
-          -> void override
+      auto update( double, const Level& level, const EntityState&,
+                   EntityState& next ) -> void override
       {
         next.m_transform =
             view( level.state( m_player ).m_transform.m_position, m_input );

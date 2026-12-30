@@ -83,9 +83,9 @@ namespace engine::game
     [[nodiscard]] auto collisionIndex( std::string_view name ) const
         -> std::size_t;
     // Transform one local shape into world space.
-    [[nodiscard]] auto collisionBox( std::size_t index ) const -> CollisionBox;
+    [[nodiscard]] auto orientedBox( std::size_t index ) const -> OrientedBox;
     // First touching pair in the current pose, independent of collision mode.
-    [[nodiscard]] auto contactWith( const CollisionBox& source ) const
+    [[nodiscard]] auto contactWith( const OrientedBox& source ) const
         -> std::optional< MeshContact >;
     [[nodiscard]] auto contactWith( const Entity& source ) const
         -> std::optional< MeshContact >;

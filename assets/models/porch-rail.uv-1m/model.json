@@ -2,15 +2,30 @@
   "version": 2,
   "id": "porch-rail.uv-1m",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/porch-rail-wood/",
-      "boneIndex": -1
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/porch-rail-wood/", "boneIndex": -1}
   ],
   "bones": null,
+  "boneNames": [],
   "animations": null,
-  "animationClips": [],
+  "animationNames": [],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Bottom"},
+    {"id": 1, "name": "Top"},
+    {"id": 2, "name": "Spindle_0"},
+    {"id": 3, "name": "Spindle_1"},
+    {"id": 4, "name": "Spindle_2"},
+    {"id": 5, "name": "Spindle_3"},
+    {"id": 6, "name": "Spindle_4"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": null},
+    {"collisionShapeId": 1, "boneId": null},
+    {"collisionShapeId": 2, "boneId": null},
+    {"collisionShapeId": 3, "boneId": null},
+    {"collisionShapeId": 4, "boneId": null},
+    {"collisionShapeId": 5, "boneId": null},
+    {"collisionShapeId": 6, "boneId": null}
+  ]
 }

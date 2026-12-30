@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
@@ -22,19 +23,20 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "engine/game/animation.h"
 #include "engine/game/bone.h"
 #include "engine/game/collision_mesh.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model.h"
 #include "engine/game_ext/entity.h"
 #include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/level.h"
 #include "engine/game_ext/scene_renderer.h"
+#include "engine/game_ext/trigger_message.h"
 
 namespace engine::game_ext
 {
@@ -150,7 +152,7 @@ namespace engine::game_ext
     }
 
     // Evaluate the visible bounds with the same joints as the collision mesh.
-    // Inverse binding applies to vertices only, after the bone-local boxes.
+    // Only vertices need inverse binding. Shapes already use joint space.
     auto poseDimensions( const Model& model,
                          std::vector< glm::mat4 >& matrices ) -> glm::vec3
     {
@@ -184,9 +186,9 @@ namespace engine::game_ext
     auto syncGeometry( const Model& model, EntityState& state ) -> void
     {
       auto& geometry = state.m_geometry;
-      const auto& boxes = model.data().m_collisionMesh;
+      const auto& meshTemplate = model.data().m_collisionMeshTemplate;
       geometry.m_dimensions = model.naturalDimensions();
-      if ( boxes.empty() && !state.m_animation )
+      if ( meshTemplate.empty() && !state.m_animation )
         return;
 
       std::span< const BonePose > pose;
@@ -198,18 +200,18 @@ namespace engine::game_ext
       std::vector< glm::mat4 > matrices;
       updateJointMatrices( model, pose, matrices );
       const auto& bones = model.data().m_bones;
-      for ( std::size_t i = 0; i < geometry.m_collisionMesh.size(); ++i )
+      for ( auto& shape : geometry.m_collisionMesh )
       {
-        auto& shape = geometry.m_collisionMesh[ i ];
-        if ( i >= boxes.size() || shape.m_name != boxes[ i ].m_name )
+        if ( !shape.m_templateIndex )
           continue;
-        const auto& box = boxes[ i ];
+        const auto& shapeTemplate = meshTemplate.at( *shape.m_templateIndex );
         glm::mat4 joint{ 1.F };
-        auto orientation = box.m_rotation;
-        if ( box.m_boneIndex >= 0 )
+        auto orientation = shapeTemplate.m_rotation;
+        if ( shapeTemplate.m_boneIndex >= 0 )
         {
-          joint = matrices.at( static_cast< std::size_t >( box.m_boneIndex ) );
-          auto ancestor = box.m_boneIndex;
+          joint = matrices.at(
+              static_cast< std::size_t >( shapeTemplate.m_boneIndex ) );
+          auto ancestor = shapeTemplate.m_boneIndex;
           while ( ancestor >= 0 )
           {
             const auto index = static_cast< std::size_t >( ancestor );
@@ -225,14 +227,15 @@ namespace engine::game_ext
         // rotated child.
         const auto edges = glm::transpose( glm::mat3{ axes } ) *
                            glm::mat3{ joint } *
-                           glm::mat3_cast( box.m_rotation );
-        const auto size = glm::abs( edges[ 0 ] ) * box.m_size.x +
-                          glm::abs( edges[ 1 ] ) * box.m_size.y +
-                          glm::abs( edges[ 2 ] ) * box.m_size.z;
+                           glm::mat3_cast( shapeTemplate.m_rotation );
+        const auto size = glm::abs( edges[ 0 ] ) * shapeTemplate.m_size.x +
+                          glm::abs( edges[ 1 ] ) * shapeTemplate.m_size.y +
+                          glm::abs( edges[ 2 ] ) * shapeTemplate.m_size.z;
         glm::vec3 angles{};
         glm::extractEulerAngleYXZ( axes, angles.y, angles.x, angles.z );
-        shape.m_position = glm::vec3{ joint * glm::vec4{ box.m_center, 1.F } } -
-                           model.localCenter();
+        shape.m_position =
+            glm::vec3{ joint * glm::vec4{ shapeTemplate.m_center, 1.F } } -
+            model.localCenter();
         shape.m_dimensions = size;
         shape.m_rotation = angles;
       }
@@ -240,43 +243,92 @@ namespace engine::game_ext
         geometry.m_dimensions = poseDimensions( model, matrices );
     }
 
-    auto initialState( const std::shared_ptr< const Model >& model,
-                       const TransformState& transform,
-                       const std::optional< AnimationState >& animation,
-                       const PhysicsState& physics, AppearanceState appearance )
-        -> EntityState
+    auto initialStateForModel( const std::shared_ptr< const Model >& model,
+                               const TransformState& transform,
+                               const std::optional< AnimationState >& animation,
+                               const PhysicsState& physics,
+                               AppearanceState appearance ) -> EntityState
     {
       if ( !model )
         throw std::invalid_argument( "ModelEntity requires a model" );
-      EntityState state;
+      auto state = ModelEntity::initialState( *model, animation );
       state.m_transform = transform;
       state.m_physics = physics;
       state.m_appearance = appearance;
-      state.m_animation = animation;
-      const auto& volumes = model->data().m_collisionMesh;
-      auto& shapes = state.m_geometry.m_collisionMesh;
-      shapes.reserve( volumes.size() );
-      for ( const auto& volume : volumes )
-        shapes.push_back( { .m_name = volume.m_name } );
-      syncGeometry( *model, state );
       return state;
     }
   }  // namespace
+
+  auto ModelEntity::initialState(
+      const game::Model& model,
+      const std::optional< AnimationState >& animation ) -> EntityState
+  {
+    EntityState state;
+    state.m_animation = animation;
+    auto& shapes = state.m_geometry.m_collisionMesh;
+    shapes.resize( model.data().m_collisionMeshTemplate.size() );
+    for ( std::size_t i = 0; i < shapes.size(); ++i )
+      shapes[ i ].m_templateIndex = static_cast< std::uint32_t >( i );
+    syncGeometry( model, state );
+    return state;
+  }
 
   ModelEntity::ModelEntity( std::shared_ptr< const game::Model > model,
                             TransformState transform,
                             const std::optional< AnimationState >& animation,
                             PhysicsState physics, AppearanceState appearance )
-      : Entity{
-            initialState( model, transform, animation, physics, appearance ) },
+      : Entity{ initialStateForModel( model, transform, animation, physics,
+                                      appearance ) },
         m_model{ std::move( model ) }
   {
   }
 
-  auto ModelEntity::update( double deltaTime, const Level& level,
-                            EntityState& next ) -> void
+  ModelEntity::ModelEntity( std::shared_ptr< const game::Model > model,
+                            EntityState initial )
+      : Entity{ std::move( initial ) }, m_model{ std::move( model ) }
   {
-    const auto& before = level.state( id() ).m_animation;
+    if ( !m_model )
+      throw std::invalid_argument( "ModelEntity requires a model" );
+  }
+
+  auto ModelEntity::getBoneIdByName( std::string_view name ) const
+      -> std::uint32_t
+  {
+    return m_model->getBoneIdByName( name );
+  }
+
+  auto ModelEntity::getAnimationIdByName( std::string_view name ) const
+      -> std::uint32_t
+  {
+    return m_model->getAnimationIdByName( name );
+  }
+
+  auto ModelEntity::getCollisionShapeIdByName( std::string_view name ) const
+      -> CollisionShapeId
+  {
+    return m_model->getCollisionShapeIdByName( name );
+  }
+
+  auto ModelEntity::setAnimation( EntityState& next, std::uint32_t animationId,
+                                  float speed ) const -> void
+  {
+    if ( animationId >= m_model->data().m_animations.size() )
+      throw std::out_of_range( "Invalid animation ID" );
+    if ( !next.m_animation )
+      next.m_animation.emplace();
+    auto& clip = *next.m_animation;
+    if ( clip.m_clipIndex != animationId )
+    {
+      clip.m_clipIndex = animationId;
+      clip.m_timeSeconds = 0.F;
+    }
+    clip.m_speed = speed;
+  }
+
+  auto ModelEntity::update( double deltaTime, const Level&,
+                            const EntityState& old, EntityState& next ) -> void
+  {
+    const auto& before = old.m_animation;
     if ( next.m_animation )
     {
       auto& playback = *next.m_animation;

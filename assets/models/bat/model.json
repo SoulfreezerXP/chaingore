@@ -2,17 +2,37 @@
   "version": 2,
   "id": "bat",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/bat-hide/",
-      "boneIndex": 0
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/bat-hide/", "boneIndex": 0}
   ],
   "bones": "bones.bin",
+  "boneNames": [
+    {"id": 0, "name": "Bat"},
+    {"id": 1, "name": "Body"},
+    {"id": 2, "name": "Wing_L"},
+    {"id": 3, "name": "Tip_L"},
+    {"id": 4, "name": "Wing_R"},
+    {"id": 5, "name": "Tip_R"}
+  ],
   "animations": "animations.bin",
-  "animationClips": [
-    "Fly"
+  "animationNames": [
+    {"id": 0, "name": "Fly"}
   ],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Body"},
+    {"id": 1, "name": "Head"},
+    {"id": 2, "name": "Wing_L"},
+    {"id": 3, "name": "Tip_L"},
+    {"id": 4, "name": "Wing_R"},
+    {"id": 5, "name": "Tip_R"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": 1},
+    {"collisionShapeId": 1, "boneId": 1},
+    {"collisionShapeId": 2, "boneId": 2},
+    {"collisionShapeId": 3, "boneId": 3},
+    {"collisionShapeId": 4, "boneId": 4},
+    {"collisionShapeId": 5, "boneId": 5}
+  ]
 }

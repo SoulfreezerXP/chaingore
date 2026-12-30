@@ -2,20 +2,70 @@
   "version": 2,
   "id": "shambler",
   "parts": [
-    {
-      "mesh": "meshes/mesh-0.bin",
-      "material": "/materials/shambler-body/",
-      "boneIndex": 0
-    }
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/shambler-body/", "boneIndex": 0}
   ],
   "bones": "bones.bin",
+  "boneNames": [
+    {"id": 0, "name": "Shambler"},
+    {"id": 1, "name": "Pelvis"},
+    {"id": 2, "name": "Torso"},
+    {"id": 3, "name": "Neck"},
+    {"id": 4, "name": "Head"},
+    {"id": 5, "name": "Jaw"},
+    {"id": 6, "name": "UpperArm_L"},
+    {"id": 7, "name": "Forearm_L"},
+    {"id": 8, "name": "Hand_L"},
+    {"id": 9, "name": "Thigh_L"},
+    {"id": 10, "name": "Shin_L"},
+    {"id": 11, "name": "Foot_L"},
+    {"id": 12, "name": "UpperArm_R"},
+    {"id": 13, "name": "Forearm_R"},
+    {"id": 14, "name": "Hand_R"},
+    {"id": 15, "name": "Thigh_R"},
+    {"id": 16, "name": "Shin_R"},
+    {"id": 17, "name": "Foot_R"}
+  ],
   "animations": "animations.bin",
-  "animationClips": [
-    "Shamble",
-    "Sway",
-    "Swipe",
-    "Collapse"
+  "animationNames": [
+    {"id": 0, "name": "Shamble"},
+    {"id": 1, "name": "Sway"},
+    {"id": 2, "name": "Swipe"},
+    {"id": 3, "name": "Collapse"}
   ],
   "dimensions": "dimensions.bin",
-  "collisionMesh": "collision-mesh.bin"
+  "collisionMesh": "collision-mesh.bin",
+  "collisionShapeNames": [
+    {"id": 0, "name": "Pelvis"},
+    {"id": 1, "name": "Torso"},
+    {"id": 2, "name": "Head"},
+    {"id": 3, "name": "UpperArm_L"},
+    {"id": 4, "name": "Forearm_L"},
+    {"id": 5, "name": "Hand_L"},
+    {"id": 6, "name": "Thigh_L"},
+    {"id": 7, "name": "Shin_L"},
+    {"id": 8, "name": "Foot_L"},
+    {"id": 9, "name": "UpperArm_R"},
+    {"id": 10, "name": "Forearm_R"},
+    {"id": 11, "name": "Hand_R"},
+    {"id": 12, "name": "Thigh_R"},
+    {"id": 13, "name": "Shin_R"},
+    {"id": 14, "name": "Foot_R"}
+  ],
+  "collisionShapeRelations": [
+    {"collisionShapeId": 0, "boneId": 1},
+    {"collisionShapeId": 1, "boneId": 2},
+    {"collisionShapeId": 2, "boneId": 4},
+    {"collisionShapeId": 3, "boneId": 6},
+    {"collisionShapeId": 4, "boneId": 7},
+    {"collisionShapeId": 5, "boneId": 8},
+    {"collisionShapeId": 6, "boneId": 9},
+    {"collisionShapeId": 7, "boneId": 10},
+    {"collisionShapeId": 8, "boneId": 11},
+    {"collisionShapeId": 9, "boneId": 12},
+    {"collisionShapeId": 10, "boneId": 13},
+    {"collisionShapeId": 11, "boneId": 14},
+    {"collisionShapeId": 12, "boneId": 15},
+    {"collisionShapeId": 13, "boneId": 16},
+    {"collisionShapeId": 14, "boneId": 17}
+  ]
 }

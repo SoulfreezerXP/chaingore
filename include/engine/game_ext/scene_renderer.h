@@ -5,7 +5,6 @@
 
 #include "engine/game/bone.h"
 #include "engine/game/collision_mesh.h"
-#include "engine/game/collision_shape.h"
 #include "engine/game_ext/entity_state.h"
 
 namespace engine::game
@@ -29,9 +28,9 @@ namespace engine::game_ext
   [[nodiscard]] auto renderState( const EntityState& state ) -> RenderState;
 
   // Use the same oriented box as the collision solver at the published pose.
-  [[nodiscard]] auto worldCollisionBox( const RenderState& state,
-                                        const game::CollisionShape& shape )
-      -> game::CollisionBox;
+  [[nodiscard]] auto worldOrientedBox( const RenderState& state,
+                                       const CollisionShape& shape )
+      -> game::OrientedBox;
 
   struct RenderStates
   {

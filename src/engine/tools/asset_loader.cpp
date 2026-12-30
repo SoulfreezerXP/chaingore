@@ -324,32 +324,39 @@ namespace engine::tools
       return bones;
     }
 
-    auto loadCollisionMesh( const Path& path, std::size_t boneCount )
-        -> std::vector< game::CollisionVolume >
+    auto loadCollisionMeshTemplate( const Path& path, std::size_t boneCount )
+        -> std::vector< game::CollisionShapeTemplate >
     {
       auto in = openRead( path, collisionMagic, 1 );
-      std::vector< game::CollisionVolume > volumes( readCount( in, 65536 ) );
-      if ( volumes.empty() )
-        throw std::runtime_error( "Empty collision mesh" );
+      std::vector< game::CollisionShapeTemplate > meshTemplate(
+          readCount( in, 65536 ) );
+      if ( meshTemplate.empty() )
+        throw std::runtime_error( "Empty collision mesh template" );
       std::unordered_set< std::string > names;
-      for ( auto& box : volumes )
+      for ( auto& shapeTemplate : meshTemplate )
       {
-        box.m_name = readString( in );
-        box.m_boneIndex = std::bit_cast< std::int32_t >( readU32( in ) );
-        box.m_center = { readFloat( in ), readFloat( in ), readFloat( in ) };
-        box.m_size = { readFloat( in ), readFloat( in ), readFloat( in ) };
+        shapeTemplate.m_name = readString( in );
+        shapeTemplate.m_boneIndex =
+            std::bit_cast< std::int32_t >( readU32( in ) );
+        shapeTemplate.m_center = { readFloat( in ), readFloat( in ),
+                                   readFloat( in ) };
+        shapeTemplate.m_size = { readFloat( in ), readFloat( in ),
+                                 readFloat( in ) };
         const auto q = readArray< 4 >( in );
-        box.m_rotation = glm::quat{ q[ 3 ], q[ 0 ], q[ 1 ], q[ 2 ] };
-        if ( box.m_name.empty() || !names.insert( box.m_name ).second ||
-             box.m_boneIndex < -1 ||
-             std::cmp_greater_equal( box.m_boneIndex, boneCount ) ||
-             box.m_size.x <= 0.F || box.m_size.y <= 0.F ||
-             box.m_size.z <= 0.F ||
-             std::abs( glm::length( box.m_rotation ) - 1.F ) > .00002F )
-          throw std::runtime_error( "Invalid collision volume: " + box.m_name );
+        shapeTemplate.m_rotation = glm::quat{ q[ 3 ], q[ 0 ], q[ 1 ], q[ 2 ] };
+        if ( shapeTemplate.m_name.empty() ||
+             !names.insert( shapeTemplate.m_name ).second ||
+             shapeTemplate.m_boneIndex < -1 ||
+             std::cmp_greater_equal( shapeTemplate.m_boneIndex, boneCount ) ||
+             shapeTemplate.m_size.x <= 0.F || shapeTemplate.m_size.y <= 0.F ||
+             shapeTemplate.m_size.z <= 0.F ||
+             std::abs( glm::length( shapeTemplate.m_rotation ) - 1.F ) >
+                 .00002F )
+          throw std::runtime_error( "Invalid collision shape template: " +
+                                    shapeTemplate.m_name );
       }
       finishRead( in );
-      return volumes;
+      return meshTemplate;
     }
 
     auto loadAnimations( const Path& path, std::size_t boneCount )
@@ -587,7 +594,7 @@ namespace engine::tools
     const auto meshKey =
         json.contains( "collisionMesh" ) ? "collisionMesh" : "collision";
     if ( json.contains( meshKey ) )
-      model.m_collisionMesh = loadCollisionMesh(
+      model.m_collisionMeshTemplate = loadCollisionMeshTemplate(
           resolveReference( m_rootDirectory, folder,
                             json.at( meshKey ).get< std::string >() ),
           model.m_bones.size() );

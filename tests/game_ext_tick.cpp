@@ -127,10 +127,12 @@ namespace
     }
 
   protected:
-    auto update( double seconds, const Level& level, EntityState& next )
-        -> void override
+    auto update( double seconds, const Level& level, const EntityState& old,
+                 EntityState& next ) -> void override
     {
       check( seconds == dt, "tick duration" );
+      check( &old == &level.state( id() ) && &old != &next,
+             "wrong or aliased update buffers" );
       if ( m_record.m_update )
         m_record.m_update( level, next );
     }
@@ -241,7 +243,7 @@ namespace
            "unexpected visible scene" );
     const auto& state = scene.geometry.front();
     const auto box =
-        worldCollisionBox( state, state.m_geometry.m_collisionMesh.front() );
+        worldOrientedBox( state, state.m_geometry.m_collisionMesh.front() );
     check( near( box.m_center.x, 1.F ) && near( box.m_center.z, -3.F ) &&
                near( box.m_halfExtent.x, 1.5F ) &&
                near( box.m_axes[ 0 ].z, -1.F ),
@@ -696,7 +698,9 @@ namespace
     state.m_transform.m_position.x = 2.04F;
     state.m_physics.m_mass = .25F;
     state.m_geometry.m_collisionMesh.push_back(
-        { .m_position = { -.02F, 0, 0 }, .m_blocking = false } );
+        { .m_position = { -.02F, 0, 0 } } );
+    Entity::setCollisionShapeAttribute(
+        state, 1, CollisionShapeAttribute::Blocking, false );
     auto& last = add( level, state );
     level.update( dt );
     check(
@@ -911,7 +915,8 @@ namespace
   {
     Level level;
     auto state = cube( { 0, 0, 0 }, .2F );
-    state.m_geometry.m_collisionMesh[ 0 ].m_blocking = false;
+    Entity::setAllCollisionShapesAttribute(
+        state, CollisionShapeAttribute::Blocking, false );
     auto& actor = add( level, state );
     for ( const float x : { 3.F, 1.F, 2.F } )
       add( level, cube( { x, 0, 0 }, .2F ) );
@@ -958,6 +963,226 @@ namespace
            "removed shape or shared mesh" );
   }
 
+  auto modelLocalIds() -> void
+  {
+    using engine::game::AssetId;
+    using engine::game::Model;
+    Model::Data duplicates;
+    duplicates.m_animations = { { .m_name = "idle" }, { .m_name = "idle" } };
+    const Model ambiguous{ AssetId::None, std::move( duplicates ) };
+    for ( const auto* name : { "absent", "idle", "" } )
+    {
+      bool rejected = false;
+      try
+      {
+        static_cast< void >( ambiguous.getAnimationIdByName( name ) );
+      }
+      catch ( const std::invalid_argument& )
+      {
+        rejected = true;
+      }
+      check( rejected, "invalid clip name silently selected an ID" );
+    }
+
+    for ( const bool reverse : { false, true } )
+    {
+      Model::Data data;
+      data.m_bones.resize( 2 );
+      data.m_bones[ 0 ].m_name = "joint";
+      data.m_bones[ 1 ].m_name = "other";
+      data.m_animations = { { .m_name = "idle", .m_duration = 1.F },
+                            { .m_name = "move", .m_duration = 1.F } };
+      data.m_collisionMeshTemplate = {
+          { .m_name = "side", .m_size = glm::vec3{ 1.F } },
+          { .m_name = "top", .m_size = glm::vec3{ 1.F } } };
+      if ( reverse )
+      {
+        std::ranges::reverse( data.m_bones );
+        std::ranges::reverse( data.m_animations );
+        std::ranges::reverse( data.m_collisionMeshTemplate );
+      }
+      const auto model =
+          std::make_shared< const Model >( AssetId::None, std::move( data ) );
+      const auto side = model->getCollisionShapeIdByName( "side" );
+      const auto top = model->getCollisionShapeIdByName( "top" );
+      const auto moveId = model->getAnimationIdByName( "move" );
+      auto initial = ModelEntity::initialState(
+          *model, AnimationState{ .m_clipIndex = moveId, .m_speed = 2.F } );
+      using enum CollisionShapeAttribute;
+      Entity::setAllCollisionShapesAttribute( initial, Hurtbox, true );
+      Entity::setCollisionShapeAttribute( initial, side, Walkable, false );
+      auto first =
+          std::make_unique< ModelEntity >( model, std::move( initial ) );
+      auto second = std::make_unique< ModelEntity >( model );
+      check( side == ( reverse ? 1U : 0U ) &&
+                 first->getCollisionShapeIdByName( "side" ) == side &&
+                 first->getBoneIdByName( "joint" ) == side &&
+                 first->getAnimationIdByName( "move" ) == moveId &&
+                 moveId == ( reverse ? 0U : 1U ),
+             "name lookup ignored local record order" );
+      const auto id = first->id();
+      const auto other = second->id();
+      Level level;
+      if ( reverse )
+        level.update( dt );  // Both buffer indices can be current on insertion.
+      level.add( std::move( first ) );
+      level.add( std::move( second ) );
+      const auto& start = level.state( id ).m_geometry.m_collisionMesh;
+      const auto& previous =
+          level.previousState( id ).m_geometry.m_collisionMesh;
+      check( start.data() != previous.data() &&
+                 start.at( side ).m_attributes ==
+                     previous.at( side ).m_attributes &&
+                 !hasCollisionShapeAttribute( start.at( side ), Walkable ),
+             "unequal or shared initial buffers" );
+      level.update( dt );
+      const auto& current = level.state( id );
+      const auto& before = level.previousState( id );
+      const auto& shapes = current.m_geometry.m_collisionMesh;
+      const auto& unmodified =
+          level.state( other ).m_geometry.m_collisionMesh.at( side );
+      check( current.m_animation && before.m_animation &&
+                 current.m_animation->m_clipIndex == moveId &&
+                 near( current.m_animation->m_timeSeconds, .04F ) &&
+                 near( before.m_animation->m_timeSeconds, 0.F ) &&
+                 !hasCollisionShapeAttribute( shapes.at( side ), Walkable ) &&
+                 hasCollisionShapeAttribute( shapes.at( top ), Walkable ) &&
+                 hasCollisionShapeAttribute( shapes.at( side ), Hurtbox ) &&
+                 hasCollisionShapeAttribute( shapes.at( top ), Hurtbox ) &&
+                 hasCollisionShapeAttribute( unmodified, Blocking ) &&
+                 hasCollisionShapeAttribute( unmodified, Walkable ) &&
+                 !hasCollisionShapeAttribute( unmodified, Hitbox ) &&
+                 !hasCollisionShapeAttribute( unmodified, Hurtbox ) &&
+                 !level.state( other ).m_animation,
+             "instance configuration leaked or lost during animation" );
+    }
+  }
+
+  auto tickAttributes() -> void
+  {
+    using enum CollisionShapeAttribute;
+    Level level;
+    auto& actor = add( level, cube( { 0, 0, 0 } ) );
+    auto& wall = add( level, cube( { 2, 0, 0 } ) );
+    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      Entity::setAllCollisionShapesAttribute( next, Blocking, false );
+      Entity::setCollisionShapeAttribute( next, 0, Hitbox, true );
+      next.m_transform.m_position.x = 4.F;
+    };
+    actor.record().m_trigger =
+        [ & ]( const std::vector< TriggerMessage >& messages,
+               TriggerState state ) -> void
+    {
+      const auto& old =
+          level.state( actor.id() ).m_geometry.m_collisionMesh.front();
+      const auto& resolved = state.m_geometry.m_collisionMesh.front();
+      check( messages.size() == 1 && !messages.front().m_blocking &&
+                 hasCollisionShapeAttribute( old, Blocking ) &&
+                 !hasCollisionShapeAttribute( old, Hitbox ) &&
+                 !hasCollisionShapeAttribute( resolved, Blocking ) &&
+                 hasCollisionShapeAttribute( resolved, Hitbox ),
+             "trigger attributes did not respect the tick boundary" );
+    };
+    level.update( dt );
+    check( actor.record().m_calls == 1 && wall.record().m_calls == 1 &&
+               !wall.record().m_messages.front().m_blocking &&
+               near( level.state( actor.id() ).m_transform.m_position.x, 4.F ),
+           "blocking change ignored in current tick" );
+    actor.record().m_trigger = {};
+    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      Entity::setCollisionShapeAttribute( next, 0, Blocking, true );
+      next.m_transform.m_position.x = 0.F;
+    };
+    level.update( dt );
+    const auto& old =
+        level.previousState( actor.id() ).m_geometry.m_collisionMesh.front();
+    const auto& current =
+        level.state( actor.id() ).m_geometry.m_collisionMesh.front();
+    check( !hasCollisionShapeAttribute( old, Blocking ) &&
+               hasCollisionShapeAttribute( current, Blocking ) &&
+               hasCollisionShapeAttribute( current, Hitbox ) &&
+               actor.record().m_calls == 2 &&
+               actor.record().m_messages.front().m_blocking &&
+               near( level.state( actor.id() ).m_transform.m_position.x, 3.F ),
+           "buffer swap lost an attribute or failed to restore blocking" );
+  }
+
+  auto nonWalkableSide() -> void
+  {
+    for ( const bool walkable : { false, true } )
+    {
+      Level level;
+      auto slope = cube( { 0.F, 0.F, 0.F } );
+      auto& side = slope.m_geometry.m_collisionMesh.front();
+      side.m_dimensions = { 1.F, 8.F, 4.F };
+      side.m_rotation.z = -.35F;
+      Entity::setAllCollisionShapesAttribute(
+          slope, CollisionShapeAttribute::Walkable, walkable );
+      add( level, slope );
+      auto& actor = add( level, cube( { -2.F, 0.F, 0.F } ) );
+      move( actor, { 2.F, 0.F, .25F } );
+      level.update( dt );
+      const auto& after = level.state( actor.id() );
+      const auto& contacts = actor.record().m_messages;
+      check( contacts.size() == 1 && contacts.front().m_normal.y > .3F &&
+                 contacts.front().m_blocking,
+             "walkability changed contact geometry" );
+      check( near( after.m_transform.m_position.z, .25F ) &&
+                 after.m_transform.m_position.x < 0.F,
+             "lost wall slide or crossed obstacle" );
+      if ( walkable )
+        check( after.m_transform.m_position.y > .1F,
+               "walkable incline blocked" );
+      else
+        check( near( after.m_transform.m_position.y, 0.F ) &&
+                   near( after.m_physics.m_velocity.y, 0.F ),
+               "side contact converted forward speed into climbing" );
+    }
+
+    Level level;
+    auto ledge = cube( { 0, 0, 0 } );
+    Entity::setAllCollisionShapesAttribute(
+        ledge, CollisionShapeAttribute::Walkable, false );
+    add( level, ledge );
+    auto body = cube( { 0, 2, 0 } );
+    body.m_physics.m_mass = 1.F;
+    body.m_physics.m_velocity.y = -60.F;
+    auto& falling = add( level, body );
+    level.update( dt );
+    level.update( dt );
+    check( near( level.state( falling.id() ).m_transform.m_position.y, 1.F ) &&
+               near( level.state( falling.id() ).m_physics.m_velocity.y, 0.F ),
+           "non-walkable obstacle lost top support" );
+  }
+
+  auto nonWalkablePose() -> void
+  {
+    Level level;
+    auto ledge = cube( { 0, 0, 0 } );
+    Entity::setAllCollisionShapesAttribute(
+        ledge, CollisionShapeAttribute::Walkable, false );
+    add( level, ledge );
+    auto body = cube( { -1.1F, .9F, 0.F } );
+    body.m_physics.m_mass = 1.F;
+    body.m_physics.m_gravityEnabled = false;
+    body.m_physics.m_velocity.y = 1.F;
+    auto& moving = add( level, body );
+    // A pose change pushes the shape into the ledge during a jump.
+    moving.record().m_update = []( const Level&, EntityState& next ) -> void
+    {
+      next.m_geometry.m_collisionMesh.front().m_position.x = .4F;
+    };
+    level.update( dt );
+    const auto& after = level.state( moving.id() );
+    check( near( after.m_transform.m_position.x, -1.4F ) &&
+               near( after.m_transform.m_position.y, .92F ) &&
+               near( after.m_physics.m_velocity.y, 1.F ) &&
+               moving.record().m_messages.size() == 1,
+           "side correction changed jump motion or duplicated a contact" );
+  }
+
   auto animationOnly() -> void
   {
     using engine::game::AnimationPath;
@@ -966,7 +1191,7 @@ namespace
     Model::Data data;
     data.m_bones.resize( 2 );
     data.m_bones[ 1 ].m_parentIndex = 0;
-    data.m_collisionMesh.push_back(
+    data.m_collisionMeshTemplate.push_back(
         { .m_name = "tip", .m_boneIndex = 1, .m_size = glm::vec3{ .1F } } );
     data.m_animations.push_back(
         { .m_name = "sweep",
@@ -1066,6 +1291,10 @@ auto main() -> int
     wallAndCrossing();
     sensors();
     changingGeometry();
+    modelLocalIds();
+    tickAttributes();
+    nonWalkableSide();
+    nonWalkablePose();
     animationOnly();
     slidingAndScale();
     std::cout << "game_ext tick tests passed\n";

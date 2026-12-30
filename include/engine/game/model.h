@@ -4,6 +4,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "engine/game/animation.h"
@@ -48,12 +49,20 @@ namespace engine::game
       std::vector< Part > m_parts;
       std::vector< Bone > m_bones;
       std::vector< Animation > m_animations;
-      std::vector< CollisionVolume > m_collisionMesh;
+      // Shared by all instances. Each entity has its own posed collision mesh.
+      std::vector< CollisionShapeTemplate > m_collisionMeshTemplate;
       std::optional< Dimensions > m_dimensions;
     };
 
     [[nodiscard]] auto id() const -> AssetId;
     [[nodiscard]] auto data() const -> const Data&;
+    // A name must be unique within its model and list.
+    [[nodiscard]] auto getBoneIdByName( std::string_view name ) const
+        -> std::uint32_t;
+    [[nodiscard]] auto getAnimationIdByName( std::string_view name ) const
+        -> std::uint32_t;
+    [[nodiscard]] auto getCollisionShapeIdByName( std::string_view name ) const
+        -> std::uint32_t;
     // Full extents of the original mesh about localCenter(), before animation.
     [[nodiscard]] auto naturalDimensions() const -> glm::vec3;
     // Full extents about localCenter() + maxDimensionsOffset() enclose the model

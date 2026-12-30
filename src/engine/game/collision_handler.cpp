@@ -64,27 +64,29 @@ namespace engine::game
     }
 
     auto makeBox( glm::vec3 position, glm::vec3 rotation,
-                  const CollisionShape& shape ) -> CollisionBox
+                  const CollisionShape& shape ) -> OrientedBox
     {
       const auto orientation = shape.m_rotateWithEntity
                                    ? rotationMatrix( rotation )
                                    : glm::mat4{ 1.0F };
       const auto local = orientation * rotationMatrix( shape.m_rotation );
-      return CollisionBox{
-          .m_center = position +
-                      glm::vec3{ orientation * glm::vec4{ shape.m_position, 0.0F } },
+      return OrientedBox{
+          .m_center =
+              position +
+              glm::vec3{ orientation * glm::vec4{ shape.m_position, 0.0F } },
           .m_halfExtent = shape.m_dimensions * 0.5F,
           .m_axes = { glm::vec3{ local[ 0 ] }, glm::vec3{ local[ 1 ] },
                       glm::vec3{ local[ 2 ] } },
           .m_name = shape.m_name };
     }
 
-    auto makeBox( const Entity& entity, const CollisionShape& shape ) -> CollisionBox
+    auto makeBox( const Entity& entity, const CollisionShape& shape )
+        -> OrientedBox
     {
       return makeBox( entity.position(), entity.rotation(), shape );
     }
 
-    auto projectionRadius( const CollisionBox& box, glm::vec3 axis ) -> float
+    auto projectionRadius( const OrientedBox& box, glm::vec3 axis ) -> float
     {
       return box.m_halfExtent.x * std::abs( glm::dot( axis, box.m_axes[ 0 ] ) ) +
              box.m_halfExtent.y * std::abs( glm::dot( axis, box.m_axes[ 1 ] ) ) +
@@ -93,7 +95,7 @@ namespace engine::game
 
     // Intersect overlap time intervals on the 15 separating axes of two boxes.
     // This sweeps the entire displacement, without discrete movement steps.
-    auto sweep( const CollisionBox& moving, const CollisionBox& obstacle,
+    auto sweep( const OrientedBox& moving, const OrientedBox& obstacle,
                 glm::vec3 displacement ) -> std::optional< BoxContact >
     {
       std::array< glm::vec3, 15 > axes{};
@@ -182,17 +184,17 @@ namespace engine::game
     }
   }  // namespace
 
-  auto Entity::collisionBox( std::size_t index ) const -> CollisionBox
+  auto Entity::orientedBox( std::size_t index ) const -> OrientedBox
   {
     return makeBox( *this, collisionMesh().at( index ) );
   }
 
-  auto Entity::contactWith( const CollisionBox& source ) const
+  auto Entity::contactWith( const OrientedBox& source ) const
       -> std::optional< MeshContact >
   {
     // Use the movement solver's full oriented-box test, including edge axes.
     // Approximate a point for effects only after establishing actual overlap.
-    const auto nearest = []( const CollisionBox& box, glm::vec3 p ) -> glm::vec3
+    const auto nearest = []( const OrientedBox& box, glm::vec3 p ) -> glm::vec3
     {
       auto point = box.m_center;
       for ( int k = 0; k < 3; ++k )
