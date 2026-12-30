@@ -153,6 +153,8 @@ namespace
     state.m_transform.m_position = center;
     state.m_geometry.m_collisionMesh.push_back(
         { .m_dimensions = glm::vec3{ size } } );
+    Entity::setAllCollisionShapesAttribute(
+        state, CollisionShapeAttribute::ReceiveContacts, true );
     return state;
   }
 
@@ -699,8 +701,10 @@ namespace
     state.m_physics.m_mass = .25F;
     state.m_geometry.m_collisionMesh.push_back(
         { .m_position = { -.02F, 0, 0 } } );
+    Entity::setCollisionShapeAttribute( state, 1,
+                                        CollisionShapeAttribute::Solid, false );
     Entity::setCollisionShapeAttribute(
-        state, 1, CollisionShapeAttribute::Blocking, false );
+        state, 1, CollisionShapeAttribute::ReceiveContacts, true );
     auto& last = add( level, state );
     level.update( dt );
     check(
@@ -764,7 +768,8 @@ namespace
     auto left = cube( { 0, 0, 0 } );
     auto& mesh = left.m_geometry.m_collisionMesh;
     mesh[ 0 ].m_position.y = -2.F;
-    mesh.push_back( { .m_position = { 0, 2, 0 } } );
+    mesh.push_back( mesh.front() );
+    mesh[ 1 ].m_position.y = 2.F;
     auto right = left;
     std::swap( right.m_geometry.m_collisionMesh[ 0 ],
                right.m_geometry.m_collisionMesh[ 1 ] );
@@ -792,9 +797,10 @@ namespace
   {
     Level level;
     auto body = cube( { 0, 0, 0 } );
-    body.m_geometry.m_collisionMesh.resize( 2 );
+    auto& mesh = body.m_geometry.m_collisionMesh;
+    mesh.push_back( mesh.front() );
     auto& a = add( level, body );
-    body.m_geometry.m_collisionMesh.resize( 3 );
+    mesh.push_back( mesh.front() );
     body.m_transform.m_position.x = 3.F;
     auto& b = add( level, body );
     move( a, { 3, 0, 0 } );
@@ -911,12 +917,65 @@ namespace
            "chronological delivery" );
   }
 
+  auto contactRecipients() -> void
+  {
+    using enum CollisionShapeAttribute;
+    // A silent wall still stops movement and shields the target behind it.
+    for ( const bool listen : { false, true } )
+    {
+      Level level;
+      EntityState state;
+      state.m_geometry.m_collisionMesh.emplace_back();
+      auto& actor = add( level, state );
+      state.m_transform.m_position.x = 2.F;
+      auto& wall = add( level, state );
+      auto& behind = add( level, cube( { 4, 0, 0 } ) );
+      actor.record().m_update = [ listen ]( const Level&,
+                                            EntityState& next ) -> void
+      {
+        if ( listen )
+          Entity::setCollisionShapeAttribute( next, 0, ReceiveContacts, true );
+        next.m_transform.m_position.x = 5.F;
+      };
+      level.update( dt );
+      check( near( level.state( actor.id() ).m_transform.m_position.x, 1.F ) &&
+                 wall.record().m_calls == 0 && behind.record().m_calls == 0,
+             "solid shapes must block without subscribing to contacts" );
+      const auto& hits = actor.record().m_messages;
+      check( listen ? actor.record().m_calls == 1 && hits.size() == 1 &&
+                          hits.front().m_sourceId == wall.id() &&
+                          hits.front().m_blocking
+                    : actor.record().m_calls == 0,
+             "contact reception must be opt-in for each side" );
+    }
+
+    // Only the second sensor shape listens. The moving actor passes through.
+    Level level;
+    EntityState state;
+    state.m_geometry.m_collisionMesh.emplace_back();
+    auto& actor = add( level, state );
+    state.m_transform.m_position.x = 2.F;
+    state.m_geometry.m_collisionMesh.emplace_back();
+    Entity::setAllCollisionShapesAttribute( state, Solid, false );
+    Entity::setCollisionShapeAttribute( state, 1, ReceiveContacts, true );
+    auto& sensor = add( level, state );
+    move( actor, { 4, 0, 0 } );
+    level.update( dt );
+    const auto& hits = sensor.record().m_messages;
+    check( sensor.record().m_calls == 1 && hits.size() == 1 &&
+               hits.front().m_sourceId == actor.id() &&
+               hits.front().m_targetCollisionShapeId == 1 &&
+               !hits.front().m_blocking && actor.record().m_calls == 0 &&
+               near( level.state( actor.id() ).m_transform.m_position.x, 4.F ),
+           "contact delivery ignored the receiving shape" );
+  }
+
   auto sensors() -> void
   {
     Level level;
     auto state = cube( { 0, 0, 0 }, .2F );
     Entity::setAllCollisionShapesAttribute(
-        state, CollisionShapeAttribute::Blocking, false );
+        state, CollisionShapeAttribute::Solid, false );
     auto& actor = add( level, state );
     for ( const float x : { 3.F, 1.F, 2.F } )
       add( level, cube( { x, 0, 0 }, .2F ) );
@@ -1049,8 +1108,9 @@ namespace
                  hasCollisionShapeAttribute( shapes.at( top ), Walkable ) &&
                  hasCollisionShapeAttribute( shapes.at( side ), Hurtbox ) &&
                  hasCollisionShapeAttribute( shapes.at( top ), Hurtbox ) &&
-                 hasCollisionShapeAttribute( unmodified, Blocking ) &&
+                 hasCollisionShapeAttribute( unmodified, Solid ) &&
                  hasCollisionShapeAttribute( unmodified, Walkable ) &&
+                 !hasCollisionShapeAttribute( unmodified, ReceiveContacts ) &&
                  !hasCollisionShapeAttribute( unmodified, Hitbox ) &&
                  !hasCollisionShapeAttribute( unmodified, Hurtbox ) &&
                  !level.state( other ).m_animation,
@@ -1066,7 +1126,7 @@ namespace
     auto& wall = add( level, cube( { 2, 0, 0 } ) );
     actor.record().m_update = []( const Level&, EntityState& next ) -> void
     {
-      Entity::setAllCollisionShapesAttribute( next, Blocking, false );
+      Entity::setAllCollisionShapesAttribute( next, Solid, false );
       Entity::setCollisionShapeAttribute( next, 0, Hitbox, true );
       next.m_transform.m_position.x = 4.F;
     };
@@ -1078,9 +1138,9 @@ namespace
           level.state( actor.id() ).m_geometry.m_collisionMesh.front();
       const auto& resolved = state.m_geometry.m_collisionMesh.front();
       check( messages.size() == 1 && !messages.front().m_blocking &&
-                 hasCollisionShapeAttribute( old, Blocking ) &&
+                 hasCollisionShapeAttribute( old, Solid ) &&
                  !hasCollisionShapeAttribute( old, Hitbox ) &&
-                 !hasCollisionShapeAttribute( resolved, Blocking ) &&
+                 !hasCollisionShapeAttribute( resolved, Solid ) &&
                  hasCollisionShapeAttribute( resolved, Hitbox ),
              "trigger attributes did not respect the tick boundary" );
     };
@@ -1092,7 +1152,7 @@ namespace
     actor.record().m_trigger = {};
     actor.record().m_update = []( const Level&, EntityState& next ) -> void
     {
-      Entity::setCollisionShapeAttribute( next, 0, Blocking, true );
+      Entity::setCollisionShapeAttribute( next, 0, Solid, true );
       next.m_transform.m_position.x = 0.F;
     };
     level.update( dt );
@@ -1100,8 +1160,8 @@ namespace
         level.previousState( actor.id() ).m_geometry.m_collisionMesh.front();
     const auto& current =
         level.state( actor.id() ).m_geometry.m_collisionMesh.front();
-    check( !hasCollisionShapeAttribute( old, Blocking ) &&
-               hasCollisionShapeAttribute( current, Blocking ) &&
+    check( !hasCollisionShapeAttribute( old, Solid ) &&
+               hasCollisionShapeAttribute( current, Solid ) &&
                hasCollisionShapeAttribute( current, Hitbox ) &&
                actor.record().m_calls == 2 &&
                actor.record().m_messages.front().m_blocking &&
@@ -1289,6 +1349,7 @@ auto main() -> int
     coincidentShapes();
     tickBoundary();
     wallAndCrossing();
+    contactRecipients();
     sensors();
     changingGeometry();
     modelLocalIds();

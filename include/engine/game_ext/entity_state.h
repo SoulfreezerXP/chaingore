@@ -46,8 +46,9 @@ namespace engine::game_ext
 
   enum class CollisionShapeAttribute : std::uint8_t
   {
-    Blocking,
-    Walkable,  // A side contact can redirect movement up an incline.
+    Solid,            // Only two solid shapes block each other.
+    Walkable,         // A side contact can redirect movement up an incline.
+    ReceiveContacts,  // Deliver contacts to this shape's own entity.
     Hitbox,
     Hurtbox,
     Count
@@ -65,7 +66,7 @@ namespace engine::game_ext
     glm::vec3 m_rotation{ 0.F };
     bool m_rotateWithEntity{ true };
     std::optional< std::uint32_t > m_templateIndex{};
-    CollisionShapeAttributes m_attributes{ true, true, false, false };
+    CollisionShapeAttributes m_attributes{ true, true, false, false, false };
   };
 
   [[nodiscard]] constexpr auto hasCollisionShapeAttribute(

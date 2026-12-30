@@ -11,25 +11,9 @@
   "dimensions": "dimensions.bin",
   "collisionMesh": "collision-mesh.bin",
   "collisionShapeNames": [
-    {"id": 0, "name": "Trunk_0"},
-    {"id": 1, "name": "Trunk_1"},
-    {"id": 2, "name": "Trunk_2"},
-    {"id": 3, "name": "Trunk_3"},
-    {"id": 4, "name": "Trunk_4"},
-    {"id": 5, "name": "Trunk_5"},
-    {"id": 6, "name": "Trunk_6"},
-    {"id": 7, "name": "Trunk_7"},
-    {"id": 8, "name": "Trunk_8"}
+    {"id": 0, "name": "Trunk"}
   ],
   "collisionShapeRelations": [
-    {"collisionShapeId": 0, "boneId": null},
-    {"collisionShapeId": 1, "boneId": null},
-    {"collisionShapeId": 2, "boneId": null},
-    {"collisionShapeId": 3, "boneId": null},
-    {"collisionShapeId": 4, "boneId": null},
-    {"collisionShapeId": 5, "boneId": null},
-    {"collisionShapeId": 6, "boneId": null},
-    {"collisionShapeId": 7, "boneId": null},
-    {"collisionShapeId": 8, "boneId": null}
+    {"collisionShapeId": 0, "boneId": null}
   ]
 }

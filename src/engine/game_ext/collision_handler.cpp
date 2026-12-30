@@ -34,7 +34,7 @@ namespace engine::game_ext
       std::vector< std::size_t > m_pairs{};
       unsigned m_corrections{};
       bool m_shifted{};
-      // Height span of the blocking shapes at tick start.
+      // Height span of the solid shapes at tick start.
       float m_bottom{ std::numeric_limits< float >::infinity() };
       float m_top{ -std::numeric_limits< float >::infinity() };
     };
@@ -131,8 +131,7 @@ namespace engine::game_ext
       const auto a = boxAt( path, 0.F, motion.m_origin );
       auto low = a.m_center - extent( a );
       auto high = a.m_center + extent( a );
-      if ( hasCollisionShapeAttribute( end,
-                                       CollisionShapeAttribute::Blocking ) )
+      if ( hasCollisionShapeAttribute( end, CollisionShapeAttribute::Solid ) )
       {
         motion.m_bottom = std::min( motion.m_bottom, low.y );
         motion.m_top = std::max( motion.m_top, high.y );
@@ -232,6 +231,10 @@ namespace engine::game_ext
                                             const Shape& target,
                                             glm::vec3 normal ) -> void
       {
+        if ( !hasCollisionShapeAttribute(
+                 target.m_path.m_end,
+                 CollisionShapeAttribute::ReceiveContacts ) )
+          return;
         target.m_motion.m_body.m_messages.push_back(
             { .m_sourceId = source.m_motion.m_body.m_entity.id(),
               .m_targetId = target.m_motion.m_body.m_entity.id(),
@@ -306,13 +309,13 @@ namespace engine::game_ext
             continue;
           a->m_motion.m_pairs.push_back( pairs.size() );
           b->m_motion.m_pairs.push_back( pairs.size() );
-          constexpr auto blocking = CollisionShapeAttribute::Blocking;
+          constexpr auto solid = CollisionShapeAttribute::Solid;
           pairs.push_back(
               { .m_a = *a,
                 .m_b = *b,
                 .m_blocking =
-                    hasCollisionShapeAttribute( a->m_path.m_end, blocking ) &&
-                    hasCollisionShapeAttribute( b->m_path.m_end, blocking ),
+                    hasCollisionShapeAttribute( a->m_path.m_end, solid ) &&
+                    hasCollisionShapeAttribute( b->m_path.m_end, solid ),
                 .m_horizontal = blocksClimbing( *a, b->m_motion ) ||
                                 blocksClimbing( *b, a->m_motion ) } );
         }

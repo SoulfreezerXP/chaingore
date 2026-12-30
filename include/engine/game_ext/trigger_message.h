@@ -10,8 +10,8 @@ namespace engine::game_ext
   // Index in one entity's collision mesh for the reported tick.
   using CollisionShapeId = std::size_t;
 
-  // The target is the recipient. Each shape pair reports its first contact
-  // once per tick, including contacts that did not stop movement.
+  // Each side with ReceiveContacts gets the pair's first contact per tick.
+  // The target is the recipient, even when the contact allows passage.
   struct TriggerMessage
   {
     EntityId m_sourceId;
@@ -21,6 +21,6 @@ namespace engine::game_ext
     float m_fraction;    // 0 = tick start, 1 = tick end.
     glm::vec3 m_point;   // Approximate world-space contact point.
     glm::vec3 m_normal;  // From source towards target.
-    bool m_blocking;     // Both shapes are configured to block movement.
+    bool m_blocking;     // Both shapes are solid.
   };
 }  // namespace engine::game_ext
