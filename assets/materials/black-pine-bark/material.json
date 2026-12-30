@@ -7,13 +7,13 @@
     1,
     1
   ],
-  "alphaMode": 0,
-  "alphaCutoff": 0.5,
+  "alphaMode": 1,
+  "alphaCutoff": 0.31,
   "specularStrength": 0.1,
-  "roughness": 1,
+  "roughness": 0.84,
   "layers": [
     {
-      "colorTexture": null,
+      "colorTexture": "/textures/black-pine-bark-color.png",
       "normalTexture": null,
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
