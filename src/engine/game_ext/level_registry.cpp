@@ -138,9 +138,12 @@ namespace engine::game_ext
   {
     const auto range = cells( entity, state );
     if ( index == m_entries.size() )
+    {
       m_entries.push_back(
           { .m_cells = {},
             .m_light = dynamic_cast< const Light* >( &entity ) } );
+      m_candidateStamps.push_back( 0 );
+    }
     auto& entry = m_entries.at( index );
     entry.m_castsShadow = state.m_appearance.m_castsShadow;
     entry.m_updates = state.m_updatePolicy != UpdatePolicy::Never;
@@ -240,8 +243,8 @@ namespace engine::game_ext
   }
 
   auto LevelRegistry::collect( const Region& region, const auto& include,
-                               std::span< const glm::vec4 > planes ) const
-      -> void
+                               std::span< const glm::vec4 > planes,
+                               bool collectByRow ) const -> void
   {
     const Range range{ .m_minimum = cell( region.m_minimum ),
                        .m_maximum = cell( region.m_maximum ) };
@@ -294,6 +297,20 @@ namespace engine::game_ext
       if ( inView( key, planes ) )
         std::ranges::for_each( members, include );
     };
+    // Cells are ordered by X, Y, Z. For views and shadows, seek once
+    // per row and visit only occupied cells in its Z interval.
+    if ( collectByRow )
+    {
+      for ( int x = low[ 0 ]; x <= high[ 0 ]; ++x )
+        for ( int y = low[ 1 ]; y <= high[ 1 ]; ++y )
+        {
+          const Cell last{ x, y, high[ 2 ] };
+          for ( auto it = m_cells.lower_bound( Cell{ x, y, low[ 2 ] } );
+                it != m_cells.end() && it->first <= last; ++it )
+            append( it->first, it->second );
+        }
+      return;
+    }
     if ( volume > static_cast< double >( m_cells.size() ) )
     {
       for ( auto it = m_cells.lower_bound( low );
@@ -319,11 +336,13 @@ namespace engine::game_ext
       -> Candidates
   {
     Candidates result;
-    collect( { .m_minimum = minimum, .m_maximum = maximum },
-             [ & ]( std::size_t index ) -> void
-             {
-               result.push_back( index );
-             } );
+    collect(
+        { .m_minimum = minimum, .m_maximum = maximum },
+        [ & ]( std::size_t index ) -> void
+        {
+          result.push_back( index );
+        },
+        {}, /*collectByRow=*/false );
     if ( !std::ranges::is_sorted( result ) )
       std::ranges::sort( result );
     result.erase( std::ranges::unique( result ).begin(), result.end() );
@@ -343,14 +362,28 @@ namespace engine::game_ext
       return all;
     }
 
-    // Mark each slot once. Only lights in the original view extend the search.
-    std::vector< bool > selected( m_entries.size() );
+    // Zero marks unused slots. Clear old stamps only on counter wraparound.
+    if ( ++m_candidateGeneration == 0 )
+    {
+      std::ranges::fill( m_candidateStamps, 0 );
+      m_candidateGeneration = 1;
+    }
+    Candidates result;
+    const auto select = [ & ]( std::size_t index ) -> bool
+    {
+      if ( m_candidateStamps[ index ] == m_candidateGeneration )
+        return false;
+      m_candidateStamps[ index ] = m_candidateGeneration;
+      result.push_back( index );
+      return true;
+    };
+
+    // Only lights in the original view extend the search.
     Candidates lights;
     const auto include = [ & ]( std::size_t index ) -> void
     {
-      if ( selected[ index ] || ( forUpdate && !m_entries[ index ].m_updates ) )
+      if ( ( forUpdate && !m_entries[ index ].m_updates ) || !select( index ) )
         return;
-      selected[ index ] = true;
       const auto* light = m_entries[ index ].m_light;
       if ( !forUpdate && light && light->m_settings.m_considersLightBlocking )
         lights.push_back( index );
@@ -386,7 +419,7 @@ namespace engine::game_ext
       const auto includeShadow = [ & ]( std::size_t index ) -> void
       {
         if ( m_entries[ index ].m_castsShadow )
-          selected[ index ] = true;
+          select( index );
       };
       for ( const auto light : lights )
       {
@@ -426,10 +459,8 @@ namespace engine::game_ext
         }
       }
     }
-    Candidates result;
-    for ( std::size_t index = 0; index < selected.size(); ++index )
-      if ( selected[ index ] )
-        result.push_back( index );
+    if ( !std::ranges::is_sorted( result ) )
+      std::ranges::sort( result );
     return result;
   }
 

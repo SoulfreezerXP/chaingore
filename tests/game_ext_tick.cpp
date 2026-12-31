@@ -238,10 +238,10 @@ namespace
     registry.update( 1, entity, fixed );
     registry.update( 2, entity, cube( { 10, 0, 0 } ) );
 
-    // Same view, first with a range scan, then with sparse cell lookups.
+    // Same view, first with a range scan, then with row lookups.
+    using Ids = LevelRegistry::Candidates;
     const auto verify = [ & ]() -> void
     {
-      using Ids = LevelRegistry::Candidates;
       check(
           registry.updateCandidates( view ) == Ids{ 0, 2 } &&
               registry.drawCandidates( view ) == Ids{ 0, 1 } &&
@@ -249,9 +249,17 @@ namespace
           "incorrect order, duplicate or missing registry entry" );
     };
     verify();
-    const auto distant = cube( { 200, 0, 0 } );
+    const auto distant = cube( { 0, 0, 200 } );
     for ( std::size_t i = 3; i < 2048; ++i )
       registry.update( i, entity, distant );
+    verify();
+
+    // Found via Always and multiple cells, before some lower indices.
+    registry.update( 2048, entity, wide );
+    check( registry.updateCandidates( view ) == Ids{ 0, 2, 2048 } &&
+               registry.drawCandidates( view ) == Ids{ 0, 1, 2048 },
+           "new entry missing, duplicated or out of registration order" );
+    registry.update( 2048, entity, distant );
     verify();
   }
 
@@ -401,6 +409,14 @@ namespace
                scene.scene().geometry.size() == 1 &&
                scene.scene().geometry.front().m_appearance.m_castsShadow,
            "light reaching into view lost its offscreen caster" );
+    level.add( std::make_unique< Light >(
+        LightSettings{ .m_type = LightType::Spot, .m_radius = 4.F },
+        TransformState{ .m_position = { 9, 0, 2 } } ) );
+    SceneProbe shared;
+    level.draw( shared, view );
+    check( shared.scene().lights.size() == 2 &&
+               shared.scene().geometry.size() == 1,
+           "two lights must share a single offscreen caster" );
     object.record().m_update = []( const Level&, UpdateState& state ) -> void
     {
       state.appearance().m_castsShadow = false;

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
@@ -62,11 +63,16 @@ namespace engine::game_ext
         const std::optional< glm::mat4 >& viewProjection, bool forUpdate ) const
         -> Candidates;
     auto collect( const Region& region, const auto& include,
-                  std::span< const glm::vec4 > planes = {} ) const -> void;
+                  std::span< const glm::vec4 > planes = {},
+                  bool collectByRow = true ) const -> void;
 
     std::vector< Entry > m_entries;
     std::map< Cell, Candidates > m_cells;
     std::map< int, std::size_t > m_heights;
     std::set< std::size_t > m_global, m_always;
+
+    // Scratch space shared by the level's sequential update and draw queries.
+    mutable std::vector< std::uint32_t > m_candidateStamps;
+    mutable std::uint32_t m_candidateGeneration{};
   };
 }  // namespace engine::game_ext
