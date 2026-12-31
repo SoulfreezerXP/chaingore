@@ -6,6 +6,7 @@
 #include <glm/ext/vector_float4.hpp>
 
 #include "engine/game/asset_manager_interface.h"
+#include "engine/game/entity.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
 #include "engine/game/render_submission_interface.h"
@@ -16,6 +17,11 @@ namespace chaingore
 
   StartScreen::StartScreen( AssetManagerInterface& assets )
   {
+    m_backdrop.setDimensions( { 1, 1, 0 } );
+    m_backdrop.setColor( { .025F, .019F, .016F, 1 } );
+    m_track.setColor( { .12F, .06F, .04F, 1 } );
+    m_fill.setColor( { 1, .43F, .045F, 1 } );
+    m_tip.setColor( { 1, .93F, .63F, 1 } );
     m_art.setTexture( assets.loadTexture( "hud-title" ) );
     m_keyboard.setTexture( assets.loadTexture( "hud-input-keyboard" ) );
     m_controller.setTexture( assets.loadTexture( "hud-input-gamepad" ) );
@@ -25,7 +31,8 @@ namespace chaingore
     m_loading.setTexture( assets.loadTexture( "hud-loading" ) );
   }
 
-  auto StartScreen::layout( glm::vec2 viewport ) -> void
+  auto StartScreen::layout( glm::vec2 viewport, float progress, float opacity )
+      -> void
   {
     if ( viewport.x <= 0 || viewport.y <= 0 )
       return;
@@ -34,18 +41,34 @@ namespace chaingore
     const auto scale =
         std::min( viewport.x / artwork.x, viewport.y / artwork.y );
     const auto origin = ( viewport - artwork * scale ) * .5F;
-    const auto place = [ & ]( Sprite& sprite, glm::vec2 position,
+    m_backdrop.setOpacity( opacity );
+    const auto place = [ & ]( Entity& item, glm::vec2 position,
                               glm::vec2 size ) -> void
     {
-      sprite.setPosition( { ( origin + position * scale ) / viewport, 0 } );
-      sprite.setDimensions( { size * scale / viewport, 0 } );
+      item.setPosition( { ( origin + position * scale ) / viewport, 0 } );
+      item.setDimensions( { size * scale / viewport, 0 } );
+      item.setOpacity( opacity );
     };
     place( m_art, {}, artwork );
     for ( auto* choice : { &m_keyboard, &m_controller, &m_disconnected } )
       place( *choice, { 52, 573 }, { 444, 104 } );
     for ( auto* start : { &m_start, &m_padStart } )
       place( *start, { 52, 687 }, { 444, 84 } );
-    place( m_loading, { 52, 675 }, { 616, 70 } );
+    constexpr glm::vec2 frame{ 48, 721 };
+    constexpr auto track = frame + glm::vec2{ 30, 41 };
+    const auto length = 556.F * progress;
+    const auto tip = std::min( length, 5.F );
+    place( m_loading, frame, { 616, 70 } );
+    place( m_track, track, { 556, 12 } );
+    place( m_fill, track, { length, 12 } );
+    place( m_tip, track + glm::vec2{ length - tip, 0 }, { tip, 12 } );
+  }
+
+  auto StartScreen::setControlOpacity( float opacity ) -> void
+  {
+    for ( auto* control : { &m_keyboard, &m_controller, &m_disconnected,
+                            &m_start, &m_padStart } )
+      control->setOpacity( opacity );
   }
 
   auto StartScreen::button( const GamepadState& pad ) -> bool
@@ -111,9 +134,15 @@ namespace chaingore
   auto StartScreen::draw( RenderSubmissionInterface& renderer,
                           bool loading ) const -> void
   {
+    renderer.pushRectangle( &m_backdrop );
     renderer.pushSprite( &m_art );
     if ( loading )
+    {
+      renderer.pushRectangle( &m_track );
+      renderer.pushRectangle( &m_fill );
+      renderer.pushRectangle( &m_tip );
       renderer.pushSprite( &m_loading );
+    }
     else
     {
       renderer.pushSprite( !m_pad.m_connected ? &m_disconnected

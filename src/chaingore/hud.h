@@ -26,6 +26,7 @@ namespace chaingore
     Map,
     Defeat
   };
+  inline constexpr float retryDelaySeconds = 2.25F;
 
   // Presentation only. All positions are derived from a published game tick.
   class Hud
@@ -33,8 +34,8 @@ namespace chaingore
   public:
     explicit Hud( engine::game::AssetManagerInterface& assets );
     auto layout( glm::vec2 viewport, Screen screen, bool pad,
-                 const DemoLevel& game, const SoulFlow& souls, float dt )
-        -> void;
+                 const DemoLevel& game, const SoulFlow& souls, float dt,
+                 float deathTime ) -> void;
     auto draw( engine::game::RenderSubmissionInterface& renderer ) const
         -> void;
     auto drawMap( engine::game::RenderSubmissionInterface& renderer,
@@ -54,6 +55,8 @@ namespace chaingore
                 float fraction ) const -> void;
     auto compass( const DemoLevel& game, const SoulFlow& souls ) -> void;
     auto tanks( const DemoLevel& game, float dt ) -> void;
+    auto drawContents( engine::game::RenderSubmissionInterface& renderer ) const
+        -> void;
     auto counter( unsigned amount, glm::vec2 origin ) -> void;
 
     glm::vec2 m_area{};
@@ -61,9 +64,9 @@ namespace chaingore
     bool m_pad{};
     glm::vec2 m_previousPosition{};
     float m_slosh{};
-    float m_elapsed{}, m_notice{}, m_fade{}, m_victoryTime{};
+    float m_elapsed{}, m_notice{}, m_woundPulse{}, m_victoryTime{};
     Sprite m_death, m_retry, m_victory, m_recovered;
-    Rectangle m_shade;
+    Rectangle m_shade, m_wound;
     Sprite m_vitals, m_panel, m_tool, m_pack, m_boss, m_gore, m_take, m_padTake,
         m_find, m_padFind;
     Sprite m_pulse, m_frame, m_arrow, m_closePad, m_focus;

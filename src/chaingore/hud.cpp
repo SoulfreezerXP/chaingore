@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <glm/common.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
 #include <numbers>
 #include <string>
 
+#include "combat.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
 #include "engine/game/render_submission_interface.h"
@@ -54,6 +56,7 @@ namespace chaingore
     m_health.m_fill.setColor( { .82F, .046F, .02F, 1 } );
     m_stamina.m_fill.setColor( { .37F, .71F, .17F, 1 } );
     m_enemy.m_fill.setColor( { .88F, .09F, .02F, 1 } );
+    m_wound.setDimensions( { 1, 1, 0 } );
     m_chart.setProjection( engine::game::Projection::Orthographic );
     const auto pi = std::numbers::pi_v< float >;
     m_chart.setRotation( { pi * .5F, pi, 0 } );
@@ -155,13 +158,20 @@ namespace chaingore
   }
 
   auto Hud::layout( vec2 viewport, Screen screen, bool pad,
-                    const DemoLevel& game, const SoulFlow& souls, float dt )
-      -> void
+                    const DemoLevel& game, const SoulFlow& souls, float dt,
+                    float deathTime ) -> void
   {
     if ( souls.recovered() )
       m_notice = 2.15F;
     m_screen = screen;
     m_pad = pad;
+    if ( std::ranges::find( game.feedback(), Effect::Wound, &Cue::m_effect ) !=
+         game.feedback().end() )
+      m_woundPulse = 1.F;
+    else
+      m_woundPulse = std::max( 0.F, m_woundPulse - 3.2F * dt );
+    const auto redness = glm::smoothstep( 0.F, .86F, m_woundPulse );
+    m_wound.setColor( { .86F, .028F, .01F, .22F * redness } );
     tanks( game, dt );
     if ( viewport.x <= 0 || viewport.y <= 0 )
       viewport = { 1600, 900 };
@@ -175,15 +185,15 @@ namespace chaingore
     place( m_shade, {}, m_area );
     if ( screen == Screen::Defeat )
     {
-      m_fade = std::min( 1.F, m_fade + dt );
-      m_shade.setColor( { .03F, .004F, .002F, m_fade * .76F } );
-      banner( m_death, { 1020, 190 }, centre.y - 130 );
-      banner( m_retry, { 720, 44 }, centre.y + 94 );
-      m_death.setOpacity( m_fade );
-      m_retry.setVisible( m_fade >= 1.F );
+      const auto veil = glm::smoothstep( .15F, 1.52F, deathTime );
+      m_shade.setColor( { .039F, .038F, .04F, .84F * veil } );
+      banner( m_death, { 1020, 190 }, .47F * m_area.y - 95.F );
+      banner( m_retry, { 720, 44 }, .62F * m_area.y - 22.F );
+      m_death.setOpacity( glm::smoothstep( .55F, 1.37F, deathTime ) );
+      m_retry.setOpacity(
+          glm::smoothstep( 0.F, .42F, deathTime - retryDelaySeconds ) );
       return;
     }
-    m_fade = 0;
     compass( game, souls );
     if ( screen == Screen::Map )
       return;
@@ -197,7 +207,9 @@ namespace chaingore
     // the visible span so a low reading still has a visible segment.
     meter( m_health, life + vec2{ 73, 16 }, { 380, 17 },
            static_cast< float >( player.m_health ) / 100.F );
-    meter( m_stamina, life + vec2{ 73, 41 }, { 305, 11 }, player.m_stamina );
+    const auto staminaOrigin = life + vec2{ 73, 41 };
+    constexpr vec2 staminaSize{ 305, 11 };
+    meter( m_stamina, staminaOrigin, staminaSize, player.m_stamina );
     place( m_vitals, life, { 476, 74 } );
     const auto number = [ & ]( auto& digits, int value, vec2 start,
                                float width ) -> void
@@ -219,10 +231,9 @@ namespace chaingore
       }
     };
     number( m_healthDigits, player.m_health, life + vec2{ 476, 24.5F }, 15.F );
-    // Centre the digits on the lower metal frame, below the health bar.
     number( m_staminaDigits,
             static_cast< int >( std::round( 100.F * player.m_stamina ) ),
-            life + vec2{ 405, 49.5F }, 12.F );
+            { life.x + 405.F, staminaOrigin.y + staminaSize.y * .5F }, 10.F );
     const auto tool = vec2{ centre.x - 480, m_area.y - 175 };
     place( m_panel, tool, { 960, 164 } );
     place( m_tool, tool + vec2{ 328, 74 }, { 64, 54 } );
@@ -292,6 +303,13 @@ namespace chaingore
   }
 
   auto Hud::draw( RenderSubmissionInterface& renderer ) const -> void
+  {
+    drawContents( renderer );
+    if ( m_woundPulse > 0.F )
+      renderer.pushRectangle( &m_wound );
+  }
+
+  auto Hud::drawContents( RenderSubmissionInterface& renderer ) const -> void
   {
     const auto show = [ & ]( const Sprite& image ) -> void
     {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include "effects.h"
@@ -25,12 +26,24 @@ namespace chaingore
     auto terminate() -> void override;
 
   private:
-    auto start( engine::game::EngineToolsInterface& tools ) -> void;
+    enum class LoadStage : std::uint8_t
+    {
+      Idle,
+      MenuFade,
+      Sound,
+      Interface,
+      Level,
+      SceneFade
+    };
+    auto advanceLoading( engine::game::EngineToolsInterface& tools, float dt )
+        -> void;
     auto play( double dt, PlayerInput input, float aspect ) -> void;
 
     PlayerControls m_controls;
     Screen m_screen{ Screen::Play };
-    bool m_loading{}, m_usingPad{};
+    LoadStage m_loadStage{ LoadStage::Idle };
+    float m_fadeTime{};
+    bool m_usingPad{};
     std::unique_ptr< StartScreen > m_title;
     Remains m_lost;
     float m_deathTime{};
