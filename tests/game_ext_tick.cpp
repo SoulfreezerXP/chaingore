@@ -29,6 +29,7 @@
 #include "engine/game_ext/entity.h"
 #include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/level.h"
+#include "engine/game_ext/level_registry.h"
 #include "engine/game_ext/light.h"
 #include "engine/game_ext/model_entity.h"
 #include "engine/game_ext/scene_renderer.h"
@@ -224,6 +225,36 @@ namespace
         "draw used update padding or a different camera" );
   }
 
+  auto registryQueryPaths() -> void
+  {
+    LevelRegistry registry;
+    const Probe entity;
+    const auto view = glm::orthoRH_NO( -6.F, 6.F, -6.F, 6.F, -6.F, 6.F );
+    auto wide = cube( { -3, 0, 0 }, 6.F );
+    wide.m_updatePolicy = UpdatePolicy::Always;
+    registry.update( 0, entity, wide );
+    auto fixed = cube( { 1, 0, 0 } );
+    fixed.m_updatePolicy = UpdatePolicy::Never;
+    registry.update( 1, entity, fixed );
+    registry.update( 2, entity, cube( { 10, 0, 0 } ) );
+
+    // Same view, first with a range scan, then with sparse cell lookups.
+    const auto verify = [ & ]() -> void
+    {
+      using Ids = LevelRegistry::Candidates;
+      check(
+          registry.updateCandidates( view ) == Ids{ 0, 2 } &&
+              registry.drawCandidates( view ) == Ids{ 0, 1 } &&
+              registry.query( glm::vec3{ -3 }, glm::vec3{ 3 } ) == Ids{ 0, 1 },
+          "incorrect order, duplicate or missing registry entry" );
+    };
+    verify();
+    const auto distant = cube( { 200, 0, 0 } );
+    for ( std::size_t i = 3; i < 2048; ++i )
+      registry.update( i, entity, distant );
+    verify();
+  }
+
   auto registryAtHorizon() -> void
   {
     const Camera camera{ {}, Projection::Perspective };
@@ -379,6 +410,97 @@ namespace
     level.draw( hidden, view );
     check( hidden.scene().geometry.empty(),
            "stale shadow after appearance-only update" );
+  }
+
+  auto wakeOnTrigger() -> void
+  {
+    Level level;
+    auto initial = cube( {} );
+    initial.m_updatePolicy = UpdatePolicy::Never;
+    auto& receiver = add( level, initial );
+    auto& sender = add( level, cube( { 10, 0, 0 } ) );
+    sender.record().m_update = [ & ]( const Level& current,
+                                      UpdateState& state ) -> void
+    {
+      current.sendTriggerMessage( receiver.id(), 1 );
+      state.setUpdatePolicy( UpdatePolicy::Never );
+    };
+    int updates = 0;
+    receiver.record().m_trigger = []( const auto&, TriggerState state ) -> void
+    {
+      state.m_updatePolicy = UpdatePolicy::Near;
+      state.m_appearance.m_opacity = .5F;
+    };
+    receiver.record().m_update = [ & ]( const Level&,
+                                        UpdateState& state ) -> void
+    {
+      ++updates;
+      state.physics().m_velocity.x = 2.F;
+      state.setUpdatePolicy( UpdatePolicy::Never );
+    };
+    level.update( dt );
+    check( updates == 0 && receiver.record().m_calls == 1 &&
+               level.previousState( receiver.id() ) == initial,
+           "trigger edited the old state or woke a receiver too soon" );
+    for ( int i = 0; i < 4; ++i ) level.update( dt );
+    const auto& finalState = level.state( receiver.id() );
+    check( updates == 1 && finalState.m_updatePolicy == UpdatePolicy::Never &&
+               near( finalState.m_appearance.m_opacity, .5F ) &&
+               near( finalState.m_physics.m_velocity.x, 2.F ) &&
+               finalState == level.previousState( receiver.id() ),
+           "lost a trigger or physics write after going back to sleep" );
+  }
+
+  auto dirtyStateCopies() -> void
+  {
+    // Each write must survive the next buffer swap on its own.
+    const auto checkWrite = []( const auto& write ) -> void
+    {
+      Level level;
+      auto initial = cube( {} );
+      initial.m_animation = AnimationState{ .m_clipIndex = 0 };
+      auto& actor = add( level, initial );
+      actor.record().m_update = write;
+      level.update( dt );
+      const auto changed = level.state( actor.id() );
+      check( changed != initial && !changed.m_dirty &&
+                 level.previousState( actor.id() ) == initial,
+             "a write leaked into the previous state or published its flag" );
+      actor.record().m_update = {};
+      level.update( dt );
+      check( level.state( actor.id() ) == changed,
+             "isolated state change lost at the next swap" );
+    };
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          state.setOpacity( .5F );
+        } );
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          state.setVisible( false );
+        } );
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          state.setAnimationRepeat( false );
+        } );
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          state.physics().m_velocity.x = 2.F;
+        } );
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          state.appearance().m_castsShadow = true;
+        } );
+    checkWrite(
+        []( const Level&, UpdateState& state ) -> void
+        {
+          Entity::setCollisionShapeContext( state, 0, 7 );
+        } );
   }
 
   auto snapshots() -> void
@@ -1474,6 +1596,9 @@ namespace
             near( end.record().m_messages.front().m_fraction, .5F ) &&
             !level.hasLineOfSight( from.id(), to.id() ),
         "push failed to query a new neighbour or publish the displaced body" );
+    level.update( dt );
+    check( near( level.state( crate.id() ).m_transform.m_position.x, 3.65F ),
+           "a solver-only displacement was lost at the next swap" );
   }
 
   auto projectedTargets() -> void
@@ -2006,7 +2131,10 @@ auto main() -> int
   try
   {
     snapshots();
+    dirtyStateCopies();
+    wakeOnTrigger();
     registrySelection();
+    registryQueryPaths();
     registryAtHorizon();
     registryMovement();
     registryBounds();

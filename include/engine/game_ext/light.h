@@ -29,7 +29,8 @@ namespace engine::game_ext
   class Light : public Entity
   {
   public:
-    explicit Light( LightSettings settings, TransformState transform = {} );
+    explicit Light( LightSettings settings, TransformState transform = {},
+                    UpdatePolicy policy = UpdatePolicy::Near );
 
   protected:
     auto draw( SceneRenderer& renderer, const RenderStates& states ) const

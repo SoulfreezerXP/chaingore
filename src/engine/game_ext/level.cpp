@@ -18,6 +18,7 @@
 #include "engine/game/collision_mesh.h"
 #include "engine/game_ext/entity.h"
 #include "engine/game_ext/entity_state.h"
+#include "engine/game_ext/model_entity.h"
 #include "engine/game_ext/scene_renderer.h"
 #include "engine/game_ext/trigger_message.h"
 #include "level_registry.h"
@@ -105,6 +106,22 @@ namespace engine::game_ext
     return m_entities[ m_byId.at( id ) ]->m_states[ m_oldStateIndex ];
   }
 
+  auto Level::dimensions( EntityId id ) const -> glm::vec3
+  {
+    const auto& entity = *m_entities[ m_byId.at( id ) ];
+    const auto& current = entity.m_states[ m_oldStateIndex ];
+    const auto* model = dynamic_cast< const ModelEntity* >( &entity );
+    if ( !model || !current.m_animation )
+      return current.m_geometry.m_dimensions;
+    const auto found = m_poseDimensions.find( id );
+    if ( found != m_poseDimensions.end() )
+      return found->second;
+    const auto size =
+        currentDimensions( *model->m_model, renderState( current ) );
+    m_poseDimensions.emplace( id, size );
+    return size;
+  }
+
   auto Level::previousState( EntityId id ) const -> const EntityState&
   {
     if ( !m_previousValid )
@@ -179,26 +196,16 @@ namespace engine::game_ext
     m_signals.clear();
     clearEntitiesForLevelRegistryUpdate();
     prepareNewStates();
-    const auto candidates = m_registry->updateCandidates( viewProjection );
+    m_writtenEntities = m_registry->updateCandidates( viewProjection );
     const auto newStateIndex = getNewStateIndex();
 
-    // Visibility and policy changes affect the registry, not movement.
-    std::vector< std::size_t > metadataChanges;
-    for ( const auto index : candidates )
+    for ( const auto index : m_writtenEntities )
     {
       auto& entity = *m_entities[ index ];
       const auto& oldState = entity.m_states[ m_oldStateIndex ];
-      if ( oldState.m_updatePolicy == UpdatePolicy::Never )
-        continue;
-      m_writtenEntities.push_back( index );
       m_sender = entity.id();
       UpdateState newState{ entity.m_states[ newStateIndex ], *this, index };
       entity.update( deltaTime, *this, oldState, newState );
-      if ( oldState.m_appearance.m_castsShadow !=
-               newState.appearance().m_castsShadow ||
-           oldState.m_updatePolicy !=
-               entity.m_states[ newStateIndex ].m_updatePolicy )
-        metadataChanges.push_back( index );
     }
     m_sender = {};
 
@@ -209,7 +216,8 @@ namespace engine::game_ext
     {
       if ( const auto found = bodies.find( index ); found != bodies.end() )
         return found->second;
-      const bool inRegion = std::ranges::binary_search( candidates, index );
+      const bool inRegion =
+          std::ranges::binary_search( m_writtenEntities, index );
       return bodies.emplace( index, prepareBody( index, inRegion ) )
           .first->second;
     };
@@ -246,14 +254,18 @@ namespace engine::game_ext
                                  .m_physics = state.m_physics,
                                  .m_animation = state.m_animation,
                                  .m_geometry = state.m_geometry,
-                                 .m_appearance = state.m_appearance } );
-      if ( body.m_oldState.m_appearance.m_castsShadow !=
-           state.m_appearance.m_castsShadow )
-        addEntityForLevelRegistryUpdate( index );
+                                 .m_appearance = state.m_appearance,
+                                 .m_updatePolicy = state.m_updatePolicy } );
+
+      // TriggerState exposes these three fields by writable reference.
+      const auto& oldState = body.m_oldState;
+      if ( !state.m_dirty )
+        state.m_dirty = state.m_physics != oldState.m_physics ||
+                        state.m_appearance != oldState.m_appearance ||
+                        state.m_updatePolicy != oldState.m_updatePolicy;
     }
 
-    for ( const auto index : metadataChanges )
-      addEntityForLevelRegistryUpdate( index );
+    trackChanges();
     swapStateIndices();
     updateRegistry();
     m_previousValid = true;
@@ -285,8 +297,7 @@ namespace engine::game_ext
              .m_oldState = oldState,
              .m_newState = entity.m_states[ getNewStateIndex() ],
              .m_step = {},
-             .m_simulated =
-                 inRegion && oldState.m_updatePolicy != UpdatePolicy::Never };
+             .m_simulated = inRegion };
   }
 
   auto Level::clearEntitiesForLevelRegistryUpdate() -> void
@@ -324,8 +335,33 @@ namespace engine::game_ext
     m_writtenEntities.clear();
   }
 
+  // Keep only the indices that need a copy at the start of the next tick.
+  // Until this point the full list also lets a failed tick be retried.
+  auto Level::trackChanges() -> void
+  {
+    const auto newStateIndex = getNewStateIndex();
+    std::size_t dirtyCount = 0;
+    for ( const auto index : m_writtenEntities )
+    {
+      auto& states = m_entities[ index ]->m_states;
+      auto& newState = states[ newStateIndex ];
+      if ( !newState.m_dirty )
+        continue;
+      newState.m_dirty = false;
+      m_writtenEntities[ dirtyCount++ ] = index;
+      // These affect selection but do not initiate a collision sweep.
+      const auto& oldState = states[ m_oldStateIndex ];
+      if ( oldState.m_updatePolicy != newState.m_updatePolicy ||
+           oldState.m_appearance.m_castsShadow !=
+               newState.m_appearance.m_castsShadow )
+        addEntityForLevelRegistryUpdate( index );
+    }
+    m_writtenEntities.resize( dirtyCount );
+  }
+
   auto Level::swapStateIndices() noexcept -> void
   {
+    m_poseDimensions.clear();
     m_oldStateIndex = getNewStateIndex();
   }
 }  // namespace engine::game_ext

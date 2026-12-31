@@ -81,7 +81,7 @@ namespace chaingore
     if ( !oldState.m_appearance.m_visible || m_interaction.m_target != id() )
       return;
     m_contexts.send( level, m_interaction.m_actor, m_item );
-    newState.appearance().m_visible = false;
+    newState.setVisible( false );
     newState.setCollisionMesh( {} );
   }
 }  // namespace chaingore

@@ -31,6 +31,8 @@ namespace engine::game_ext
       return step;
 
     const auto force = std::exchange( physics.m_force, glm::vec3{ 0.F } );
+    if ( force != glm::vec3{} )
+      newState.m_dirty = true;
     if ( physics.m_mass == 0.F )
       return step;
 
@@ -48,6 +50,9 @@ namespace engine::game_ext
     physics.m_velocity += step.m_deltaVelocity;
 
     const float speed = glm::length( physics.m_angularVelocity );
+    if ( travel != glm::vec3{} || step.m_deltaVelocity != glm::vec3{} ||
+         speed > 0.F )
+      newState.m_dirty = true;
     if ( speed > 0.F )
     {
       const auto turn =

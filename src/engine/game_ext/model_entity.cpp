@@ -218,9 +218,11 @@ namespace engine::game_ext
 
     // Evaluate the visible bounds with the same joints as the collision mesh.
     // Only vertices need inverse binding. Shapes already use joint space.
-    auto poseDimensions( const Model& model,
-                         std::vector< glm::mat4 >& matrices ) -> glm::vec3
+    auto poseDimensions( const Model& model, std::span< const BonePose > pose )
+        -> glm::vec3
     {
+      std::vector< glm::mat4 > matrices;
+      updateJointMatrices( model, pose, matrices );
       const auto& bones = model.data().m_bones;
       for ( std::size_t i = 0; i < bones.size(); ++i )
         matrices[ i ] *= glm::make_mat4( bones[ i ].m_inverseBind.data() );
@@ -250,12 +252,9 @@ namespace engine::game_ext
 
     auto syncModel( const Model& model,
                     std::optional< AnimationState >& animation,
-                    std::span< CollisionShape > shapes, glm::vec3* dimensions )
-        -> void
+                    std::span< CollisionShape > shapes ) -> void
     {
       const auto& meshTemplate = model.data().m_collisionMeshTemplate;
-      if ( dimensions )
-        *dimensions = model.naturalDimensions();
       if ( meshTemplate.empty() && !animation )
         return;
 
@@ -307,24 +306,23 @@ namespace engine::game_ext
         shape.m_dimensions = size;
         shape.m_rotation = angles;
       }
-      if ( animation && dimensions )
-        *dimensions = poseDimensions( model, matrices );
     }
 
     auto syncGeometry( const Model& model, EntityState& state ) -> void
     {
       auto& geometry = state.m_geometry;
+      geometry.m_dimensions = model.naturalDimensions();
       const auto count = geometry.m_attachments.empty()
                              ? geometry.m_collisionMesh.size()
                              : geometry.m_attachments.front().m_firstShape;
       syncModel( model, state.m_animation,
-                 std::span{ geometry.m_collisionMesh }.first( count ),
-                 &geometry.m_dimensions );
+                 std::span{ geometry.m_collisionMesh }.first( count ) );
     }
 
     auto syncAttachment( const Model& owner, EntityState& state,
                          AttachmentState& attachment ) -> void
     {
+      state.m_dirty = true;
       // Accumulate the bone chain in owner space. Child model origins are
       // authored at the socket, while entity positions refer to model centres.
       auto& local = attachment.m_local;
@@ -350,7 +348,7 @@ namespace engine::game_ext
       auto shapes = std::span{ state.m_geometry.m_collisionMesh }.subspan(
           attachment.m_firstShape,
           model.data().m_collisionMeshTemplate.size() );
-      syncModel( model, attachment.m_animation, shapes, nullptr );
+      syncModel( model, attachment.m_animation, shapes );
       for ( auto& shape : shapes )
       {
         shape.m_position =
@@ -390,6 +388,13 @@ namespace engine::game_ext
       return state;
     }
   }  // namespace
+
+  auto currentDimensions( const game::Model& model, const RenderState& state )
+      -> glm::vec3
+  {
+    return state.m_bones.empty() ? state.m_geometry.m_dimensions
+                                 : poseDimensions( model, state.m_bones );
+  }
 
   auto ModelEntity::initialState(
       const game::Model& model,
@@ -457,7 +462,7 @@ namespace engine::game_ext
   {
     if ( !model )
       throw std::invalid_argument( "Missing attachment model" );
-    newState.registerChange();
+    newState.registerSpatialChange();
     auto& geometry = newState.m_state.m_geometry;
     const auto base = geometry.m_collisionMesh.size();
     const auto count = model->data().m_collisionMeshTemplate.size();
@@ -489,7 +494,7 @@ namespace engine::game_ext
     if ( animationId >= m_model->data().m_animations.size() )
       throw std::out_of_range( "Invalid animation ID" );
     if ( !state.m_animation || state.m_animation->m_clipIndex != animationId )
-      newState.registerChange();
+      newState.registerSpatialChange();
     if ( !state.m_animation )
       state.m_animation.emplace();
     auto& clip = *state.m_animation;
@@ -510,6 +515,8 @@ namespace engine::game_ext
       clip.m_clipIndex = animationId;
       clip.m_timeSeconds = 0.F;
     }
+    if ( clip.m_speed != speed )
+      state.m_dirty = true;
     clip.m_speed = speed;
   }
 
@@ -524,7 +531,7 @@ namespace engine::game_ext
     if ( !( duration > 0.F ) || fadeSeconds < 0.F ||
          !std::isfinite( fadeSeconds ) )
       throw std::invalid_argument( "Invalid overlay duration or fade" );
-    newState.registerChange();
+    newState.registerSpatialChange();
     state.m_animation->m_overlay = {
         .m_clipIndex = animationId,
         .m_fadeSeconds = std::min( fadeSeconds, duration * .5F ) };
@@ -548,13 +555,13 @@ namespace engine::game_ext
            playback.m_pose.size() != m_model->data().m_bones.size() )
       {
         syncGeometry( *m_model, state );
-        newState.registerChange();
+        newState.registerSpatialChange();
       }
     }
     else if ( before )
     {
       syncGeometry( *m_model, state );
-      newState.registerChange();
+      newState.registerSpatialChange();
     }
 
     for ( auto& child : state.m_geometry.m_attachments )
@@ -564,7 +571,7 @@ namespace engine::game_ext
         const auto time = child.m_animation->m_timeSeconds;
         advance( *child.m_model, *child.m_animation, dt );
         if ( time != child.m_animation->m_timeSeconds )
-          newState.registerChange();
+          newState.registerSpatialChange();
       }
       syncAttachment( *m_model, state, child );
     }

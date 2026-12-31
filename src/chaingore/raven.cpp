@@ -88,11 +88,11 @@ namespace chaingore
     newState.setPosition( newState.transform().m_position +
                           newState.transform().m_rotation *
                               glm::vec3{ 0, 2.4F, 4.7F } * seconds );
-    newState.appearance().m_opacity =
-        std::clamp( 6.F - m_flightTime, 0.F, 1.F );
-    if ( newState.appearance().m_opacity == 0.F )
+    const auto opacity = std::clamp( 6.F - m_flightTime, 0.F, 1.F );
+    newState.setOpacity( opacity );
+    if ( opacity == 0.F )
     {
-      newState.appearance().m_visible = false;
+      newState.setVisible( false );
       newState.setGeometry( {} );
       newState.clearAnimation();
       return;

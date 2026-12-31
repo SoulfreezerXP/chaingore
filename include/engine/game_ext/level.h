@@ -58,6 +58,8 @@ namespace engine::game_ext
 
     // The published snapshot stays unchanged through update() and onTrigger().
     [[nodiscard]] auto state( EntityId id ) const -> const EntityState&;
+    // Exact local dimensions of the published pose, evaluated on first use.
+    [[nodiscard]] auto dimensions( EntityId id ) const -> glm::vec3;
     // Available after publication until the next update reuses the buffer.
     // A failed update leaves only state() available until the next publication.
     [[nodiscard]] auto previousState( EntityId id ) const -> const EntityState&;
@@ -66,6 +68,7 @@ namespace engine::game_ext
     [[nodiscard]] auto getNewStateIndex() const noexcept -> std::size_t;
     // Only the buffers written last tick can differ.
     auto prepareNewStates() -> void;
+    auto trackChanges() -> void;
     [[nodiscard]] auto prepareBody( std::size_t index, bool inRegion )
         -> CollisionBody;
     friend class UpdateState;
@@ -79,6 +82,7 @@ namespace engine::game_ext
     std::vector< std::size_t > m_writtenEntities;
     std::set< std::size_t > m_registryUpdates;
     std::unordered_map< EntityId, std::size_t > m_byId;
+    mutable std::unordered_map< EntityId, glm::vec3 > m_poseDimensions;
     EntityId m_sender{};
     mutable std::vector< TriggerMessage > m_signals;
     glm::vec3 m_gravity{ 0.F, -9.81F, 0.F };

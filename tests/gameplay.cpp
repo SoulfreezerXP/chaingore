@@ -31,6 +31,7 @@
 #include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/level.h"
 #include "engine/game_ext/model_entity.h"
+#include "engine/game_ext/scene_renderer.h"
 #include "engine/tools/asset_manager.h"
 #include "engine/tools/event_queue.h"
 
@@ -599,6 +600,27 @@ namespace
     check( impacts == 1, "saw should spark once per swing on a solid wall" );
   }
 
+  auto animatedDimensions( AssetManager& assets ) -> void
+  {
+    const auto model = assets.loadModel( "player" );
+    const auto walk = model->getAnimationIdByName( "Walk_Loop" );
+    Level level;
+    auto actor = std::make_unique< ModelEntity >(
+        model, TransformState{}, AnimationState{ .m_clipIndex = walk } );
+    const auto id = actor->id();
+    level.add( std::move( actor ) );
+    const auto before = level.dimensions( id );
+    level.update( .16 );
+    const auto& state = level.state( id );
+    const auto after = level.dimensions( id );
+    check( before != after && after == level.dimensions( id ) &&
+               state.m_geometry.m_dimensions == model->naturalDimensions() &&
+               after == currentDimensions( *model, renderState( state ) ) &&
+               before == currentDimensions(
+                             *model, renderState( level.previousState( id ) ) ),
+           "wrong pose used for lazy dimensions" );
+  }
+
   auto stackedCrates( AssetManager& assets ) -> void
   {
     const auto model = assets.loadModel( "packing-case.uv-1m" );
@@ -625,6 +647,9 @@ namespace
       };
       const auto base = crate( .5F * height, 0.F );
       const auto top = crate( 1.5F * height, 10.F );
+      check( level.state( base ).m_updatePolicy == UpdatePolicy::Never &&
+                 level.state( top ).m_updatePolicy == UpdatePolicy::Near,
+             "crate simulation ignored mass" );
       for ( int i = 0; i < 30; ++i ) game.tick();
       check( std::abs( level.state( top ).m_transform.m_position.y -
                        1.5F * height ) < .001F,
@@ -663,8 +688,12 @@ namespace
                       .m_direction = { 0, 0, -1 } } ) );
       level.add( std::make_unique< Entity >( std::move( blade ) ) );
       game.tick();
+      check( level.state( base ).m_updatePolicy == UpdatePolicy::Near &&
+                 level.state( base ).m_appearance.m_visible,
+             "base crate must wake on the hit and break on the next update" );
       game.tick();
       check( !level.state( base ).m_appearance.m_visible &&
+                 level.state( base ).m_updatePolicy == UpdatePolicy::Never &&
                  level.state( top ).m_physics.m_velocity.y < 0.F,
              "upper crate did not fall after losing support" );
       for ( int i = 0; i < 35; ++i ) game.tick();
@@ -884,6 +913,7 @@ auto main() -> int
     controls();
     recovery( assets );
     props( assets );
+    animatedDimensions( assets );
     stackedCrates( assets );
     butcher( assets );
     victory( assets );

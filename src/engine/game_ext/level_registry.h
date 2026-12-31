@@ -51,6 +51,7 @@ namespace engine::game_ext
       const Light* m_light{};
       glm::vec3 m_lightDirection{};
       bool m_castsShadow{};
+      bool m_updates{};
     };
     [[nodiscard]] static auto cells( const Entity& entity,
                                      const EntityState& state )
@@ -60,8 +61,7 @@ namespace engine::game_ext
     [[nodiscard]] auto candidates(
         const std::optional< glm::mat4 >& viewProjection, bool forUpdate ) const
         -> Candidates;
-    auto collect( const Region& region, Candidates& result,
-                  bool shadowsOnly = false,
+    auto collect( const Region& region, const auto& include,
                   std::span< const glm::vec4 > planes = {} ) const -> void;
 
     std::vector< Entry > m_entries;

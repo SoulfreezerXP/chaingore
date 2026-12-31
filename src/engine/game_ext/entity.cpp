@@ -1,6 +1,5 @@
 #include "engine/game_ext/entity.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -22,14 +21,6 @@ namespace engine::game_ext
       static EntityId nextId{ 1 };
       return nextId++;
     }
-    auto sameShape( const CollisionShape& a, const CollisionShape& b ) -> bool
-    {
-      return a.m_position == b.m_position && a.m_rotation == b.m_rotation &&
-             a.m_dimensions == b.m_dimensions &&
-             a.m_rotateWithEntity == b.m_rotateWithEntity &&
-             a.m_templateIndex == b.m_templateIndex &&
-             a.m_contextId == b.m_contextId && a.m_attributes == b.m_attributes;
-    }
 
     auto requireAnimation( auto& state ) -> auto&
     {
@@ -45,8 +36,9 @@ namespace engine::game_ext
   {
   }
 
-  auto UpdateState::registerChange() -> void
+  auto UpdateState::registerSpatialChange() -> void
   {
+    m_state.m_dirty = true;
     m_level.addEntityForLevelRegistryUpdate( m_index );
   }
 
@@ -58,21 +50,21 @@ namespace engine::game_ext
   auto UpdateState::setPosition( glm::vec3 position ) -> void
   {
     if ( m_state.m_transform.m_position != position )
-      registerChange();
+      registerSpatialChange();
     m_state.m_transform.m_position = position;
   }
 
   auto UpdateState::setRotation( glm::quat rotation ) -> void
   {
     if ( m_state.m_transform.m_rotation != rotation )
-      registerChange();
+      registerSpatialChange();
     m_state.m_transform.m_rotation = rotation;
   }
 
   auto UpdateState::setScale( glm::vec3 scale ) -> void
   {
     if ( m_state.m_transform.m_scale != scale )
-      registerChange();
+      registerSpatialChange();
     m_state.m_transform.m_scale = scale;
   }
 
@@ -86,25 +78,25 @@ namespace engine::game_ext
   auto UpdateState::setDimensions( glm::vec3 dimensions ) -> void
   {
     if ( m_state.m_geometry.m_dimensions != dimensions )
-      registerChange();
+      registerSpatialChange();
     m_state.m_geometry.m_dimensions = dimensions;
   }
 
   auto UpdateState::setGeometry( GeometryState geometry ) -> void
   {
     if ( m_state.m_geometry.m_dimensions != geometry.m_dimensions ||
-         !std::ranges::equal( m_state.m_geometry.m_collisionMesh,
-                              geometry.m_collisionMesh, sameShape ) )
-      registerChange();
+         m_state.m_geometry.m_collisionMesh != geometry.m_collisionMesh )
+      registerSpatialChange();
+    // A replacement can also change an attachment without moving its shapes.
+    m_state.m_dirty = true;
     m_state.m_geometry = std::move( geometry );
   }
 
   auto UpdateState::setCollisionMesh( std::vector< CollisionShape > shapes )
       -> void
   {
-    if ( !std::ranges::equal( m_state.m_geometry.m_collisionMesh, shapes,
-                              sameShape ) )
-      registerChange();
+    if ( m_state.m_geometry.m_collisionMesh != shapes )
+      registerSpatialChange();
     m_state.m_geometry.m_collisionMesh = std::move( shapes );
   }
 
@@ -112,13 +104,29 @@ namespace engine::game_ext
       -> void
   {
     auto& current = m_state.m_geometry.m_collisionMesh.at( index );
-    if ( !sameShape( current, shape ) )
-      registerChange();
+    if ( current != shape )
+      registerSpatialChange();
     current = shape;
+  }
+
+  auto UpdateState::setVisible( bool visible ) -> void
+  {
+    if ( m_state.m_appearance.m_visible != visible )
+      m_state.m_dirty = true;
+    m_state.m_appearance.m_visible = visible;
+  }
+
+  auto UpdateState::setOpacity( float opacity ) -> void
+  {
+    if ( m_state.m_appearance.m_opacity != opacity )
+      m_state.m_dirty = true;
+    m_state.m_appearance.m_opacity = opacity;
   }
 
   auto UpdateState::setUpdatePolicy( UpdatePolicy policy ) -> void
   {
+    if ( m_state.m_updatePolicy != policy )
+      m_state.m_dirty = true;
     m_state.m_updatePolicy = policy;
   }
 
@@ -126,33 +134,39 @@ namespace engine::game_ext
   {
     auto& time = requireAnimation( m_state ).m_timeSeconds;
     if ( time != seconds )
-      registerChange();
+      registerSpatialChange();
     time = seconds;
   }
 
   auto UpdateState::setAnimationRepeat( bool repeat ) -> void
   {
-    requireAnimation( m_state ).m_repeat = repeat;
+    auto& current = requireAnimation( m_state ).m_repeat;
+    if ( current != repeat )
+      m_state.m_dirty = true;
+    current = repeat;
   }
 
   auto UpdateState::setAttachmentSpeed( std::size_t index, float speed ) -> void
   {
-    requireAnimation( m_state.m_geometry.m_attachments.at( index ) ).m_speed =
-        speed;
+    auto& attachment = m_state.m_geometry.m_attachments.at( index );
+    auto& current = requireAnimation( attachment ).m_speed;
+    if ( current != speed )
+      m_state.m_dirty = true;
+    current = speed;
   }
 
   auto UpdateState::clearOverlay() -> void
   {
     auto& overlay = requireAnimation( m_state ).m_overlay;
     if ( overlay )
-      registerChange();
+      registerSpatialChange();
     overlay.reset();
   }
 
   auto UpdateState::clearAnimation() -> void
   {
     if ( m_state.m_animation )
-      registerChange();
+      registerSpatialChange();
     m_state.m_animation.reset();
   }
 
@@ -192,7 +206,7 @@ namespace engine::game_ext
   {
     const auto& shape = newState.geometry().m_collisionMesh.at( id );
     if ( hasCollisionShapeAttribute( shape, attribute ) != value )
-      newState.registerChange();
+      newState.registerSpatialChange();
     setCollisionShapeAttribute( newState.m_state, id, attribute, value );
   }
 
@@ -201,7 +215,7 @@ namespace engine::game_ext
                                          TriggerContextId context ) -> void
   {
     if ( newState.geometry().m_collisionMesh.at( id ).m_contextId != context )
-      newState.registerChange();
+      newState.registerSpatialChange();
     setCollisionShapeContext( newState.m_state, id, context );
   }
 

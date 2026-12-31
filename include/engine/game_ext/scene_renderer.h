@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <span>
 
 #include "engine/game/bone.h"
@@ -26,6 +27,9 @@ namespace engine::game_ext
   };
 
   [[nodiscard]] auto renderState( const EntityState& state ) -> RenderState;
+
+  [[nodiscard]] auto currentDimensions( const game::Model& model,
+                                        const RenderState& state ) -> glm::vec3;
 
   // Use the same oriented box as the collision solver at the published pose.
   [[nodiscard]] auto worldOrientedBox( const RenderState& state,

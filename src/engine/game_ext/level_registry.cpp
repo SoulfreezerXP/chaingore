@@ -59,10 +59,15 @@ namespace engine::game_ext
             visit( std::array{ x, y, z } );
     }
 
-    auto sortUnique( LevelRegistry::Candidates& result ) -> void
+    auto inView( const std::array< int, 3 >& key,
+                 std::span< const glm::vec4 > planes ) -> bool
     {
-      std::ranges::sort( result );
-      result.erase( std::ranges::unique( result ).begin(), result.end() );
+      const auto centre =
+          ( glm::vec3{ key[ 0 ], key[ 1 ], key[ 2 ] } + .5F ) * cellSize;
+      for ( const auto& plane : planes )
+        if ( glm::dot( plane, glm::vec4{ centre, 1.F } ) < 0.F )
+          return false;
+      return true;
     }
   }  // namespace
 
@@ -138,6 +143,7 @@ namespace engine::game_ext
             .m_light = dynamic_cast< const Light* >( &entity ) } );
     auto& entry = m_entries.at( index );
     entry.m_castsShadow = state.m_appearance.m_castsShadow;
+    entry.m_updates = state.m_updatePolicy != UpdatePolicy::Never;
     if ( entry.m_light )
       entry.m_lightDirection =
           state.m_transform.m_rotation * glm::vec3{ 0, 0, 1 };
@@ -233,8 +239,7 @@ namespace engine::game_ext
     return view;
   }
 
-  auto LevelRegistry::collect( const Region& region, Candidates& result,
-                               bool shadowsOnly,
+  auto LevelRegistry::collect( const Region& region, const auto& include,
                                std::span< const glm::vec4 > planes ) const
       -> void
   {
@@ -242,22 +247,53 @@ namespace engine::game_ext
                        .m_maximum = cell( region.m_maximum ) };
     const auto& low = range.m_minimum;
     const auto& high = range.m_maximum;
-    const auto append = [ & ]( const Cell& key,
-                               const Candidates& members ) -> void
-    {
-      const auto centre =
-          ( glm::vec3{ key[ 0 ], key[ 1 ], key[ 2 ] } + .5F ) * cellSize;
-      for ( const auto& plane : planes )
-        if ( glm::dot( plane, glm::vec4{ centre, 1.F } ) < 0.F )
-          return;
-      for ( const auto index : members )
-        if ( !shadowsOnly || m_entries[ index ].m_castsShadow )
-          result.push_back( index );
-    };
-    // A map or shallow perspective can span large empty sections of space.
     double volume = 1.;
     for ( std::size_t i = 0; i < 3; ++i )
       volume *= static_cast< double >( high[ i ] ) - low[ i ] + 1.;
+
+    // Wide queries are cheaper as a linear pass over registration ranges.
+    // Test the same cell centres as the sparse lookup, including at the edges.
+    constexpr double comparisonsPerLookup = 8.;
+    if ( volume * comparisonsPerLookup >
+         static_cast< double >( m_entries.size() ) )
+    {
+      const auto intersects = [ & ]( const Range& cells ) -> bool
+      {
+        Range overlap;
+        for ( std::size_t i = 0; i < 3; ++i )
+        {
+          if ( cells.m_maximum[ i ] < low[ i ] ||
+               cells.m_minimum[ i ] > high[ i ] )
+            return false;
+          overlap.m_minimum[ i ] = std::max( cells.m_minimum[ i ], low[ i ] );
+          overlap.m_maximum[ i ] = std::min( cells.m_maximum[ i ], high[ i ] );
+        }
+        if ( planes.empty() )
+          return true;
+        const auto& first = overlap.m_minimum;
+        const auto& last = overlap.m_maximum;
+        for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
+          for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
+            for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
+              if ( inView( { x, y, z }, planes ) )
+                return true;
+        return false;
+      };
+      for ( std::size_t index = 0; index < m_entries.size(); ++index )
+      {
+        const auto& cells = m_entries[ index ].m_cells;
+        if ( cells && intersects( *cells ) )
+          include( index );
+      }
+      return;
+    }
+
+    const auto append = [ & ]( const Cell& key,
+                               const Candidates& members ) -> void
+    {
+      if ( inView( key, planes ) )
+        std::ranges::for_each( members, include );
+    };
     if ( volume > static_cast< double >( m_cells.size() ) )
     {
       for ( auto it = m_cells.lower_bound( low );
@@ -283,8 +319,14 @@ namespace engine::game_ext
       -> Candidates
   {
     Candidates result;
-    collect( { .m_minimum = minimum, .m_maximum = maximum }, result );
-    sortUnique( result );
+    collect( { .m_minimum = minimum, .m_maximum = maximum },
+             [ & ]( std::size_t index ) -> void
+             {
+               result.push_back( index );
+             } );
+    if ( !std::ranges::is_sorted( result ) )
+      std::ranges::sort( result );
+    result.erase( std::ranges::unique( result ).begin(), result.end() );
     return result;
   }
 
@@ -294,15 +336,29 @@ namespace engine::game_ext
   {
     if ( !viewProjection || m_heights.empty() )
     {
-      Candidates all( m_entries.size() );
-      for ( std::size_t i = 0; i < all.size(); ++i ) all[ i ] = i;
+      Candidates all;
+      for ( std::size_t i = 0; i < m_entries.size(); ++i )
+        if ( !forUpdate || m_entries[ i ].m_updates )
+          all.push_back( i );
       return all;
     }
 
-    Candidates result( m_global.begin(), m_global.end() );
+    // Mark each slot once. Only lights in the original view extend the search.
+    std::vector< bool > selected( m_entries.size() );
+    Candidates lights;
+    const auto include = [ & ]( std::size_t index ) -> void
+    {
+      if ( selected[ index ] || ( forUpdate && !m_entries[ index ].m_updates ) )
+        return;
+      selected[ index ] = true;
+      const auto* light = m_entries[ index ].m_light;
+      if ( !forUpdate && light && light->m_settings.m_considersLightBlocking )
+        lights.push_back( index );
+    };
+    std::ranges::for_each( m_global, include );
     const auto view = viewRegion( *viewProjection );
     if ( forUpdate )
-      result.insert( result.end(), m_always.begin(), m_always.end() );
+      std::ranges::for_each( m_always, include );
     if ( view )
     {
       // The visible screen runs from -w to +w. Add half a screen per side
@@ -323,18 +379,18 @@ namespace engine::game_ext
                                : glm::vec3{};
       collect( { .m_minimum = view->m_minimum - padding,
                  .m_maximum = view->m_maximum + padding },
-               result, false, planes );
+               include, planes );
     }
     if ( !forUpdate && view )
     {
-      sortUnique( result );
-      const auto count = result.size();
-      for ( std::size_t i = 0; i < count; ++i )
+      const auto includeShadow = [ & ]( std::size_t index ) -> void
       {
-        const auto& entry = m_entries[ result[ i ] ];
-        if ( !entry.m_light ||
-             !entry.m_light->m_settings.m_considersLightBlocking )
-          continue;
+        if ( m_entries[ index ].m_castsShadow )
+          selected[ index ] = true;
+      };
+      for ( const auto light : lights )
+      {
+        const auto& entry = m_entries[ light ];
         if ( entry.m_cells )
         {
           const auto& bounds = *entry.m_cells;
@@ -344,7 +400,7 @@ namespace engine::game_ext
           };
           collect( { .m_minimum = corner( bounds.m_minimum ),
                      .m_maximum = corner( bounds.m_maximum ) + cellSize },
-                   result, true );
+                   includeShadow );
         }
         else if ( entry.m_light->m_settings.m_type == LightType::Directional )
         {
@@ -353,8 +409,7 @@ namespace engine::game_ext
           if ( std::abs( direction.y ) < 1.e-6F )
           {
             for ( std::size_t index = 0; index < m_entries.size(); ++index )
-              if ( m_entries[ index ].m_castsShadow )
-                result.push_back( index );
+              includeShadow( index );
             continue;
           }
           const auto height =
@@ -367,11 +422,14 @@ namespace engine::game_ext
                                   glm::min( displacement, glm::vec3{} ),
                      .m_maximum = view->m_maximum +
                                   glm::max( displacement, glm::vec3{} ) },
-                   result, true );
+                   includeShadow );
         }
       }
     }
-    sortUnique( result );
+    Candidates result;
+    for ( std::size_t index = 0; index < selected.size(); ++index )
+      if ( selected[ index ] )
+        result.push_back( index );
     return result;
   }
 

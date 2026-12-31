@@ -156,13 +156,14 @@ namespace chaingore
           newState, CollisionShapeAttribute::ReceiveContacts, false );
       Entity::setAllCollisionShapesAttribute(
           newState, CollisionShapeAttribute::Hurtbox, false );
+      auto opacity = oldState.m_appearance.m_opacity;
       if ( playback( oldState ).m_clipIndex == m_fall &&
            playback( oldState ).m_timeSeconds >= animationDuration( m_fall ) )
-        newState.appearance().m_opacity =
-            std::max( 0.F, oldState.m_appearance.m_opacity - dt );
-      if ( newState.appearance().m_opacity <= 0.F )
+        opacity = std::max( 0.F, opacity - dt );
+      newState.setOpacity( opacity );
+      if ( opacity <= 0.F )
       {
-        newState.appearance().m_visible = false;
+        newState.setVisible( false );
         newState.setGeometry( {} );
         newState.clearAnimation();
         return;

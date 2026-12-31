@@ -95,6 +95,7 @@ namespace engine::game_ext
       removeInward( step.m_linear, normal );
       removeInward( step.m_quadratic, normal );
 
+      motion.m_body.m_newState.m_dirty = true;
       auto& velocity = motion.m_body.m_newState.m_physics.m_velocity;
       auto& delta = step.m_deltaVelocity;
       auto impactVelocity = velocity - ( 1.F - fraction ) * delta;
@@ -541,6 +542,7 @@ namespace engine::game_ext
       restart( motion, hit.m_fraction );
       ++motion.m_pushes;
       motion.m_push += change;
+      motion.m_body.m_newState.m_dirty = true;
       motion.m_body.m_newState.m_transform.m_position = position( motion, 1.F );
       // The new path can reach bodies outside the original candidate set.
       broadPhase.expand( motion,
@@ -578,6 +580,7 @@ namespace engine::game_ext
       const auto correction = contact->m_depth * contact->m_separationAxis;
       if ( massA > 0.F )
       {
+        a.m_body.m_newState.m_dirty = true;
         posA += shareA * correction;
         removeInward( a.m_body.m_newState.m_physics.m_velocity,
                       contact->m_separationAxis );
@@ -585,6 +588,7 @@ namespace engine::game_ext
       }
       if ( massB > 0.F )
       {
+        b.m_body.m_newState.m_dirty = true;
         posB -= ( 1.F - shareA ) * correction;
         removeInward( b.m_body.m_newState.m_physics.m_velocity,
                       -contact->m_separationAxis );

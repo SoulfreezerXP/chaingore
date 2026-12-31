@@ -16,6 +16,9 @@ namespace engine::game
     glm::vec3 m_translation;
     glm::quat m_rotation;
     glm::vec3 m_scale;
+
+    friend auto operator==( const BonePose&, const BonePose& )
+        -> bool = default;
   };
 
   inline auto interpolate( const BonePose& from, const BonePose& to, float t )

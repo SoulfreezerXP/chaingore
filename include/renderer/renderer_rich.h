@@ -328,6 +328,7 @@ namespace renderer
     {
       engine::game_ext::RenderState m_current;
       const engine::game::Model* m_model;
+      glm::vec3 m_dimensions;
     };
     std::vector< DebugSubmission > m_debugSubmissions;
     std::vector< const engine::game::Entity* > m_collisionEntities;

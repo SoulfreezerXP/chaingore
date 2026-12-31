@@ -1555,7 +1555,7 @@ void main() {
       const auto& state = submission.m_current;
       const auto& pose = state.m_transform;
       const auto* asset = submission.m_model;
-      const auto size = state.m_geometry.m_dimensions;
+      const auto size = submission.m_dimensions;
       auto model = glm::scale( glm::mat4_cast( pose.m_rotation ), pose.m_scale );
       model[ 3 ] = glm::vec4{ pose.m_position, 1.F };
       bounds( model, asset ? asset->maxDimensionsOffset() : glm::vec3{},
@@ -2022,7 +2022,13 @@ void main()
       if ( glm::dot( gap, gap ) > m_collisionDebugRadius * m_collisionDebugRadius )
         return;
     }
-    m_debugSubmissions.push_back( { .m_current = current, .m_model = model } );
+    const auto dimensions =
+        model && m_collisionDebug.m_current
+            ? engine::game_ext::currentDimensions( *model, current )
+            : geometry.m_dimensions;
+    m_debugSubmissions.push_back( { .m_current = current,
+                                    .m_model = model,
+                                    .m_dimensions = dimensions } );
   }
 
   auto RendererRich::pushCamera( const engine::game::Camera* camera ) -> void

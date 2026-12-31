@@ -118,15 +118,19 @@ namespace chaingore
         if ( std::abs( relative.x ) < m_half.x &&
              std::abs( relative.z ) < m_half.z && relative.y < 2 * m_half.y )
         {
-          const auto chest =
-              centre + up * ( .28F * player.m_geometry.m_dimensions.y );
-          hide = iso ? m_near
-                     : obstructs( level, chest, cameraEye( m_camera, centre ) );
+          if ( iso )
+            hide = m_near;
+          else
+          {
+            const auto chest =
+                centre + up * ( .28F * level.dimensions( m_player ).y );
+            hide = obstructs( level, chest, cameraEye( m_camera, centre ) );
+          }
         }
         const float step = iso ? 1.F : static_cast< float >( dt ) / .15F;
-        newState.appearance().m_opacity = std::clamp(
+        newState.setOpacity( std::clamp(
             oldState.m_appearance.m_opacity + ( hide ? -step : step ), 0.F,
-            1.F );
+            1.F ) );
       }
 
     private:
@@ -219,10 +223,13 @@ namespace chaingore
     auto floor( std::string_view material, glm::vec3 size, glm::vec3 pos )
         -> void
     {
-      site.level.add( std::make_unique< ModelEntity >(
-          site.box( material, size, 2.1F ),
-          TransformState{ .m_position = world( pos ),
-                          .m_rotation = rotation } ) );
+      const auto model = site.box( material, size, 2.1F );
+      auto state = ModelEntity::initialState( *model );
+      state.m_transform = { .m_position = world( pos ),
+                            .m_rotation = rotation };
+      state.m_updatePolicy = UpdatePolicy::Never;
+      site.level.add(
+          std::make_unique< ModelEntity >( model, std::move( state ) ) );
     }
     auto post( std::string_view surface, glm::vec3 dimensions,
                glm::vec3 position, Kind kind, EntityId fade = {} ) -> void
@@ -474,7 +481,8 @@ namespace chaingore
           TransformState{
               .m_position = world( { 0, 2.13F, z + .56F } ),
               .m_rotation =
-                  rotation * glm::angleAxis( 1.F, glm::vec3{ 1, 0, 0 } ) } ) );
+                  rotation * glm::angleAxis( 1.F, glm::vec3{ 1, 0, 0 } ) },
+          UpdatePolicy::Never ) );
     }
 
     auto furnish() -> void

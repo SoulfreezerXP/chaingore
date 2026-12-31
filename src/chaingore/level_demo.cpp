@@ -70,14 +70,16 @@ namespace chaingore
       level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Ambient,
                          .m_color = { .60F, .66F, .86F },
-                         .m_intensity = .54F } ) );
+                         .m_intensity = .54F },
+          TransformState{}, UpdatePolicy::Never ) );
       level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Directional,
                          .m_color = { .69F, .8F, 1.F },
                          .m_intensity = .65F },
-          TransformState{
-              .m_rotation = glm::angleAxis( -.42F, glm::vec3{ 0, 1, 0 } ) *
-                            glm::angleAxis( 1.53F, glm::vec3{ 1, 0, 0 } ) } ) );
+          TransformState{ .m_rotation =
+                              glm::angleAxis( -.42F, glm::vec3{ 0, 1, 0 } ) *
+                              glm::angleAxis( 1.53F, glm::vec3{ 1, 0, 0 } ) },
+          UpdatePolicy::Never ) );
     }
   }  // namespace
 
@@ -251,7 +253,8 @@ namespace chaingore
       auto point = project( centre );
       if ( !point )
         point = project(
-            centre - glm::vec3{ 0, .4F * body.m_geometry.m_dimensions.y, 0 } );
+            centre -
+            glm::vec3{ 0, .4F * level.dimensions( enemy->id() ).y, 0 } );
       if ( !point )
         continue;
       const auto delta = ( *point - origin ) * glm::vec2{ m_aspect, 1 };

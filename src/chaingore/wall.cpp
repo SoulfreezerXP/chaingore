@@ -28,9 +28,12 @@ namespace chaingore
   using namespace engine::game_ext;
   namespace
   {
-    auto panel( TransformState transform, glm::vec3 size ) -> EntityState
+    auto panel( TransformState transform, glm::vec3 size, EntityId fade )
+        -> EntityState
     {
       EntityState state;
+      if ( !fade )
+        state.m_updatePolicy = UpdatePolicy::Never;
       state.m_transform = transform;
       state.m_geometry.m_dimensions = size;
       state.m_geometry.m_collisionMesh.push_back( { .m_dimensions = size } );
@@ -92,7 +95,7 @@ namespace chaingore
               std::string_view outside, std::string_view inside,
               TriggerContextRegistry& contexts, Feedback& feedback,
               EntityId fade, glm::vec2 fullSize, glm::vec2 offset )
-      : Wall{ assets,   panel( transform, size ),
+      : Wall{ assets,   panel( transform, size, fade ),
               outside,  inside,
               contexts, feedback,
               fade,     fullSize,
@@ -134,6 +137,7 @@ namespace chaingore
       const auto& piece = newState.m_geometry.m_collisionMesh.at(
           hit.m_targetCollisionShapeId );
       const auto half = piece.m_dimensions * .5F;
+      newState.m_updatePolicy = UpdatePolicy::Near;
       m_cuts.push_back(
           { .m_point = glm::vec2{ glm::clamp( point, piece.m_position - half,
                                               piece.m_position + half ) } } );
@@ -146,8 +150,7 @@ namespace chaingore
                      UpdateState& newState ) -> void
   {
     if ( m_fade )
-      newState.appearance().m_opacity =
-          level.state( m_fade ).m_appearance.m_opacity;
+      newState.setOpacity( level.state( m_fade ).m_appearance.m_opacity );
     if ( m_cuts.empty() )
       return;
     auto pieces = newState.geometry().m_collisionMesh;
@@ -206,7 +209,9 @@ namespace chaingore
                      return cut.m_reach >=
                             half + std::abs( cut.m_point.y ) + .4F;
                    } );
-    newState.appearance().m_visible = !pieces.empty();
+    newState.setVisible( !pieces.empty() );
+    if ( !m_fade && m_cuts.empty() )
+      newState.setUpdatePolicy( UpdatePolicy::Never );
     if ( changed )
     {
       newState.setCollisionMesh( std::move( pieces ) );

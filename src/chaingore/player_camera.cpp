@@ -85,7 +85,7 @@ namespace chaingore
   auto PlayerCamera::update( double, const Level& level, const EntityState&,
                              UpdateState& newState ) -> void
   {
-    newState.appearance().m_visible = m_view == m_input.m_view;
+    newState.setVisible( m_view == m_input.m_view );
     newState.setTransform( orbit(
         level.state( m_player ).m_transform.m_position, m_view, m_input ) );
   }

@@ -61,7 +61,7 @@ namespace chaingore
     m_firstTick = false;
     const float opacity = oldState.m_appearance.m_opacity;
     m_insideOpacity = std::max( 0.F, opacity - step );
-    newState.appearance().m_opacity = std::min( 1.F, opacity + step );
+    newState.setOpacity( std::min( 1.F, opacity + step ) );
   }
 
   auto Roof::onTrigger( const std::vector< TriggerMessage >& messages,

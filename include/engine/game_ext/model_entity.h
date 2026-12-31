@@ -74,6 +74,7 @@ namespace engine::game_ext
         -> void override;
 
   private:
+    friend class Level;
     friend class LevelRegistry;
     const std::shared_ptr< const game::Model > m_model;
     // RenderState borrows these transforms until the next tick. Compose them

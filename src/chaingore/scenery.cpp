@@ -49,8 +49,8 @@ namespace chaingore
                    UpdateState& newState ) -> void override
       {
         const auto& parent = level.state( m_support ).m_appearance;
-        newState.appearance().m_visible = parent.m_visible;
-        newState.appearance().m_opacity = parent.m_opacity;
+        newState.setVisible( parent.m_visible );
+        newState.setOpacity( parent.m_opacity );
       }
 
     private:
@@ -141,7 +141,8 @@ namespace chaingore
       level.add( std::make_unique< Supported< Light > >( support, settings,
                                                          transform ) );
     else
-      level.add( std::make_unique< Light >( settings, transform ) );
+      level.add( std::make_unique< Light >( settings, transform,
+                                            UpdatePolicy::Never ) );
   }
 
   auto District::between( float low, float high ) -> float
@@ -201,6 +202,7 @@ namespace chaingore
   {
     const auto model = assets.loadModel( "outcrop" );
     auto state = ModelEntity::initialState( *model );
+    state.m_updatePolicy = UpdatePolicy::Never;
     state.m_transform = stand( *model, base, yaw );
     state.m_appearance.m_castsShadow = true;
     Entity::setAllCollisionShapesAttribute(
@@ -227,6 +229,7 @@ namespace chaingore
     // One uninterrupted collision plane. Tiles only vary the appearance.
     constexpr float thickness = .08F;
     EntityState land;
+    land.m_updatePolicy = UpdatePolicy::Never;
     land.m_transform.m_position = { extent * .5F, -thickness * .5F,
                                     extent * .5F };
     land.m_geometry.m_dimensions = { extent, thickness, extent };
@@ -250,8 +253,11 @@ namespace chaingore
                                     : "track",
                          { tileSize, thickness, tileSize }, 2.5F );
         const float yaw = eastWest && !junction ? quarterTurn : 0;
-        level.add( std::make_unique< ModelEntity >(
-            tile, stand( *tile, centre - thickness * up, yaw ) ) );
+        auto state = ModelEntity::initialState( *tile );
+        state.m_transform = stand( *tile, centre - thickness * up, yaw );
+        state.m_updatePolicy = UpdatePolicy::Never;
+        level.add(
+            std::make_unique< ModelEntity >( tile, std::move( state ) ) );
         if ( woods )
           forest( centre, ( col + 2 * row ) % 5 ? 17 : 6 );
         else if ( !junction )

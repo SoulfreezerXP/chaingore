@@ -24,6 +24,9 @@ namespace engine::game_ext
     glm::vec3 m_position{ 0.0F };
     glm::quat m_rotation{ 1.0F, 0.0F, 0.0F, 0.0F };
     glm::vec3 m_scale{ 1.0F };
+
+    friend auto operator==( const TransformState&, const TransformState& )
+        -> bool = default;
   };
 
   struct PhysicsState
@@ -36,6 +39,9 @@ namespace engine::game_ext
     glm::vec3 m_force{ 0.0F };            // N for one physics step
     float m_mass{};                       // kg
     bool m_gravityEnabled{ true };
+
+    friend auto operator==( const PhysicsState&, const PhysicsState& )
+        -> bool = default;
   };
 
   // Change velocity immediately by impulse (N·s) divided by mass.
@@ -59,8 +65,14 @@ namespace engine::game_ext
       std::uint32_t m_clipIndex;
       float m_timeSeconds{};
       float m_fadeSeconds{};
+
+      friend auto operator==( const Overlay&, const Overlay& )
+          -> bool = default;
     };
     std::optional< Overlay > m_overlay{};
+
+    friend auto operator==( const AnimationState&, const AnimationState& )
+        -> bool = default;
   };
 
   enum class CollisionShapeAttribute : std::uint8_t
@@ -90,6 +102,9 @@ namespace engine::game_ext
     std::optional< std::uint32_t > m_templateIndex{};
     TriggerContextId m_contextId{};
     CollisionShapeAttributes m_attributes{ true, true, false, false, false };
+
+    friend auto operator==( const CollisionShape&, const CollisionShape& )
+        -> bool = default;
   };
 
   [[nodiscard]] constexpr auto hasCollisionShapeAttribute(
@@ -107,14 +122,21 @@ namespace engine::game_ext
     std::size_t m_firstShape;
     TransformState m_local{};
     std::optional< AnimationState > m_animation;
+
+    friend auto operator==( const AttachmentState&, const AttachmentState& )
+        -> bool = default;
   };
 
   struct GeometryState
   {
-    // Both dimensions and collision shapes are local to the entity.
+    // Explicit local size or the model's natural size. For the size of the
+    // current animated pose, use Level::dimensions(id).
     glm::vec3 m_dimensions{ 0.0F };
     std::vector< CollisionShape > m_collisionMesh;
     std::vector< AttachmentState > m_attachments;
+
+    friend auto operator==( const GeometryState&, const GeometryState& )
+        -> bool = default;
   };
 
   struct AppearanceState
@@ -123,6 +145,9 @@ namespace engine::game_ext
     float m_opacity{ 1.0F };
     bool m_castsShadow{};
     std::shared_ptr< const game::Material > m_materialOverride{};
+
+    friend auto operator==( const AppearanceState&, const AppearanceState& )
+        -> bool = default;
   };
 
   enum class UpdatePolicy : std::uint8_t
@@ -141,6 +166,11 @@ namespace engine::game_ext
     GeometryState m_geometry{};
     AppearanceState m_appearance{};
     UpdatePolicy m_updatePolicy{ UpdatePolicy::Near };
+    // Tick-local. Level clears this before swapping the buffers.
+    bool m_dirty{};
+
+    friend auto operator==( const EntityState&, const EntityState& )
+        -> bool = default;
   };
 
   class Level;
@@ -156,7 +186,7 @@ namespace engine::game_ext
     Level& m_level;
     std::size_t m_index;
     UpdateState( EntityState& state, Level& level, std::size_t index );
-    auto registerChange() -> void;
+    auto registerSpatialChange() -> void;
 
   public:
     UpdateState( const UpdateState& ) = delete;
@@ -171,12 +201,16 @@ namespace engine::game_ext
       return m_state.m_geometry;
     }
     [[nodiscard]] auto animation() const -> const AnimationState&;
+    // A writable reference can outlive the access itself. Reserve a copy
+    // even if the caller ends up leaving the value unchanged.
     [[nodiscard]] auto physics() -> PhysicsState&
     {
+      m_state.m_dirty = true;
       return m_state.m_physics;
     }
     [[nodiscard]] auto appearance() -> AppearanceState&
     {
+      m_state.m_dirty = true;
       return m_state.m_appearance;
     }
 
@@ -188,6 +222,8 @@ namespace engine::game_ext
     auto setGeometry( GeometryState geometry ) -> void;
     auto setCollisionMesh( std::vector< CollisionShape > shapes ) -> void;
     auto setCollisionShape( std::size_t index, CollisionShape shape ) -> void;
+    auto setVisible( bool visible ) -> void;
+    auto setOpacity( float opacity ) -> void;
     auto setUpdatePolicy( UpdatePolicy policy ) -> void;
     auto setAnimationTime( float seconds ) -> void;
     auto setAnimationRepeat( bool repeat ) -> void;
@@ -205,5 +241,7 @@ namespace engine::game_ext
     const std::optional< AnimationState >& m_animation;
     const GeometryState& m_geometry;
     AppearanceState& m_appearance;
+    // Takes effect after publication, so a contact can wake a dormant object.
+    UpdatePolicy& m_updatePolicy;
   };
 }  // namespace engine::game_ext

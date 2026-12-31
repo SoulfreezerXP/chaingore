@@ -22,8 +22,12 @@ namespace chaingore
   using namespace engine::game_ext;
   namespace
   {
-    auto vulnerable( EntityState state, Breakable::Kind kind ) -> EntityState
+    auto vulnerable( EntityState state, Breakable::Kind kind, EntityId fade )
+        -> EntityState
     {
+      if ( !fade && state.m_physics.m_mass == 0.F &&
+           state.m_updatePolicy == UpdatePolicy::Near )
+        state.m_updatePolicy = UpdatePolicy::Never;
       if ( kind == Breakable::Kind::Foliage )
         Entity::setAllCollisionShapesAttribute(
             state, CollisionShapeAttribute::Solid, false );
@@ -40,7 +44,7 @@ namespace chaingore
                         TriggerContextRegistry& contexts, Feedback& feedback,
                         EntityId fade )
       : ModelEntity{ std::move( model ),
-                     vulnerable( std::move( state ), kind ) },
+                     vulnerable( std::move( state ), kind, fade ) },
         m_kind{ kind },
         m_fade{ fade },
         m_contexts{ contexts },
@@ -60,6 +64,8 @@ namespace chaingore
       if ( !attack || attack->m_weapon == Weapon::Hand )
         continue;
       m_health -= attack->m_damage;
+      if ( m_health <= 0 && newState.m_updatePolicy == UpdatePolicy::Never )
+        newState.m_updatePolicy = UpdatePolicy::Near;
       m_feedback.push_back(
           { .m_effect = m_kind == Kind::Glass     ? Effect::Glass
                         : m_kind == Kind::Metal   ? Effect::Metal
@@ -86,8 +92,7 @@ namespace chaingore
       -> void
   {
     if ( m_fade )
-      newState.appearance().m_opacity =
-          level.state( m_fade ).m_appearance.m_opacity;
+      newState.setOpacity( level.state( m_fade ).m_appearance.m_opacity );
     if ( m_health > 0 || !oldState.m_appearance.m_visible )
       return;
     if ( m_kind == Kind::Timber && m_fall < 1.F )
@@ -109,8 +114,9 @@ namespace chaingore
                                               : Effect::Crash,
                               .m_position = oldState.m_transform.m_position,
                               .m_amount = 32 } );
-    newState.appearance().m_visible = false;
+    newState.setVisible( false );
     newState.setCollisionMesh( {} );
     newState.physics() = {};
+    newState.setUpdatePolicy( UpdatePolicy::Never );
   }
 }  // namespace chaingore

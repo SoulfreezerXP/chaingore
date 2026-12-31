@@ -10,8 +10,10 @@
 
 namespace engine::game_ext
 {
-  Light::Light( LightSettings settings, TransformState transform )
-      : Entity{ EntityState{ .m_transform = transform } },
+  Light::Light( LightSettings settings, TransformState transform,
+                UpdatePolicy policy )
+      : Entity{
+            EntityState{ .m_transform = transform, .m_updatePolicy = policy } },
         m_settings{ settings }
   {
     if ( !std::isfinite( settings.m_intensity ) || settings.m_intensity < 0.F ||
