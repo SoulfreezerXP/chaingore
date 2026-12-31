@@ -464,6 +464,7 @@ namespace renderer
     bool m_captureInset{};
     bool m_insetCached{};
     bool m_submittingInset{};
+    glm::mat4 m_insetProjection{ 1.F };
     glm::vec4 m_insetRect{};
     const engine::game::Camera* m_insetCamera{};
     std::size_t m_insetStart{};

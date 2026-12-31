@@ -1,0 +1,442 @@
+#include "scenery.h"
+
+#include <array>
+#include <cmath>
+#include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <memory>
+#include <random>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "bat.h"
+#include "breakable.h"
+#include "combat.h"
+#include "district.h"
+#include "engine/game/asset_manager_interface.h"
+#include "engine/game/model.h"
+#include "engine/game/model_shape.h"
+#include "engine/game_ext/entity.h"
+#include "engine/game_ext/entity_state.h"
+#include "engine/game_ext/level.h"
+#include "engine/game_ext/light.h"
+#include "engine/game_ext/model_entity.h"
+#include "raven.h"
+#include "trigger_context_registry.h"
+
+namespace chaingore
+{
+  using namespace engine::game_ext;
+  namespace
+  {
+    constexpr glm::vec3 up{ 0, 1, 0 };
+
+    // A lantern or light follows the lifetime of its support.
+    template < class Base >
+    class Supported final : public Base
+    {
+    public:
+      template < class... Args >
+      Supported( EntityId support, Args&&... args )
+          : Base{ std::forward< Args >( args )... }, m_support{ support }
+      {
+      }
+
+    protected:
+      auto update( double, const Level& level, const EntityState&,
+                   UpdateState& newState ) -> void override
+      {
+        const auto& parent = level.state( m_support ).m_appearance;
+        newState.appearance().m_visible = parent.m_visible;
+        newState.appearance().m_opacity = parent.m_opacity;
+      }
+
+    private:
+      EntityId m_support;
+    };
+
+    auto stand( const engine::game::Model& model, glm::vec3 base, float yaw )
+        -> TransformState
+    {
+      return { .m_position = base + .5F * model.naturalDimensions().y * up,
+               .m_rotation = glm::angleAxis( yaw, up ) };
+    }
+
+    constexpr int tiles = 15;
+    constexpr float tileSize = 20.F;
+    constexpr float extent = tiles * tileSize;
+
+    constexpr auto road( int index ) -> bool
+    {
+      return index == 3 || index == 7 || index == 11;
+    }
+  }  // namespace
+
+  auto District::box( std::string_view surface, glm::vec3 size, float repeat )
+      -> Model
+  {
+    auto& model =
+        boxes[ { std::string{ surface }, size.x, size.y, size.z, repeat } ];
+    if ( !model )
+      model =
+          assets.createModel( "district-" + std::to_string( player ) + "-" +
+                                  std::to_string( boxes.size() ),
+                              engine::game::ModelShape::Box, size,
+                              assets.loadMaterial( surface ), size / repeat );
+    return model;
+  }
+
+  auto District::object( Model model, EntityState state, Kind kind,
+                         EntityId fade ) -> EntityId
+  {
+    Entity::setAllCollisionShapesAttribute(
+        state, CollisionShapeAttribute::Walkable, false );
+    auto body =
+        std::make_unique< Breakable >( std::move( model ), std::move( state ),
+                                       kind, contexts, feedback, fade );
+    const auto id = body->id();
+    level.add( std::move( body ) );
+    return id;
+  }
+
+  auto District::prop( std::string_view name, glm::vec3 base, float yaw,
+                       Kind kind, std::string_view surface, EntityId fade )
+      -> EntityId
+  {
+    const auto model = assets.loadModel( name );
+    auto state = ModelEntity::initialState( *model );
+    state.m_transform = stand( *model, base, yaw );
+    state.m_appearance.m_castsShadow =
+        kind != Kind::Glass && kind != Kind::Foliage;
+    if ( !surface.empty() )
+      state.m_appearance.m_materialOverride = assets.loadMaterial( surface );
+    return object( model, std::move( state ), kind, fade );
+  }
+
+  auto District::detail( std::string_view name, glm::vec3 base, float yaw,
+                         std::string_view surface, EntityId support ) -> void
+  {
+    const auto model = assets.loadModel( name );
+    EntityState state;
+    state.m_transform = stand( *model, base, yaw );
+    state.m_geometry.m_dimensions = model->naturalDimensions();
+    state.m_appearance.m_castsShadow = true;
+    if ( !surface.empty() )
+      state.m_appearance.m_materialOverride = assets.loadMaterial( surface );
+    level.add( std::make_unique< Supported< ModelEntity > >(
+        support, model, std::move( state ) ) );
+  }
+
+  auto District::light( glm::vec3 source, glm::vec3 color, float intensity,
+                        float radius, EntityId support ) -> void
+  {
+    const LightSettings settings{ .m_color = color,
+                                  .m_intensity = intensity,
+                                  .m_radius = radius,
+                                  .m_considersLightBlocking = false };
+    const TransformState transform{ .m_position = source };
+    if ( support )
+      level.add( std::make_unique< Supported< Light > >( support, settings,
+                                                         transform ) );
+    else
+      level.add( std::make_unique< Light >( settings, transform ) );
+  }
+
+  auto District::between( float low, float high ) -> float
+  {
+    return std::uniform_real_distribution< float >{ low, high }( random );
+  }
+
+  auto District::verge( glm::vec3 base ) -> void
+  {
+    prop( "tufts", base, between( -1.3F, 1.3F ), Kind::Foliage, "grass-tuft" );
+    if ( between( 0, 1 ) < .64F )
+      prop( "weeds", base + glm::vec3{ .41F, 0, .26F }, between( -.5F, .5F ),
+            Kind::Foliage, "yarrow" );
+  }
+
+  auto District::pine( glm::vec3 base, float yaw ) -> void
+  {
+    prop( "black-pine", base, yaw, Kind::Timber, "pine" );
+    prop( "thicket", base, yaw, Kind::Foliage, "bramble" );
+  }
+
+  auto District::tree( glm::vec3 base ) -> void
+  {
+    const float variety = between( 0, 1 );
+    const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
+    if ( variety < .22F )
+      return pine( base, yaw );
+    const auto species = variety < .49F   ? "elder"
+                         : variety < .79F ? "sapling"
+                                          : "ash";
+    prop( species, base, variety < .79F ? yaw : between( -3, 3 ), Kind::Timber,
+          variety < .49F   ? "elder-bark"
+          : variety < .79F ? "sapling-bark"
+                           : "rail" );
+    prop( "thicket", base, between( -1, 1 ), Kind::Foliage, "bramble" );
+  }
+
+  auto District::roadside( glm::vec3 centre, bool vertical, bool shortVerge )
+      -> void
+  {
+    // At the approach to a junction keep the next house clear.
+    for ( const float side : { -1.F, 1.F } )
+      for ( int n = 0; n < 8; ++n )
+      {
+        const float along = between( -9.8F, shortVerge ? 3.8F : 9.8F );
+        const float across = between( 3.43F, 8.46F ) * side;
+        const auto point =
+            centre + ( vertical ? glm::vec3{ across, 0, along }
+                                : glm::vec3{ along, 0, across } );
+        if ( n % 3 == 0 && std::abs( across ) > 5.5F )
+          tree( point );
+        verge( point );
+      }
+  }
+
+  auto District::stone( glm::vec3 base, float yaw ) -> void
+  {
+    const auto model = assets.loadModel( "outcrop" );
+    auto state = ModelEntity::initialState( *model );
+    state.m_transform = stand( *model, base, yaw );
+    state.m_appearance.m_castsShadow = true;
+    Entity::setAllCollisionShapesAttribute(
+        state, CollisionShapeAttribute::Walkable, false );
+    level.add( std::make_unique< ModelEntity >( model, std::move( state ) ) );
+  }
+
+  auto District::forest( glm::vec3 centre, int density ) -> void
+  {
+    for ( int n = 0; n < density; ++n )
+    {
+      const auto base = centre + glm::vec3{ between( -9.45F, 9.45F ), 0,
+                                            between( -9.45F, 9.45F ) };
+      if ( n % 4 )
+        tree( base );
+      else
+        stone( base, between( -2, 2 ) );
+      verge( base + glm::vec3{ .64F, 0, .4F } );
+    }
+  }
+
+  auto District::terrain() -> void
+  {
+    // One uninterrupted collision plane. Tiles only vary the appearance.
+    constexpr float thickness = .08F;
+    EntityState land;
+    land.m_transform.m_position = { extent * .5F, -thickness * .5F,
+                                    extent * .5F };
+    land.m_geometry.m_dimensions = { extent, thickness, extent };
+    land.m_geometry.m_collisionMesh.push_back(
+        { .m_dimensions = land.m_geometry.m_dimensions } );
+    level.add( std::make_unique< Entity >( std::move( land ) ) );
+
+    for ( int row = 0; row < tiles; ++row )
+      for ( int col = 0; col < tiles; ++col )
+      {
+        const glm::vec3 centre =
+            tileSize * glm::vec3{ static_cast< float >( col ) + .5F, 0,
+                                  static_cast< float >( row ) + .5F };
+        const bool northSouth = road( col );
+        const bool eastWest = road( row );
+        const bool junction = northSouth && eastWest;
+        const bool woods = !northSouth && !eastWest;
+        const auto grass = ( row + col ) % 2 ? "meadow" : "orchard";
+        auto tile = box( woods      ? grass
+                         : junction ? "crossroads"
+                                    : "track",
+                         { tileSize, thickness, tileSize }, 2.5F );
+        const float yaw = eastWest && !junction ? quarterTurn : 0;
+        level.add( std::make_unique< ModelEntity >(
+            tile, stand( *tile, centre - thickness * up, yaw ) ) );
+        if ( woods )
+          forest( centre, ( col + 2 * row ) % 5 ? 17 : 6 );
+        else if ( !junction )
+          roadside( centre, northSouth,
+                    road( 1 + ( northSouth ? row : col ) ) );
+      }
+    constexpr int rails = 100;
+    constexpr float stride = extent / rails;
+    for ( const float edge : { 1.F, extent - 1.F } )
+      for ( int n = 0; n < rails; ++n )
+      {
+        const float p = ( static_cast< float >( n ) + .5F ) * stride;
+        prop( "split-rail.uv-1m", { p, 0, edge }, 0, Kind::Planks, "rail" );
+        prop( "split-rail.uv-1m", { edge, 0, p }, quarterTurn, Kind::Planks,
+              "rail" );
+      }
+  }
+
+  auto District::fence( glm::vec3 start, int sections, float yaw ) -> void
+  {
+    const auto step = glm::angleAxis( yaw, up ) * glm::vec3{ 3, 0, 0 };
+    for ( int i = 0; i < sections; ++i )
+    {
+      const auto base = start + step * static_cast< float >( i );
+      prop( "split-rail.uv-1m", base, yaw + between( -.04F, .04F ),
+            Kind::Planks, "rail" );
+      verge( base + glm::vec3{ .04F, 0, .36F } );
+    }
+  }
+
+  auto District::serviceLamp( glm::vec3 base, float yaw, glm::vec3 color )
+      -> void
+  {
+    const glm::vec3 forward{ std::sin( yaw ), 0, std::cos( yaw ) };
+    const auto offset = assets.loadModel( "work-light" )->localCenter().z;
+    const auto fixture =
+        prop( "work-light", base + offset * forward, yaw, Kind::Metal );
+    light( base + 2.07F * up + .84F * forward, color, 2.9F, 5.7F, fixture );
+  }
+
+  auto District::fire( glm::vec3 base, bool campfire ) -> void
+  {
+    const auto source = base + ( campfire ? .31F : 1.035F ) * up;
+    const auto support = prop( campfire ? "campfire" : "drum", base, 0,
+                               campfire ? Kind::Planks : Kind::Metal );
+    if ( !campfire )
+      detail( "ember-bed", base + .924F * up, 0, {}, support );
+    light( source + .4F * up, { 1, .32F, .085F }, 2.35F, 4.75F, support );
+    fires.push_back( { .m_source = source, .m_support = support } );
+  }
+
+  auto District::farmyard() -> void
+  {
+    house( Building::Farm, farmhouse, quarterTurn );
+    house( Building::Barn, { 153.8F, 0, 140.8F }, 0 );
+    fire( { 147.36F, 0, 154.47F } );
+    fire( { 151.7F, 0, 153.43F }, true );
+    serviceLamp( { 155.7F, 0, 149.54F }, -1.08F, { .045F, .44F, 1 } );
+    serviceLamp( { 150.06F, 0, 145.14F }, .33F, { .05F, .78F, .63F } );
+
+    pine( { 141.26F, 0, 144.15F }, -.74F );
+    pine( { 143.78F, 0, 141.1F }, .59F );
+    pine( { 137.12F, 0, 148.64F }, 1.7F );
+    pine( { 136.78F, 0, 153.18F }, -.24F );
+    pine( { 147.83F, 0, 138.76F }, -1.2F );
+    pine( { 159.98F, 0, 142.6F }, 1.F );
+    constexpr std::array< glm::vec3, 4 > patches = {
+        { { 144.9F, 0, 146.35F },
+          { 148.8F, 0, 144.51F },
+          { 154.87F, 0, 148.94F },
+          { 145.74F, 0, 155.36F } } };
+    for ( const auto base : patches )
+    {
+      verge( base );
+      verge( base + glm::vec3{ .57F, 0, -.49F } );
+      prop( "thicket", base, .76F, Kind::Foliage, "bramble" );
+    }
+
+    prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, Kind::Metal, "iron" );
+    prop( "pickup", { 156.85F, 0, 147.92F }, 1.06F, Kind::Metal );
+    prop( "lockbox", { 146.51F, 0, 155.58F }, .51F, Kind::Metal );
+    prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, Kind::Planks,
+          "beam" );
+    prop( "packing-case.uv-1m", { 146.19F, 0, 153.57F }, .39F, Kind::Planks,
+          "rail" );
+    prop( "packing-case.uv-1m", { 150.19F, 0, 145.76F }, .2F, Kind::Planks,
+          "beam" );
+    prop( "drum", { 150.93F, 0, 145.41F }, -.57F, Kind::Metal );
+    fence( { 154.6F, 0, 153.73F }, 2, -.08F );
+    fence( { 153.19F, 0, 155.32F }, 2, -quarterTurn );
+    fence( { 146.04F, 0, 144.06F }, 2, quarterTurn );
+
+    tree( { 145.12F, 0, 144.69F } );
+    constexpr glm::vec3 roost{ 159.45F, 0, 153.16F };
+    prop( "sapling", roost, .71F, Kind::Timber, "sapling-bark" );
+    stone( { 154.23F, 0, 154.57F }, .64F );
+    for ( const float shift : { -4.F, -2.14F, 2.1F, 3.54F } )
+    {
+      verge( { 146.39F, 0, 151 + shift } );
+      verge( { 153.8F + shift, 0, 145.33F } );
+    }
+    for ( const float shift : { -3.63F, -2.18F, 2.2F, 3.51F } )
+      prop( "thicket", { 153.8F + shift, 0, 145.07F }, .24F, Kind::Foliage,
+            "bramble" );
+
+    const auto bat = assets.loadModel( "bat" );
+    for ( const float n : { 0.F, 1.F, 2.F, 3.F } )
+      level.add( std::make_unique< Bat >( bat, roost + ( 2.4F + .38F * n ) * up,
+                                          quarterTurn * n ) );
+    const auto raven = assets.loadModel( "raven" );
+    for ( const float n : { -2.F, -1.F, 0.F, 1.F, 2.F } )
+    {
+      const auto perch = farmhouse + glm::vec3{ 0, 4.645F, 1.28F * n };
+      level.add( std::make_unique< Raven >( raven, perch, 1.6F - .18F * n,
+                                            player, feedback ) );
+    }
+  }
+
+  auto District::hamlet( glm::vec3 centre ) -> void
+  {
+    const auto at = [ centre ]( float x, float z ) -> glm::vec3
+    {
+      return centre + glm::vec3{ x, 0, z };
+    };
+    const bool garage =
+        centre.x == 150 || ( centre.x == 230 && centre.z == 150 );
+    const bool lumberyard = centre.x < centre.z;
+    house( garage ? Building::Station : Building::Cabin,
+           at( garage ? -8.45F : -7.35F, 1 ), quarterTurn );
+    house( lumberyard ? Building::Barn : Building::Farm, at( 3.73F, -9 ), 0 );
+
+    if ( garage )
+    {
+      serviceLamp( at( -3.76F, -2.72F ), .68F, { 1, .095F, .045F } );
+      prop( "pickup", at( 7.18F, -1.69F ), .18F, Kind::Metal );
+      for ( const float shift : { -1.F, 0.F, 1.F } )
+        prop( "drum", at( 5.48F + shift, 3.4F ), shift, Kind::Metal );
+      prop( "packing-case.uv-1m", at( -4.93F, -4.32F ), .33F, Kind::Planks,
+            "rail" );
+    }
+    else
+    {
+      prop( "wind-pump", at( -6.75F, 6.45F ), .55F, Kind::Metal, "iron" );
+      fence( at( 4.89F, 3.4F ), 2, 0 );
+    }
+    if ( lumberyard )
+    {
+      for ( const float x : { 4.4F, 6.1F, 7.8F } )
+        prop( "woodpile", at( x, 5.1F ), 0, Kind::Planks, "beam" );
+      prop( "workbench.uv-1m", at( 5.2F, 7.41F ), -.24F, Kind::Planks, "rail" );
+    }
+    else if ( centre.x == centre.z )
+    {
+      prop( "truck", at( 6.69F, 6.86F ), .48F, Kind::Metal );
+      prop( "snag", at( 9.15F, 5.67F ), .71F, Kind::Timber, "rail" );
+    }
+    else
+    {
+      fence( at( 3.44F, 5.33F ), 2, -quarterTurn );
+      tree( at( 6.5F, 6.4F ) );
+    }
+    fire( at( -3.38F, 4.14F ) );
+    tree( at( -5.26F, -5.61F ) );
+    for ( int n = 0; n < 8; ++n )
+      verge( centre +
+             glm::vec3{ between( 3.5F, 8.75F ), 0, between( 3.5F, 8.75F ) } );
+  }
+
+  auto buildScenery( Level& level, engine::game::AssetManagerInterface& assets,
+                     EntityId player, TriggerContextRegistry& contexts,
+                     Feedback& feedback, const CameraInput& camera )
+      -> std::vector< Fire >
+  {
+    return District{ level, assets, player, contexts, feedback, camera, 1742U }
+        .build();
+  }
+
+  auto District::build() -> std::vector< Fire >
+  {
+    terrain();
+    farmyard();
+    for ( const float x : { 70.F, 150.F, 230.F } )
+      for ( const float z : { 70.F, 150.F, 230.F } )
+        if ( x != 150 || z != 150 )
+          hamlet( { x, 0, z } );
+    return std::move( fires );
+  }
+}  // namespace chaingore

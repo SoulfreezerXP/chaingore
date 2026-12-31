@@ -1,6 +1,8 @@
 #include "engine/game_ext/world.h"
 
 #include <cstddef>
+#include <glm/ext/matrix_float4x4.hpp>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -8,16 +10,19 @@
 
 namespace engine::game_ext
 {
-  auto World::update( double deltaTime ) -> void
+  auto World::update( double deltaTime,
+                      const std::optional< glm::mat4 >& viewProjection ) -> void
   {
     if ( m_activeLevelIndex )
-      activeLevel().update( deltaTime );
+      activeLevel().update( deltaTime, viewProjection );
   }
 
-  auto World::draw( SceneRenderer& renderer ) const -> void
+  auto World::draw( SceneRenderer& renderer,
+                    const std::optional< glm::mat4 >& viewProjection ) const
+      -> void
   {
     if ( m_activeLevelIndex )
-      activeLevel().draw( renderer );
+      activeLevel().draw( renderer, viewProjection );
   }
 
   auto World::add( Level level ) -> void

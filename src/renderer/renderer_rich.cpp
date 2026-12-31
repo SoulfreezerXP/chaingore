@@ -52,6 +52,7 @@
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
 #include "engine/game/texture.h"
+#include "engine/game_ext/camera.h"
 #include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/light.h"
 #include "engine/game_ext/scene_renderer.h"
@@ -68,7 +69,7 @@ namespace renderer
   {
     constexpr GLsizei shadowSize = 1024;
     constexpr GLsizei overviewSize = 512;
-    constexpr float hazeDistance = 65.0F;
+    constexpr float hazeDistance = engine::game_ext::Camera::visibilityDistance;
     // Both the sky and the farthest visible geometry converge on this mist.
     constexpr auto atmosphere = R"glsl(
 const vec3 sun = normalize(vec3(-0.52, 0.215, -0.85));
@@ -1626,8 +1627,42 @@ void main() {
 
   auto RendererRich::endTick() -> void
   {
-    if ( !m_overviewActive )
-      m_overviewExpires = 0;
+    if ( m_overviewActive )
+      return;
+    m_overviewExpires = 0;
+    if ( m_cameras.empty() ||
+         m_cameras.back().m_squareProjection[ 3 ][ 3 ] != 0.F )
+      return;
+
+    // Avoid preparing every distant model again for each interpolated frame.
+    // The full map and the inset have their own projection. Include both
+    // endpoints of the relative motion in the conservative distance bound.
+    const auto camera = m_cameras.back().m_poseIndex;
+    const auto eye = m_currentPoses[ camera ].m_position;
+    const auto oldEye = previousPose( camera ).m_position;
+    const auto end = m_insetCamera
+                         ? m_modelSubmissions.begin() +
+                               static_cast< std::ptrdiff_t >( m_insetStart )
+                         : m_modelSubmissions.end();
+    const auto kept = std::remove_if(
+        m_modelSubmissions.begin(), end,
+        [ & ]( const ModelSubmission& model ) -> bool
+        {
+          const auto& now = m_currentPoses[ model.m_poseIndex ];
+          const auto& old = previousPose( model.m_poseIndex );
+          const auto scale =
+              glm::max( glm::abs( now.m_scale ), glm::abs( old.m_scale ) );
+          const auto extent =
+              scale * ( glm::abs( model.m_maxDimensionsOffset ) +
+                        .5F * model.m_maxDimensions );
+          const auto delta = now.m_position - eye;
+          const auto travel = delta - ( old.m_position - oldEye );
+          return glm::length( delta ) >
+                 hazeDistance + glm::length( extent ) + glm::length( travel );
+        } );
+    m_insetStart =
+        static_cast< std::size_t >( kept - m_modelSubmissions.begin() );
+    m_modelSubmissions.erase( kept, end );
   }
 
   auto RendererRich::setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void
@@ -1876,6 +1911,12 @@ void main()
                             ? 4.F / ( projection[ 1 ][ 1 ] * rect.w *
                                       static_cast< float >( height ) )
                             : 0.F;
+    m_insetProjection =
+        camera.projectionMatrix(
+            height > 0 ? rect.z * static_cast< float >( width ) /
+                             ( rect.w * static_cast< float >( height ) )
+                       : 1.F ) *
+        camera.viewMatrix();
     m_submittingInset = true;
     return true;
   }
@@ -1919,6 +1960,20 @@ void main()
          glm::length( states.m_current.m_transform.m_scale * model.maxDimensions() ) <
              m_detailThreshold )
       return;
+    if ( m_submittingInset )
+    {
+      const auto& a = states.m_previous.m_transform;
+      const auto& b = states.m_current.m_transform;
+      const auto scale =
+          glm::max( glm::abs( a.m_scale ), glm::abs( b.m_scale ) );
+      const auto size = scale * ( glm::abs( model.maxDimensionsOffset() ) +
+                                  .5F * model.maxDimensions() );
+      const glm::vec3 radius{ glm::length( size ) };
+      if ( !intersectsClip( glm::min( a.m_position, b.m_position ) - radius,
+                            glm::max( a.m_position, b.m_position ) + radius,
+                            m_insetProjection ) )
+        return;
+    }
     const auto count = model.data().m_bones.size();
     if ( ( !previous.empty() && previous.size() != count ) ||
          ( !current.empty() && current.size() != count ) )
@@ -1932,12 +1987,17 @@ void main()
     pose.m_boneCount = size;
     pose.m_boneOffset = m_skinCount;
     m_skinCount += size;
+    const auto& material = states.m_current.m_appearance.m_materialOverride;
     m_modelSubmissions.push_back(
-        { .m_modelId = model.id(), .m_materialOverride = materialInfo( AssetId::None ),
-          .m_poseIndex = index, .m_maxDimensions = model.maxDimensions(),
+        { .m_modelId = model.id(),
+          .m_materialOverride =
+              materialInfo( material ? material->id() : AssetId::None ),
+          .m_poseIndex = index,
+          .m_maxDimensions = model.maxDimensions(),
           .m_maxDimensionsOffset = model.maxDimensionsOffset(),
           .m_castsShadow = states.m_current.m_appearance.m_castsShadow,
-          .m_previousBones = previous, .m_currentBones = current } );
+          .m_previousBones = previous,
+          .m_currentBones = current } );
   }
 
   auto RendererRich::submitDebug( const engine::game_ext::RenderState& current,
@@ -2364,6 +2424,27 @@ void main()
   auto RendererRich::intersectsClip( glm::vec3 lower, glm::vec3 upper,
                                      const glm::mat4& mvp ) -> bool
   {
+    // With constant w, each clip coordinate is affine. Take its minimum
+    // and maximum directly, keeping the same addition order as mvp * p.
+    if ( mvp[ 0 ].w == 0.F && mvp[ 1 ].w == 0.F && mvp[ 2 ].w == 0.F )
+    {
+      const auto w = mvp[ 3 ].w;
+      for ( int i = 0; i < 3; ++i )
+      {
+        const auto x = mvp[ 0 ][ i ], y = mvp[ 1 ][ i ], z = mvp[ 2 ][ i ];
+        const auto t = mvp[ 3 ][ i ];
+        const auto low = ( x * ( x < 0.F ? upper.x : lower.x ) +
+                           y * ( y < 0.F ? upper.y : lower.y ) ) +
+                         ( z * ( z < 0.F ? upper.z : lower.z ) + t );
+        const auto high = ( x * ( x < 0.F ? lower.x : upper.x ) +
+                            y * ( y < 0.F ? lower.y : upper.y ) ) +
+                          ( z * ( z < 0.F ? lower.z : upper.z ) + t );
+        if ( low > w || high < -w )
+          return false;
+      }
+      return true;
+    }
+
     // Conservative homogeneous clip test of the mesh's eight AABB corners.
     // Reject only if every corner lies outside the same clip plane.
     unsigned common = 63U;

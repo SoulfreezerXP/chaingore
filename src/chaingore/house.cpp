@@ -1,0 +1,539 @@
+#include <algorithm>
+#include <cmath>
+#include <glm/ext/quaternion_common.hpp>
+#include <glm/ext/quaternion_float.hpp>
+#include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "breakable.h"
+#include "district.h"
+#include "engine/game/asset_manager_interface.h"
+#include "engine/game/model.h"
+#include "engine/game_ext/entity.h"
+#include "engine/game_ext/entity_state.h"
+#include "engine/game_ext/level.h"
+#include "engine/game_ext/light.h"
+#include "engine/game_ext/model_entity.h"
+#include "player_camera.h"
+#include "player_controls.h"
+#include "roof.h"
+#include "trigger_context_registry.h"
+#include "wall.h"
+
+namespace chaingore
+{
+  namespace
+  {
+    using namespace engine::game_ext;
+    using Kind = Breakable::Kind;
+    constexpr glm::vec3 up{ 0, 1, 0 };
+
+    struct Plan
+    {
+      float width, depth, height, rise, entry, porch;
+      std::string_view outside, inside, gable;
+    };
+
+    auto design( Building type ) -> Plan
+    {
+      if ( type == Building::Station )
+        return { .width = 8,
+                 .depth = 6,
+                 .height = 2.9F,
+                 .rise = 0,
+                 .entry = 1.8F,
+                 .porch = 3.7F,
+                 .outside = "limewash",
+                 .inside = "washroom",
+                 .gable = {} };
+      if ( type == Building::Barn )
+        return { .width = 10,
+                 .depth = 8,
+                 .height = 3.65F,
+                 .rise = 2.25F,
+                 .entry = 3.2F,
+                 .porch = .85F,
+                 .outside = "byre",
+                 .inside = "stable",
+                 .gable = "gable-loft" };
+      if ( type == Building::Cabin )
+        return { .width = 6,
+                 .depth = 5,
+                 .height = 2.68F,
+                 .rise = 1.32F,
+                 .entry = 1.8F,
+                 .porch = .85F,
+                 .outside = "masonry",
+                 .inside = "washroom",
+                 .gable = "gable-shed" };
+      return { .width = 8,
+               .depth = 6,
+               .height = 2.9F,
+               .rise = 1.62F,
+               .entry = 1.8F,
+               .porch = 2,
+               .outside = "farmhouse",
+               .inside = "wallpaper",
+               .gable = "gable-lodge" };
+    }
+
+    // One opacity per facade, including its trim. Project the eye-to-chest
+    // line onto the wall and test only the pieces still present after cuts.
+    class Facade final : public Entity
+    {
+    public:
+      Facade( EntityId player, const CameraInput& camera, glm::vec3 origin,
+              float yaw, glm::vec3 size, bool nearSide )
+          : Entity{ EntityState{
+                .m_transform = { .m_position = origin,
+                                 .m_rotation = glm::angleAxis( yaw, up ) } } },
+            m_player{ player },
+            m_camera{ camera },
+            m_half{ size * .5F },
+            m_near{ nearSide }
+      {
+      }
+      auto include( EntityId id ) -> void
+      {
+        m_sections.push_back( id );
+      }
+
+    protected:
+      auto update( double dt, const Level& level, const EntityState& oldState,
+                   UpdateState& newState ) -> void override
+      {
+        const auto& player = level.state( m_player );
+        const auto centre = player.m_transform.m_position;
+        const auto inverse = glm::conjugate( oldState.m_transform.m_rotation );
+        const auto relative =
+            inverse * ( centre - oldState.m_transform.m_position );
+        bool hide = false;
+        const bool iso = m_camera.m_view == View::Isometric;
+        if ( std::abs( relative.x ) < m_half.x &&
+             std::abs( relative.z ) < m_half.z && relative.y < 2 * m_half.y )
+        {
+          const auto chest =
+              centre + up * ( .28F * player.m_geometry.m_dimensions.y );
+          hide = iso ? m_near
+                     : obstructs( level, chest, cameraEye( m_camera, centre ) );
+        }
+        const float step = iso ? 1.F : static_cast< float >( dt ) / .15F;
+        newState.appearance().m_opacity = std::clamp(
+            oldState.m_appearance.m_opacity + ( hide ? -step : step ), 0.F,
+            1.F );
+      }
+
+    private:
+      EntityId m_player;
+      const CameraInput& m_camera;
+      glm::vec3 m_half;
+      bool m_near;
+      std::vector< EntityId > m_sections;
+
+      [[nodiscard]] auto obstructs( const Level& level, glm::vec3 chest,
+                                    glm::vec3 eye ) const -> bool
+      {
+        for ( auto section : m_sections )
+        {
+          const auto& wall = level.state( section );
+          const auto& transform = wall.m_transform;
+          const auto inverse = glm::conjugate( transform.m_rotation );
+          const auto from = inverse * ( chest - transform.m_position );
+          const auto delta = inverse * ( eye - chest );
+          if ( std::abs( delta.z ) < 1.e-5F )
+            continue;
+          for ( const auto& part : wall.m_geometry.m_collisionMesh )
+          {
+            const auto time = ( part.m_position.z - from.z ) / delta.z;
+            if ( time < 0 || time > 1 )
+              continue;
+            const auto offset = from + time * delta - part.m_position;
+            if ( std::abs( offset.x ) <= .5F * part.m_dimensions.x &&
+                 std::abs( offset.y ) <= .5F * part.m_dimensions.y )
+              return true;
+          }
+        }
+        return false;
+      }
+    };
+
+  }  // namespace
+
+  class District::House
+  {
+  public:
+    House( District& district, Building kind, glm::vec3 foundation,
+           float heading )
+        : site{ district },
+          type{ kind },
+          plan{ design( kind ) },
+          centre{ foundation },
+          yaw{ heading }
+    {
+    }
+
+    auto assemble() -> void
+    {
+      const auto front = shell();
+      entrance( front );
+      const auto smoke = roof();
+      furnish();
+      auto cover = std::make_unique< Roof >(
+          site.player, centre + plan.height * .5F * up,
+          glm::vec3{ plan.width, plan.height, plan.depth }, std::move( panels ),
+          site.camera, yaw, plan.entry + .4F, plan.porch );
+      if ( smoke )
+        site.fires.push_back( { .m_source = *smoke,
+                                .m_support = cover->id(),
+                                .m_chimney = true } );
+      site.level.add( std::move( cover ) );
+    }
+
+  private:
+    District& site;
+    Building type;
+    Plan plan;
+    glm::vec3 centre;
+    float yaw;
+    glm::quat rotation{ glm::angleAxis( yaw, up ) };
+    float x{ plan.width * .5F }, z{ plan.depth * .5F },
+        side{ yaw == 0 ? 1.F : -1.F };
+    std::vector< Roof::Panel > panels{};
+
+    [[nodiscard]] auto world( glm::vec3 point ) const -> glm::vec3
+    {
+      return centre + rotation * point;
+    }
+    auto item( std::string_view model, glm::vec3 base, float turn = 0,
+               Kind kind = Kind::Planks, std::string_view surface = {},
+               EntityId fade = {} ) -> EntityId
+    {
+      return site.prop( model, world( base ), yaw + turn, kind, surface, fade );
+    }
+    auto floor( std::string_view material, glm::vec3 size, glm::vec3 pos )
+        -> void
+    {
+      site.level.add( std::make_unique< ModelEntity >(
+          site.box( material, size, 2.1F ),
+          TransformState{ .m_position = world( pos ),
+                          .m_rotation = rotation } ) );
+    }
+    auto post( std::string_view surface, glm::vec3 dimensions,
+               glm::vec3 position, Kind kind, EntityId fade = {} ) -> void
+    {
+      const auto model = site.box( surface, dimensions );
+      auto state = ModelEntity::initialState( *model );
+      state.m_transform = { .m_position = world( position ),
+                            .m_rotation = rotation };
+      state.m_appearance.m_castsShadow = true;
+      state.m_geometry.m_collisionMesh.push_back(
+          { .m_dimensions = dimensions } );
+      site.object( model, std::move( state ), kind, fade );
+    }
+
+    auto cover( std::string_view material, glm::vec3 size, glm::vec3 pos,
+                float pitch = 0 ) -> void
+    {
+      panels.push_back(
+          { .m_model = site.box( material, size ),
+            .m_transform = {
+                .m_position = world( pos ),
+                .m_rotation =
+                    rotation *
+                    glm::angleAxis( pitch, glm::vec3{ 1, 0, 0 } ) } } );
+    }
+
+    // Each opening splits the cladding at its jambs. The header, sill
+    // and solid spans share the original face's texture coordinates.
+    auto wall( glm::vec3 base, float turn, float width, float windowSpacing,
+               float sill, bool front = false ) -> EntityId
+    {
+      const auto facing = glm::angleAxis( yaw + turn, up );
+      const auto point = [ & ]( float across, float elevation ) -> glm::vec3
+      {
+        return world( base ) + facing * glm::vec3{ across, elevation, 0 };
+      };
+      const float height = plan.height;
+      const bool sideWall = std::abs( turn ) == quarterTurn;
+      const auto size = sideWall ? glm::vec3{ plan.depth, height, plan.width }
+                                 : glm::vec3{ plan.width, height, plan.depth };
+      auto face = std::make_unique< Facade >(
+          site.player, site.camera, centre, yaw + turn, size,
+          front || ( sideWall && windowSpacing > 0 ) );
+      const auto fade = face->id();
+      const auto span = [ & ]( float left, float right, float lo,
+                               float hi ) -> void
+      {
+        if ( right - left < .001F || hi - lo < .001F )
+          return;
+        const float u = ( left + right ) * .5F, v = ( lo + hi ) * .5F;
+        auto section = std::make_unique< Wall >(
+            site.assets,
+            TransformState{ .m_position = point( u, v ), .m_rotation = facing },
+            glm::vec3{ right - left, hi - lo, .24F }, plan.outside, plan.inside,
+            site.contexts, site.feedback, fade, glm::vec2{ width, height },
+            glm::vec2{ u, v - height * .5F } );
+        face->include( section->id() );
+        site.level.add( std::move( section ) );
+      };
+
+      const auto window =
+          site.assets.loadModel( "glass-pane" )->naturalDimensions();
+      const float middle =
+          sill +
+          .5F * site.assets.loadModel( "casement" )->naturalDimensions().y;
+      float left = -.5F * width;
+      const auto opening = [ & ]( float u, float openingWidth, float bottom,
+                                  float top ) -> void
+      {
+        const float begin = u - openingWidth * .5F,
+                    end = u + openingWidth * .5F;
+        span( left, begin, 0, height );
+        span( begin, end, 0, bottom );
+        span( begin, end, top, height );
+        left = end;
+      };
+      const auto casement = [ & ]( float u ) -> void
+      {
+        opening( u, window.x, middle - window.y * .5F,
+                 middle + window.y * .5F );
+        site.prop( "casement", point( u, sill ), yaw + turn, Kind::Planks,
+                   "beam", fade );
+        site.prop( "glass-pane", point( u, middle - window.y * .5F ),
+                   yaw + turn, Kind::Glass, "old-glass", fade );
+      };
+      if ( windowSpacing > 0 )
+        casement( -windowSpacing );
+      if ( front )
+        opening( 0, plan.entry, 0, type == Building::Barn ? 2.85F : 2.31F );
+      if ( windowSpacing > 0 )
+        casement( windowSpacing );
+      span( left, .5F * width, 0, height );
+      site.level.add( std::move( face ) );
+      return fade;
+    }
+
+    auto shell() -> EntityId
+    {
+      const bool paved = type == Building::Station || type == Building::Barn;
+      floor( paved ? "pavers" : "floorboards", { plan.width, .02F, plan.depth },
+             {} );
+      const float spacing =
+          type == Building::Barn ? 0.F : ( plan.width + plan.entry ) * .25F;
+      const auto front =
+          wall( { 0, 0, z }, 0, plan.width, spacing, .78F, true );
+      const auto rear = wall( { 0, 0, -z }, 2 * quarterTurn, plan.width + .24F,
+                              .59F * x, .82F );
+      for ( const float sign : { -1.F, 1.F } )
+      {
+        const float turn = sign * quarterTurn;
+        const auto flank = wall( { sign * x, 0, 0 }, turn, plan.depth - .24F,
+                                 sign == side ? .45F * z : 0, .81F );
+        if ( sign == side )
+          site.detail(
+              "vine",
+              world( { sign * ( x + .161F ), plan.height - 1.44F, -z * .62F } ),
+              yaw + turn, "ivy", flank );
+        for ( const float end : { -z, z } )
+          post( "beam", { .21F, plan.height + .12F, .21F },
+                { sign * x, plan.height * .5F, end }, Kind::Planks,
+                end == z ? front : rear );
+      }
+      return front;
+    }
+
+    auto roof() -> std::optional< glm::vec3 >
+    {
+      const auto h = plan.height, w = plan.width;
+      if ( type == Building::Station )
+      {
+        cover( "pavers", { w + .65F, .22F, plan.depth + .64F }, { 0, h, 0 } );
+        cover( "tin", { w + .44F, .25F, .23F }, { 0, h + .14F, z + .21F } );
+        cover( "tin", { w + .6F, .2F, 3.8F }, { 0, 2.72F, z + 1.76F }, .055F );
+        return {};
+      }
+      const auto pitch = std::atan2( plan.rise, z );
+      const float run = std::hypot( z, plan.rise ) + .47F;
+      const std::shared_ptr< const engine::game::Model > gable =
+          site.assets.loadModel( plan.gable );
+      const auto boards = site.assets.loadMaterial(
+          type == Building::Barn ? "redwood" : "rail" );
+      for ( const float sign : { -1.F, 1.F } )
+      {
+        const glm::vec3 midpoint{ 0,
+                                  h + plan.rise - run * .5F * std::sin( pitch ),
+                                  sign * run * .5F * std::cos( pitch ) };
+        cover( type == Building::Farm ? "shingles" : "tin",
+               { w + .9F, .16F, run }, midpoint, sign * pitch );
+        cover( "beam", { w + .9F, .18F, .16F },
+               { 0, h - .18F, sign * ( z + .37F ) } );
+        for ( const float edge : { -1.F, 1.F } )
+          cover( "beam", { .12F, .22F, run + .04F },
+                 midpoint + glm::vec3{ edge * ( x + .43F ), 0, 0 },
+                 sign * pitch );
+        panels.push_back(
+            { .m_model = gable,
+              .m_transform =
+                  { .m_position = world(
+                        { sign * ( x + .035F ),
+                          h - .06F + .5F * gable->naturalDimensions().y, 0 } ),
+                    .m_rotation =
+                        glm::angleAxis( yaw + sign * quarterTurn, up ) },
+              .m_current = { .m_materialOverride = boards } } );
+      }
+      cover( "iron", { w + 1, .16F, .27F }, { 0, h + plan.rise + .045F, 0 } );
+      if ( type != Building::Barn )
+      {
+        const glm::vec3 chimney{ side * ( x - 1.28F ), h + plan.rise - .09F,
+                                 .89F };
+        cover( "masonry", { .66F, 2.4F, .69F }, chimney );
+        cover( "brick", { .84F, .19F, .87F }, chimney + 1.17F * up );
+        cover( "iron", { .47F, .08F, .48F }, chimney + 1.29F * up );
+        return world( chimney + 1.33F * up );
+      }
+      return {};
+    }
+
+    auto porch() -> void
+    {
+      floor( "floorboards", { 7.04F, .052F, 1.83F }, { 0, .015F, z + .9F } );
+      const float edge = z + 1.56F;
+      cover( "shingles", { 7.24F, .12F, 2.1F }, { 0, 2.55F, z + .91F }, .184F );
+      cover( "beam", { 6.86F, .14F, .15F }, { 0, 2.315F, edge } );
+      for ( int beam = 0; beam < 12; ++beam )
+        cover(
+            "beam", { .097F, .097F, 1.71F },
+            { .6F * ( static_cast< float >( beam ) - 5.5F ), 2.465F, z + .88F },
+            .177F );
+      for ( const float sign : { -1.F, 1.F } )
+      {
+        for ( const float offset : { .98F, 3.24F } )
+          item( "porch-post.uv-1m", { sign * offset, .025F, edge }, 0,
+                Kind::Planks, "beam" );
+        for ( const float offset : { 1.545F, 2.675F } )
+        {
+          const auto rail =
+              item( "porch-rail.uv-1m", { sign * offset, .155F, edge }, 0,
+                    Kind::Planks, "beam" );
+          if ( sign < 0 && offset > 2 )
+            site.detail( "vine", world( { -2.88F, .46F, edge + .1F } ), yaw,
+                         "ivy", rail );
+        }
+        item( "packing-case.uv-1m", { sign * 2.64F, .035F, z + .74F },
+              .11F * sign, Kind::Planks, "rail" );
+      }
+    }
+
+    auto entrance( EntityId front ) -> void
+    {
+      if ( type == Building::Barn )
+      {
+        for ( const float sign : { -1.F, 1.F } )
+          item( "barn-door.uv-1m", { sign * 2.59F, .02F, z + .29F }, 0,
+                Kind::Planks, "redwood", front );
+        site.detail( "rag", world( { 0, 2.72F, z + .53F } ), yaw, "pennant",
+                     front );
+      }
+      else
+        item( "door-frame.uv-1m", { 0, 0, z + .045F }, 0, Kind::Planks, "beam",
+              front );
+      if ( type == Building::Farm )
+        porch();
+      if ( type == Building::Station )
+      {
+        site.detail( "placard", world( { 0, plan.height - .9F, z + .27F } ),
+                     yaw, "gas-sign", front );
+        for ( const float sign : { -1.F, 1.F } )
+        {
+          item( "fuel-pump", { sign * 2.28F, 0, z + 3.26F }, 0, Kind::Metal );
+          post( "iron", { .15F, 2.65F, .15F },
+                { sign * ( x - .22F ), 1.31F, z + 3.33F }, Kind::Metal );
+        }
+      }
+      site.detail( "vine", world( { x - .66F, plan.height - 1.55F, z + .19F } ),
+                   yaw, "ivy", front );
+      const float lamp = plan.entry * .5F + .26F;
+      site.detail( "lamp", world( { lamp, 1.46F, z + .34F } ), yaw, "lantern",
+                   front );
+      site.light( world( { lamp - .03F, 1.72F, z + .75F } ), { 1, .46F, .155F },
+                  1.42F, 4.14F );
+      site.light( world( { -1.13F, 1.86F, -.81F } ), { 1, .55F, .27F }, 2.3F,
+                  6.8F );
+      site.level.add( std::make_unique< Light >(
+          LightSettings{ .m_type = LightType::Spot,
+                         .m_color = { 1, .55F, .23F },
+                         .m_intensity = 2.65F,
+                         .m_radius = 6.4F,
+                         .m_openingAngle = 2.26F },
+          TransformState{
+              .m_position = world( { 0, 2.13F, z + .56F } ),
+              .m_rotation =
+                  rotation * glm::angleAxis( 1.F, glm::vec3{ 1, 0, 0 } ) } ) );
+    }
+
+    auto furnish() -> void
+    {
+      if ( type == Building::Barn )
+      {
+        item( "workbench.uv-1m", { 0, .01F, .87F - z }, 0, Kind::Planks,
+              "beam" );
+        item( "lockbox", { -2.15F, .01F, -2.36F }, -1, Kind::Metal );
+        for ( const float sign : { -1.F, 1.F } )
+        {
+          item( "woodpile", { 3.9F * sign, .01F, -1 }, quarterTurn,
+                Kind::Planks, "beam" );
+          item( "drum", { 3.5F * sign, .01F, .27F }, .4F, Kind::Metal );
+          item( "packing-case.uv-1m", { 2.66F * sign, .01F, 2.64F }, .28F,
+                Kind::Planks, "rail" );
+          item( "packing-case.uv-1m", { 3.75F * sign, .01F, 2.65F }, 0,
+                Kind::Planks, "beam" );
+
+          const auto crate = site.assets.loadModel( "packing-case.uv-1m" );
+          auto upper = ModelEntity::initialState( *crate );
+          const float height = upper.m_geometry.m_dimensions.y;
+          upper.m_transform.m_position =
+              world( { 3.66F * sign, .01F + 1.5F * height, 2.65F } );
+          upper.m_transform.m_rotation = glm::angleAxis( yaw + .1F, up );
+          upper.m_physics.m_mass = 10.F;
+          upper.m_appearance.m_castsShadow = true;
+          upper.m_appearance.m_materialOverride =
+              site.assets.loadMaterial( "rail" );
+          site.object( crate, std::move( upper ), Kind::Planks );
+        }
+        return;
+      }
+      if ( type == Building::Station )
+      {
+        item( "workbench.uv-1m", { 1.58F, .01F, .24F }, 0, Kind::Planks,
+              "rail" );
+        item( "drum", { -2.71F, .01F, .55F }, .4F, Kind::Metal );
+        item( "lockbox", { -2, .01F, -1.89F }, -1.04F, Kind::Metal );
+      }
+      else
+      {
+        item( "cot", { .94F - x, .01F, 1.46F - z } );
+        item( "club-chair", { x - .98F, .01F, .03F }, -2.18F );
+        item( "woodstove", { 1 - x, .01F, z - .95F }, .62F, Kind::Metal );
+      }
+      item( "dresser", { x - .98F, .01F, .83F - z }, -1.32F );
+      item( "seat.uv-1m", { -.17F, .01F, 1.73F - z }, .12F, Kind::Planks,
+            "rail" );
+      const auto bench = item( "workbench.uv-1m", { 0, .01F, .82F - z }, 0,
+                               Kind::Planks, "beam" );
+      site.detail( "lamp", world( { -.87F, .91F, .91F - z } ), .78F, "lantern",
+                   bench );
+      site.light( world( { -.87F, 1.28F, 1.05F - z } ), { 1, .42F, .125F },
+                  1.58F, 2.72F, bench );
+    }
+  };
+  auto District::house( Building kind, glm::vec3 foundation, float yaw ) -> void
+  {
+    House{ *this, kind, foundation, yaw }.assemble();
+  }
+}  // namespace chaingore

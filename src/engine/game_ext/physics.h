@@ -19,7 +19,7 @@ namespace engine::game_ext
   {
   public:
     // Include both the scripted displacement and automatic physical motion.
-    static auto integrate( const EntityState& start, EntityState& next,
+    static auto integrate( const EntityState& oldState, EntityState& newState,
                            glm::vec3 gravity, float dt ) -> PhysicsStep;
   };
 }  // namespace engine::game_ext

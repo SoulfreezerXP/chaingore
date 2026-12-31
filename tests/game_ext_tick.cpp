@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <exception>
 #include <functional>
+#include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -107,7 +108,7 @@ namespace
 
   struct Record
   {
-    std::function< void( const Level&, EntityState& ) > m_update;
+    std::function< void( const Level&, UpdateState& ) > m_update;
     std::function< void( const std::vector< TriggerMessage >&, TriggerState ) >
         m_trigger;
     std::vector< TriggerMessage > m_messages;
@@ -127,23 +128,25 @@ namespace
     }
 
   protected:
-    auto update( double seconds, const Level& level, const EntityState& old,
-                 EntityState& next ) -> void override
+    auto update( double seconds, const Level& level,
+                 const EntityState& oldState, UpdateState& newState )
+        -> void override
     {
       check( seconds == dt, "tick duration" );
-      check( &old == &level.state( id() ) && &old != &next,
+      check( &oldState == &level.state( id() ) &&
+                 &oldState.m_transform != &newState.transform(),
              "wrong or aliased update buffers" );
       if ( m_record.m_update )
-        m_record.m_update( level, next );
+        m_record.m_update( level, newState );
     }
 
     auto onTrigger( const std::vector< TriggerMessage >& messages,
-                    TriggerState next ) -> void override
+                    TriggerState newState ) -> void override
     {
       ++m_record.m_calls;
       m_record.m_messages = messages;
       if ( m_record.m_trigger )
-        m_record.m_trigger( messages, next );
+        m_record.m_trigger( messages, newState );
     }
   };
 
@@ -169,11 +172,213 @@ namespace
   auto move( Probe& probe, glm::vec3 travel ) -> void
   {
     probe.record().m_update = [ travel ]( const Level&,
-                                          EntityState& next ) -> void
+                                          UpdateState& newState ) -> void
     {
-      next.m_transform.m_position += travel;
-      next.m_physics.m_velocity = travel / static_cast< float >( dt );
+      newState.setPosition( newState.transform().m_position + travel );
+      newState.physics().m_velocity = travel / static_cast< float >( dt );
     };
+  }
+
+  auto registrySelection() -> void
+  {
+    static_assert(
+        std::is_same_v< decltype( std::declval< UpdateState& >().transform() ),
+                        const TransformState& > );
+    static_assert(
+        std::is_same_v< decltype( std::declval< UpdateState& >().geometry() ),
+                        const GeometryState& > );
+    const auto view = glm::orthoRH_NO( -6.F, 6.F, -6.F, 6.F, -6.F, 6.F );
+    Level level;
+    int updates{};
+    const auto probe = [ & ]( float x, UpdatePolicy policy ) -> Probe&
+    {
+      auto state = cube( { x, 0, 0 } );
+      state.m_updatePolicy = policy;
+      auto& entity = add( level, state );
+      entity.record().m_update = [ & ]( const Level&, UpdateState& ) -> void
+      {
+        ++updates;
+      };
+      return entity;
+    };
+    probe( 0, UpdatePolicy::Near );
+    probe( 10, UpdatePolicy::Near );
+    auto& distant = probe( 30, UpdatePolicy::Near );
+    auto& always = probe( 50, UpdatePolicy::Always );
+    probe( -3, UpdatePolicy::Never );
+    always.record().m_update = [ & ]( const Level& current,
+                                      UpdateState& ) -> void
+    {
+      ++updates;
+      current.sendTriggerMessage( distant.id(), 33 );
+    };
+    level.update( dt, view );
+    check( updates == 3 && distant.record().m_calls == 1 &&
+               distant.record().m_messages.front().m_contextId == 33,
+           "near, always, never or out-of-view signal selection" );
+    SceneProbe local, map;
+    level.draw( local, view );
+    level.draw( map, glm::orthoRH_NO( -60.F, 60.F, -60.F, 60.F, -60.F, 60.F ) );
+    check(
+        local.scene().geometry.size() == 2 && map.scene().geometry.size() == 5,
+        "draw used update padding or a different camera" );
+  }
+
+  auto registryAtHorizon() -> void
+  {
+    const Camera camera{ {}, Projection::Perspective };
+    const TransformState pose{ .m_position = { 24.F, 0.F, 120.F } };
+    const auto view = camera.viewProjection( pose, 1.F );
+    Level level;
+    int calls{};
+    const auto place = [ & ]( glm::vec3 offset,
+                              UpdatePolicy policy = UpdatePolicy::Near ) -> void
+    {
+      auto state = cube( pose.m_position + offset );
+      state.m_updatePolicy = policy;
+      add( level, state ).record().m_update = [ & ]( const Level&,
+                                                     UpdateState& ) -> void
+      {
+        ++calls;
+      };
+    };
+    place( { 0, 0, 20 } );
+    place( { 17, 0, 20 } );  // Within half a screen beyond the right edge.
+    place( { -50, 0, 20 } );
+    place( { 0, 0, -24 } );
+    place( { 0, 0, 160 } );
+    place( { 0, 0, 180 }, UpdatePolicy::Always );
+    level.update( dt, view );
+    check(
+        calls == 3,
+        "horizontal camera selected the whole world or lost the near margin" );
+    SceneProbe main, overview;
+    level.draw( main, view );
+    check( main.scene().geometry.size() == 1,
+           "perspective draw ignored view boundaries" );
+    const Camera ortho;
+    level.draw( overview, ortho.viewProjection( pose, 1.F ) );
+    check( overview.scene().geometry.size() == 3,
+           "haze limited orthographic range" );
+  }
+
+  auto registryMovement() -> void
+  {
+    const auto view = glm::orthoRH_NO( -6.F, 6.F, -6.F, 6.F, -6.F, 6.F );
+    Level level;
+    auto& actor = add( level, cube( { 0, 0, 0 } ) );
+    auto wall = cube( { 26, 0, 0 } );
+    wall.m_updatePolicy = UpdatePolicy::Never;
+    wall.m_physics.m_mass = 5.F;
+    auto& obstacle = add( level, wall );
+    move( actor, { 60, 0, 0 } );
+    level.update( dt, view );
+    check( near( level.state( actor.id() ).m_transform.m_position.x, 25.F ) &&
+               obstacle.record().m_calls == 1 &&
+               level.state( obstacle.id() ).m_transform.m_position.y == 0.F,
+           "crossing the active region skipped an obstacle or integrated a "
+           "passive body" );
+    SceneProbe before, corrected, desired;
+    level.draw( before, view );
+    level.draw( corrected,
+                glm::orthoRH_NO( 20.F, 30.F, -6.F, 6.F, -6.F, 6.F ) );
+    level.draw( desired, glm::orthoRH_NO( 54.F, 66.F, -6.F, 6.F, -6.F, 6.F ) );
+    check( before.scene().geometry.empty() &&
+               corrected.scene().geometry.size() == 2 &&
+               desired.scene().geometry.empty(),
+           "registry did not use corrected position" );
+    for ( int tick = 0; tick < 4; ++tick )
+    {
+      level.update( dt, view );
+      check(
+          near( level.state( actor.id() ).m_transform.m_position.x, 25.F ) &&
+              near( level.previousState( actor.id() ).m_transform.m_position.x,
+                    25.F ),
+          "inactive buffers alternated or a distant body kept moving" );
+    }
+
+    Level falling;
+    auto body = cube( { 0, 0, 0 } );
+    body.m_physics.m_mass = 1.F;
+    body.m_physics.m_velocity.x = 1200.F;
+    auto& moving = add( falling, body );
+    falling.update( dt, view );
+    SceneProbe after;
+    falling.draw( after, view );
+    check(
+        after.scene().geometry.empty() &&
+            near( falling.state( moving.id() ).m_transform.m_position.x, 24.F ),
+        "physics-only motion did not refresh the registry" );
+  }
+
+  auto registryBounds() -> void
+  {
+    const auto view = glm::orthoRH_NO( -6.F, 6.F, -6.F, 6.F, -6.F, 6.F );
+    Level level;
+    using engine::game::Model;
+    Model::Data data;
+    data.m_dimensions =
+        Model::Dimensions{ .m_center = {},
+                           .m_naturalDimensions = { 1, 1, 1 },
+                           .m_maxDimensions = { 1, 1, 10 },
+                           .m_maxDimensionsOffset = { 0, 0, -5 } };
+    auto model = std::make_shared< Model >( engine::game::AssetId::None,
+                                            std::move( data ) );
+    level.add( std::make_unique< ModelEntity >(
+        model, TransformState{ .m_position = { 25, 0, 0 },
+                               .m_rotation = glm::angleAxis(
+                                   glm::radians( 90.F ), glm::vec3{ 0, 1, 0 } ),
+                               .m_scale = { 1, 1, 2 } } ) );
+    auto& rotor = add( level, cube( { -10, 0, 0 } ) );
+    rotor.record().m_update = []( const Level&, UpdateState& newState ) -> void
+    {
+      auto tool = newState.geometry().m_collisionMesh.front();
+      tool.m_position = { 0, 0, 3 };
+      newState.setCollisionShape( 0, tool );
+      newState.setScale( { 1, 1, 3 } );
+      newState.setRotation(
+          glm::angleAxis( glm::radians( 90.F ), glm::vec3{ 0, 1, 0 } ) );
+    };
+    SceneProbe before, after;
+    level.draw( before, view );
+    level.update( dt, view );
+    level.draw( after, view );
+    check( before.scene().models.size() == 1 &&
+               before.scene().geometry.size() == 1 &&
+               after.scene().models.size() == 1 &&
+               after.scene().geometry.size() == 2 &&
+               near( after.scene().geometry.back().m_transform.m_position.x,
+                     -10.F ),
+           "rotated and scaled maximum dimensions, offset, or changed shape "
+           "missing from view" );
+  }
+
+  auto registryLighting() -> void
+  {
+    Level level;
+    const auto view = glm::orthoRH_NO( -6.F, 6.F, -6.F, 6.F, -6.F, 6.F );
+    auto caster = cube( { 12, 0, 0 } );
+    caster.m_appearance.m_castsShadow = true;
+    auto& object = add( level, caster );
+    add( level, cube( { 12, 0, 2 } ) );
+    level.add( std::make_unique< Light >(
+        LightSettings{ .m_type = LightType::Spot, .m_radius = 4.F },
+        TransformState{ .m_position = { 9, 0, 0 } } ) );
+    SceneProbe scene;
+    level.draw( scene, view );
+    check( scene.scene().lights.size() == 1 &&
+               scene.scene().geometry.size() == 1 &&
+               scene.scene().geometry.front().m_appearance.m_castsShadow,
+           "light reaching into view lost its offscreen caster" );
+    object.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      state.appearance().m_castsShadow = false;
+    };
+    level.update( dt );
+    SceneProbe hidden;
+    level.draw( hidden, view );
+    check( hidden.scene().geometry.empty(),
+           "stale shadow after appearance-only update" );
   }
 
   auto snapshots() -> void
@@ -184,10 +389,10 @@ namespace
     auto& b = add( level, cube( { 7, 0, 0 } ) );
     move( a, { 1, 0, 0 } );
     b.record().m_update = [ & ]( const Level& current,
-                                 EntityState& next ) -> void
+                                 UpdateState& newState ) -> void
     {
-      next.m_transform.m_position.y =
-          current.state( a.id() ).m_transform.m_position.x;
+      newState.setPosition(
+          { 7.F, current.state( a.id() ).m_transform.m_position.x, 0.F } );
     };
     world.add( std::move( level ) );
     world.add( {} );
@@ -407,24 +612,24 @@ namespace
     state.m_physics.m_gravityEnabled = false;
     auto& mover = add( level, state );
     auto& wall = add( level, cube( { 2, 0, 0 } ) );
-    mover.record().m_update = []( const Level&, EntityState& next ) -> void
+    mover.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_physics.m_velocity.x = 200.F;
+      newState.physics().m_velocity.x = 200.F;
     };
     std::vector< engine::game::ParticleBatch::Instance > particles;
     mover.record().m_trigger =
         [ & ]( const std::vector< TriggerMessage >& messages,
-               TriggerState next ) -> void
+               TriggerState newState ) -> void
     {
       check( messages.size() == 1 && near( messages.front().m_fraction, .25F ),
              "expected first impact after a quarter tick" );
-      check( near( next.m_transform.m_position.x, 1.F ) &&
-                 near( next.m_physics.m_velocity.x, 0.F ),
+      check( near( newState.m_transform.m_position.x, 1.F ) &&
+                 near( newState.m_physics.m_velocity.x, 0.F ),
              "trigger before resolution" );
       check( near( level.state( mover.id() ).m_transform.m_position.x, 0.F ),
              "state published before trigger" );
-      applyImpulse( next.m_physics, messages.front().m_normal * 10.F );
-      next.m_appearance.m_opacity = .5F;
+      applyImpulse( newState.m_physics, messages.front().m_normal * 10.F );
+      newState.m_appearance.m_opacity = .5F;
       particles.push_back( { .m_serial = 1,
                              .m_position = messages.front().m_point,
                              .m_size = { .1F, .1F },
@@ -456,7 +661,7 @@ namespace
         particles.size() == 1 && near( particles.front().m_position.x, 1.5F ),
         "missing same-tick effect at contact point" );
 
-    mover.record().m_update = [ & ]( const Level& view, EntityState& ) -> void
+    mover.record().m_update = [ & ]( const Level& view, UpdateState& ) -> void
     {
       const auto& start = view.state( mover.id() );
       check( near( start.m_physics.m_velocity.x, -5.F ),
@@ -598,9 +803,10 @@ namespace
     }
     check( near( level.state( mover.id() ).m_transform.m_position.z, 1.F ),
            "lost tangential movement" );
-    barrier.record().m_update = []( const Level&, EntityState& next ) -> void
+    barrier.record().m_update = []( const Level&,
+                                    UpdateState& newState ) -> void
     {
-      next.m_geometry.m_collisionMesh.clear();
+      newState.setCollisionMesh( {} );
     };
     level.update( dt );
     const auto& released = level.state( mover.id() );
@@ -618,16 +824,17 @@ namespace
     auto state = cube( { 0, .5F, 0 } );
     state.m_physics = { .m_velocity = { .5F, 0, 0 }, .m_mass = 2.F };
     auto& body = add( level, state );
-    body.record().m_update = []( const Level&, EntityState& next ) -> void
+    body.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      auto& shape = next.m_geometry.m_collisionMesh.front();
+      auto shape = newState.geometry().m_collisionMesh.front();
       shape.m_position.y = .02F - shape.m_position.y;
+      newState.setCollisionShape( 0, shape );
     };
     body.record().m_trigger = []( const auto& messages,
-                                  TriggerState next ) -> void
+                                  TriggerState newState ) -> void
     {
       check( messages.size() == 1 && messages.front().m_blocking &&
-                 near( next.m_transform.m_position.y, .5F ),
+                 near( newState.m_transform.m_position.y, .5F ),
              "ground contact duplicated or delivered before pose correction" );
     };
     for ( int i = 0; i < 200; ++i )
@@ -644,9 +851,9 @@ namespace
     check( body.record().m_calls == 100 && ground.record().m_calls == 100 &&
                near( level.state( body.id() ).m_transform.m_position.x, 2.F ),
            "lost ground contact or tangential motion" );
-    body.record().m_update = []( const Level&, EntityState& next ) -> void
+    body.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      applyImpulse( next.m_physics, { 0, 4, 0 } );
+      applyImpulse( newState.physics(), { 0, 4, 0 } );
     };
     level.update( dt );
     check( level.state( body.id() ).m_transform.m_position.y > .53F &&
@@ -671,9 +878,11 @@ namespace
     state.m_transform.m_position = normal;
     state.m_physics.m_mass = 3.F;
     auto& heavy = add( level, state );
-    light.record().m_update = []( const Level&, EntityState& next ) -> void
+    light.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_geometry.m_collisionMesh.front().m_position.x = .2F;
+      auto shape = newState.geometry().m_collisionMesh.front();
+      shape.m_position.x = .2F;
+      newState.setCollisionShape( 0, shape );
     };
     level.update( dt );
     check( glm::length( level.state( light.id() ).m_transform.m_position +
@@ -688,15 +897,19 @@ namespace
   auto contactAfterCorrection( bool moving ) -> void
   {
     Level level;
-    auto obstacle = cube( {} );
-    if ( !moving )
-      obstacle.m_geometry.m_collisionMesh.front().m_position.x = .1F;
-    auto& wall = add( level, obstacle );
-    if ( moving )
-      wall.record().m_update = []( const Level&, EntityState& next ) -> void
-      {
-        next.m_geometry.m_collisionMesh.front().m_position.x = .1F;
-      };
+    // A newly installed shape has no previous trajectory. Its overlap
+    // must be separated at tick end, unlike a moving shape's swept hit.
+    auto& wall = add( level, moving ? cube( {} ) : EntityState{} );
+    wall.record().m_update = [ moving ]( const Level&,
+                                         UpdateState& newState ) -> void
+    {
+      auto shape = cube( {} ).m_geometry.m_collisionMesh.front();
+      shape.m_position.x = .1F;
+      if ( moving )
+        newState.setCollisionShape( 0, shape );
+      else
+        newState.setCollisionMesh( { shape } );
+    };
     auto state = cube( { 1, 0, 0 } );
     state.m_physics = { .m_mass = 1.F, .m_gravityEnabled = false };
     auto& middle = add( level, state );
@@ -740,10 +953,10 @@ namespace
     auto& b = add( level, cube( { 2, 0, 0 } ) );
     move( a, { 3, 0, 0 } );
     a.record().m_trigger = []( const std::vector< TriggerMessage >&,
-                               TriggerState next ) -> void
+                               TriggerState newState ) -> void
     {
-      next.m_physics.m_acceleration.y = 5.F;
-      next.m_appearance.m_visible = false;
+      newState.m_physics.m_acceleration.y = 5.F;
+      newState.m_appearance.m_visible = false;
     };
     b.record().m_trigger = []( const std::vector< TriggerMessage >&,
                                TriggerState ) -> void
@@ -840,7 +1053,7 @@ namespace
     bool protectedState = false;
     bool protectedTick = false;
     actor.record().m_update = [ & ]( const Level& view,
-                                     EntityState& next ) -> void
+                                     UpdateState& newState ) -> void
     {
       try
       {
@@ -858,7 +1071,8 @@ namespace
       {
         protectedTick = true;
       }
-      next.m_transform.m_position.x = 1.F;
+      newState.setPosition( { 1.F, newState.transform().m_position.y,
+                              newState.transform().m_position.z } );
       throw std::runtime_error( "abort" );
     };
     bool failed = false;
@@ -943,11 +1157,13 @@ namespace
       auto& wall = add( level, state );
       auto& behind = add( level, cube( { 4, 0, 0 } ) );
       actor.record().m_update = [ listen ]( const Level&,
-                                            EntityState& next ) -> void
+                                            UpdateState& newState ) -> void
       {
         if ( listen )
-          Entity::setCollisionShapeAttribute( next, 0, ReceiveContacts, true );
-        next.m_transform.m_position.x = 5.F;
+          Entity::setCollisionShapeAttribute( newState, 0, ReceiveContacts,
+                                              true );
+        newState.setPosition( { 5.F, newState.transform().m_position.y,
+                                newState.transform().m_position.z } );
       };
       level.update( dt );
       check( near( level.state( actor.id() ).m_transform.m_position.x, 1.F ) &&
@@ -1014,16 +1230,16 @@ namespace
     auto& rotor = add( level, state );
     constexpr float mid = std::numbers::sqrt2_v< float >;
     auto& obstacle = add( level, cube( { mid, mid, 0 }, .2F ) );
-    rotor.record().m_update = []( const Level&, EntityState& next ) -> void
+    rotor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_transform.m_rotation =
-          glm::angleAxis( glm::radians( 90.F ), glm::vec3{ 0, 0, 1 } );
+      newState.setRotation(
+          glm::angleAxis( glm::radians( 90.F ), glm::vec3{ 0, 0, 1 } ) );
     };
     level.update( dt );
     check( obstacle.record().m_calls == 1, "rotation between endpoints" );
-    rotor.record().m_update = []( const Level&, EntityState& next ) -> void
+    rotor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_geometry.m_collisionMesh.clear();
+      newState.setCollisionMesh( {} );
     };
     move( obstacle, { -mid, 2.F - mid, 0 } );
     level.update( dt );
@@ -1130,28 +1346,312 @@ namespace
     }
   }
 
+  auto contextualTriggers() -> void
+  {
+    Level level;
+    auto& a = add( level, cube( {} ) );
+    auto& b = add( level, cube( { 1, 0, 0 } ) );
+    auto& observer = add( level, {} );
+    a.record().m_update = [ & ]( const Level& world,
+                                 UpdateState& state ) -> void
+    {
+      Entity::setCollisionShapeContext( state, 0, 23 );
+      Entity::setCollisionShapeAttribute(
+          state, 0, CollisionShapeAttribute::Hitbox, true );
+      world.sendTriggerMessage( b.id(), 42 );
+      world.sendTriggerMessage( observer.id(), 43 );
+    };
+    b.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      Entity::setCollisionShapeContext( state, 0, 17 );
+    };
+    level.update( dt );
+    const auto& batch = b.record().m_messages;
+    check( b.record().m_calls == 1 && batch.size() == 2 &&
+               batch.front().m_type == TriggerType::Signal &&
+               batch.front().m_sourceId == a.id() &&
+               batch.front().m_contextId == 42 &&
+               batch.back().m_type == TriggerType::Contact &&
+               batch.back().m_contextId == 23 &&
+               batch.back().m_sourceAttributes.at( static_cast< std::size_t >(
+                   CollisionShapeAttribute::Hitbox ) ) &&
+               a.record().m_messages.at( 0 ).m_contextId == 17 &&
+               level.previousState( a.id() )
+                       .m_geometry.m_collisionMesh.at( 0 )
+                       .m_contextId == 0,
+           "lost context, wrong source buffer or split trigger batch" );
+    check( observer.record().m_messages.at( 0 ).m_contextId == 43,
+           "signal to entity without mesh lost" );
+    a.record().m_update = []( const Level&, UpdateState& newState ) -> void
+    {
+      Entity::setCollisionShapeContext( newState, 0, {} );
+    };
+    level.update( dt );
+    check( observer.record().m_calls == 1 && batch.size() == 1 &&
+               batch.front().m_contextId == 0,
+           "signal replay or stale context" );
+  }
+
+  auto stationaryContacts() -> void
+  {
+    Level level;
+    auto& wall = add( level, cube( { 2.F, 0, 0 } ) );
+    auto& behind = add( level, cube( { 2.5F, 0, 0 } ) );
+    level.update( dt );
+    check( wall.record().m_calls == 0 && behind.record().m_calls == 0,
+           "two unchanged shapes initiated a collision" );
+    auto& actor = add( level, cube( {} ) );
+    move( actor, { 4.F, 0, 0 } );
+    level.update( dt );
+    const auto& contacts = actor.record().m_messages;
+    check( near( level.state( actor.id() ).m_transform.m_position.x, 1.F ) &&
+               contacts.size() == 1 &&
+               contacts.front().m_sourceId == wall.id() &&
+               wall.record().m_messages.size() == 1 &&
+               wall.record().m_messages.front().m_sourceId == actor.id() &&
+               behind.record().m_calls == 0,
+           "lost a reachable contact or reported one behind a wall" );
+    actor.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      state.setTransform( state.transform() );
+      state.setCollisionShape( 0, state.geometry().m_collisionMesh.front() );
+      state.setCollisionMesh( state.geometry().m_collisionMesh );
+      state.setGeometry( state.geometry() );
+      state.setUpdatePolicy( UpdatePolicy::Always );
+      state.appearance().m_castsShadow = true;
+    };
+    level.update( dt );
+    check( actor.record().m_calls == 1 && wall.record().m_calls == 1 &&
+               behind.record().m_calls == 0,
+           "resting contacts replayed after movement stopped" );
+  }
+
+  auto crossingOutsideStartCells() -> void
+  {
+    Level level;
+    auto& left = add( level, cube( { -10, 0, 0 } ) );
+    auto& right = add( level, cube( { 10, 0, 0 } ) );
+    move( left, { 11, 0, 0 } );
+    move( right, { -11, 0, 0 } );
+    level.update( dt );
+    check(
+        near( level.state( left.id() ).m_transform.m_position.x, -.5F ) &&
+            near( level.state( right.id() ).m_transform.m_position.x, .5F ) &&
+            left.record().m_messages.size() == 1 &&
+            right.record().m_messages.size() == 1,
+        "paths met between cells but neither reached the other's start" );
+  }
+
+  auto pushedIntoNewCell() -> void
+  {
+    Level level;
+    auto& arm = add( level, cube( { 2.45F, 0, 0 } ) );
+    arm.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      auto shape = state.geometry().m_collisionMesh.front();
+      shape.m_position.x = .2F;
+      state.setCollisionShape( 0, shape );
+    };
+    auto box = cube( { 3.45F, 0, 0 } );
+    box.m_physics = { .m_mass = 1.F, .m_gravityEnabled = false };
+    auto& crate = add( level, box );
+    // The crate initially ends at x=3.95. Only the push reaches cell x>=4.
+    auto sensor = cube( { 4.55F, 0, 0 } );
+    Entity::setCollisionShapeAttribute( sensor, 0,
+                                        CollisionShapeAttribute::Solid, false );
+    auto& end = add( level, sensor );
+    auto& from =
+        add( level,
+             EntityState{ .m_transform = { .m_position = { 4.1F, 0, -2 } } } );
+    auto& to = add(
+        level, EntityState{ .m_transform = { .m_position = { 4.1F, 0, 2 } } } );
+    check( level.hasLineOfSight( from.id(), to.id() ),
+           "crate shifted before update" );
+    level.update( dt );
+    check(
+        near( level.state( crate.id() ).m_transform.m_position.x, 3.65F ) &&
+            end.record().m_messages.size() == 1 &&
+            near( end.record().m_messages.front().m_fraction, .5F ) &&
+            !level.hasLineOfSight( from.id(), to.id() ),
+        "push failed to query a new neighbour or publish the displaced body" );
+  }
+
+  auto projectedTargets() -> void
+  {
+    const TransformState pose{ .m_position = { 2.F, 0.F, 0.F } };
+    for ( const auto lens : { Projection::Orthographic, Projection::Perspective,
+                              Projection::Telephoto } )
+    {
+      const Camera camera( pose, lens );
+      const auto centre = camera.project( pose, { 2, 0, 10 }, 2.F );
+      const auto corner = camera.project( pose, { 1, 1, 10 }, 2.F );
+      check( centre && near( centre->x, .5F ) && near( centre->y, .5F ) &&
+                 corner && corner->x > .5F &&
+                 near( 2.F * ( corner->x - .5F ), .5F - corner->y ),
+             "incorrect projection or aspect ratio" );
+      check( !camera.project( pose, { 2, 0, -10 }, 2.F ) &&
+                 !camera.project( pose, { 40, 0, 10 }, 2.F ),
+             "projected a target outside the camera view" );
+    }
+  }
+
+  auto sightAndSignals() -> void
+  {
+    {
+      Level reflected;
+      auto& left = add( reflected, cube( { 1.6F, 0.F, -3.F } ) );
+      auto& right = add( reflected, cube( { 1.6F, 0.F, 3.F } ) );
+      auto blocker = cube( {} );
+      blocker.m_transform.m_scale = { 1.F, 1.F, -1.F };
+      auto& shape = blocker.m_geometry.m_collisionMesh.front();
+      shape.m_dimensions = { 2.F, .1F, 2.F };
+      shape.m_rotation.y = .3926991F;
+      add( reflected, std::move( blocker ) );
+      check( !reflected.hasLineOfSight( left.id(), right.id() ),
+             "reflected rotated wall failed to occlude" );
+    }
+    Level level;
+    auto& a = add( level, cube( { 1, 0, 0 } ) );
+    auto& b = add( level, cube( { 5, 0, 0 } ) );
+    add( level, cube( { 3, 2, 0 } ) );
+    check( level.hasLineOfSight( a.id(), b.id() ),
+           "parallel off-axis box blocks sight" );
+    auto rotated = cube( { 3, 0, .8F } );
+    rotated.m_geometry.m_collisionMesh.front().m_dimensions = { 3, 1, .1F };
+    rotated.m_transform.m_rotation =
+        glm::angleAxis( .8F, glm::vec3{ 0, 1, 0 } );
+    auto& wall = add( level, std::move( rotated ) );
+    check( !level.hasLineOfSight( a.id(), b.id() ),
+           "rotated wall failed to occlude" );
+    wall.record().m_update = []( const Level&, UpdateState& newState ) -> void
+    {
+      Entity::setAllCollisionShapesAttribute(
+          newState, CollisionShapeAttribute::Solid, false );
+    };
+    b.record().m_update = [ & ]( const Level& view, UpdateState& ) -> void
+    {
+      check( !view.hasLineOfSight( a.id(), b.id() ),
+             "line of sight used a pending state" );
+    };
+    level.update( dt );
+    check( level.hasLineOfSight( b.id(), a.id() ),
+           "non-solid sensor obstructed sight" );
+    bool refused{};
+    try
+    {
+      level.sendTriggerMessage( b.id(), 42 );
+    }
+    catch ( const std::logic_error& )
+    {
+      refused = true;
+    }
+    check( refused, "signal sent without a sender" );
+  }
+
+  auto attachmentSweep() -> void
+  {
+    using engine::game::AssetId;
+    using engine::game::Model;
+    Model::Data carrier;
+    carrier.m_bones.resize( 1 );
+    carrier.m_bones.front().m_name = "socket";
+    carrier.m_collisionMeshTemplate.push_back(
+        { .m_name = "hand", .m_boneIndex = 0, .m_size = glm::vec3{ .1F } } );
+    carrier.m_animations.push_back(
+        { .m_name = "sweep",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = engine::game::AnimationPath::Translation,
+                .m_times = { 0.F, .02F, .04F },
+                .m_values = {
+                    { -2, 0, 0, 0 }, { 2, 0, 0, 0 }, { -2, 0, 0, 0 } } } } } );
+    Model::Data tool;
+    tool.m_collisionMeshTemplate.push_back( { .m_name = "tip",
+                                              .m_center = { 0, 1, 0 },
+                                              .m_size = glm::vec3{ .1F } } );
+    class Carrier final : public ModelEntity
+    {
+      std::shared_ptr< const Model > m_tool;
+
+    public:
+      Carrier( std::shared_ptr< const Model > model,
+               std::shared_ptr< const Model > tool )
+          : ModelEntity{ std::move( model ), TransformState{},
+                         AnimationState{ .m_repeat = false } },
+            m_tool{ std::move( tool ) }
+      {
+      }
+
+    protected:
+      auto update( double seconds, const Level& level,
+                   const EntityState& oldState, UpdateState& newState )
+          -> void override
+      {
+        if ( newState.geometry().m_attachments.empty() )
+        {
+          const auto& item =
+              attachModel( newState, getBoneIdByName( "socket" ), m_tool, {} );
+          const auto tip = getCollisionShapeIdByName( item, "tip" );
+          setCollisionShapeContext( newState, tip, 79 );
+        }
+        ModelEntity::update( seconds, level, oldState, newState );
+      }
+    };
+    Level level;
+    auto actor = std::make_unique< Carrier >(
+        std::make_shared< const Model >( AssetId::None, std::move( carrier ) ),
+        std::make_shared< const Model >( AssetId::None, std::move( tool ) ) );
+    const auto id = actor->id();
+    level.add( std::move( actor ) );
+    auto& handTarget = add( level, cube( { 0, 0, 0 }, .2F ) );
+    auto& toolTarget = add( level, cube( { 0, 1, 0 }, .2F ) );
+    level.update( dt );
+    check( handTarget.record().m_calls == 1 && toolTarget.record().m_calls == 0,
+           "mount lost the hand sweep or invented a previous weapon" );
+    level.update( dt );
+    const auto& hits = toolTarget.record().m_messages;
+    check( hits.size() == 1 && hits.front().m_sourceId == id &&
+               hits.front().m_sourceCollisionShapeId == 1 &&
+               hits.front().m_contextId == 79 && !hits.front().m_blocking,
+           "attached tool lost its owner, context or shape identity" );
+    const auto& previous = level.previousState( id ).m_geometry;
+    const auto& current = level.state( id ).m_geometry;
+    check( near( previous.m_collisionMesh.back().m_position.x, 2.F ) &&
+               near( current.m_collisionMesh.back().m_position.x, -2.F ),
+           "tool pose corrupted old state" );
+
+    SceneProbe probe;
+    level.draw( probe );
+    const auto& models = probe.scene().models;
+    check( models.size() == 2 &&
+               near( models[ 1 ].m_previous.m_transform.m_position.x, 2.F ) &&
+               near( models[ 1 ].m_current.m_transform.m_position.x, -2.F ),
+           "weapon transform did not survive draw()" );
+  }
+
   auto tickAttributes() -> void
   {
     using enum CollisionShapeAttribute;
     Level level;
     auto& actor = add( level, cube( { 0, 0, 0 } ) );
     auto& wall = add( level, cube( { 2, 0, 0 } ) );
-    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    actor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setAllCollisionShapesAttribute( next, Solid, false );
-      Entity::setCollisionShapeAttribute( next, 0, Hitbox, true );
-      next.m_transform.m_position.x = 4.F;
+      Entity::setAllCollisionShapesAttribute( newState, Solid, false );
+      Entity::setCollisionShapeAttribute( newState, 0, Hitbox, true );
+      newState.setPosition( { 4.F, newState.transform().m_position.y,
+                              newState.transform().m_position.z } );
     };
     actor.record().m_trigger =
         [ & ]( const std::vector< TriggerMessage >& messages,
                TriggerState state ) -> void
     {
-      const auto& old =
+      const auto& oldState =
           level.state( actor.id() ).m_geometry.m_collisionMesh.front();
       const auto& resolved = state.m_geometry.m_collisionMesh.front();
       check( messages.size() == 1 && !messages.front().m_blocking &&
-                 hasCollisionShapeAttribute( old, Solid ) &&
-                 !hasCollisionShapeAttribute( old, Hitbox ) &&
+                 hasCollisionShapeAttribute( oldState, Solid ) &&
+                 !hasCollisionShapeAttribute( oldState, Hitbox ) &&
                  !hasCollisionShapeAttribute( resolved, Solid ) &&
                  hasCollisionShapeAttribute( resolved, Hitbox ),
              "trigger attributes did not respect the tick boundary" );
@@ -1162,17 +1662,18 @@ namespace
                near( level.state( actor.id() ).m_transform.m_position.x, 4.F ),
            "blocking change ignored in current tick" );
     actor.record().m_trigger = {};
-    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    actor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setCollisionShapeAttribute( next, 0, Solid, true );
-      next.m_transform.m_position.x = 0.F;
+      Entity::setCollisionShapeAttribute( newState, 0, Solid, true );
+      newState.setPosition( { 0.F, newState.transform().m_position.y,
+                              newState.transform().m_position.z } );
     };
     level.update( dt );
-    const auto& old =
+    const auto& oldState =
         level.previousState( actor.id() ).m_geometry.m_collisionMesh.front();
     const auto& current =
         level.state( actor.id() ).m_geometry.m_collisionMesh.front();
-    check( !hasCollisionShapeAttribute( old, Solid ) &&
+    check( !hasCollisionShapeAttribute( oldState, Solid ) &&
                hasCollisionShapeAttribute( current, Solid ) &&
                hasCollisionShapeAttribute( current, Hitbox ) &&
                actor.record().m_calls == 2 &&
@@ -1181,7 +1682,7 @@ namespace
            "buffer swap lost an attribute or failed to restore blocking" );
   }
 
-  auto nonWalkableSide() -> void
+  auto nonWalkableSide( bool actorWalkable ) -> void
   {
     for ( const bool walkable : { false, true } )
     {
@@ -1193,7 +1694,10 @@ namespace
       Entity::setAllCollisionShapesAttribute(
           slope, CollisionShapeAttribute::Walkable, walkable );
       add( level, slope );
-      auto& actor = add( level, cube( { -2.F, 0.F, 0.F } ) );
+      auto initial = cube( { -2.F, 0.F, 0.F } );
+      Entity::setAllCollisionShapesAttribute(
+          initial, CollisionShapeAttribute::Walkable, actorWalkable );
+      auto& actor = add( level, initial );
       move( actor, { 2.F, 0.F, .25F } );
       level.update( dt );
       const auto& after = level.state( actor.id() );
@@ -1219,6 +1723,8 @@ namespace
         ledge, CollisionShapeAttribute::Walkable, false );
     add( level, ledge );
     auto body = cube( { 0, 2, 0 } );
+    Entity::setAllCollisionShapesAttribute(
+        body, CollisionShapeAttribute::Walkable, actorWalkable );
     body.m_physics.m_mass = 1.F;
     body.m_physics.m_velocity.y = -60.F;
     auto& falling = add( level, body );
@@ -1227,6 +1733,30 @@ namespace
     check( near( level.state( falling.id() ).m_transform.m_position.y, 1.F ) &&
                near( level.state( falling.id() ).m_physics.m_velocity.y, 0.F ),
            "non-walkable obstacle lost top support" );
+  }
+
+  auto nonWalkableBodyOnGround() -> void
+  {
+    Level level;
+    auto ground = cube( { 0, -.5F, 0 } );
+    ground.m_geometry.m_collisionMesh.front().m_dimensions = { 20, 1, 20 };
+    add( level, ground );
+
+    // The initial pose already puts the foot slightly inside the ground.
+    auto body = cube( { 1.F, .4998F, 0.F } );
+    body.m_physics = { .m_velocity = { 1, 0, 0 }, .m_mass = 1.F };
+    Entity::setAllCollisionShapesAttribute(
+        body, CollisionShapeAttribute::Walkable, false );
+    auto& actor = add( level, body );
+    level.update( dt );
+    const auto& after = level.state( actor.id() );
+    const auto point = after.m_transform.m_position;
+    check( near( point.x, 1.02F ) && near( point.y, .5F ) &&
+               near( point.z, 0.F ) &&
+               near( after.m_physics.m_velocity.y, 0.F ) &&
+               actor.record().m_messages.size() == 1 &&
+               near( actor.record().m_messages.front().m_normal.y, 1.F ),
+           "non-walkable body lost ground support or moved sideways" );
   }
 
   auto nonWalkablePose() -> void
@@ -1242,9 +1772,11 @@ namespace
     body.m_physics.m_velocity.y = 1.F;
     auto& moving = add( level, body );
     // A pose change pushes the shape into the ledge during a jump.
-    moving.record().m_update = []( const Level&, EntityState& next ) -> void
+    moving.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_geometry.m_collisionMesh.front().m_position.x = .4F;
+      auto shape = newState.geometry().m_collisionMesh.front();
+      shape.m_position.x = .4F;
+      newState.setCollisionShape( 0, shape );
     };
     level.update( dt );
     const auto& after = level.state( moving.id() );
@@ -1403,6 +1935,45 @@ namespace
            "rotating bone swept through a stationary target" );
   }
 
+  auto entityRotation() -> void
+  {
+    // Both endpoint poses miss the target. Only the entity turns.
+    for ( const bool rotates : { true, false } )
+    {
+      Level level;
+      auto blade = cube( {} );
+      auto& shape = blade.m_geometry.m_collisionMesh.front();
+      shape.m_dimensions = { 2.F, .1F, .1F };
+      shape.m_rotateWithEntity = rotates;
+      auto& weapon = add( level, blade );
+      weapon.record().m_update = []( const Level&,
+                                     UpdateState& newState ) -> void
+      {
+        newState.setRotation(
+            glm::angleAxis( glm::radians( 90.F ), glm::vec3{ 0, 0, 1 } ) );
+      };
+      auto body = cube( { .46F, .46F, 0.F }, .1F );
+      body.m_physics = { .m_mass = 80.F, .m_gravityEnabled = false };
+      auto& target = add( level, body );
+      level.update( dt );
+      const auto& hits = target.record().m_messages;
+      const auto p = level.state( target.id() ).m_transform.m_position;
+      if ( !rotates )
+      {
+        check( hits.empty() && p == body.m_transform.m_position,
+               "shape ignored rotation opt-out" );
+        continue;
+      }
+      check( hits.size() == 1 && hits.front().m_blocking &&
+                 hits.front().m_fraction > 0.F && hits.front().m_fraction < 1.F,
+             "missed or duplicated rotating weapon contact" );
+      // The leading face ends at x = -5 cm. The target is 10 cm wide.
+      check( near( p.x, -.1F ) && p.y > body.m_transform.m_position.y &&
+                 near( p.z, 0.F ),
+             "rotating weapon passed through a solid target" );
+    }
+  }
+
   auto slidingAndScale() -> void
   {
     Level level;
@@ -1421,9 +1992,9 @@ namespace
     move( actor, { -2, 0, 0 } );
     level.update( dt );
     check( actor.record().m_calls == 1, "departing surface triggered again" );
-    actor.record().m_update = []( const Level&, EntityState& next ) -> void
+    actor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      next.m_transform.m_scale.x = 6.F;
+      newState.setScale( { 6.F, 1.F, 1.F } );
     };
     level.update( dt );
     check( actor.record().m_calls == 2, "scale-only contact" );
@@ -1435,6 +2006,11 @@ auto main() -> int
   try
   {
     snapshots();
+    registrySelection();
+    registryAtHorizon();
+    registryMovement();
+    registryBounds();
+    registryLighting();
     sceneSubmission();
     debugKeys();
     headOn( false );
@@ -1460,11 +2036,21 @@ auto main() -> int
     changingGeometry();
     modelLocalIds();
     tickAttributes();
-    nonWalkableSide();
+    contextualTriggers();
+    stationaryContacts();
+    crossingOutsideStartCells();
+    pushedIntoNewCell();
+    projectedTargets();
+    sightAndSignals();
+    attachmentSweep();
+    nonWalkableSide( true );
+    nonWalkableSide( false );
+    nonWalkableBodyOnGround();
     nonWalkablePose();
     animationOnly();
     boneTranslation();
     boneRotation();
+    entityRotation();
     slidingAndScale();
     std::cout << "game_ext tick tests passed\n";
     return EXIT_SUCCESS;

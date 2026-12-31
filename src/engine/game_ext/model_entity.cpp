@@ -68,13 +68,13 @@ namespace engine::game_ext
       if ( time >= times.back() )
         return value( track.m_values.size() - ( cubic ? 2U : 1U ) );
 
-      const auto next = static_cast< std::size_t >(
+      const auto nextKeyframe = static_cast< std::size_t >(
           std::ranges::upper_bound( times, time ) - times.begin() );
-      const auto i = next - 1;
+      const auto i = nextKeyframe - 1;
       if ( track.m_interpolation == AnimationInterpolation::Step )
         return value( i );
 
-      const float interval = times[ next ] - times[ i ];
+      const float interval = times[ nextKeyframe ] - times[ i ];
       const float t = ( time - times[ i ] ) / interval;
       if ( cubic )
       {
@@ -82,17 +82,17 @@ namespace engine::game_ext
         const float u = 1.0F - t;
         return u * u * ( 1.0F + 2.0F * t ) * value( 3 * i + 1 ) +
                t * u * u * interval * value( 3 * i + 2 ) +
-               t * t * ( 3.0F - 2.0F * t ) * value( 3 * next + 1 ) -
-               t * t * u * interval * value( 3 * next );
+               t * t * ( 3.0F - 2.0F * t ) * value( 3 * nextKeyframe + 1 ) -
+               t * t * u * interval * value( 3 * nextKeyframe );
       }
 
       if ( track.m_path == AnimationPath::Rotation )
       {
-        const auto q =
-            glm::slerp( rotation( value( i ) ), rotation( value( next ) ), t );
+        const auto q = glm::slerp( rotation( value( i ) ),
+                                   rotation( value( nextKeyframe ) ), t );
         return { q.x, q.y, q.z, q.w };
       }
-      return glm::mix( value( i ), value( next ), t );
+      return glm::mix( value( i ), value( nextKeyframe ), t );
     }
 
     auto localPose( const Bone& bone ) -> BonePose
@@ -102,32 +102,97 @@ namespace engine::game_ext
                .m_scale = glm::make_vec3( bone.m_scale.data() ) };
     }
 
-    auto samplePose( const Model& model, AnimationState& animation ) -> void
+    auto applyTracks( const game::Animation& clip, float time,
+                      std::vector< BonePose >& pose, float weight = 1.F )
+        -> void
+    {
+      for ( const auto& track : clip.m_tracks )
+      {
+        const auto value = sample( track, time );
+        auto& joint = pose.at( track.m_boneIndex );
+        switch ( track.m_path )
+        {
+          case AnimationPath::Translation:
+            joint.m_translation =
+                glm::mix( joint.m_translation, glm::vec3{ value }, weight );
+            break;
+          case AnimationPath::Rotation:
+            joint.m_rotation =
+                weight == 1.F
+                    ? rotation( value )
+                    : glm::slerp( joint.m_rotation, rotation( value ), weight );
+            break;
+          case AnimationPath::Scale:
+            joint.m_scale =
+                glm::mix( joint.m_scale, glm::vec3{ value }, weight );
+            break;
+        }
+      }
+    }
+
+    auto sampleBase( const Model& model, AnimationState& animation ) -> void
     {
       const auto& data = model.data();
-      const auto& clip = data.m_animations.at( animation.m_clipIndex );
       auto& pose = animation.m_pose;
       pose.clear();
       pose.reserve( data.m_bones.size() );
       for ( const auto& bone : data.m_bones )
         pose.push_back( localPose( bone ) );
-      for ( const auto& track : clip.m_tracks )
+      applyTracks( data.m_animations.at( animation.m_clipIndex ),
+                   animation.m_timeSeconds, pose );
+      if ( !animation.m_blendFrom.empty() )
       {
-        const auto value = sample( track, animation.m_timeSeconds );
-        auto& joint = pose.at( track.m_boneIndex );
-        switch ( track.m_path )
-        {
-          case AnimationPath::Translation:
-            joint.m_translation = glm::vec3{ value };
-            break;
-          case AnimationPath::Rotation:
-            joint.m_rotation = rotation( value );
-            break;
-          case AnimationPath::Scale:
-            joint.m_scale = glm::vec3{ value };
-            break;
-        }
+        const auto alpha = glm::smoothstep( 0.F, animation.m_blendDuration,
+                                            animation.m_blendElapsed );
+        for ( std::size_t i = 0; i < pose.size(); ++i )
+          pose[ i ] =
+              game::interpolate( animation.m_blendFrom[ i ], pose[ i ], alpha );
       }
+    }
+
+    auto samplePose( const Model& model, AnimationState& animation ) -> void
+    {
+      sampleBase( model, animation );
+      if ( const auto& overlay = animation.m_overlay )
+      {
+        const auto& clip = model.data().m_animations.at( overlay->m_clipIndex );
+        const auto t = overlay->m_timeSeconds;
+        const auto weight =
+            overlay->m_fadeSeconds > 0.F
+                ? glm::smoothstep( 0.F, overlay->m_fadeSeconds,
+                                   std::min( t, clip.m_duration - t ) )
+                : 1.F;
+        applyTracks( clip, t, animation.m_pose, weight );
+      }
+    }
+
+    auto advance( const Model& model, AnimationState& animation, float dt )
+        -> void
+    {
+      const auto seconds =
+          model.data().m_animations.at( animation.m_clipIndex ).m_duration;
+      auto& time = animation.m_timeSeconds;
+      time += dt * animation.m_speed;
+      if ( animation.m_repeat && seconds > 0.F )
+      {
+        time = std::fmod( time, seconds );
+        if ( time < 0.F )
+          time += seconds;
+      }
+      else
+        time = std::clamp( time, 0.F, seconds );
+      if ( auto& overlay = animation.m_overlay )
+      {
+        overlay->m_timeSeconds += dt;
+        if ( overlay->m_timeSeconds >=
+             model.data().m_animations.at( overlay->m_clipIndex ).m_duration )
+          overlay.reset();
+      }
+      if ( animation.m_blendFrom.empty() )
+        return;
+      animation.m_blendElapsed += dt;
+      if ( animation.m_blendElapsed >= animation.m_blendDuration )
+        animation.m_blendFrom.clear();
     }
 
     // Transform bone-local points into model space before inverse binding.
@@ -183,24 +248,27 @@ namespace engine::game_ext
       return 2.0F * half;
     }
 
-    auto syncGeometry( const Model& model, EntityState& state ) -> void
+    auto syncModel( const Model& model,
+                    std::optional< AnimationState >& animation,
+                    std::span< CollisionShape > shapes, glm::vec3* dimensions )
+        -> void
     {
-      auto& geometry = state.m_geometry;
       const auto& meshTemplate = model.data().m_collisionMeshTemplate;
-      geometry.m_dimensions = model.naturalDimensions();
-      if ( meshTemplate.empty() && !state.m_animation )
+      if ( dimensions )
+        *dimensions = model.naturalDimensions();
+      if ( meshTemplate.empty() && !animation )
         return;
 
       std::span< const BonePose > pose;
-      if ( state.m_animation )
+      if ( animation )
       {
-        samplePose( model, *state.m_animation );
-        pose = state.m_animation->m_pose;
+        samplePose( model, *animation );
+        pose = animation->m_pose;
       }
       std::vector< glm::mat4 > matrices;
       updateJointMatrices( model, pose, matrices );
       const auto& bones = model.data().m_bones;
-      for ( auto& shape : geometry.m_collisionMesh )
+      for ( auto& shape : shapes )
       {
         if ( !shape.m_templateIndex )
           continue;
@@ -239,8 +307,72 @@ namespace engine::game_ext
         shape.m_dimensions = size;
         shape.m_rotation = angles;
       }
-      if ( state.m_animation )
-        geometry.m_dimensions = poseDimensions( model, matrices );
+      if ( animation && dimensions )
+        *dimensions = poseDimensions( model, matrices );
+    }
+
+    auto syncGeometry( const Model& model, EntityState& state ) -> void
+    {
+      auto& geometry = state.m_geometry;
+      const auto count = geometry.m_attachments.empty()
+                             ? geometry.m_collisionMesh.size()
+                             : geometry.m_attachments.front().m_firstShape;
+      syncModel( model, state.m_animation,
+                 std::span{ geometry.m_collisionMesh }.first( count ),
+                 &geometry.m_dimensions );
+    }
+
+    auto syncAttachment( const Model& owner, EntityState& state,
+                         AttachmentState& attachment ) -> void
+    {
+      // Accumulate the bone chain in owner space. Child model origins are
+      // authored at the socket, while entity positions refer to model centres.
+      auto& local = attachment.m_local;
+      local = {};
+      const auto& model = *attachment.m_model;
+      local.m_position = model.localCenter();
+      for ( auto index = static_cast< std::int32_t >( attachment.m_bone );
+            index >= 0; )
+      {
+        const auto i = static_cast< std::size_t >( index );
+        const auto& bone = owner.data().m_bones.at( i );
+        const auto pose = state.m_animation ? state.m_animation->m_pose.at( i )
+                                            : localPose( bone );
+        local.m_position =
+            pose.m_translation +
+            pose.m_rotation * ( pose.m_scale * local.m_position );
+        local.m_rotation = pose.m_rotation * local.m_rotation;
+        local.m_scale *= pose.m_scale;
+        index = bone.m_parentIndex;
+      }
+      local.m_position -= owner.localCenter();
+
+      auto shapes = std::span{ state.m_geometry.m_collisionMesh }.subspan(
+          attachment.m_firstShape,
+          model.data().m_collisionMeshTemplate.size() );
+      syncModel( model, attachment.m_animation, shapes, nullptr );
+      for ( auto& shape : shapes )
+      {
+        shape.m_position =
+            local.m_position +
+            local.m_rotation * ( local.m_scale * shape.m_position );
+        shape.m_dimensions *= local.m_scale;
+        const auto angles = shape.m_rotation;
+        const auto axes = glm::mat4_cast( local.m_rotation ) *
+                          glm::eulerAngleYXZ( angles.y, angles.x, angles.z );
+        glm::extractEulerAngleYXZ( axes, shape.m_rotation.y, shape.m_rotation.x,
+                                   shape.m_rotation.z );
+      }
+    }
+
+    auto compose( const TransformState& carrier, const TransformState& local )
+        -> TransformState
+    {
+      return { .m_position =
+                   carrier.m_position +
+                   carrier.m_rotation * ( carrier.m_scale * local.m_position ),
+               .m_rotation = carrier.m_rotation * local.m_rotation,
+               .m_scale = carrier.m_scale * local.m_scale };
     }
 
     auto initialStateForModel( const std::shared_ptr< const Model >& model,
@@ -254,7 +386,7 @@ namespace engine::game_ext
       auto state = ModelEntity::initialState( *model, animation );
       state.m_transform = transform;
       state.m_physics = physics;
-      state.m_appearance = appearance;
+      state.m_appearance = std::move( appearance );
       return state;
     }
   }  // namespace
@@ -278,7 +410,7 @@ namespace engine::game_ext
                             const std::optional< AnimationState >& animation,
                             PhysicsState physics, AppearanceState appearance )
       : Entity{ initialStateForModel( model, transform, animation, physics,
-                                      appearance ) },
+                                      std::move( appearance ) ) },
         m_model{ std::move( model ) }
   {
   }
@@ -309,55 +441,169 @@ namespace engine::game_ext
     return m_model->getCollisionShapeIdByName( name );
   }
 
-  auto ModelEntity::setAnimation( EntityState& next, std::uint32_t animationId,
-                                  float speed ) const -> void
+  auto ModelEntity::getCollisionShapeIdByName(
+      const AttachmentState& attachment, std::string_view name )
+      -> CollisionShapeId
   {
+    return attachment.m_firstShape +
+           attachment.m_model->getCollisionShapeIdByName( name );
+  }
+
+  auto ModelEntity::attachModel( UpdateState& newState, std::uint32_t bone,
+                                 std::shared_ptr< const Model > model,
+                                 CollisionShapeAttributes attributes,
+                                 std::optional< AnimationState > animation )
+      -> const AttachmentState&
+  {
+    if ( !model )
+      throw std::invalid_argument( "Missing attachment model" );
+    newState.registerChange();
+    auto& geometry = newState.m_state.m_geometry;
+    const auto base = geometry.m_collisionMesh.size();
+    const auto count = model->data().m_collisionMeshTemplate.size();
+    geometry.m_collisionMesh.resize( base + count );
+    for ( std::size_t i = 0; i < count; ++i )
+    {
+      auto& shape = geometry.m_collisionMesh[ base + i ];
+      shape.m_templateIndex = static_cast< std::uint32_t >( i );
+      shape.m_attributes = attributes;
+    }
+    geometry.m_attachments.push_back(
+        { .m_model = std::move( model ),
+          .m_bone = bone,
+          .m_firstShape = base,
+          .m_animation = std::move( animation ) } );
+    return geometry.m_attachments.back();
+  }
+
+  auto ModelEntity::animationDuration( std::uint32_t clip ) const -> float
+  {
+    return m_model->data().m_animations.at( clip ).m_duration;
+  }
+
+  auto ModelEntity::setAnimation( UpdateState& newState,
+                                  std::uint32_t animationId, float speed,
+                                  float blendSeconds ) const -> void
+  {
+    auto& state = newState.m_state;
     if ( animationId >= m_model->data().m_animations.size() )
       throw std::out_of_range( "Invalid animation ID" );
-    if ( !next.m_animation )
-      next.m_animation.emplace();
-    auto& clip = *next.m_animation;
+    if ( !state.m_animation || state.m_animation->m_clipIndex != animationId )
+      newState.registerChange();
+    if ( !state.m_animation )
+      state.m_animation.emplace();
+    auto& clip = *state.m_animation;
     if ( clip.m_clipIndex != animationId )
     {
+      if ( blendSeconds > 0.F )
+      {
+        // The published pose contains the overlay. Rebuild the outgoing
+        // base only on clip changes to avoid storing a second pose per tick.
+        if ( clip.m_overlay )
+          sampleBase( *m_model, clip );
+        clip.m_blendFrom = clip.m_pose;
+      }
+      else
+        clip.m_blendFrom.clear();
+      clip.m_blendDuration = blendSeconds;
+      clip.m_blendElapsed = 0.F;
       clip.m_clipIndex = animationId;
       clip.m_timeSeconds = 0.F;
     }
     clip.m_speed = speed;
   }
 
-  auto ModelEntity::update( double deltaTime, const Level&,
-                            const EntityState& old, EntityState& next ) -> void
+  auto ModelEntity::playOverlay( UpdateState& newState,
+                                 std::uint32_t animationId,
+                                 float fadeSeconds ) const -> void
   {
-    const auto& before = old.m_animation;
-    if ( next.m_animation )
+    auto& state = newState.m_state;
+    if ( !state.m_animation )
+      throw std::logic_error( "Missing base animation" );
+    const auto duration = animationDuration( animationId );
+    if ( !( duration > 0.F ) || fadeSeconds < 0.F ||
+         !std::isfinite( fadeSeconds ) )
+      throw std::invalid_argument( "Invalid overlay duration or fade" );
+    newState.registerChange();
+    state.m_animation->m_overlay = {
+        .m_clipIndex = animationId,
+        .m_fadeSeconds = std::min( fadeSeconds, duration * .5F ) };
+  }
+
+  auto ModelEntity::update( double deltaTime, const Level&,
+                            const EntityState& oldState, UpdateState& newState )
+      -> void
+  {
+    auto& state = newState.m_state;
+    const auto dt = static_cast< float >( deltaTime );
+    const auto& before = oldState.m_animation;
+    if ( state.m_animation )
     {
-      auto& playback = *next.m_animation;
-      const auto duration =
-          m_model->data().m_animations.at( playback.m_clipIndex ).m_duration;
-      auto& time = playback.m_timeSeconds;
-      time += static_cast< float >( deltaTime ) * playback.m_speed;
-      if ( playback.m_repeat && duration > 0.F )
+      auto& playback = *state.m_animation;
+      advance( *m_model, playback, dt );
+      if ( !before || before->m_clipIndex != playback.m_clipIndex ||
+           before->m_timeSeconds != playback.m_timeSeconds ||
+           before->m_overlay || playback.m_overlay ||
+           !before->m_blendFrom.empty() || !playback.m_blendFrom.empty() ||
+           playback.m_pose.size() != m_model->data().m_bones.size() )
       {
-        time = std::fmod( time, duration );
-        if ( time < 0.F )
-          time += duration;
+        syncGeometry( *m_model, state );
+        newState.registerChange();
       }
-      else
-        time = std::clamp( time, 0.F, duration );
-      if ( before && before->m_clipIndex == playback.m_clipIndex &&
-           before->m_timeSeconds == time &&
-           playback.m_pose.size() == m_model->data().m_bones.size() )
-        return;
     }
-    else if ( !before )
-      return;
-    syncGeometry( *m_model, next );
+    else if ( before )
+    {
+      syncGeometry( *m_model, state );
+      newState.registerChange();
+    }
+
+    for ( auto& child : state.m_geometry.m_attachments )
+    {
+      if ( child.m_animation )
+      {
+        const auto time = child.m_animation->m_timeSeconds;
+        advance( *child.m_model, *child.m_animation, dt );
+        if ( time != child.m_animation->m_timeSeconds )
+          newState.registerChange();
+      }
+      syncAttachment( *m_model, state, child );
+    }
   }
 
   auto ModelEntity::draw( SceneRenderer& renderer,
                           const RenderStates& states ) const -> void
   {
     renderer.submitModel( *m_model, states );
+    const auto& previous = states.m_previous.m_geometry.m_attachments;
+    const auto& attachments = states.m_current.m_geometry.m_attachments;
+    m_attachmentTransforms.resize( attachments.size() );
+    for ( std::size_t i = 0; i < attachments.size(); ++i )
+    {
+      const auto& current = attachments[ i ];
+      const auto& oldState =
+          i < previous.size() && previous[ i ].m_model == current.m_model
+              ? previous[ i ]
+              : current;
+      auto& [ from, to ] = m_attachmentTransforms[ i ];
+      from = compose( states.m_previous.m_transform, oldState.m_local );
+      to = compose( states.m_current.m_transform, current.m_local );
+      const auto view = []( const RenderState& parent,
+                            const TransformState& transform,
+                            const AttachmentState& child ) -> RenderState
+      {
+        std::span< const BonePose > pose;
+        if ( child.m_animation )
+          pose = child.m_animation->m_pose;
+        return { .m_transform = transform,
+                 .m_appearance = parent.m_appearance,
+                 .m_geometry = parent.m_geometry,
+                 .m_bones = pose };
+      };
+      renderer.submitModel(
+          *current.m_model,
+          { .m_previous = view( states.m_previous, from, oldState ),
+            .m_current = view( states.m_current, to, current ) } );
+    }
     renderer.submitDebug( states.m_current, m_model.get() );
   }
 }  // namespace engine::game_ext

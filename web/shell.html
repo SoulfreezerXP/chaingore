@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,12 +7,72 @@
 <style>
 body { margin: 0; background: #000; overflow: hidden; }
 #canvas { display: block; width: 100vw; height: 100vh; }
+#boot {
+  position: fixed; inset: 0; display: grid; place-content: center;
+  background: radial-gradient(ellipse at 50% 40%, #351411, #100b0b 52%, #060505);
+  color: #ead9bd; text-align: center; font: 16px system-ui, sans-serif;
+}
+#boot h1 {
+  margin: 0 0 .45em; font: 1000 min(13vw, 11vh, 100px)/1 sans-serif;
+  letter-spacing: -.05em; transform: scaleX(.78); text-shadow: 0 4px 8px #000;
+}
+#boot h1 span { color: #d52918; }
+#boot p {
+  margin: 0; padding: 0 5vw; text-wrap: balance; font-variant-numeric: tabular-nums;
+}
+#boot p::before {
+  content: ""; display: block; margin: 0 auto 1.4em; width: min(60vw, 320px);
+  height: 3px; background: linear-gradient(90deg, #57211a 30%, #ff7849, #57211a 70%);
+  background-size: 300% 100%; animation: load 1.8s linear infinite;
+}
+@keyframes load { to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { #boot p::before { animation: none; } }
+#boot.failed p::before { animation: none; }
 </style>
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<div id="boot">
+  <h1>CHAIN<span>GORE</span></h1>
+  <p role="status">Spieldaten werden geladen <span aria-hidden="true">…</span></p>
+</div>
 <script>
-var Module = { canvas: document.getElementById('canvas') };
+const boot = document.getElementById('boot');
+const message = boot.querySelector('p');
+const amount = message.querySelector('span');
+// Emscripten counts decoded bytes. Content-Length may be compressed.
+const progress = setInterval(() => {
+  const files = Object.values(Module.dataFileDownloads || {});
+  const bytes = files.reduce((sum, file) => sum + file.loaded, 0);
+  if (bytes) {
+    const mb = (bytes / 1000000).toFixed(1).replace('.', ',');
+    const label = '· ' + mb + ' MB';
+    if (amount.textContent !== label) amount.textContent = label;
+  }
+}, 200);
+
+function bootFailed() {
+  clearInterval(progress);
+  boot.classList.add('failed');
+  message.textContent = 'Spielstart fehlgeschlagen. Bitte die Seite neu laden.';
+}
+window.addEventListener('error', bootFailed, true);
+window.addEventListener('unhandledrejection', bootFailed);
+var Module = {
+  canvas: document.getElementById('canvas'),
+  onAbort: bootFailed,
+  onRuntimeInitialized() {
+    clearInterval(progress);
+    message.textContent = 'Spiel wird gestartet …';
+  },
+  postRun() {
+    requestAnimationFrame(() => {
+      window.removeEventListener('error', bootFailed, true);
+      window.removeEventListener('unhandledrejection', bootFailed);
+      if (!boot.classList.contains('failed')) boot.remove();
+    });
+  }
+};
 Module.canvas.addEventListener('contextmenu', event => event.preventDefault());
 </script>
 {{{ SCRIPT }}}

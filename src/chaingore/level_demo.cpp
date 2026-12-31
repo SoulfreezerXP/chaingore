@@ -1,23 +1,33 @@
 #include "level_demo.h"
 
-#include <glm/ext/quaternion_float.hpp>
+#include <algorithm>
+#include <cmath>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
 #include <memory>
+#include <numbers>
+#include <optional>
 #include <string_view>
 #include <utility>
 
+#include "boss.h"
+#include "enemy.h"
 #include "engine/game/asset_manager_interface.h"
-#include "engine/game/model.h"
-#include "engine/game/model_shape.h"
 #include "engine/game_ext/entity.h"
 #include "engine/game_ext/entity_state.h"
 #include "engine/game_ext/level.h"
 #include "engine/game_ext/light.h"
-#include "engine/game_ext/model_entity.h"
 #include "engine/game_ext/scene_renderer.h"
-#include "engine/game_ext/trigger_message.h"
+#include "pickup.h"
 #include "player.h"
+#include "player_camera.h"
+#include "player_controls.h"
+#include "scenery.h"
+#include "shambler.h"
+#include "trigger_context_registry.h"
 
 namespace chaingore
 {
@@ -26,116 +36,300 @@ namespace chaingore
     using namespace engine::game_ext;
     using engine::game::AssetManagerInterface;
 
-    // The top face of the procedural meadow is the level's zero height.
-    class Ground final : public Entity
+    class ShoulderLight final : public Light
     {
     public:
-      explicit Ground( AssetManagerInterface& assets )
-          : Entity{ initialState() },
-            m_model{ assets.createModel(
-                "demo-ground", engine::game::ModelShape::Box, size,
-                assets.loadMaterial( "meadow" ), size / 2.5F ) }
+      explicit ShoulderLight( EntityId player, glm::vec3 centre )
+          : Light{ { .m_type = LightType::Point,
+                     .m_color = { 1.F, .84F, .66F },
+                     .m_intensity = 1.24F,
+                     .m_radius = 2.85F },
+                   TransformState{ .m_position = centre } },
+            m_player{ player }
       {
       }
 
     protected:
-      auto draw( SceneRenderer& renderer, const RenderStates& states ) const
-          -> void override
+      auto update( double, const Level& level, const EntityState&,
+                   UpdateState& newState ) -> void override
       {
-        renderer.submitModel( *m_model, states );
-        renderer.submitDebug( states.m_current, m_model.get() );
+        const auto& player = level.state( m_player ).m_transform;
+        newState.setPosition( player.m_position +
+                              player.m_rotation *
+                                  glm::vec3{ -.68F, 1.16F, .36F } );
       }
 
     private:
-      static constexpr glm::vec3 size{ 140.F, .08F, 140.F };
-      std::shared_ptr< const engine::game::Model > m_model;
-
-      static auto initialState() -> EntityState
-      {
-        EntityState state;
-        state.m_transform.m_position.y = -.5F * size.y;
-        state.m_geometry.m_dimensions = size;
-        state.m_geometry.m_collisionMesh.push_back( { .m_dimensions = size } );
-        return state;
-      }
+      EntityId m_player;
     };
 
-    auto addLighting( Level& level ) -> void
+    auto addLighting( Level& level, EntityId player ) -> void
     {
+      level.add( std::make_unique< ShoulderLight >(
+          player, level.state( player ).m_transform.m_position ) );
       level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Ambient,
-                         .m_color = { .59F, .71F, 1.F },
-                         .m_intensity = .62F } ) );
+                         .m_color = { .60F, .66F, .86F },
+                         .m_intensity = .54F } ) );
       level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Directional,
-                         .m_color = { 1.F, .69F, .43F },
-                         .m_intensity = 1.45F },
-          TransformState{ .m_rotation =
-                              glm::quat{ glm::vec3{ .41F, .52F, 0.F } } } ) );
-      level.add( std::make_unique< Light >(
-          LightSettings{ .m_type = LightType::Point,
-                         .m_color = { 1.F, .76F, .57F },
-                         .m_intensity = 2.2F,
-                         .m_radius = 4.F },
-          TransformState{ .m_position = { -1.24F, 1.56F, 1.4F } } ) );
-    }
-
-    auto addClearing( Level& level, AssetManagerInterface& assets ) -> void
-    {
-      const auto place = [ &assets, &level ]( std::string_view name, float x,
-                                              float z, float yaw,
-                                              bool walkable ) -> void
-      {
-        const auto model = assets.loadModel( name );
-        auto initial = ModelEntity::initialState( *model );
-        initial.m_transform.m_position = {
-            x, model->naturalDimensions().y * .5F, z };
-        initial.m_transform.m_rotation =
-            glm::angleAxis( yaw, glm::vec3{ 0.F, 1.F, 0.F } );
-        initial.m_appearance.m_castsShadow = true;
-        Entity::setAllCollisionShapesAttribute(
-            initial, CollisionShapeAttribute::Walkable, walkable );
-        level.add(
-            std::make_unique< ModelEntity >( model, std::move( initial ) ) );
-      };
-
-      place( "club-chair", 0.F, 0.F, -.46F, true );
-
-      const auto placeTree = [ &place ]( std::string_view name, float x,
-                                         float z, float yaw ) -> void
-      {
-        place( name, x, z, yaw, false );
-      };
-      placeTree( "elder", -2.35F, -1.7F, .7F );
-      placeTree( "sapling", 2.68F, -1.42F, -.4F );
-      placeTree( "elder", 2.25F, -6.8F, .8F );
-      placeTree( "sapling", -3.2F, -9.1F, .35F );
-      placeTree( "elder", -6.1F, -10.8F, 1.5F );
-      placeTree( "sapling", 6.4F, -11.2F, 1.8F );
-      placeTree( "elder", -1.6F, -15.6F, -1.2F );
-      placeTree( "elder", 9.2F, -15.F, 1.2F );
-      placeTree( "sapling", -4.8F, -19.F, -.6F );
-      placeTree( "elder", -11.8F, -20.1F, 2.F );
-      placeTree( "sapling", 4.7F, -19.2F, .6F );
-
-      // A staggered tree line behind the clearing.
-      for ( int i = -5; i <= 5; ++i )
-      {
-        const auto x = static_cast< float >( i );
-        placeTree( "black-pine", 4.3F * x + 1.8F,
-                   -28.F + 2.7F * static_cast< float >( i % 3 ), x );
-        placeTree( "elder", 5.1F * x - 1.2F,
-                   -38.F + 1.7F * static_cast< float >( i % 4 ), -x );
-      }
+                         .m_color = { .69F, .8F, 1.F },
+                         .m_intensity = .65F },
+          TransformState{
+              .m_rotation = glm::angleAxis( -.42F, glm::vec3{ 0, 1, 0 } ) *
+                            glm::angleAxis( 1.53F, glm::vec3{ 1, 0, 0 } ) } ) );
     }
   }  // namespace
 
-  auto buildDemoLevel( Level& level, AssetManagerInterface& assets,
-                       const PlayerInput& input ) -> EntityId
+  DemoLevel::DemoLevel( AssetManagerInterface& assets, Remains lost )
   {
-    addLighting( level );
-    level.add( std::make_unique< Ground >( assets ) );
-    addClearing( level, assets );
-    return addPlayer( level, assets, input, { -1.F, 0.F, 3.6F } );
+    Level level;
+
+    const auto saw = assets.loadModel( "chainsaw" );
+    auto player = std::make_unique< Player >( assets.loadModel( "player" ), saw,
+                                              spawnPoint, m_input, m_contexts,
+                                              m_feedback );
+    m_player = player.get();
+    level.add( std::move( player ) );
+    const auto id = m_player->id();
+    addLighting( level, id );
+    const auto centre = level.state( id ).m_transform.m_position;
+    m_camera.m_playerHeight = 2.F * centre.y;
+    m_camera.m_yaw = std::numbers::pi_v< float > * .5F - .28F;
+    for ( const auto view :
+          { View::Close, View::Perspective, View::Telephoto, View::Isometric } )
+    {
+      auto camera =
+          std::make_unique< PlayerCamera >( id, centre, view, m_camera );
+      m_views.at( std::to_underlying( view ) ) = camera.get();
+      level.add( std::move( camera ) );
+    }
+
+    m_use.m_actor = id;
+    auto pickup = std::make_unique< Pickup >( saw, sawPosition, m_use,
+                                              m_contexts, PickUpSaw{} );
+    m_saw = pickup.get();
+    level.add( std::move( pickup ) );
+    if ( lost.m_gore )
+    {
+      lost.m_position.y = .17F;
+      auto drop =
+          std::make_unique< Pickup >( assets.loadModel( "gore-fragment" ),
+                                      lost.m_position, m_use, m_contexts,
+                                      Reward{ .m_gore = lost.m_gore,
+                                              .m_recovered = true,
+                                              .m_origin = lost.m_position } );
+      m_remains = drop.get();
+      level.add( std::move( drop ) );
+    }
+    const Encounter encounter{
+        .m_contexts = m_contexts, .m_feedback = m_feedback, .m_player = id };
+    const auto zombie = assets.loadModel( "shambler" );
+    const auto patrol = [ & ]( glm::vec3 from, glm::vec3 to,
+                               float pace ) -> void
+    {
+      auto actor = std::make_unique< Shambler >(
+          zombie, encounter,
+          Patrol{ .m_home = from, .m_end = to, .m_pace = pace } );
+      m_enemies.push_back( actor.get() );
+      level.add( std::move( actor ) );
+    };
+    patrol( { 149.3F, 0, 163 }, { 150.6F, 0, 170 }, 1.F );
+    patrol( { 145.7F, 0, 137.6F }, { 149.4F, 0, 134.25F }, .86F );
+    patrol( { 159.83F, 0, 163 }, { 155.1F, 0, 159 }, 1.09F );
+    patrol( { 130, 0, 151.5F }, { 124.3F, 0, 149 }, .94F );
+    patrol( { 133, 0, 139.55F }, { 138.9F, 0, 134.25F }, .81F );
+    patrol( { 165, 0, 138 }, { 160.8F, 0, 142 }, 1.05F );
+    auto boss = std::make_unique< Boss >(
+        assets.loadModel( "butcher" ), assets.loadModel( "butcher-cleaver" ),
+        encounter,
+        Patrol{ .m_home = { 164.5F, 0, 150.25F },
+                .m_end = { 171.F, 0, 149.25F } } );
+    m_boss = boss.get();
+    m_enemies.push_back( m_boss );
+    level.add( std::move( boss ) );
+    m_fires =
+        buildScenery( level, assets, id, m_contexts, m_feedback, m_camera );
+    m_world.add( std::move( level ) );
+    m_world.activateLevel( 0 );
+  }
+
+  auto DemoLevel::position() const -> glm::vec3
+  {
+    return m_world.activeLevel().state( m_player->id() ).m_transform.m_position;
+  }
+  auto DemoLevel::player() const -> const PlayerStatus&
+  {
+    return m_player->status();
+  }
+  auto DemoLevel::pickupReady() const -> bool
+  {
+    return m_saw->inReach( m_world.activeLevel() );
+  }
+  auto DemoLevel::canRecover() const -> bool
+  {
+    return m_remains && m_remains->inReach( m_world.activeLevel() );
+  }
+  auto DemoLevel::remains() const -> std::optional< glm::vec3 >
+  {
+    if ( !m_remains )
+      return {};
+    const auto& state = m_world.activeLevel().state( m_remains->id() );
+    if ( !state.m_appearance.m_visible )
+      return {};
+    return state.m_transform.m_position;
+  }
+  auto DemoLevel::heading() const -> float
+  {
+    const auto facing =
+        m_world.activeLevel().state( m_player->id() ).m_transform.m_rotation *
+        glm::vec3{ 0, 0, 1 };
+    return std::atan2( facing.x, -facing.z );
+  }
+  auto DemoLevel::bossHealth() const -> float
+  {
+    return m_boss->healthFraction();
+  }
+  auto DemoLevel::bossEngaged() const -> bool
+  {
+    return m_boss->engaged() || m_target == m_boss;
+  }
+
+  auto DemoLevel::project( glm::vec3 point ) const -> std::optional< glm::vec2 >
+  {
+    const auto* camera = m_views.at( std::to_underlying( m_camera.m_view ) );
+    const auto& pose = m_world.activeLevel().state( camera->id() ).m_transform;
+    return camera->project( pose, point, m_aspect );
+  }
+
+  auto DemoLevel::focusPoint() const -> std::optional< glm::vec2 >
+  {
+    if ( !m_target || !m_target->health() )
+      return {};
+    return project(
+        m_world.activeLevel().state( m_target->id() ).m_transform.m_position );
+  }
+
+  auto DemoLevel::focus( const PlayerInput& input, float dt ) -> void
+  {
+    const auto& level = m_world.activeLevel();
+    const auto here = position();
+    if ( input.m_view == View::Isometric || input.m_view == View::Telephoto )
+    {
+      m_target = nullptr;
+      return;
+    }
+    if ( m_target )
+    {
+      const auto target = m_target->id();
+      m_occluded = level.hasLineOfSight( m_player->id(), target )
+                       ? 0.F
+                       : m_occluded + dt;
+      if ( input.m_focus || !m_target->health() || m_occluded > .55F ||
+           glm::distance( here, level.state( target ).m_transform.m_position ) >
+               20.F )
+      {
+        m_target = nullptr;
+        return;
+      }
+    }
+    const bool switching = m_target && input.m_flick != glm::vec2{};
+    if ( !switching && !input.m_focus )
+      return;
+    const auto origin = focusPoint().value_or( glm::vec2{ .5F } );
+    float best = 100.F;
+    const Enemy* chosen = nullptr;
+    for ( const auto* enemy : m_enemies )
+    {
+      if ( enemy == m_target || !enemy->health() )
+        continue;
+      const auto& body = level.state( enemy->id() );
+      const auto centre = body.m_transform.m_position;
+      const float range = glm::distance( here, centre );
+      if ( range > 16.F )
+        continue;
+      auto point = project( centre );
+      if ( !point )
+        point = project(
+            centre - glm::vec3{ 0, .4F * body.m_geometry.m_dimensions.y, 0 } );
+      if ( !point )
+        continue;
+      const auto delta = ( *point - origin ) * glm::vec2{ m_aspect, 1 };
+      float score =
+          12.F * std::abs( delta.x ) + 2.F * std::abs( delta.y ) + .24F * range;
+      if ( switching )
+      {
+        const float gap = glm::length( delta );
+        const float along = glm::dot( input.m_flick, delta );
+        if ( gap < .012F || along < .56F * gap )
+          continue;
+        score = gap + .6F * ( 1.F - along / gap ) + .013F * range;
+      }
+      if ( score < best && level.hasLineOfSight( m_player->id(), enemy->id() ) )
+      {
+        best = score;
+        chosen = enemy;
+      }
+    }
+    if ( chosen )
+    {
+      m_target = chosen;
+      m_occluded = 0.F;
+    }
+  }
+
+  auto DemoLevel::viewProjection() const -> glm::mat4
+  {
+    const auto* camera = m_views.at( std::to_underlying( m_camera.m_view ) );
+    const auto& pose = m_world.activeLevel().state( camera->id() ).m_transform;
+    return camera->viewProjection( pose, m_aspect );
+  }
+
+  auto DemoLevel::update( double dt, const PlayerInput& input, float aspect )
+      -> void
+  {
+    m_aspect = aspect;
+    m_feedback.clear();
+    m_input = input;
+    m_use.m_target = {};
+    if ( input.m_interact && player().m_health )
+    {
+      if ( canRecover() )
+        m_use.m_target = m_remains->id();
+      else if ( pickupReady() )
+        m_use.m_target = m_saw->id();
+      if ( m_use.m_target )
+        m_input.m_toggleSaw = false;
+    }
+    focus( input, static_cast< float >( dt ) );
+    m_camera = { .m_view = input.m_view,
+                 .m_yaw = input.m_yaw,
+                 .m_pitch = input.m_pitch,
+                 .m_playerHeight = m_camera.m_playerHeight,
+                 .m_fadeRoofs = m_camera.m_fadeRoofs != input.m_toggleRoofs };
+    if ( m_target )
+    {
+      const auto delta =
+          m_world.activeLevel().state( m_target->id() ).m_transform.m_position -
+          position();
+      constexpr auto turn = 2.F * std::numbers::pi_v< float >;
+      auto aim = std::remainder( std::atan2( -delta.x, -delta.z ) - input.m_yaw,
+                                 turn );
+      const float limit = 6.8F * static_cast< float >( dt );
+      m_camera.m_yaw = std::remainder(
+          input.m_yaw + std::clamp( aim, -limit, limit ), turn );
+      m_camera.m_focusDistance = std::hypot( delta.x, delta.z );
+      m_camera.m_focusHeight = delta.y;
+      m_input.m_locked = true;
+      m_input.m_yaw = m_camera.m_yaw;
+      m_input.m_freeTurn = false;
+    }
+    m_world.update( dt, viewProjection() );
+    m_contexts.finishTick();
+  }
+
+  auto DemoLevel::draw( SceneRenderer& renderer ) const -> void
+  {
+    m_world.draw( renderer, viewProjection() );
   }
 }  // namespace chaingore

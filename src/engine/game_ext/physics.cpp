@@ -18,14 +18,15 @@ namespace engine::game_ext
       physics.m_velocity += impulse / physics.m_mass;
   }
 
-  auto Physics::integrate( const EntityState& start, EntityState& next,
+  auto Physics::integrate( const EntityState& oldState, EntityState& newState,
                            glm::vec3 gravity, float dt ) -> PhysicsStep
   {
-    auto& physics = next.m_physics;
+    auto& physics = newState.m_physics;
     if ( !std::isfinite( physics.m_mass ) || physics.m_mass < 0.F )
       throw std::invalid_argument( "Mass must be finite and non-negative" );
     PhysicsStep step;
-    step.m_linear = next.m_transform.m_position - start.m_transform.m_position;
+    step.m_linear =
+        newState.m_transform.m_position - oldState.m_transform.m_position;
     if ( dt == 0.F )
       return step;
 
@@ -38,7 +39,7 @@ namespace engine::game_ext
       acceleration += gravity;
 
     // Exact displacement for constant acceleration over this tick.
-    auto& transform = next.m_transform;
+    auto& transform = newState.m_transform;
     const auto travel = physics.m_velocity * dt;
     step.m_linear += travel;
     step.m_deltaVelocity = acceleration * dt;

@@ -36,6 +36,7 @@ namespace engine::game_ext
         -> void override;
 
   private:
+    friend class LevelRegistry;
     const LightSettings m_settings;
   };
 }  // namespace engine::game_ext

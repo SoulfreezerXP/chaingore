@@ -31,18 +31,42 @@ set(GAME_EXT_SOURCES
   src/engine/game_ext/collision_handler.cpp
   src/engine/game_ext/entity.cpp
   src/engine/game_ext/level.cpp
+  src/engine/game_ext/level_registry.cpp
   src/engine/game_ext/light.cpp
   src/engine/game_ext/model_entity.cpp
   src/engine/game_ext/physics.cpp
   src/engine/game_ext/scene_renderer.cpp
   src/engine/game_ext/world.cpp
 )
+set(GAMEPLAY_SOURCES
+  src/chaingore/bat.cpp
+  src/chaingore/boss.cpp
+  src/chaingore/breakable.cpp
+  src/chaingore/combat.cpp
+  src/chaingore/enemy.cpp
+  src/chaingore/house.cpp
+  src/chaingore/wall.cpp
+  src/chaingore/level_demo.cpp
+  src/chaingore/pickup.cpp
+  src/chaingore/player.cpp
+  src/chaingore/player_camera.cpp
+  src/chaingore/player_controls.cpp
+  src/chaingore/raven.cpp
+  src/chaingore/roof.cpp
+  src/chaingore/scenery.cpp
+  src/chaingore/shambler.cpp
+  src/chaingore/trigger_context_registry.cpp
+)
 set(SOURCES
   src/main.cpp
+  ${GAMEPLAY_SOURCES}
   src/chaingore/chaingore.cpp
-  src/chaingore/level_demo.cpp
-  src/chaingore/player.cpp
-  src/chaingore/player_controls.cpp
+  src/chaingore/debris.cpp
+  src/chaingore/soul_flow.cpp
+  src/chaingore/effects.cpp
+  src/chaingore/hud.cpp
+  src/chaingore/soundscape.cpp
+  src/chaingore/start_screen.cpp
   src/engine/engine.cpp
   ${GAME_EXT_SOURCES}
   src/engine/game/world.cpp
@@ -80,12 +104,32 @@ set(SOURCES
   src/engine/platform/platform_web.cpp
 )
 set(HEADERS
+  src/chaingore/bat.h
+  src/chaingore/boss.h
+  src/chaingore/breakable.h
   src/chaingore/chaingore.h
+  src/chaingore/combat.h
+  src/chaingore/debris.h
+  src/chaingore/soul_flow.h
+  src/chaingore/effects.h
+  src/chaingore/enemy.h
+  src/chaingore/wall.h
+  src/chaingore/hud.h
   src/chaingore/level_demo.h
+  src/chaingore/pickup.h
   src/chaingore/player.h
+  src/chaingore/player_camera.h
   src/chaingore/player_controls.h
+  src/chaingore/raven.h
+  src/chaingore/roof.h
+  src/chaingore/scenery.h
+  src/chaingore/shambler.h
+  src/chaingore/soundscape.h
+  src/chaingore/start_screen.h
+  src/chaingore/trigger_context_registry.h
   src/engine/game_ext/box_sweep.h
   src/engine/game_ext/collision_handler.h
+  src/engine/game_ext/level_registry.h
   src/engine/game_ext/physics.h
   include/engine/game_ext/camera.h
   include/engine/game_ext/entity.h
@@ -210,3 +254,23 @@ target_include_directories(game_ext_tests PRIVATE include src)
 target_link_libraries(game_ext_tests PRIVATE glm::glm)
 target_compile_options(game_ext_tests PRIVATE -fexceptions)
 target_link_options(game_ext_tests PRIVATE -fexceptions -sENVIRONMENT=node -sEXIT_RUNTIME=1)
+
+# Run with Node from the repository root to exercise the shipped model data.
+add_executable(gameplay_tests EXCLUDE_FROM_ALL
+  tests/gameplay.cpp
+  ${GAMEPLAY_SOURCES}
+  ${GAME_EXT_SOURCES}
+  src/engine/tools/asset_manager.cpp
+  src/engine/tools/asset_loader.cpp
+  src/engine/tools/event_queue.cpp
+  src/engine/game/model.cpp
+  src/engine/game/mesh.cpp
+  src/engine/game/material.cpp
+  src/engine/game/sound.cpp
+  src/engine/game/texture.cpp
+)
+target_include_directories(gameplay_tests PRIVATE include src)
+target_link_libraries(gameplay_tests PRIVATE glm::glm nlohmann_json::nlohmann_json)
+target_compile_options(gameplay_tests PRIVATE -fexceptions)
+target_link_options(gameplay_tests PRIVATE -fexceptions --use-port=libpng
+  -sENVIRONMENT=node -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1)

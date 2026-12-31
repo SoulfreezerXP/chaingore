@@ -33,18 +33,34 @@ namespace engine::game_ext
                                             CollisionShapeId id,
                                             CollisionShapeAttribute attribute,
                                             bool value ) -> void;
+    static auto setCollisionShapeContext( EntityState& state,
+                                          CollisionShapeId id,
+                                          TriggerContextId context ) -> void;
     static auto setAllCollisionShapesAttribute(
         EntityState& state, CollisionShapeAttribute attribute, bool value )
         -> void;
 
+    static auto setCollisionShapeAttribute( UpdateState& newState,
+                                            CollisionShapeId id,
+                                            CollisionShapeAttribute attribute,
+                                            bool value ) -> void;
+    static auto setCollisionShapeContext( UpdateState& newState,
+                                          CollisionShapeId id,
+                                          TriggerContextId context ) -> void;
+    static auto setAllCollisionShapesAttribute(
+        UpdateState& newState, CollisionShapeAttribute attribute, bool value )
+        -> void;
+
   protected:
-    // old and level.state(id) refer to the tick start. Only next is writable.
+    // oldState and level.state(id) refer to the tick start. Only newState is
+    // writable.
     virtual auto update( double deltaTime, const Level& level,
-                         const EntityState& old, EntityState& next ) -> void;
+                         const EntityState& oldState, UpdateState& newState )
+        -> void;
     // One batch per recipient after collision resolution, before publication.
     // Both arguments are valid only during this call.
     virtual auto onTrigger( const std::vector< TriggerMessage >& messages,
-                            TriggerState next ) -> void;
+                            TriggerState newState ) -> void;
 
     virtual auto draw( SceneRenderer& renderer,
                        const RenderStates& states ) const -> void;

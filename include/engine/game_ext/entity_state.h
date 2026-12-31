@@ -5,10 +5,17 @@
 #include <cstdint>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "engine/game/bone.h"
+
+namespace engine::game
+{
+  struct Model;
+  struct Material;
+}  // namespace engine::game
 
 namespace engine::game_ext
 {
@@ -42,6 +49,18 @@ namespace engine::game_ext
     bool m_repeat{ true };
     // Parent-local pose sampled once for geometry and presentation.
     std::vector< game::BonePose > m_pose{};
+    // Only held during a clip transition. Both graphics and geometry use
+    // m_pose.
+    std::vector< game::BonePose > m_blendFrom{};
+    float m_blendDuration{};
+    float m_blendElapsed{};
+    struct Overlay
+    {
+      std::uint32_t m_clipIndex;
+      float m_timeSeconds{};
+      float m_fadeSeconds{};
+    };
+    std::optional< Overlay > m_overlay{};
   };
 
   enum class CollisionShapeAttribute : std::uint8_t
@@ -58,6 +77,9 @@ namespace engine::game_ext
       std::array< bool, static_cast< std::size_t >(
                             CollisionShapeAttribute::Count ) >;
 
+  // Opaque to the engine. Zero means no context.
+  using TriggerContextId = std::uint64_t;
+
   // Entity-local geometry. Procedural shapes have no model template.
   struct CollisionShape
   {
@@ -66,6 +88,7 @@ namespace engine::game_ext
     glm::vec3 m_rotation{ 0.F };
     bool m_rotateWithEntity{ true };
     std::optional< std::uint32_t > m_templateIndex{};
+    TriggerContextId m_contextId{};
     CollisionShapeAttributes m_attributes{ true, true, false, false, false };
   };
 
@@ -75,11 +98,23 @@ namespace engine::game_ext
     return shape.m_attributes.at( static_cast< std::size_t >( attribute ) );
   }
 
+  // An attached model is rigidly carried by the owner. Its shapes occupy
+  // a range in the owner's mesh, so an attachment cannot hit its own carrier.
+  struct AttachmentState
+  {
+    std::shared_ptr< const game::Model > m_model;
+    std::uint32_t m_bone;
+    std::size_t m_firstShape;
+    TransformState m_local{};
+    std::optional< AnimationState > m_animation;
+  };
+
   struct GeometryState
   {
     // Both dimensions and collision shapes are local to the entity.
     glm::vec3 m_dimensions{ 0.0F };
     std::vector< CollisionShape > m_collisionMesh;
+    std::vector< AttachmentState > m_attachments;
   };
 
   struct AppearanceState
@@ -87,6 +122,14 @@ namespace engine::game_ext
     bool m_visible{ true };
     float m_opacity{ 1.0F };
     bool m_castsShadow{};
+    std::shared_ptr< const game::Material > m_materialOverride{};
+  };
+
+  enum class UpdatePolicy : std::uint8_t
+  {
+    Near,    // Simulate in the extended camera view.
+    Always,  // Simulate independently of the camera.
+    Never    // Keep available for rendering and contact queries.
   };
 
   // One snapshot at a single point in simulation time.
@@ -97,6 +140,60 @@ namespace engine::game_ext
     std::optional< AnimationState > m_animation{};
     GeometryState m_geometry{};
     AppearanceState m_appearance{};
+    UpdatePolicy m_updatePolicy{ UpdatePolicy::Near };
+  };
+
+  class Level;
+
+  // Only this temporary writer knows the level and the entity's slot.
+  class UpdateState
+  {
+    friend class Level;
+    friend class Entity;
+    friend class ModelEntity;
+
+    EntityState& m_state;
+    Level& m_level;
+    std::size_t m_index;
+    UpdateState( EntityState& state, Level& level, std::size_t index );
+    auto registerChange() -> void;
+
+  public:
+    UpdateState( const UpdateState& ) = delete;
+    auto operator=( const UpdateState& ) -> UpdateState& = delete;
+
+    [[nodiscard]] auto transform() const -> const TransformState&
+    {
+      return m_state.m_transform;
+    }
+    [[nodiscard]] auto geometry() const -> const GeometryState&
+    {
+      return m_state.m_geometry;
+    }
+    [[nodiscard]] auto animation() const -> const AnimationState&;
+    [[nodiscard]] auto physics() -> PhysicsState&
+    {
+      return m_state.m_physics;
+    }
+    [[nodiscard]] auto appearance() -> AppearanceState&
+    {
+      return m_state.m_appearance;
+    }
+
+    auto setPosition( glm::vec3 position ) -> void;
+    auto setRotation( glm::quat rotation ) -> void;
+    auto setScale( glm::vec3 scale ) -> void;
+    auto setTransform( const TransformState& transform ) -> void;
+    auto setDimensions( glm::vec3 dimensions ) -> void;
+    auto setGeometry( GeometryState geometry ) -> void;
+    auto setCollisionMesh( std::vector< CollisionShape > shapes ) -> void;
+    auto setCollisionShape( std::size_t index, CollisionShape shape ) -> void;
+    auto setUpdatePolicy( UpdatePolicy policy ) -> void;
+    auto setAnimationTime( float seconds ) -> void;
+    auto setAnimationRepeat( bool repeat ) -> void;
+    auto setAttachmentSpeed( std::size_t index, float speed ) -> void;
+    auto clearOverlay() -> void;
+    auto clearAnimation() -> void;
   };
 
   // Borrow the recipient's resolved snapshot for the duration of onTrigger().

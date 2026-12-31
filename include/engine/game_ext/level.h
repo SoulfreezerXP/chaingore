@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstddef>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -13,10 +16,19 @@
 namespace engine::game_ext
 {
   class SceneRenderer;
+  class LevelRegistry;
+  struct CollisionBody;
 
   class Level
   {
   public:
+    Level();
+    ~Level();
+    Level( Level&& ) noexcept;
+    auto operator=( Level&& ) noexcept -> Level&;
+    Level( const Level& ) = delete;
+    auto operator=( const Level& ) -> Level& = delete;
+
     auto add( std::unique_ptr< Entity > entity ) -> void;
 
     // World-space acceleration in m/s². Configure between ticks.
@@ -26,8 +38,23 @@ namespace engine::game_ext
       return m_gravity;
     }
 
-    auto update( double deltaTime ) -> void;
-    auto draw( SceneRenderer& renderer ) const -> void;
+    // Tests the segment between entity centres against other solid shapes
+    // in the published snapshot. Both endpoints belong to this level.
+    [[nodiscard]] auto hasLineOfSight( EntityId from, EntityId to ) const
+        -> bool;
+
+    // During update() only. The current entity is the sender. Signals precede
+    // contacts in the recipient's single batch, even for entities without
+    // shapes.
+    auto sendTriggerMessage( EntityId target, TriggerContextId context ) const
+        -> void;
+
+    auto update( double deltaTime,
+                 const std::optional< glm::mat4 >& viewProjection = {} )
+        -> void;
+    auto draw( SceneRenderer& renderer,
+               const std::optional< glm::mat4 >& viewProjection = {} ) const
+        -> void;
 
     // The published snapshot stays unchanged through update() and onTrigger().
     [[nodiscard]] auto state( EntityId id ) const -> const EntityState&;
@@ -36,13 +63,24 @@ namespace engine::game_ext
     [[nodiscard]] auto previousState( EntityId id ) const -> const EntityState&;
 
   private:
-    [[nodiscard]] auto newStateIndex() const noexcept -> std::size_t;
-    // At tick start, carry forward all fields the update might leave unchanged.
+    [[nodiscard]] auto getNewStateIndex() const noexcept -> std::size_t;
+    // Only the buffers written last tick can differ.
     auto prepareNewStates() -> void;
+    [[nodiscard]] auto prepareBody( std::size_t index, bool inRegion )
+        -> CollisionBody;
+    friend class UpdateState;
+    auto clearEntitiesForLevelRegistryUpdate() -> void;
+    auto addEntityForLevelRegistryUpdate( std::size_t index ) -> void;
+    auto updateRegistry() -> void;
     auto swapStateIndices() noexcept -> void;
 
     std::vector< std::unique_ptr< Entity > > m_entities;
-    std::unordered_map< EntityId, Entity* > m_byId;
+    std::unique_ptr< LevelRegistry > m_registry;
+    std::vector< std::size_t > m_writtenEntities;
+    std::set< std::size_t > m_registryUpdates;
+    std::unordered_map< EntityId, std::size_t > m_byId;
+    EntityId m_sender{};
+    mutable std::vector< TriggerMessage > m_signals;
     glm::vec3 m_gravity{ 0.F, -9.81F, 0.F };
     bool m_updating{};
     bool m_previousValid{ true };

@@ -1,9 +1,14 @@
 #pragma once
 
+#include <memory>
+
+#include "effects.h"
 #include "engine/game/game_interface.h"
-#include "engine/game_ext/trigger_message.h"
-#include "engine/game_ext/world.h"
+#include "hud.h"
+#include "level_demo.h"
 #include "player_controls.h"
+#include "soundscape.h"
+#include "start_screen.h"
 
 namespace chaingore
 {
@@ -12,7 +17,7 @@ namespace chaingore
   public:
     auto initialize( engine::game::EngineToolsInterface& tools )
         -> void override;
-    auto update( engine::game::EngineToolsInterface& tools, double deltaTime,
+    auto update( engine::game::EngineToolsInterface& tools, double dt,
                  engine::game::EventReaderInterface& events ) -> void override;
     auto draw( const engine::game::EngineToolsInterface& tools,
                engine::game::RenderSubmissionInterface& renderer ) const
@@ -20,10 +25,18 @@ namespace chaingore
     auto terminate() -> void override;
 
   private:
+    auto start( engine::game::EngineToolsInterface& tools ) -> void;
+    auto play( double dt, PlayerInput input, float aspect ) -> void;
+
     PlayerControls m_controls;
-    // The player and camera borrow this input for the lifetime of the world.
-    PlayerInput m_playerInput;
-    engine::game_ext::World m_world;
-    engine::game_ext::EntityId m_playerId{};
+    Screen m_screen{ Screen::Play };
+    bool m_loading{}, m_usingPad{};
+    std::unique_ptr< StartScreen > m_title;
+    Remains m_lost;
+    float m_deathTime{};
+    std::unique_ptr< DemoLevel > m_demo;
+    std::unique_ptr< Effects > m_effects;
+    std::unique_ptr< Hud > m_hud;
+    std::unique_ptr< Soundscape > m_audio;
   };
 }  // namespace chaingore
