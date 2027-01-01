@@ -1,0 +1,41 @@
+{
+  "assets": [
+    "/materials/beam",
+    "/materials/floorboards",
+    "/materials/iron",
+    "/materials/tin",
+    "/models/drum",
+    "/models/packing-case.uv-1m",
+    "/models/woodpile",
+    "/models/woodstove",
+    "/models/work-light",
+    "/models/workbench.uv-1m"
+  ],
+  "dependencies": [
+    "/materials/drum-metal",
+    "/materials/packing-case-wood",
+    "/materials/woodpile-wood",
+    "/materials/woodstove-metal",
+    "/materials/work-light-metal",
+    "/materials/workbench-wood",
+    "/textures/clapboard.uv-1m-color.png",
+    "/textures/clapboard.uv-1m-normal.png",
+    "/textures/dirt.uv-1m-color.png",
+    "/textures/dirt.uv-1m-normal.png",
+    "/textures/drum-metal-color.png",
+    "/textures/edge-wear.png",
+    "/textures/eroded.png",
+    "/textures/moss.uv-1m-color.png",
+    "/textures/moss.uv-1m-normal.png",
+    "/textures/mottled.png",
+    "/textures/oak.uv-1m-color.png",
+    "/textures/oak.uv-1m-normal.png",
+    "/textures/packing-case-wood.uv-1m-color.png",
+    "/textures/rust.uv-1m-color.png",
+    "/textures/rust.uv-1m-normal.png",
+    "/textures/shake.uv-1m-color.png",
+    "/textures/shake.uv-1m-normal.png",
+    "/textures/trailing-moss.png",
+    "/textures/woodstove-metal-color.png"
+  ]
+}

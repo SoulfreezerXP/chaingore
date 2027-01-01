@@ -1,0 +1,53 @@
+{
+  "version": "1.2",
+  "name": "Construction test",
+  "type": "Dungeon",
+  "objects": {
+    "yard": {
+      "type": "terrain", "tileSize": 30,
+      "tiles": { "field": { "material": "meadow" }, "road": { "material": "track" } },
+      "rows": [["field", "road", "field"], ["field", "road", "field"], ["field", "road", "field"]]
+    },
+    "kitchen-chair": { "type": "prop", "model": "club-chair", "destructible": true, "health": 20 },
+    "guardhouse": {
+      "type": "house", "size": [8, 3, 6],
+      "materials": { "outside": "byre", "inside": "stable", "floor": "floorboards", "roof": "shingles" },
+      "placements": {
+        "kitchen-chair": [
+          { "position": [-2.9, 0, 1.8], "rotation": [0, 120, 0] },
+          { "position": [-2.9, 0, 0], "rotation": [0, 90, 0], "health": 50 },
+          { "position": [-2.9, 0, -1.8], "rotation": [0, 55, 0], "destructible": false }
+        ]
+      }
+    },
+    "firewall": {
+      "type": "wall", "size": [17.76, 3.8, 0.24], "outside": "brick", "inside": "masonry", "destructible": false
+    },
+    "hall": {
+      "type": "house", "size": [48, 3.8, 32], "rise": 3.2,
+      "materials": { "outside": "masonry", "inside": "brick", "floor": "pavers", "roof": "tin" },
+      "walls": {
+        "right": { "openings": [
+          { "type": "door", "at": 0, "width": 3.6, "height": 2.85 },
+          { "type": "window", "at": 5 }
+        ] }
+      },
+      "placements": { "firewall": [{ "position": [1, 0, 0] }] }
+    },
+    "survivor": { "type": "player", "models": { "body": "player" } },
+    "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
+    "boss": { "type": "boss", "variant": "butcher", "models": { "body": "butcher", "weapon": "butcher-cleaver" } },
+    "red-light": { "type": "light", "variant": "point", "color": [1, 0, 0], "intensity": 2.7, "radius": 5 }
+  },
+  "placements": {
+    "yard": [{ "position": [0, -0.01, 0] }],
+    "guardhouse": [{ "position": [30, 0, -14] }, { "position": [-8, 0, 25], "rotation": [0, 180, 0] }],
+    "hall": [{ "position": [0, 0, 0] }],
+    "survivor": [{ "position": [30, 0, 1.7] }],
+    "saw": [{ "position": [28, 0.91, 2.25] }],
+    "boss": [{
+      "position": [-17, 0, -4], "patrolEnd": [-17, 0, 6],
+      "children": { "red-light": [{ "position": [0, 0.8, 1.4] }] }
+    }]
+  }
+}

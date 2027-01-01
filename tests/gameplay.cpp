@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <iostream>
@@ -1188,13 +1189,15 @@ namespace
   auto levelSelection( AssetManager& assets ) -> void
   {
     const auto levels = availableLevels();
-    const auto foundry =
-        std::ranges::find( levels, "foundry", &LevelEntry::m_folder );
-    check( foundry != levels.end() && foundry->m_name == "Foundry" &&
-               foundry->m_type == "Dungeon",
+    const auto demo =
+        std::ranges::find( levels, "demo", &LevelEntry::m_folder );
+    check( demo != levels.end() && demo->m_name == "Demo" &&
+               demo->m_type == "Outerworld",
            "level menu metadata" );
-    StartScreen menu{ assets, "foundry" };
-    check( menu.selectedFolder() == "foundry", "preferred level" );
+    const auto& following =
+        demo + 1 == levels.end() ? levels.front() : *( demo + 1 );
+    StartScreen menu{ assets, "demo" };
+    check( menu.selectedFolder() == "demo", "preferred level" );
     engine::tools::EventQueue events;
     const auto send = [ & ]( Event event ) -> bool
     {
@@ -1203,13 +1206,13 @@ namespace
       return menu.read( events );
     };
     check( !send( { .m_key = Key::Down, .m_action = KeyAction::Pressed } ) &&
-               menu.selectedFolder() != "foundry",
-           "level key started the game" );
+               menu.selectedFolder() == following.m_folder,
+           "level selection must wrap without starting the game" );
     GamepadState pad{ .m_connected = true };
     pad.m_buttons.set( static_cast< std::size_t >( GamepadState::Button::Up ) );
     check( !send( { .m_type = EventType::Gamepad, .m_gamepad = pad } ) &&
                !send( { .m_type = EventType::Gamepad, .m_gamepad = pad } ) &&
-               menu.selectedFolder() == "foundry",
+               menu.selectedFolder() == "demo",
            "held d-pad changed level twice" );
     pad.m_buttons.reset();
     pad.m_buttons.set(
@@ -1278,7 +1281,7 @@ namespace
     {
       return assets.loadSound( name )->id();
     };
-    const auto definition = loadLevel( "foundry" );
+    const auto definition = loadLevel( "demo" );
     AudioLog output;
     Soundscape audio{ assets, output, definition };
     for ( int visit = 0; visit < 2; ++visit )
@@ -1287,7 +1290,7 @@ namespace
       audio.bindActors( level );
       audio.start();
       output.expect( id( "d-trance" ), 10.F, AssetId::None, {} );
-      const auto boss = level.objectIds( "foreman" ).front();
+      const auto boss = level.objectIds( "village-boss" ).front();
       const auto hero = level.objectIds( "survivor" ).front();
       audio.play( { { .m_effect = Effect::Flesh, .m_actor = boss },
                     { .m_effect = Effect::Flesh, .m_actor = boss },
@@ -1372,9 +1375,11 @@ namespace
     }
   }
 
-  auto foundry( AssetManager& assets ) -> void
+  auto levelConstruction( AssetManager& assets ) -> void
   {
-    const auto definition = loadLevel( "foundry" );
+    std::ifstream input{ "tests/fixtures/level-construction.json" };
+    check( input.is_open(), "missing level construction fixture" );
+    const auto definition = readLevel( input );
     std::weak_ptr< const Model > chair;
     {
       GameLevel game{ assets, definition };
@@ -1386,7 +1391,7 @@ namespace
               level.state( yard.front() ).m_geometry.m_collisionMesh.size() ==
                   1,
           "terrain should have a single collision surface" );
-      for ( const float x : { -42.F, -35.F, 0.F, 35.F, 42.F } )
+      for ( const float x : { -42.F, -15.F, 0.F, 15.F, 42.F } )
       {
         const auto surface = level.traceSegment( { x, 1, 39 }, { x, -1, 39 } );
         check( surface && surface->m_entityId == yard.front(),
@@ -1399,7 +1404,7 @@ namespace
       check( std::abs( rotated.x + 5.1F ) < .001F &&
                  std::abs( rotated.z - 23.2F ) < .001F,
              "house contents must rotate with the building" );
-      const auto boss = game.objectIds( "foreman" );
+      const auto boss = game.objectIds( "boss" );
       const auto red = game.objectIds( "red-light" );
       check( boss.size() == 1 && red.size() == 1 &&
                  level.parentOf( red.front() ) == boss.front(),
@@ -1420,7 +1425,7 @@ namespace
       check( outside && inside && vulnerable( outside->m_entityId ) &&
                  !vulnerable( inside->m_entityId ),
              "destructible wall and solid firewall" );
-      const auto roof = game.objectIds( "casting-hall" );
+      const auto roof = game.objectIds( "hall" );
       check( roof.size() == 1, "missing roof" );
       const auto saw = game.objectIds( "saw" );
       const auto survivor = game.objectIds( "survivor" );
@@ -1509,7 +1514,7 @@ auto main() -> int
     levelSelection( assets );
     levelAudio( assets );
     placedProps( assets );
-    foundry( assets );
+    levelConstruction( assets );
     recovery( assets );
     props( assets );
     animatedDimensions( assets );

@@ -1,0 +1,28 @@
+{
+  "assets": [
+    "/materials/lantern",
+    "/models/club-chair",
+    "/models/cot",
+    "/models/dresser",
+    "/models/lamp",
+    "/models/lockbox",
+    "/models/seat.uv-1m",
+    "/models/woodstove",
+    "/models/workbench.uv-1m"
+  ],
+  "dependencies": [
+    "/materials/club-chair-leather",
+    "/materials/cot-cloth",
+    "/materials/dresser-boards",
+    "/materials/lamp-metal",
+    "/materials/lockbox-metal",
+    "/materials/seat-wood",
+    "/materials/woodstove-metal",
+    "/materials/workbench-wood",
+    "/textures/club-chair-leather-color.png",
+    "/textures/dresser-boards-color.png",
+    "/textures/lantern.png",
+    "/textures/lockbox-metal-color.png",
+    "/textures/woodstove-metal-color.png"
+  ]
+}

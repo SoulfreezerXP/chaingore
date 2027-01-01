@@ -2,7 +2,9 @@
 
 Der Web-Build bindet alle `levels/<ordner>/level.json` ein. Nach einer Änderung oder einem neuen Level ist ein neuer Build nötig. Der Ordnername darf Buchstaben von A bis Z, Ziffern, Bindestriche und Unterstriche enthalten. Im Menü stehen `name` und `type` aus der Datei. Beide sind frei wählbare Anzeigetexte.
 
-Im Hauptmenü ist [Demo](demo/level.json) vorausgewählt. Klicke unter **Steuerung** auf den linken oder rechten Pfeil neben dem Levelnamen und dann auf **Spiel starten**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Ein Link mit `?level=foundry` wählt [Foundry](foundry/level.json) vor. Version 1.1 bleibt mit Ordnername und bisheriger Tonmischung spielbar.
+Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Version 1.1 bleibt mit Ordnername und bisheriger Tonmischung spielbar.
+
+Die [Paketlisten](../assets/packages/) zeigen den importierten Bestand nach Themen. Zum Beispiel enthält [furniture](../assets/packages/furniture.json) den Stuhl `/models/club-chair` und unter `dependencies` sein Material. Im Level steht der Modellname `club-chair`. Das Spiel lädt keine Pakete und braucht keine Paketnamen im Level.
 
 ## Einmal beschreiben, mehrfach platzieren
 
@@ -31,7 +33,7 @@ Ein spielbares Level braucht genau einen platzierten `player`. Positionen und Gr
 
 `assets` führt die benötigten Dateien als `/sounds/<name>` auf. In `audio.music` und `audio.sawIdle` steht jeweils der Name ohne Pfad und Dateiendung. `audio.sounds` legt gemeinsame Geräusche fest. Ein Name spielt einen Clip, eine Liste spielt alle Clips gleichzeitig.
 
-Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hit` zählt die getroffene Figur. So spielt Foundry beim Spieler nur `gore-contact`, beim Gegner alle vier Clips aus `audio.sounds.hit`. Fehlt eine Aktion auch dort, bleibt sie stumm.
+Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hit` zählt die getroffene Figur. So spielt die Demo beim Spieler nur `gore-contact`, beim Gegner alle vier Clips aus `audio.sounds.hit`. Fehlt eine Aktion auch dort, bleibt sie stumm.
 
 | Zuordnung | Aktionen |
 |---|---|
@@ -45,7 +47,7 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 - **Boden** entsteht bei `floor` aus `size` und `materials.surface`. Bei `terrain` definiert `tiles` die Kacheln mit Material und optionaler Y-Drehung in 90°-Schritten. `rows` setzt ihre Namen ins Raster, spaltenweise nach +X und zeilenweise nach +Z. `tileSize` gibt die Kantenlänge an. Der Builder erzeugt die flachen Modelle und eine durchgehende Kollisionsfläche. Die Position bezeichnet die Mitte der Oberseite.
 - **Häuser** besitzen `size`, Materialien und ein Dach. `walls` konfiguriert die Seiten, `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`. Lokale `placements` für Innenwände (`wall`), Gegenstände und Lichter drehen sich beim Aufbau mit dem Haus.
 - **Figuren** verwenden `models.body`. `npc` unterstützt `shambler`. Der einzige optionale `boss` mit Variante `butcher` trägt `models.weapon` von Anfang an. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
-- **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Gießerei folgt `red-light` dem Boss.
+- **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Demo folgt `player-lamp` dem Spieler `survivor`.
 
 ## Wo die Daten bleiben
 
@@ -53,4 +55,4 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 
 `GameLevel::objectIds(name)` liefert die Laufzeit-IDs der Platzierungen. `objectName(id)` findet den gemeinsamen Namen. Bei Häusern steht die Dachentität für die Platzierung. Automatisch erzeugte Bauteile erhalten keinen eigenen Eintrag.
 
-Die Gießerei ist vollständig in JSON angeordnet. Die Demo nutzt für Hofgebäude und Umgebung noch den C++-Baustein `district` mit Variante `farmland`. Seine Vegetation und Zäune folgen dem ursprünglichen Straßenraster, auch wenn man die Bodenkacheln ändert.
+Die Demo nutzt für Hofgebäude und Umgebung noch den C++-Baustein `district` mit Variante `farmland`. Seine Vegetation und Zäune folgen dem ursprünglichen Straßenraster, auch wenn man die Bodenkacheln ändert.
