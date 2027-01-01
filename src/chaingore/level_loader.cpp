@@ -31,6 +31,7 @@ namespace chaingore
   namespace
   {
     using Json = nlohmann::ordered_json;
+    constexpr std::string_view currentVersion = "1.4";
 
     void require( bool valid, const std::string& reason )
     {
@@ -117,7 +118,8 @@ namespace chaingore
       return name;
     }
 
-    auto sounds( const Json& data, std::string_view actor = {} ) -> SoundMapping
+    auto sounds( const Json& data, const ObjectDefinition* actor = nullptr )
+        -> SoundMapping
     {
       using enum SoundAction;
       static const std::map< std::string_view, SoundAction > actions{
@@ -138,13 +140,18 @@ namespace chaingore
           { "inventoryClose", InventoryClose },
           { "defeat", Defeat } };
       require( data.is_object(), "expected a sound mapping" );
-      if ( actor == "player" )
-        fields( data,
-                { "swing", "block", "hit", "pickUp", "recover", "impact" } );
-      else if ( actor == "boss" )
-        fields( data, { "hit", "kill", "groundImpact" } );
-      else if ( actor == "npc" )
-        fields( data, { "hit", "kill" } );
+      if ( actor )
+      {
+        const auto* enemy =
+            std::get_if< EnemyDefinition >( &actor->m_properties );
+        if ( !enemy )
+          fields( data,
+                  { "swing", "block", "hit", "pickUp", "recover", "impact" } );
+        else if ( enemy->m_role == EnemyDefinition::Role::Boss )
+          fields( data, { "hit", "kill", "groundImpact" } );
+        else
+          fields( data, { "hit", "kill" } );
+      }
 
       SoundMapping result;
       for ( const auto& [ name, clips ] : data.items() )
@@ -425,7 +432,7 @@ namespace chaingore
       return result;
     }
 
-    auto properties( const Json& data )
+    auto properties( const Json& data, bool legacyEnemyTypes )
         -> decltype( ObjectDefinition::m_properties )
     {
       const auto type = data.at( "type" ).get< std::string >();
@@ -475,29 +482,43 @@ namespace chaingore
             .m_variant = data.at( "variant" ).get< std::string >(),
             .m_model = asset( data, "model" ) };
       }
-      if ( type == "boss" )
+      if ( type == "player" )
       {
-        fields( data, { "type", "variant", "models", "sounds" } );
-        const auto& models = data.at( "models" );
-        fields( models, { "body", "weapon" } );
-        return BossDefinition{
-            .m_variant = data.at( "variant" ).get< std::string >(),
-            .m_body = asset( models, "body" ),
-            .m_weapon = asset( models, "weapon" ) };
-      }
-      if ( type == "player" || type == "npc" )
-      {
+        fields( data, { "type", "models", "sounds" } );
         const auto& models = data.at( "models" );
         fields( models, { "body" } );
-        if ( type == "player" )
+        return PlayerDefinition{ asset( models, "body" ) };
+      }
+      if ( legacyEnemyTypes ? ( type == "npc" || type == "boss" )
+                            : type == "enemy" )
+      {
+        EnemyDefinition enemy;
+        if ( legacyEnemyTypes )
         {
-          fields( data, { "type", "models", "sounds" } );
-          return PlayerDefinition{ asset( models, "body" ) };
+          fields( data, { "type", "variant", "models", "sounds" } );
+          if ( type == "boss" )
+            enemy.m_role = EnemyDefinition::Role::Boss;
         }
-        fields( data, { "type", "variant", "models", "sounds" } );
-        return NpcDefinition{
-            .m_variant = data.at( "variant" ).get< std::string >(),
-            .m_body = asset( models, "body" ) };
+        else
+        {
+          fields( data, { "type", "role", "variant", "models", "sounds" } );
+          const auto role = data.value( "role", "" );
+          require( role == "regular" || role == "boss",
+                   "enemy role must be regular or boss" );
+          if ( role == "boss" )
+            enemy.m_role = EnemyDefinition::Role::Boss;
+        }
+        enemy.m_variant = data.at( "variant" ).get< std::string >();
+        const auto& models = data.at( "models" );
+        enemy.m_body = asset( models, "body" );
+        if ( enemy.m_role == EnemyDefinition::Role::Boss )
+        {
+          fields( models, { "body", "weapon" } );
+          enemy.m_weapon = asset( models, "weapon" );
+        }
+        else
+          fields( models, { "body" } );
+        return enemy;
       }
       throw std::invalid_argument( "unknown type '" + type + "'" );
     }
@@ -545,7 +566,8 @@ namespace chaingore
               { .m_folder = name, .m_name = name, .m_type = {} } );
         else
         {
-          require( header.at( "version" ) == "1.2",
+          require( header.at( "version" ) == "1.2" ||
+                       header.at( "version" ) == currentVersion,
                    "unsupported level version" );
           levels.push_back( { .m_folder = name,
                               .m_name = label( header, "name" ),
@@ -587,6 +609,7 @@ namespace chaingore
     LevelDefinition result;
     result.m_version = root.at( "version" ).get< std::string >();
     const bool legacy = result.m_version == "1.1";
+    const bool current = result.m_version == currentVersion;
     if ( legacy )
     {
       fields( root, { "version", "assets", "objects", "placements", "map" } );
@@ -594,10 +617,23 @@ namespace chaingore
     }
     else
     {
-      require( result.m_version == "1.2",
-               "unsupported level version (expected 1.1 or 1.2)" );
-      fields( root, { "version", "name", "type", "audio", "assets", "objects",
-                      "placements", "map" } );
+      require( result.m_version == "1.2" || current,
+               "unsupported level version (expected 1.1, 1.2 or 1.4)" );
+      if ( current )
+      {
+        fields( root,
+                { "version", "megapoolVersion", "name", "type", "audio",
+                  "assets", "dynamicAssets", "objects", "placements", "map" } );
+        result.m_megapoolVersion = label( root, "megapoolVersion" );
+        each( root, "dynamicAssets",
+              [ & ]( const Json& path ) -> void
+              {
+                result.m_dynamicAssets.push_back( path.get< std::string >() );
+              } );
+      }
+      else
+        fields( root, { "version", "name", "type", "audio", "assets", "objects",
+                        "placements", "map" } );
       result.m_name = label( root, "name" );
       result.m_type = label( root, "type" );
       if ( root.contains( "audio" ) )
@@ -637,13 +673,12 @@ namespace chaingore
       try
       {
         result.m_objects.push_back(
-            { .m_name = name, .m_properties = properties( data ) } );
+            { .m_name = name, .m_properties = properties( data, !current ) } );
         auto& object = result.m_objects.back();
         if ( data.contains( "sounds" ) )
         {
           require( !legacy, "sounds require level version 1.2" );
-          object.m_sounds = sounds( data.at( "sounds" ),
-                                    data.at( "type" ).get< std::string >() );
+          object.m_sounds = sounds( data.at( "sounds" ), &object );
         }
         else if ( legacy && std::holds_alternative< PlayerDefinition >(
                                 object.m_properties ) )

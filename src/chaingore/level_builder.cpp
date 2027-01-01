@@ -78,8 +78,7 @@ namespace chaingore
       const bool isProp =
           std::holds_alternative< PropDefinition >( properties );
       const bool enemy =
-          std::holds_alternative< NpcDefinition >( properties ) ||
-          std::holds_alternative< BossDefinition >( properties );
+          std::holds_alternative< EnemyDefinition >( properties );
       const auto angles = placement.m_rotation;
       const auto fail = [ & ]( const std::string& reason ) -> void
       {
@@ -329,32 +328,33 @@ namespace chaingore
         .m_home = pose.m_position,
         .m_end = placement.m_patrolEnd.value_or( pose.m_position ),
         .m_pace = placement.m_pace.value_or( 1.F ) };
-    if ( const auto* boss = std::get_if< BossDefinition >( &properties ) )
+    const auto* enemy = std::get_if< EnemyDefinition >( &properties );
+    if ( !enemy )
+      throw std::logic_error( "Unsupported object " + definition.m_name );
+    if ( enemy->m_role == EnemyDefinition::Role::Boss )
     {
-      if ( boss->m_variant != "butcher" )
+      if ( enemy->m_variant != "butcher" )
         throw std::invalid_argument( "Unknown boss variant " +
-                                     boss->m_variant );
+                                     enemy->m_variant );
       if ( game.m_boss )
         throw std::invalid_argument( "Only one boss is supported" );
-      auto actor = std::make_unique< Boss >( assets.loadModel( boss->m_body ),
+      auto actor = std::make_unique< Boss >( assets.loadModel( enemy->m_body ),
                                              encounter, patrol );
       auto& butcher = *actor;
       game.m_boss = actor.get();
       game.m_enemies.push_back( actor.get() );
       level.add( std::move( actor ) );
       auto weapon = std::make_unique< WeaponEntity >(
-          assets.loadModel( boss->m_weapon ), Weapon::Cleaver, contexts,
+          assets.loadModel( enemy->m_weapon ), Weapon::Cleaver, contexts,
           feedback );
       auto& cleaver = *weapon;
       level.add( std::move( weapon ) );
       butcher.equip( level, cleaver );
       return butcher.id();
     }
-    const auto* enemy = std::get_if< NpcDefinition >( &properties );
-    if ( !enemy )
-      throw std::logic_error( "Unsupported object " + definition.m_name );
     if ( enemy->m_variant != "shambler" )
-      throw std::invalid_argument( "Unknown NPC variant " + enemy->m_variant );
+      throw std::invalid_argument( "Unknown regular enemy variant " +
+                                   enemy->m_variant );
     auto actor = std::make_unique< Shambler >(
         assets.loadModel( enemy->m_body ), encounter, patrol );
     game.m_enemies.push_back( actor.get() );

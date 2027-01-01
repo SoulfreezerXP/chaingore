@@ -1,10 +1,22 @@
-# ChainGore-Level 1.2
+# ChainGore-Level 1.4
 
 Der Web-Build bindet alle `levels/<ordner>/level.json` ein. Nach einer Änderung oder einem neuen Level ist ein neuer Build nötig. Der Ordnername darf Buchstaben von A bis Z, Ziffern, Bindestriche und Unterstriche enthalten. Im Menü stehen `name` und `type` aus der Datei. Beide sind frei wählbare Anzeigetexte.
 
-Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Version 1.1 bleibt mit Ordnername und bisheriger Tonmischung spielbar.
+Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Der Loader unterstützt weiterhin 1.1 und 1.2. Die Kennung 1.3 war im früheren Dungeon-Prototyp mit anderen Feldern belegt.
 
-Die [Paketlisten](../assets/packages/) zeigen den importierten Bestand nach Themen. Zum Beispiel enthält [furniture](../assets/packages/furniture.json) den Stuhl `/models/club-chair` und unter `dependencies` sein Material. Im Level steht der Modellname `club-chair`. Das Spiel lädt keine Pakete und braucht keine Paketnamen im Level.
+## Welche Dateien braucht das Level?
+
+- `version` benennt das JSON-Format. `megapoolVersion` hält fest, mit welchem Asset-Bestand das Level erstellt wurde. Übernimm den Wert aus [megapool.json](../assets/megapool.json).
+- `assets` sammelt die direkten Bezüge aus der Levelbeschreibung, etwa das Spielermodell sowie die Musik aus `audio`.
+- `dynamicAssets` sammelt die zusätzlichen Dateien, die der Spielcode beim Aufbau oder später im Spiel direkt anfordert. Ein Beispiel ist `/materials/iron` für Metallsplitter. Lege jeden direkten Bezug nur einmal in einer der beiden Listen ab.
+
+Im Kopf stehen Asset-Namen mit Kategorie wie `/models/packing-case.uv-1m`, `/materials/rail`, `/textures/smoke` und `/sounds/ravens`. Die Namen enthalten keine Dateiendung. In einem Objekt ergibt sich die Kategorie bereits aus dem Feld, etwa `"material": "rail"`.
+
+Ein in C++ erzeugtes Modell benötigt keinen Eintrag für seine Geometrie. Lädt der Code dafür ein Material von der Platte, gehört dieses in die Liste. Farbtextur, Normal Map und Masken ergeben sich aus dem Material. Lädt ein Effekt selbst eine Textur, gehört diese direkt in die Liste. Menü und HUD gehören zum Spiel und werden unabhängig vom Level aufgebaut.
+
+Die [Paketlisten](../assets/packages/) enthalten unter `assets` die Auswahl und unter `dependencies` deren Abhängigkeiten. Dort lässt sich für beide Levellisten nachschlagen, welche Pakete ein Asset anbieten. Für Texturen und Sounds steht im Katalog zusätzlich die Dateiendung. Mehrere Pakete können dieselbe Datei enthalten. Im Level gibt es kein Feld für Paketnamen.
+
+Die Listen dokumentieren den Bedarf. Der Loader liest sie ein. Es gibt keine automatische Nachladung, Versionssperre oder Kontrolle von C++-Zugriffen zur Laufzeit.
 
 ## Einmal beschreiben, mehrfach platzieren
 
@@ -12,9 +24,11 @@ Die [Paketlisten](../assets/packages/) zeigen den importierten Bestand nach Them
 
 ```json
 {
-  "version": "1.2",
+  "version": "1.4",
+  "megapoolVersion": "1.0",
   "name": "Wachstube",
   "type": "Dungeon",
+  "assets": ["/models/club-chair"],
   "objects": {
     "kitchen-chair": { "type": "prop", "model": "club-chair", "destructible": true, "health": 20 }
   },
@@ -31,7 +45,7 @@ Ein spielbares Level braucht genau einen platzierten `player`. Positionen und Gr
 
 ## Musik und Geräusche
 
-`assets` führt die benötigten Dateien als `/sounds/<name>` auf. In `audio.music` und `audio.sawIdle` steht jeweils der Name ohne Pfad und Dateiendung. `audio.sounds` legt gemeinsame Geräusche fest. Ein Name spielt einen Clip, eine Liste spielt alle Clips gleichzeitig.
+In `audio.music` und `audio.sawIdle` steht jeweils der Name ohne Pfad und Dateiendung. `audio.sounds` legt gemeinsame Geräusche fest. Ein Name spielt einen Clip, eine Liste spielt alle Clips gleichzeitig.
 
 Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hit` zählt die getroffene Figur. So spielt die Demo beim Spieler nur `gore-contact`, beim Gegner alle vier Clips aus `audio.sounds.hit`. Fehlt eine Aktion auch dort, bleibt sie stumm.
 
@@ -46,12 +60,24 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 - **Gegenstände** nutzen `prop`. Ohne `material` gilt die im Modell hinterlegte Oberfläche. Für eine einzelne abweichende Variante kann ein zweiter Eintrag in `objects` dasselbe Modell mit einem anderen `material` verwenden. Jede Platzierung darf `solid`, `mass`, `destructible` und `health` überschreiben. Bäume mit Fallverhalten haben den Typ `tree`.
 - **Boden** entsteht bei `floor` aus `size` und `materials.surface`. Bei `terrain` definiert `tiles` die Kacheln mit Material und optionaler Y-Drehung in 90°-Schritten. `rows` setzt ihre Namen ins Raster, spaltenweise nach +X und zeilenweise nach +Z. `tileSize` gibt die Kantenlänge an. Der Builder erzeugt die flachen Modelle und eine durchgehende Kollisionsfläche. Die Position bezeichnet die Mitte der Oberseite.
 - **Häuser** besitzen `size`, Materialien und ein Dach. `walls` konfiguriert die Seiten, `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`. Lokale `placements` für Innenwände (`wall`), Gegenstände und Lichter drehen sich beim Aufbau mit dem Haus.
-- **Figuren** verwenden `models.body`. `npc` unterstützt `shambler`. Der einzige optionale `boss` mit Variante `butcher` trägt `models.weapon` von Anfang an. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
+- **Figuren** verwenden `models.body`. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
+- **Gegner** haben den Typ `enemy`. `role` kennzeichnet die Rolle im Kampf, `variant` wählt die konkrete C++-Implementierung. Die beiden unterstützten Kombinationen stehen unten. Es kann höchstens einen Boss geben.
 - **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Demo folgt `player-lamp` dem Spieler `survivor`.
+
+Beispiel für Einträge unter `objects`
+
+```json
+{
+  "walker": { "type": "enemy", "role": "regular", "variant": "shambler", "models": { "body": "shambler" } },
+  "village-boss": { "type": "enemy", "role": "boss", "variant": "butcher", "models": { "body": "butcher", "weapon": "butcher-cleaver" } }
+}
+```
+
+In 1.1 und 1.2 liest der Loader die bisherigen Typen `npc` und `boss` als dieselben beiden Rollen.
 
 ## Wo die Daten bleiben
 
-`LevelDefinition` enthält nur Daten. Der `LevelBuilder` lädt die benötigten Assets aus `assets/` und fügt die Entitäten dem Level hinzu. Die optionale Liste `assets` dokumentiert den Bedarf. Downloads und das Speichern der laufenden Welt sind noch offen.
+`LevelDefinition` enthält nur Daten. Der `LevelBuilder` lädt die benötigten Assets aus `assets/` und fügt die Entitäten dem Level hinzu.
 
 `GameLevel::objectIds(name)` liefert die Laufzeit-IDs der Platzierungen. `objectName(id)` findet den gemeinsamen Namen. Bei Häusern steht die Dachentität für die Platzierung. Automatisch erzeugte Bauteile erhalten keinen eigenen Eintrag.
 

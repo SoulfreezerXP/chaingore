@@ -1,5 +1,6 @@
 {
-  "version": "1.2",
+  "version": "1.4",
+  "megapoolVersion": "1.0",
   "name": "Demo",
   "type": "Outerworld",
   "assets": [
@@ -11,6 +12,29 @@
     "/sounds/guard-impact", "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter",
     "/sounds/item-pickup", "/sounds/pack-open", "/sounds/pack-close", "/sounds/glass-break",
     "/sounds/wall-break", "/sounds/defeat"
+  ],
+  "dynamicAssets": [
+    "/models/ash", "/models/barn-door.uv-1m", "/models/bat", "/models/black-pine",
+    "/models/campfire", "/models/casement", "/models/club-chair", "/models/cot",
+    "/models/door-frame.uv-1m", "/models/dresser", "/models/drum", "/models/elder",
+    "/models/ember-bed", "/models/fuel-pump", "/models/gable-lodge", "/models/gable-loft",
+    "/models/gable-shed", "/models/glass-pane", "/models/glass-shard", "/models/gore-fragment",
+    "/models/lamp", "/models/lockbox", "/models/marrow-chip", "/models/offal", "/models/outcrop",
+    "/models/packing-case.uv-1m", "/models/pickup", "/models/placard",
+    "/models/porch-post.uv-1m", "/models/porch-rail.uv-1m", "/models/rag", "/models/raven",
+    "/models/sapling", "/models/sawn-bough", "/models/sawn-log", "/models/seat.uv-1m",
+    "/models/snag", "/models/split-rail.uv-1m", "/models/thicket", "/models/truck",
+    "/models/tufts", "/models/vine", "/models/wall-chip", "/models/wall-shard", "/models/weeds",
+    "/models/wind-pump", "/models/woodpile", "/models/woodstove", "/models/work-light",
+    "/models/workbench.uv-1m",
+    "/materials/beam", "/materials/brick", "/materials/byre", "/materials/elder-bark",
+    "/materials/farmhouse", "/materials/floorboards", "/materials/iron", "/materials/limewash",
+    "/materials/masonry", "/materials/pavers", "/materials/pine", "/materials/rail",
+    "/materials/sapling-bark", "/materials/shingles", "/materials/stable", "/materials/tin",
+    "/materials/wallpaper", "/materials/washroom",
+    "/textures/blood-pool", "/textures/clot", "/textures/droplet", "/textures/flame",
+    "/textures/gore-heart", "/textures/gore-star", "/textures/gore-wisp", "/textures/loot-glint",
+    "/textures/smoke", "/textures/spatter"
   ],
   "audio": {
     "music": "d-trance",
@@ -41,9 +65,9 @@
     "sky": { "type": "light", "variant": "ambient", "color": [0.6, 0.66, 0.86], "intensity": 0.54 },
     "moon": { "type": "light", "variant": "directional", "color": [0.69, 0.8, 1], "intensity": 0.65 },
     "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
-    "walker": { "type": "npc", "variant": "shambler", "models": { "body": "shambler" } },
+    "walker": { "type": "enemy", "role": "regular", "variant": "shambler", "models": { "body": "shambler" } },
     "village-boss": {
-      "type": "boss", "variant": "butcher",
+      "type": "enemy", "role": "boss", "variant": "butcher",
       "models": { "body": "butcher", "weapon": "butcher-cleaver" },
       "sounds": { "groundImpact": "chainsaw-stone-impact" }
     },

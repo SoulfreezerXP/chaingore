@@ -1162,6 +1162,25 @@ namespace
     rejects( R"({"version":"1.2","name":"Test","type":"Dungeon","objects":{
       "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"},"sounds":{"inventoryOpen":"pack-open"}}}})",
              "objects.walker: unknown field" );
+    rejects(
+        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+      "walker":{"type":"enemy","variant":"shambler","models":{"body":"shambler"}}}})",
+        "enemy role must be regular or boss" );
+    rejects(
+        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+      "walker":{"type":"enemy","role":"regular","variant":"shambler","models":{"body":"shambler"},"sounds":{"groundImpact":"x"}}}})",
+        "objects.walker: unknown field" );
+    rejects(
+        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+      "chief":{"type":"enemy","role":"boss","variant":"butcher","models":{"body":"butcher"}}}})",
+        "weapon" );
+    rejects(
+        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+      "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"}}}})",
+        "unknown type 'npc'" );
+    rejects(
+        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","dynamicAssets":{}})",
+        "dynamicAssets must be an array" );
     rejects( R"({"version":"1.1","objects":{"a":{},"a":{}},"placements":{}})",
              "duplicate key 'a'" );
     rejects(
@@ -1184,6 +1203,45 @@ namespace
                     "openings":[{"type":"door","at":0},{"type":"window","at":0.2}]}},
        "placements":{"hero":[{"position":[0,0,0]}],"partition":[{"position":[1,0,1]}]}})",
         "Overlapping" );
+  }
+
+  auto levelMetadata() -> void
+  {
+    const auto demo = loadLevel( "demo" );
+    check( demo.m_version == "1.4" && !demo.m_megapoolVersion.empty(),
+           "level format and asset pool have separate versions" );
+    check(
+        std::ranges::contains( demo.m_assets, "/models/butcher" ) &&
+            !std::ranges::contains( demo.m_assets, "/materials/iron" ) &&
+            std::ranges::contains( demo.m_dynamicAssets, "/materials/iron" ) &&
+            std::ranges::contains( demo.m_dynamicAssets,
+                                   "/models/wall-chip" ) &&
+            std::ranges::contains( demo.m_dynamicAssets, "/textures/smoke" ),
+        "C++ asset requests must remain distinct from authored references" );
+
+    const auto inspect = []( const LevelDefinition& level ) -> void
+    {
+      const auto role =
+          [ &level ]( std::string_view name ) -> EnemyDefinition::Role
+      {
+        const auto it = std::ranges::find( level.m_objects, name,
+                                           &ObjectDefinition::m_name );
+        check( it != level.m_objects.end(), "missing enemy definition" );
+        return std::get< EnemyDefinition >( it->m_properties ).m_role;
+      };
+      check( role( "walker" ) == EnemyDefinition::Role::Regular &&
+                 role( "village-boss" ) == EnemyDefinition::Role::Boss,
+             "enemy roles must survive parsing" );
+    };
+    inspect( demo );
+    std::istringstream legacy{ R"({
+      "version":"1.2","name":"Legacy","type":"Dungeon",
+      "objects":{
+        "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"}},
+        "village-boss":{"type":"boss","variant":"butcher","models":{"body":"butcher","weapon":"butcher-cleaver"}}
+      },"placements":{}
+    })" };
+    inspect( readLevel( legacy ) );
   }
 
   auto levelSelection( AssetManager& assets ) -> void
@@ -1287,6 +1345,9 @@ namespace
     for ( int visit = 0; visit < 2; ++visit )
     {
       const GameLevel level{ assets, definition };
+      check( level.hasBoss() && level.objectIds( "village-boss" ).size() == 1 &&
+                 level.objectIds( "walker" ).size() == 6,
+             "demo enemy placements" );
       audio.bindActors( level );
       audio.start();
       output.expect( id( "d-trance" ), 10.F, AssetId::None, {} );
@@ -1547,6 +1608,7 @@ auto main() -> int
     controls();
     focusButton();
     invalidLevels( assets );
+    levelMetadata();
     levelSelection( assets );
     levelAudio( assets );
     modelMaterials( assets );

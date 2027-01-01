@@ -53,13 +53,14 @@ namespace chaingore
     std::string m_variant;
     std::string m_model;
   };
-  struct NpcDefinition
+  struct EnemyDefinition
   {
-    std::string m_variant;
-    std::string m_body;
-  };
-  struct BossDefinition
-  {
+    enum class Role : std::uint8_t
+    {
+      Regular,
+      Boss
+    };
+    Role m_role{ Role::Regular };
     std::string m_variant;
     std::string m_body, m_weapon;
   };
@@ -167,18 +168,20 @@ namespace chaingore
   {
     std::string m_name;
     std::variant< PropDefinition, LightDefinition, PlayerDefinition,
-                  WeaponDefinition, NpcDefinition, BossDefinition,
-                  TreeDefinition, TerrainDefinition, FloorDefinition,
-                  WallDefinition, HouseDefinition, DistrictDefinition >
+                  WeaponDefinition, EnemyDefinition, TreeDefinition,
+                  TerrainDefinition, FloorDefinition, WallDefinition,
+                  HouseDefinition, DistrictDefinition >
         m_properties;
     SoundMapping m_sounds{};
   };
 
   struct LevelDefinition
   {
-    std::string m_version, m_name, m_type;
+    std::string m_version, m_megapoolVersion, m_name, m_type;
     AudioDefinition m_audio;
-    std::vector< std::string > m_assets;
+    // Direct references in the level and additional files requested by game
+    // code.
+    std::vector< std::string > m_assets, m_dynamicAssets;
     std::vector< ObjectDefinition > m_objects;
     std::vector< PlacementDefinition > m_placements;
     glm::vec2 m_mapCentre{ 150.F };
