@@ -396,23 +396,46 @@ namespace chaingore
     m_smoke.update( level, source, dt, m_support );
   }
 
-  auto LevelBuilder::fire( glm::vec3 base, bool campfire ) -> void
+  auto LevelBuilder::animal( const AnimalDefinition& definition,
+                             glm::vec3 position, float yaw ) -> EntityId
   {
-    const auto source = base + ( campfire ? .31F : 1.035F ) * up;
-    const auto support = prop( campfire ? "campfire" : "drum", base, 0,
-                               campfire ? Kind::Planks : Kind::Metal );
-    if ( !campfire )
-      detail( "ember-bed", base + .924F * up, 0, support );
-    light( source + .4F * up, { 1, .32F, .085F }, 2.35F, 4.75F, support );
-    fires.emplace_back( assets, source, support, false );
+    const auto model = assets.loadModel( definition.m_model );
+    std::unique_ptr< ModelEntity > creature;
+    if ( definition.m_type == AnimalDefinition::Type::Bat )
+      creature = std::make_unique< Bat >( model, position, yaw );
+    else
+      creature =
+          std::make_unique< Raven >( model, position, yaw, player, feedback );
+    const auto id = creature->id();
+    level.add( std::move( creature ) );
+    return id;
   }
 
-  auto LevelBuilder::farmyard() -> void
+  auto LevelBuilder::fire( const FireDefinition& definition, glm::vec3 base,
+                           float yaw ) -> EntityId
   {
-    house( Building::Farm, farmhouse, quarterTurn );
-    house( Building::Barn, { 153.8F, 0, 140.8F }, 0 );
-    fire( { 147.36F, 0, 154.47F } );
-    fire( { 151.7F, 0, 153.43F }, true );
+    const bool campfire = definition.m_type == FireDefinition::Type::Campfire;
+    const auto source = base + ( campfire ? .31F : 1.035F ) * up;
+    const auto support = prop( definition.m_model, base, yaw,
+                               campfire ? Kind::Planks : Kind::Metal );
+    if ( !campfire )
+      detail( "ember-bed", base + .924F * up, yaw, support );
+    light( source + .4F * up, { 1, .32F, .085F }, 2.35F, 4.75F, support );
+    fires.emplace_back( assets, source, support, false );
+    return support;
+  }
+
+  auto LevelBuilder::farmyard( bool legacy ) -> void
+  {
+    if ( legacy )
+    {
+      house( Building::Farm, farmhouse, quarterTurn, true );
+      house( Building::Barn, { 153.8F, 0, 140.8F }, 0, true );
+      fire( { .m_type = FireDefinition::Type::Barrel, .m_model = "drum" },
+            { 147.36F, 0, 154.47F }, 0 );
+      fire( { .m_type = FireDefinition::Type::Campfire, .m_model = "campfire" },
+            { 151.7F, 0, 153.43F }, 0 );
+    }
     serviceLamp( { 155.7F, 0, 149.54F }, -1.08F, { .045F, .44F, 1 } );
     serviceLamp( { 150.06F, 0, 145.14F }, .33F, { .05F, .78F, .63F } );
 
@@ -459,20 +482,20 @@ namespace chaingore
     for ( const float shift : { -3.63F, -2.18F, 2.2F, 3.51F } )
       prop( "thicket", { 153.8F + shift, 0, 145.07F }, .24F, Kind::Foliage );
 
-    const auto bat = assets.loadModel( "bat" );
+    if ( !legacy )
+      return;
     for ( const float n : { 0.F, 1.F, 2.F, 3.F } )
-      level.add( std::make_unique< Bat >( bat, roost + ( 2.4F + .38F * n ) * up,
-                                          quarterTurn * n ) );
-    const auto raven = assets.loadModel( "raven" );
+      animal( { .m_type = AnimalDefinition::Type::Bat, .m_model = "bat" },
+              roost + ( 2.4F + .38F * n ) * up, quarterTurn * n );
     for ( const float n : { -2.F, -1.F, 0.F, 1.F, 2.F } )
     {
       const auto perch = farmhouse + glm::vec3{ 0, 4.645F, 1.28F * n };
-      level.add( std::make_unique< Raven >( raven, perch, 1.6F - .18F * n,
-                                            player, feedback ) );
+      animal( { .m_type = AnimalDefinition::Type::Raven, .m_model = "raven" },
+              perch, 1.6F - .18F * n );
     }
   }
 
-  auto LevelBuilder::hamlet( glm::vec3 centre ) -> void
+  auto LevelBuilder::hamlet( glm::vec3 centre, bool legacy ) -> void
   {
     const auto at = [ centre ]( float x, float z ) -> glm::vec3
     {
@@ -481,9 +504,13 @@ namespace chaingore
     const bool garage =
         centre.x == 150 || ( centre.x == 230 && centre.z == 150 );
     const bool lumberyard = centre.x < centre.z;
-    house( garage ? Building::Station : Building::Cabin,
-           at( garage ? -8.45F : -7.35F, 1 ), quarterTurn );
-    house( lumberyard ? Building::Barn : Building::Farm, at( 3.73F, -9 ), 0 );
+    if ( legacy )
+    {
+      house( garage ? Building::Station : Building::Cabin,
+             at( garage ? -8.45F : -7.35F, 1 ), quarterTurn, true );
+      house( lumberyard ? Building::Barn : Building::Farm, at( 3.73F, -9 ), 0,
+             true );
+    }
 
     if ( garage )
     {
@@ -515,20 +542,22 @@ namespace chaingore
       fence( at( 3.44F, 5.33F ), 2, -quarterTurn );
       tree( at( 6.5F, 6.4F ) );
     }
-    fire( at( -3.38F, 4.14F ) );
+    if ( legacy )
+      fire( { .m_type = FireDefinition::Type::Barrel, .m_model = "drum" },
+            at( -3.38F, 4.14F ), 0 );
     tree( at( -5.26F, -5.61F ) );
     for ( int n = 0; n < 8; ++n )
       verge( centre +
              glm::vec3{ between( 3.5F, 8.75F ), 0, between( 3.5F, 8.75F ) } );
   }
 
-  auto LevelBuilder::farmDistrict() -> void
+  auto LevelBuilder::farmDistrict( bool legacy ) -> void
   {
     farmSurroundings();
-    farmyard();
+    farmyard( legacy );
     for ( const float x : { 70.F, 150.F, 230.F } )
       for ( const float z : { 70.F, 150.F, 230.F } )
         if ( x != 150 || z != 150 )
-          hamlet( { x, 0, z } );
+          hamlet( { x, 0, z }, legacy );
   }
 }  // namespace chaingore

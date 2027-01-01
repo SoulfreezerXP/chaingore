@@ -28,14 +28,6 @@ namespace chaingore
   struct CameraInput;
   inline constexpr float quarterTurn = std::numbers::pi_v< float > / 2.F;
 
-  enum class Building : std::uint8_t
-  {
-    Farm,
-    Barn,
-    Cabin,
-    Station
-  };
-
   // Construction only. The level retains the objects and their shared models.
   class LevelBuilder
   {
@@ -75,9 +67,10 @@ namespace chaingore
                  EntityId support ) -> void;
     auto light( glm::vec3 source, glm::vec3 color, float intensity,
                 float radius, EntityId support = {} ) -> void;
-    auto house( Building type, glm::vec3 foundation, float yaw ) -> void;
+    auto house( Building type, glm::vec3 foundation, float yaw,
+                bool legacyFurniture ) -> EntityId;
 
-    auto farmDistrict() -> void;
+    auto farmDistrict( bool legacy ) -> void;
     auto place( const PlacementDefinition& root ) -> void;
     [[nodiscard]] auto resolve( const PlacementDefinition& placement ) const
         -> const ObjectDefinition&;
@@ -108,8 +101,11 @@ namespace chaingore
     auto pine( glm::vec3 base, float yaw ) -> void;
     auto fence( glm::vec3 start, int sections, float yaw ) -> void;
     auto serviceLamp( glm::vec3 base, float yaw, glm::vec3 color ) -> void;
-    auto fire( glm::vec3 base, bool campfire = false ) -> void;
-    auto farmyard() -> void;
-    auto hamlet( glm::vec3 centre ) -> void;
+    auto fire( const FireDefinition& definition, glm::vec3 base, float yaw )
+        -> EntityId;
+    auto animal( const AnimalDefinition& definition, glm::vec3 position,
+                 float yaw ) -> EntityId;
+    auto farmyard( bool legacy ) -> void;
+    auto hamlet( glm::vec3 centre, bool legacy ) -> void;
   };
 }  // namespace chaingore

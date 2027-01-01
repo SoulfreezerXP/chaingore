@@ -64,6 +64,26 @@ namespace chaingore
     std::string m_variant;
     std::string m_body, m_weapon;
   };
+  struct AnimalDefinition
+  {
+    enum class Type : std::uint8_t
+    {
+      Bat,
+      Raven
+    };
+    Type m_type{};
+    std::string m_model;
+  };
+  struct FireDefinition
+  {
+    enum class Type : std::uint8_t
+    {
+      Campfire,
+      Barrel
+    };
+    Type m_type{};
+    std::string m_model;
+  };
   struct TreeDefinition
   {
     std::string m_model, m_bark;
@@ -119,8 +139,17 @@ namespace chaingore
     std::vector< OpeningDefinition > m_openings{};
   };
 
+  enum class Building : std::uint8_t
+  {
+    Farm,
+    Barn,
+    Cabin,
+    Station
+  };
+
   struct HouseDefinition
   {
+    std::optional< Building > m_variant;
     glm::vec3 m_size{};
     float m_rise{};
     std::string m_floor, m_roof;
@@ -169,15 +198,16 @@ namespace chaingore
     std::string m_name;
     std::variant< PropDefinition, LightDefinition, PlayerDefinition,
                   WeaponDefinition, EnemyDefinition, TreeDefinition,
-                  TerrainDefinition, FloorDefinition, WallDefinition,
-                  HouseDefinition, DistrictDefinition >
+                  AnimalDefinition, FireDefinition, TerrainDefinition,
+                  FloorDefinition, WallDefinition, HouseDefinition,
+                  DistrictDefinition >
         m_properties;
     SoundMapping m_sounds{};
   };
 
   struct LevelDefinition
   {
-    std::string m_version, m_megapoolVersion, m_name, m_type;
+    std::string m_version, m_poolVersion, m_name, m_type;
     AudioDefinition m_audio;
     // Direct references in the level and additional files requested by game
     // code.

@@ -224,15 +224,23 @@ namespace chaingore
           const auto& content = resolve( local ).m_properties;
           if ( !std::holds_alternative< PropDefinition >( content ) &&
                !std::holds_alternative< LightDefinition >( content ) &&
+               !std::holds_alternative< FireDefinition >( content ) &&
+               !std::holds_alternative< AnimalDefinition >( content ) &&
                !std::holds_alternative< WallDefinition >( content ) )
-            throw std::invalid_argument(
-                definition.m_name +
-                ": house placements accept props, lights and walls" );
+            throw std::invalid_argument( definition.m_name +
+                                         ": house placements accept props, "
+                                         "lights, fires, animals and walls" );
           pending.push_back( { .placement = local,
                                .origin = pose.m_position,
                                .heading = yaw } );
         }
       }
+      else if ( const auto* creature =
+                    std::get_if< AnimalDefinition >( &properties ) )
+        id = animal( *creature, pose.m_position, yaw );
+      else if ( const auto* hearth =
+                    std::get_if< FireDefinition >( &properties ) )
+        id = fire( *hearth, pose.m_position, yaw );
       else if ( const auto* land =
                     std::get_if< TerrainDefinition >( &properties ) )
         id = terrain( *land, pose.m_position, yaw );
@@ -310,7 +318,8 @@ namespace chaingore
     if ( const auto* district =
              std::get_if< DistrictDefinition >( &properties ) )
     {
-      if ( district->m_variant != "farmland" )
+      if ( district->m_variant != "farmland" &&
+           district->m_variant != "farmSurroundings" )
         throw std::invalid_argument( "Unknown district variant " +
                                      district->m_variant );
       if ( pose.m_position != glm::vec3{} ||
@@ -319,7 +328,8 @@ namespace chaingore
       if ( random )
         throw std::invalid_argument( "Duplicate farm district" );
       random.emplace( district->m_seed );
-      farmDistrict();
+      // Older levels bundled the buildings, wildlife and fires into farmland.
+      farmDistrict( district->m_variant == "farmland" );
       return {};
     }
     const Encounter encounter{

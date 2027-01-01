@@ -1163,24 +1163,36 @@ namespace
       "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"},"sounds":{"inventoryOpen":"pack-open"}}}})",
              "objects.walker: unknown field" );
     rejects(
-        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
       "walker":{"type":"enemy","variant":"shambler","models":{"body":"shambler"}}}})",
         "enemy role must be regular or boss" );
     rejects(
-        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
       "walker":{"type":"enemy","role":"regular","variant":"shambler","models":{"body":"shambler"},"sounds":{"groundImpact":"x"}}}})",
         "objects.walker: unknown field" );
     rejects(
-        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
       "chief":{"type":"enemy","role":"boss","variant":"butcher","models":{"body":"butcher"}}}})",
         "weapon" );
     rejects(
-        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
       "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"}}}})",
         "unknown type 'npc'" );
     rejects(
-        R"({"version":"1.4","megapoolVersion":"1.0","name":"Test","type":"Dungeon","dynamicAssets":{}})",
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","dynamicAssets":{}})",
         "dynamicAssets must be an array" );
+    rejects(
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        "hut":{"type":"house","variant":"cabin","size":[4,3,4]}}})",
+        "objects.hut: unknown field" );
+    rejects(
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        "bird":{"type":"animal","variant":"unknown","model":"bat"}}})",
+        "unknown animal variant" );
+    rejects(
+        R"({"version":"1.5","poolVersion":"1.0","name":"Test","type":"Dungeon","objects":{
+        "pit":{"type":"fire","variant":"unknown","model":"drum"}}})",
+        "unknown fire variant" );
     rejects( R"({"version":"1.1","objects":{"a":{},"a":{}},"placements":{}})",
              "duplicate key 'a'" );
     rejects(
@@ -1208,7 +1220,7 @@ namespace
   auto levelMetadata() -> void
   {
     const auto demo = loadLevel( "demo" );
-    check( demo.m_version == "1.4" && !demo.m_megapoolVersion.empty(),
+    check( demo.m_version == "1.5" && !demo.m_poolVersion.empty(),
            "level format and asset pool have separate versions" );
     check(
         std::ranges::contains( demo.m_assets, "/models/butcher" ) &&
@@ -1218,6 +1230,11 @@ namespace
                                    "/models/wall-chip" ) &&
             std::ranges::contains( demo.m_dynamicAssets, "/textures/smoke" ),
         "C++ asset requests must remain distinct from authored references" );
+    for ( const auto* path : { "/models/club-chair", "/models/bat",
+                               "/models/raven", "/models/campfire" } )
+      check( std::ranges::contains( demo.m_assets, path ) &&
+                 !std::ranges::contains( demo.m_dynamicAssets, path ),
+             "placed objects belong in the direct asset list" );
 
     const auto inspect = []( const LevelDefinition& level ) -> void
     {
@@ -1561,6 +1578,44 @@ namespace
            "reload leaked state from the previous visit" );
   }
 
+  auto placedHouse( AssetManager& assets ) -> void
+  {
+    std::istringstream input{ R"({
+      "version":"1.5","poolVersion":"1.0","name":"Test","type":"Outerworld",
+      "objects":{
+        "hero":{"type":"player","models":{"body":"player"}},
+        "armchair":{"type":"prop","model":"club-chair"},
+        "bird":{"type":"animal","variant":"raven","model":"raven"},
+        "fire":{"type":"fire","variant":"campfire","model":"campfire"},
+        "hut":{"type":"house","variant":"cabin","placements":{
+          "armchair":[{"position":[1,0,0]}],
+          "bird":[{"position":[0,4,0]}],
+          "fire":[{"position":[0,0,5]}]}}
+      },
+      "placements":{
+        "hero":[{"position":[0,0,0]}],
+        "hut":[{"position":[10,0,12],"rotation":[0,90,0]}],
+        "fire":[{"position":[-3,0,1]}]
+      }
+    })" };
+    const GameLevel game{ assets, readLevel( input ) };
+    const auto& level = game.world().activeLevel();
+    const auto at = [ & ]( std::string_view name, float x, float z ) -> bool
+    {
+      return std::ranges::any_of(
+          game.objectIds( name ),
+          [ & ]( EntityId id ) -> bool
+          {
+            const auto pos = level.state( id ).m_transform.m_position;
+            return std::abs( pos.x - x ) < .001F &&
+                   std::abs( pos.z - z ) < .001F;
+          } );
+    };
+    check( at( "armchair", 10, 11 ) && at( "bird", 10, 12 ) &&
+               at( "fire", 15, 12 ) && at( "fire", -3, 1 ),
+           "house contents must rotate independently of world placements" );
+  }
+
   auto recovery( AssetManager& assets ) -> void
   {
     const auto definition = loadLevel( "demo" );
@@ -1570,6 +1625,28 @@ namespace
       lost.m_position = firstVisit.position();
     }
     GameLevel game{ assets, definition, lost };
+    check( game.objectIds( "farmhouse" ).size() == 6 &&
+               game.objectIds( "barn" ).size() == 4 &&
+               game.objectIds( "station" ).size() == 3 &&
+               game.objectIds( "cabin" ).size() == 5 &&
+               game.objectIds( "club-chair" ).size() == 11 &&
+               game.objectIds( "bat" ).size() == 4 &&
+               game.objectIds( "raven" ).size() == 5 &&
+               game.objectIds( "campfire" ).size() == 1 &&
+               game.objectIds( "burning-barrel" ).size() == 9,
+           "demo placements after respawn" );
+    const auto lights = game.objectIds( "lamp-light" );
+    const auto lamps = game.objectIds( "table-lamp" );
+    check( lights.size() == 14 && lamps.size() == lights.size(),
+           "demo workbench lighting" );
+    const auto& world = game.world().activeLevel();
+    for ( std::size_t i = 0; i < lights.size(); ++i )
+    {
+      const auto bench = world.parentOf( lamps[ i ] );
+      check( bench && game.objectName( bench ) == "workbench" &&
+                 world.parentOf( lights[ i ] ) == bench,
+             "lamp and light share their workbench" );
+    }
     check( !game.pickupReady(), "saw must be approached before pickup" );
     constexpr auto yaw = std::numbers::pi_v< float > * .5F - .28F;
     for ( int i = 0; i < 10; ++i )
@@ -1614,6 +1691,7 @@ auto main() -> int
     modelMaterials( assets );
     placedProps( assets );
     levelConstruction( assets );
+    placedHouse( assets );
     recovery( assets );
     props( assets );
     animatedDimensions( assets );

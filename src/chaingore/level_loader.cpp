@@ -31,7 +31,7 @@ namespace chaingore
   namespace
   {
     using Json = nlohmann::ordered_json;
-    constexpr std::string_view currentVersion = "1.4";
+    constexpr std::string_view currentVersion = "1.5";
 
     void require( bool valid, const std::string& reason )
     {
@@ -358,9 +358,28 @@ namespace chaingore
 
     auto house( const Json& data ) -> HouseDefinition
     {
+      HouseDefinition result;
+      if ( data.contains( "placements" ) )
+        result.m_placements = placements( data.at( "placements" ) );
+      if ( data.contains( "variant" ) )
+      {
+        fields( data, { "type", "variant", "placements" } );
+        const auto variant = data.at( "variant" ).get< std::string >();
+        if ( variant == "farmhouse" )
+          result.m_variant = Building::Farm;
+        else if ( variant == "barn" )
+          result.m_variant = Building::Barn;
+        else if ( variant == "cabin" )
+          result.m_variant = Building::Cabin;
+        else if ( variant == "station" )
+          result.m_variant = Building::Station;
+        else
+          throw std::invalid_argument( "unknown house variant '" + variant +
+                                       "'" );
+        return result;
+      }
       fields( data, { "type", "size", "materials", "rise", "walls",
                       "destructible", "placements" } );
-      HouseDefinition result;
       const auto size = dimensions( data );
       result.m_size = size;
       result.m_rise = scalar( data, "rise", 0 );
@@ -386,8 +405,6 @@ namespace chaingore
         fields( face, { "outside", "inside", "destructible", "openings" } );
         result.m_walls.at( i ) = wall( face, base );
       }
-      if ( data.contains( "placements" ) )
-        result.m_placements = placements( data.at( "placements" ) );
       return result;
     }
 
@@ -468,6 +485,27 @@ namespace chaingore
         if ( data.contains( "health" ) )
           tree.m_health = health( data );
         return tree;
+      }
+      if ( type == "animal" )
+      {
+        fields( data, { "type", "variant", "model" } );
+        const auto variant = data.at( "variant" ).get< std::string >();
+        require( variant == "bat" || variant == "raven",
+                 "unknown animal variant '" + variant + "'" );
+        using enum AnimalDefinition::Type;
+        return AnimalDefinition{ .m_type = variant == "bat" ? Bat : Raven,
+                                 .m_model = asset( data, "model" ) };
+      }
+      if ( type == "fire" )
+      {
+        fields( data, { "type", "variant", "model" } );
+        const auto variant = data.at( "variant" ).get< std::string >();
+        require( variant == "campfire" || variant == "barrel",
+                 "unknown fire variant '" + variant + "'" );
+        using enum FireDefinition::Type;
+        return FireDefinition{
+            .m_type = variant == "campfire" ? Campfire : Barrel,
+            .m_model = asset( data, "model" ) };
       }
       if ( type == "district" )
       {
@@ -567,6 +605,7 @@ namespace chaingore
         else
         {
           require( header.at( "version" ) == "1.2" ||
+                       header.at( "version" ) == "1.4" ||
                        header.at( "version" ) == currentVersion,
                    "unsupported level version" );
           levels.push_back( { .m_folder = name,
@@ -609,7 +648,8 @@ namespace chaingore
     LevelDefinition result;
     result.m_version = root.at( "version" ).get< std::string >();
     const bool legacy = result.m_version == "1.1";
-    const bool current = result.m_version == currentVersion;
+    const bool hasPool =
+        result.m_version == "1.4" || result.m_version == currentVersion;
     if ( legacy )
     {
       fields( root, { "version", "assets", "objects", "placements", "map" } );
@@ -617,14 +657,15 @@ namespace chaingore
     }
     else
     {
-      require( result.m_version == "1.2" || current,
-               "unsupported level version (expected 1.1, 1.2 or 1.4)" );
-      if ( current )
+      require( result.m_version == "1.2" || hasPool,
+               "unsupported level version (expected 1.1, 1.2, 1.4 or 1.5)" );
+      if ( hasPool )
       {
-        fields( root,
-                { "version", "megapoolVersion", "name", "type", "audio",
-                  "assets", "dynamicAssets", "objects", "placements", "map" } );
-        result.m_megapoolVersion = label( root, "megapoolVersion" );
+        const auto* poolKey =
+            result.m_version == "1.4" ? "megapoolVersion" : "poolVersion";
+        fields( root, { "version", poolKey, "name", "type", "audio", "assets",
+                        "dynamicAssets", "objects", "placements", "map" } );
+        result.m_poolVersion = label( root, poolKey );
         each( root, "dynamicAssets",
               [ & ]( const Json& path ) -> void
               {
@@ -673,7 +714,7 @@ namespace chaingore
       try
       {
         result.m_objects.push_back(
-            { .m_name = name, .m_properties = properties( data, !current ) } );
+            { .m_name = name, .m_properties = properties( data, !hasPool ) } );
         auto& object = result.m_objects.back();
         if ( data.contains( "sounds" ) )
         {

@@ -1,37 +1,36 @@
 {
-  "version": "1.4",
-  "megapoolVersion": "1.0",
+  "version": "1.5",
+  "poolVersion": "1.0",
   "name": "Demo",
   "type": "Outerworld",
   "assets": [
-    "/models/player", "/models/chainsaw", "/models/shambler",
-    "/models/butcher", "/models/butcher-cleaver",
+    "/models/player", "/models/chainsaw", "/models/shambler", "/models/butcher",
+    "/models/butcher-cleaver", "/models/bat", "/models/campfire", "/models/club-chair",
+    "/models/cot", "/models/dresser", "/models/drum", "/models/lamp",
+    "/models/lockbox", "/models/packing-case.uv-1m", "/models/raven", "/models/seat.uv-1m",
+    "/models/woodpile", "/models/woodstove", "/models/workbench.uv-1m",
     "/materials/meadow", "/materials/orchard", "/materials/track", "/materials/crossroads",
+    "/materials/beam", "/materials/rail",
     "/sounds/d-trance", "/sounds/ravens", "/sounds/chainsaw-idle-loop", "/sounds/chainsaw-swing",
-    "/sounds/chainsaw-swing-accent", "/sounds/chainsaw-stone-impact", "/sounds/chainsaw-contact-wall",
-    "/sounds/guard-impact", "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter",
-    "/sounds/item-pickup", "/sounds/pack-open", "/sounds/pack-close", "/sounds/glass-break",
-    "/sounds/wall-break", "/sounds/defeat"
+    "/sounds/chainsaw-swing-accent", "/sounds/chainsaw-stone-impact", "/sounds/chainsaw-contact-wall", "/sounds/guard-impact",
+    "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter", "/sounds/item-pickup",
+    "/sounds/pack-open", "/sounds/pack-close", "/sounds/glass-break", "/sounds/wall-break",
+    "/sounds/defeat"
   ],
   "dynamicAssets": [
-    "/models/ash", "/models/barn-door.uv-1m", "/models/bat", "/models/black-pine",
-    "/models/campfire", "/models/casement", "/models/club-chair", "/models/cot",
-    "/models/door-frame.uv-1m", "/models/dresser", "/models/drum", "/models/elder",
-    "/models/ember-bed", "/models/fuel-pump", "/models/gable-lodge", "/models/gable-loft",
-    "/models/gable-shed", "/models/glass-pane", "/models/glass-shard", "/models/gore-fragment",
-    "/models/lamp", "/models/lockbox", "/models/marrow-chip", "/models/offal", "/models/outcrop",
-    "/models/packing-case.uv-1m", "/models/pickup", "/models/placard",
-    "/models/porch-post.uv-1m", "/models/porch-rail.uv-1m", "/models/rag", "/models/raven",
-    "/models/sapling", "/models/sawn-bough", "/models/sawn-log", "/models/seat.uv-1m",
-    "/models/snag", "/models/split-rail.uv-1m", "/models/thicket", "/models/truck",
-    "/models/tufts", "/models/vine", "/models/wall-chip", "/models/wall-shard", "/models/weeds",
-    "/models/wind-pump", "/models/woodpile", "/models/woodstove", "/models/work-light",
-    "/models/workbench.uv-1m",
-    "/materials/beam", "/materials/brick", "/materials/byre", "/materials/elder-bark",
-    "/materials/farmhouse", "/materials/floorboards", "/materials/iron", "/materials/limewash",
-    "/materials/masonry", "/materials/pavers", "/materials/pine", "/materials/rail",
-    "/materials/sapling-bark", "/materials/shingles", "/materials/stable", "/materials/tin",
-    "/materials/wallpaper", "/materials/washroom",
+    "/models/ash", "/models/barn-door.uv-1m", "/models/black-pine", "/models/casement",
+    "/models/door-frame.uv-1m", "/models/elder", "/models/ember-bed", "/models/fuel-pump",
+    "/models/gable-lodge", "/models/gable-loft", "/models/gable-shed", "/models/glass-pane",
+    "/models/glass-shard", "/models/gore-fragment", "/models/marrow-chip", "/models/offal",
+    "/models/outcrop", "/models/pickup", "/models/placard", "/models/porch-post.uv-1m",
+    "/models/porch-rail.uv-1m", "/models/rag", "/models/sapling", "/models/sawn-bough",
+    "/models/sawn-log", "/models/snag", "/models/split-rail.uv-1m", "/models/thicket",
+    "/models/truck", "/models/tufts", "/models/vine", "/models/wall-chip",
+    "/models/wall-shard", "/models/weeds", "/models/wind-pump", "/models/work-light",
+    "/materials/brick", "/materials/byre", "/materials/elder-bark", "/materials/farmhouse",
+    "/materials/floorboards", "/materials/iron", "/materials/limewash", "/materials/masonry",
+    "/materials/pavers", "/materials/pine", "/materials/sapling-bark", "/materials/shingles",
+    "/materials/stable", "/materials/tin", "/materials/wallpaper", "/materials/washroom",
     "/textures/blood-pool", "/textures/clot", "/textures/droplet", "/textures/flame",
     "/textures/gore-heart", "/textures/gore-star", "/textures/gore-wisp", "/textures/loot-glint",
     "/textures/smoke", "/textures/spatter"
@@ -98,7 +97,98 @@
         ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"]
       ]
     },
-    "farms": { "type": "district", "variant": "farmland" }
+    "farms": { "type": "district", "variant": "farmSurroundings" },
+    "club-chair": { "type": "prop", "model": "club-chair", "destructible": true },
+    "cot": { "type": "prop", "model": "cot", "destructible": true },
+    "woodstove": { "type": "prop", "model": "woodstove", "variant": "metal", "destructible": true },
+    "dresser": { "type": "prop", "model": "dresser", "destructible": true },
+    "seat": { "type": "prop", "model": "seat.uv-1m", "destructible": true },
+    "workbench": { "type": "prop", "model": "workbench.uv-1m", "destructible": true },
+    "station-counter": { "type": "prop", "model": "workbench.uv-1m", "material": "rail", "destructible": true },
+    "woodpile": { "type": "prop", "model": "woodpile", "destructible": true },
+    "lockbox": { "type": "prop", "model": "lockbox", "variant": "metal", "destructible": true },
+    "drum": { "type": "prop", "model": "drum", "variant": "metal", "destructible": true },
+    "rail-crate": { "type": "prop", "model": "packing-case.uv-1m", "material": "rail", "destructible": true },
+    "beam-crate": { "type": "prop", "model": "packing-case.uv-1m", "material": "beam", "destructible": true },
+    "table-lamp": { "type": "prop", "model": "lamp", "solid": false },
+    "lamp-light": { "type": "light", "variant": "point", "color": [1, 0.42, 0.125], "intensity": 1.58, "radius": 2.72, "shadows": false },
+    "campfire": { "type": "fire", "variant": "campfire", "model": "campfire" },
+    "burning-barrel": { "type": "fire", "variant": "barrel", "model": "drum" },
+    "bat": { "type": "animal", "variant": "bat", "model": "bat" },
+    "raven": { "type": "animal", "variant": "raven", "model": "raven" },
+    "farmhouse": {
+      "type": "house", "variant": "farmhouse",
+      "placements": {
+        "cot": [ { "position": [-3.06, 0.01, -1.54] } ],
+        "club-chair": [ { "position": [3.02, 0.01, 0.03], "rotation": [0, -124.904799, 0] } ],
+        "woodstove": [ { "position": [-3, 0.01, 2.05], "rotation": [0, 35.523383, 0] } ],
+        "dresser": [ { "position": [3.02, 0.01, -2.17], "rotation": [0, -75.630429, 0] } ],
+        "seat": [ { "position": [-0.17, 0.01, -1.27], "rotation": [0, 6.875494, 0] } ],
+        "workbench": [
+          { "position": [0, 0.01, -2.18], "children": {
+            "table-lamp": [ { "position": [-0.87, 0.4475, 0.09], "rotation": [0, -45.309292, 0] } ],
+            "lamp-light": [ { "position": [-0.87, 0.8175, 0.23] } ]
+          } }
+        ]
+      }
+    },
+    "barn": {
+      "type": "house", "variant": "barn",
+      "placements": {
+        "workbench": [ { "position": [0, 0.01, -3.13] } ],
+        "lockbox": [ { "position": [-2.15, 0.01, -2.36], "rotation": [0, -57.29578, 0] } ],
+        "woodpile": [
+          { "position": [-3.9, 0.01, -1], "rotation": [0, 90, 0] },
+          { "position": [3.9, 0.01, -1], "rotation": [0, 90, 0] }
+        ],
+        "drum": [
+          { "position": [-3.5, 0.01, 0.27], "rotation": [0, 22.918312, 0] },
+          { "position": [3.5, 0.01, 0.27], "rotation": [0, 22.918312, 0] }
+        ],
+        "beam-crate": [
+          { "position": [-3.75, 0.01, 2.65] },
+          { "position": [3.75, 0.01, 2.65] }
+        ],
+        "rail-crate": [
+          { "position": [-2.66, 0.01, 2.64], "rotation": [0, 16.042818, 0] },
+          { "position": [2.66, 0.01, 2.64], "rotation": [0, 16.042818, 0] },
+          { "position": [-3.66, 0.7735, 2.65], "rotation": [0, 5.729578, 0], "mass": 10 },
+          { "position": [3.66, 0.7735, 2.65], "rotation": [0, 5.729578, 0], "mass": 10 }
+        ]
+      }
+    },
+    "station": {
+      "type": "house", "variant": "station",
+      "placements": {
+        "station-counter": [ { "position": [1.58, 0.01, 0.24] } ],
+        "drum": [ { "position": [-2.71, 0.01, 0.55], "rotation": [0, 22.918312, 0] } ],
+        "lockbox": [ { "position": [-2, 0.01, -1.89], "rotation": [0, -59.587611, 0] } ],
+        "dresser": [ { "position": [3.02, 0.01, -2.17], "rotation": [0, -75.630429, 0] } ],
+        "seat": [ { "position": [-0.17, 0.01, -1.27], "rotation": [0, 6.875494, 0] } ],
+        "workbench": [
+          { "position": [0, 0.01, -2.18], "children": {
+            "table-lamp": [ { "position": [-0.87, 0.4475, 0.09], "rotation": [0, -45.309292, 0] } ],
+            "lamp-light": [ { "position": [-0.87, 0.8175, 0.23] } ]
+          } }
+        ]
+      }
+    },
+    "cabin": {
+      "type": "house", "variant": "cabin",
+      "placements": {
+        "cot": [ { "position": [-2.06, 0.01, -1.04] } ],
+        "club-chair": [ { "position": [2.02, 0.01, 0.03], "rotation": [0, -124.904799, 0] } ],
+        "woodstove": [ { "position": [-2, 0.01, 1.55], "rotation": [0, 35.523383, 0] } ],
+        "dresser": [ { "position": [2.02, 0.01, -1.67], "rotation": [0, -75.630429, 0] } ],
+        "seat": [ { "position": [-0.17, 0.01, -0.77], "rotation": [0, 6.875494, 0] } ],
+        "workbench": [
+          { "position": [0, 0.01, -1.68], "children": {
+            "table-lamp": [ { "position": [-0.87, 0.4475, 0.09], "rotation": [0, -45.309292, 0] } ],
+            "lamp-light": [ { "position": [-0.87, 0.8175, 0.23] } ]
+          } }
+        ]
+      }
+    }
   },
   "placements": {
     "survivor": [
@@ -119,6 +209,57 @@
     ],
     "village-boss": [ { "position": [164.5, 0, 150.25], "patrolEnd": [171, 0, 149.25] } ],
     "countryside": [ { "position": [150, 0, 150] } ],
-    "farms": [ { "position": [0, 0, 0] } ]
+    "farms": [ { "position": [0, 0, 0] } ],
+    "farmhouse": [
+      { "position": [141.8, 0, 151], "rotation": [0, 90, 0] },
+      { "position": [73.73, 0, 61] },
+      { "position": [153.73, 0, 61] },
+      { "position": [233.73, 0, 61] },
+      { "position": [233.73, 0, 141] },
+      { "position": [233.73, 0, 221] }
+    ],
+    "barn": [
+      { "position": [153.8, 0, 140.8] },
+      { "position": [73.73, 0, 141] },
+      { "position": [73.73, 0, 221] },
+      { "position": [153.73, 0, 221] }
+    ],
+    "station": [
+      { "position": [141.55, 0, 71], "rotation": [0, 90, 0] },
+      { "position": [141.55, 0, 231], "rotation": [0, 90, 0] },
+      { "position": [221.55, 0, 151], "rotation": [0, 90, 0] }
+    ],
+    "cabin": [
+      { "position": [62.65, 0, 71], "rotation": [0, 90, 0] },
+      { "position": [62.65, 0, 151], "rotation": [0, 90, 0] },
+      { "position": [62.65, 0, 231], "rotation": [0, 90, 0] },
+      { "position": [222.65, 0, 71], "rotation": [0, 90, 0] },
+      { "position": [222.65, 0, 231], "rotation": [0, 90, 0] }
+    ],
+    "campfire": [ { "position": [151.7, 0, 153.43] } ],
+    "burning-barrel": [
+      { "position": [147.36, 0, 154.47] },
+      { "position": [66.62, 0, 74.14] },
+      { "position": [66.62, 0, 154.14] },
+      { "position": [66.62, 0, 234.14] },
+      { "position": [146.62, 0, 74.14] },
+      { "position": [146.62, 0, 234.14] },
+      { "position": [226.62, 0, 74.14] },
+      { "position": [226.62, 0, 154.14] },
+      { "position": [226.62, 0, 234.14] }
+    ],
+    "bat": [
+      { "position": [159.45, 2.4, 153.16] },
+      { "position": [159.45, 2.78, 153.16], "rotation": [0, 90, 0] },
+      { "position": [159.45, 3.16, 153.16], "rotation": [0, 180, 0] },
+      { "position": [159.45, 3.54, 153.16], "rotation": [0, 270, 0] }
+    ],
+    "raven": [
+      { "position": [141.8, 4.645, 148.44], "rotation": [0, 112.299728, 0] },
+      { "position": [141.8, 4.645, 149.72], "rotation": [0, 101.986488, 0] },
+      { "position": [141.8, 4.645, 151], "rotation": [0, 91.673247, 0] },
+      { "position": [141.8, 4.645, 152.28], "rotation": [0, 81.360007, 0] },
+      { "position": [141.8, 4.645, 153.56], "rotation": [0, 71.046767, 0] }
+    ]
   }
 }

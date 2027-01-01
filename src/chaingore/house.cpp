@@ -248,6 +248,8 @@ namespace chaingore
   auto LevelBuilder::house( const HouseDefinition& home, glm::vec3 base,
                             float yaw ) -> EntityId
   {
+    if ( home.m_variant )
+      return house( *home.m_variant, base, yaw, false );
     const auto rotation = glm::angleAxis( yaw, up );
     const auto world = [ & ]( glm::vec3 point ) -> glm::vec3
     {
@@ -322,19 +324,22 @@ namespace chaingore
     {
     }
 
-    auto assemble() -> void
+    auto assemble( bool legacyFurniture ) -> EntityId
     {
       const auto front = shell();
       entrance( front );
       const auto smoke = roof();
-      furnish();
+      if ( legacyFurniture )
+        furnishLegacyHouse();
       auto cover = std::make_unique< Roof >(
           site.player, centre + plan.height * .5F * up,
           glm::vec3{ plan.width, plan.height, plan.depth }, std::move( panels ),
           site.camera, yaw, plan.entry + .4F, plan.porch );
       if ( smoke )
         site.fires.emplace_back( site.assets, *smoke, cover->id(), true );
+      const auto id = cover->id();
       site.level.add( std::move( cover ) );
+      return id;
     }
 
   private:
@@ -576,7 +581,7 @@ namespace chaingore
           UpdatePolicy::Never ) );
     }
 
-    auto furnish() -> void
+    auto furnishLegacyHouse() -> void
     {
       if ( type == Building::Barn )
       {
@@ -628,9 +633,9 @@ namespace chaingore
                   1.58F, 2.72F, bench );
     }
   };
-  auto LevelBuilder::house( Building kind, glm::vec3 foundation, float yaw )
-      -> void
+  auto LevelBuilder::house( Building kind, glm::vec3 foundation, float yaw,
+                            bool legacyFurniture ) -> EntityId
   {
-    House{ *this, kind, foundation, yaw }.assemble();
+    return House{ *this, kind, foundation, yaw }.assemble( legacyFurniture );
   }
 }  // namespace chaingore

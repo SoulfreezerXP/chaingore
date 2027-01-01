@@ -1,12 +1,12 @@
-# ChainGore-Level 1.4
+# ChainGore-Level 1.5
 
 Der Web-Build bindet alle `levels/<ordner>/level.json` ein. Nach einer Änderung oder einem neuen Level ist ein neuer Build nötig. Der Ordnername darf Buchstaben von A bis Z, Ziffern, Bindestriche und Unterstriche enthalten. Im Menü stehen `name` und `type` aus der Datei. Beide sind frei wählbare Anzeigetexte.
 
-Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Der Loader unterstützt weiterhin 1.1 und 1.2. Die Kennung 1.3 war im früheren Dungeon-Prototyp mit anderen Feldern belegt.
+Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Der Loader unterstützt weiterhin 1.1, 1.2 und 1.4. Die Kennung 1.3 war im früheren Dungeon-Prototyp mit anderen Feldern belegt.
 
 ## Welche Dateien braucht das Level?
 
-- `version` benennt das JSON-Format. `megapoolVersion` hält fest, mit welchem Asset-Bestand das Level erstellt wurde. Übernimm den Wert aus [megapool.json](../assets/megapool.json).
+- `version` benennt das JSON-Format. `poolVersion` hält fest, mit welchem Asset-Bestand das Level erstellt wurde. Übernimm den Wert aus [pool.json](../assets/pool.json).
 - `assets` sammelt die direkten Bezüge aus der Levelbeschreibung, etwa das Spielermodell sowie die Musik aus `audio`.
 - `dynamicAssets` sammelt die zusätzlichen Dateien, die der Spielcode beim Aufbau oder später im Spiel direkt anfordert. Ein Beispiel ist `/materials/iron` für Metallsplitter. Lege jeden direkten Bezug nur einmal in einer der beiden Listen ab.
 
@@ -24,8 +24,8 @@ Die Listen dokumentieren den Bedarf. Der Loader liest sie ein. Es gibt keine aut
 
 ```json
 {
-  "version": "1.4",
-  "megapoolVersion": "1.0",
+  "version": "1.5",
+  "poolVersion": "1.0",
   "name": "Wachstube",
   "type": "Dungeon",
   "assets": ["/models/club-chair"],
@@ -59,7 +59,10 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 
 - **Gegenstände** nutzen `prop`. Ohne `material` gilt die im Modell hinterlegte Oberfläche. Für eine einzelne abweichende Variante kann ein zweiter Eintrag in `objects` dasselbe Modell mit einem anderen `material` verwenden. Jede Platzierung darf `solid`, `mass`, `destructible` und `health` überschreiben. Bäume mit Fallverhalten haben den Typ `tree`.
 - **Boden** entsteht bei `floor` aus `size` und `materials.surface`. Bei `terrain` definiert `tiles` die Kacheln mit Material und optionaler Y-Drehung in 90°-Schritten. `rows` setzt ihre Namen ins Raster, spaltenweise nach +X und zeilenweise nach +Z. `tileSize` gibt die Kantenlänge an. Der Builder erzeugt die flachen Modelle und eine durchgehende Kollisionsfläche. Die Position bezeichnet die Mitte der Oberseite.
-- **Häuser** besitzen `size`, Materialien und ein Dach. `walls` konfiguriert die Seiten, `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`. Lokale `placements` für Innenwände (`wall`), Gegenstände und Lichter drehen sich beim Aufbau mit dem Haus.
+- **Häuser** mit `type: "house"` können eine vorhandene Bauform über `variant` wählen. In der Demo stehen `farmhouse`, `barn`, `cabin` und `station` für Wohnhaus, Scheune, Hütte und Tankstelle. Die Bauform liefert Fassade, Dach und feste Anbauten. Ohne lokale `placements` bleibt das Haus unmöbliert.
+- **Frei bemessene Häuser** verwenden anstelle von `variant` die Felder `size`, `materials` und optional `rise` und `walls`. Die Vorderseite `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`.
+- **Feuerstellen** verwenden `type: "fire"`. Die Demo kombiniert `variant: "campfire"` mit dem Modell `campfire` und `variant: "barrel"` mit `drum`. Die Variante steuert die Höhe der Flamme und die Glut im Fass. Licht und Partikel folgen der Lebensdauer der Feuerstelle.
+- **Tiere** verwenden `type: "animal"`. Bei `variant: "raven"` ist `position` der Sitzplatz und die Y-Drehung die Blickrichtung. Bei `variant: "bat"` ist `position` die Mitte der Flugbahn und die Y-Drehung die Startphase. Das Modell braucht die passenden Animationen.
 - **Figuren** verwenden `models.body`. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
 - **Gegner** haben den Typ `enemy`. `role` kennzeichnet die Rolle im Kampf, `variant` wählt die konkrete C++-Implementierung. Die beiden unterstützten Kombinationen stehen unten. Es kann höchstens einen Boss geben.
 - **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Demo folgt `player-lamp` dem Spieler `survivor`.
@@ -75,10 +78,32 @@ Beispiel für Einträge unter `objects`
 
 In 1.1 und 1.2 liest der Loader die bisherigen Typen `npc` und `boss` als dieselben beiden Rollen.
 
+## Ein Haus einrichten
+
+Im Haus beziehen sich `placements` auf die Mitte des Hausbodens. Beim Aufbau verschiebt und dreht der Builder die Einrichtung mit jeder Kopie des Hauses. Das funktioniert für beide Hausformen mit Gegenständen, Lichtern, Innenwänden, Feuerstellen und Tieren. Einträge in den äußeren `placements` verwenden dagegen Weltkoordinaten.
+
+Dieser Ausschnitt aus einer Objektliste stellt denselben Sessel in jede Kopie der Hütte. Der Rabe sitzt auf dem Dach.
+
+```json
+{
+  "armchair": { "type": "prop", "model": "club-chair", "destructible": true },
+  "bird": { "type": "animal", "variant": "raven", "model": "raven" },
+  "lodge": {
+    "type": "house", "variant": "cabin",
+    "placements": {
+      "armchair": [ { "position": [1, 0.01, 0] } ],
+      "bird": [ { "position": [0, 4.1, 0] } ]
+    }
+  }
+}
+```
+
+In der Demo hängen `table-lamp` und `lamp-light` als `children` an der Werkbank. Ihre Koordinaten beziehen sich auf die Mitte der Werkbank. Wird sie zerstört, verschwinden beide mit ihr.
+
 ## Wo die Daten bleiben
 
 `LevelDefinition` enthält nur Daten. Der `LevelBuilder` lädt die benötigten Assets aus `assets/` und fügt die Entitäten dem Level hinzu.
 
 `GameLevel::objectIds(name)` liefert die Laufzeit-IDs der Platzierungen. `objectName(id)` findet den gemeinsamen Namen. Bei Häusern steht die Dachentität für die Platzierung. Automatisch erzeugte Bauteile erhalten keinen eigenen Eintrag.
 
-Die Demo nutzt für Hofgebäude und Umgebung noch den C++-Baustein `district` mit Variante `farmland`. Seine Vegetation und Zäune folgen dem ursprünglichen Straßenraster, auch wenn man die Bodenkacheln ändert.
+Die Demo nutzt `district` mit Variante `farmSurroundings` für Vegetation, Zäune, Straßenrand und die restliche Hofdekoration. Sie folgen weiterhin dem ursprünglichen Straßenraster. Die ältere Variante `farmland` baut zusätzlich die bisherigen möblierten Gebäude, Tiere und Feuerstellen. Verwende sie nur für den alten Komplettaufbau, sonst entstehen doppelte Platzierungen.
