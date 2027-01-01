@@ -145,7 +145,7 @@ namespace chaingore
     m_damage = 50 + static_cast< int >( std::round( 30.F * amount ) );
     start( newState, Action::Overhead, m_heavy );
     if ( charged )
-      m_feedback.push_back( { .m_effect = Effect::Swing } );
+      m_feedback.push_back( { .m_effect = Effect::Swing, .m_actor = id() } );
   }
 
   auto Player::decide( UpdateState& newState, float dt ) -> void
@@ -225,7 +225,7 @@ namespace chaingore
       m_released = !input.m_charge;
       start( newState, heavy ? Action::Charge : Action::Swing,
              heavy ? m_windup : m_light );
-      m_feedback.push_back( { .m_effect = Effect::Swing } );
+      m_feedback.push_back( { .m_effect = Effect::Swing, .m_actor = id() } );
     }
     else
       m_guardTime = m_status.m_equipped && guard
@@ -453,7 +453,8 @@ namespace chaingore
           if ( std::holds_alternative< PickUpWeapon >( context ) )
           {
             m_pickup = hit.m_sourceId;
-            m_feedback.push_back( { .m_effect = Effect::PickUp } );
+            m_feedback.push_back(
+                { .m_effect = Effect::PickUp, .m_actor = id() } );
           }
           else if ( const auto* reward = std::get_if< Reward >( &context ) )
           {
@@ -462,7 +463,8 @@ namespace chaingore
                                                     ? Effect::Recover
                                                     : Effect::Rewarded,
                                     .m_position = reward->m_origin,
-                                    .m_amount = reward->m_gore } );
+                                    .m_amount = reward->m_gore,
+                                    .m_actor = id() } );
           }
           continue;
         }
@@ -509,15 +511,17 @@ namespace chaingore
               { .m_attacker =
                     attack->m_attacker ? attack->m_attacker : hit.m_sourceId,
                 .m_reply = Deflected{ .m_impulse = -impulse } } );
-          m_feedback.push_back(
-              { .m_effect = Effect::Block, .m_position = hit.m_point } );
+          m_feedback.push_back( { .m_effect = Effect::Block,
+                                  .m_position = hit.m_point,
+                                  .m_actor = id() } );
         }
         else
         {
           m_status.m_health =
               std::max( 0, m_status.m_health - attack->m_damage );
-          m_feedback.push_back(
-              { .m_effect = Effect::Wound, .m_position = hit.m_point } );
+          m_feedback.push_back( { .m_effect = Effect::Wound,
+                                  .m_position = hit.m_point,
+                                  .m_actor = id() } );
         }
         horizontal( newState.m_physics, {} );
         applyImpulse( newState.m_physics, impulse );

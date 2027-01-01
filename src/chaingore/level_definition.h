@@ -135,6 +135,34 @@ namespace chaingore
     std::uint32_t m_seed{ 1742U };
   };
 
+  enum class SoundAction : std::uint8_t
+  {
+    Ravens,
+    PickUp,
+    Recover,
+    Swing,
+    Impact,
+    GroundImpact,
+    Block,
+    Hit,
+    Kill,
+    Wood,
+    Metal,
+    Crash,
+    Glass,
+    InventoryOpen,
+    InventoryClose,
+    Defeat
+  };
+  // All clips assigned to one action play together.
+  using SoundMapping = std::map< SoundAction, std::vector< std::string > >;
+
+  struct AudioDefinition
+  {
+    std::string m_music, m_sawIdle;
+    SoundMapping m_sounds;
+  };
+
   struct ObjectDefinition
   {
     std::string m_name;
@@ -143,11 +171,13 @@ namespace chaingore
                   TreeDefinition, TerrainDefinition, FloorDefinition,
                   WallDefinition, HouseDefinition, DistrictDefinition >
         m_properties;
+    SoundMapping m_sounds{};
   };
 
   struct LevelDefinition
   {
-    std::string m_version;
+    std::string m_version, m_name, m_type;
+    AudioDefinition m_audio;
     std::vector< std::string > m_assets;
     std::vector< ObjectDefinition > m_objects;
     std::vector< PlacementDefinition > m_placements;

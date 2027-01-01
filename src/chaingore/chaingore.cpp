@@ -22,8 +22,8 @@ namespace chaingore
 
   auto ChainGore::initialize( EngineToolsInterface& tools ) -> void
   {
-    m_definition = loadLevel( m_levelName );
-    m_title = std::make_unique< StartScreen >( tools.assetManager() );
+    m_title =
+        std::make_unique< StartScreen >( tools.assetManager(), m_levelFolder );
   }
 
   auto ChainGore::advanceLoading( EngineToolsInterface& tools, float dt )
@@ -49,8 +49,11 @@ namespace chaingore
       }
       case LoadStage::Sound:
         if ( !m_audio )
-          m_audio =
-              std::make_unique< Soundscape >( assets, tools.soundEngine() );
+        {
+          m_definition = loadLevel( m_title->selectedFolder() );
+          m_audio = std::make_unique< Soundscape >( assets, tools.soundEngine(),
+                                                    m_definition );
+        }
         m_audio->start();
         m_title->layout( viewport, 1.F / 3.F );
         m_loadStage = LoadStage::Interface;
@@ -63,6 +66,7 @@ namespace chaingore
         return;
       case LoadStage::Level:
         m_level = std::make_unique< GameLevel >( assets, m_definition, m_lost );
+        m_audio->bindActors( *m_level );
         m_screen = Screen::Play;
         m_deathTime = 0;
         m_title->layout( viewport, 1.F );

@@ -74,6 +74,8 @@ set(GAMEPLAY_SOURCES
   src/chaingore/scenery.cpp
   src/chaingore/shambler.cpp
   src/chaingore/soul_flow.cpp
+  src/chaingore/soundscape.cpp
+  src/chaingore/start_screen.cpp
   src/chaingore/trees.cpp
 )
 set(SOURCES
@@ -81,8 +83,6 @@ set(SOURCES
   ${GAMEPLAY_SOURCES}
   src/chaingore/chaingore.cpp
   src/chaingore/hud.cpp
-  src/chaingore/soundscape.cpp
-  src/chaingore/start_screen.cpp
   src/engine/engine.cpp
   ${GAME_SOURCES}
   src/engine/renderer/renderer_interface.cpp

@@ -5,11 +5,14 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <glm/ext/vector_float3.hpp>
 #include <initializer_list>
+#include <iostream>
 #include <istream>
 #include <limits>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <numbers>
@@ -18,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "level_definition.h"
@@ -111,6 +115,78 @@ namespace chaingore
       auto name = data.at( key ).get< std::string >();
       require( !name.empty(), key + " needs an asset name" );
       return name;
+    }
+
+    auto sounds( const Json& data, std::string_view actor = {} ) -> SoundMapping
+    {
+      using enum SoundAction;
+      static const std::map< std::string_view, SoundAction > actions{
+          { "ravens", Ravens },
+          { "pickUp", PickUp },
+          { "recover", Recover },
+          { "swing", Swing },
+          { "impact", Impact },
+          { "groundImpact", GroundImpact },
+          { "block", Block },
+          { "hit", Hit },
+          { "kill", Kill },
+          { "wood", Wood },
+          { "metal", Metal },
+          { "crash", Crash },
+          { "glass", Glass },
+          { "inventoryOpen", InventoryOpen },
+          { "inventoryClose", InventoryClose },
+          { "defeat", Defeat } };
+      require( data.is_object(), "expected a sound mapping" );
+      if ( actor == "player" )
+        fields( data,
+                { "swing", "block", "hit", "pickUp", "recover", "impact" } );
+      else if ( actor == "boss" )
+        fields( data, { "hit", "kill", "groundImpact" } );
+      else if ( actor == "npc" )
+        fields( data, { "hit", "kill" } );
+
+      SoundMapping result;
+      for ( const auto& [ name, clips ] : data.items() )
+      {
+        const auto action = actions.find( name );
+        require( action != actions.end(),
+                 "unknown sound action '" + name + "'" );
+        auto& layers = result[ action->second ];
+        if ( clips.is_string() )
+          layers.push_back( clips.get< std::string >() );
+        else
+          layers = clips.get< std::vector< std::string > >();
+        require( !layers.empty() && !std::ranges::contains( layers, "" ),
+                 "empty sound for '" + name + "'" );
+      }
+      return result;
+    }
+
+    // Files written before audio was configurable retain their original mix.
+    auto legacyAudio() -> AudioDefinition
+    {
+      using enum SoundAction;
+      const std::vector< std::string > hit{ "chainsaw-swing", "gore-contact",
+                                            "gore-bones", "gore-splatter" };
+      return { .m_music = "d-trance",
+               .m_sawIdle = "chainsaw-idle-loop",
+               .m_sounds = { { Ravens, { "ravens" } },
+                             { PickUp, { "item-pickup" } },
+                             { Recover, { "item-pickup" } },
+                             { Swing, { "chainsaw-swing-accent" } },
+                             { Impact, { "chainsaw-stone-impact" } },
+                             { GroundImpact, { "chainsaw-stone-impact" } },
+                             { Metal, { "chainsaw-stone-impact" } },
+                             { Block, { "guard-impact" } },
+                             { Hit, hit },
+                             { Kill, hit },
+                             { Wood, { "chainsaw-contact-wall" } },
+                             { Crash, { "wall-break" } },
+                             { Glass, { "glass-break" } },
+                             { InventoryOpen, { "pack-open" } },
+                             { InventoryClose, { "pack-close" } },
+                             { Defeat, { "defeat" } } } };
     }
 
     auto light( const Json& data ) -> LightDefinition
@@ -401,7 +477,7 @@ namespace chaingore
       }
       if ( type == "boss" )
       {
-        fields( data, { "type", "variant", "models" } );
+        fields( data, { "type", "variant", "models", "sounds" } );
         const auto& models = data.at( "models" );
         fields( models, { "body", "weapon" } );
         return BossDefinition{
@@ -415,17 +491,76 @@ namespace chaingore
         fields( models, { "body" } );
         if ( type == "player" )
         {
-          fields( data, { "type", "models" } );
+          fields( data, { "type", "models", "sounds" } );
           return PlayerDefinition{ asset( models, "body" ) };
         }
-        fields( data, { "type", "variant", "models" } );
+        fields( data, { "type", "variant", "models", "sounds" } );
         return NpcDefinition{
             .m_variant = data.at( "variant" ).get< std::string >(),
             .m_body = asset( models, "body" ) };
       }
       throw std::invalid_argument( "unknown type '" + type + "'" );
     }
+
+    auto label( const Json& root, const std::string& field ) -> std::string
+    {
+      auto text = root.at( field ).get< std::string >();
+      require( text.find_first_not_of( " \t\r\n" ) != std::string::npos,
+               "missing level " + field );
+      return text;
+    }
+
+    auto validFolder( std::string_view folder ) -> bool
+    {
+      return !folder.empty() &&
+             folder.find_first_not_of(
+                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678"
+                 "9-_" ) == std::string_view::npos;
+    }
   }  // namespace
+
+  auto availableLevels() -> std::vector< LevelEntry >
+  {
+    std::vector< LevelEntry > levels;
+    for ( const auto& folder : std::filesystem::directory_iterator( "levels" ) )
+    {
+      const auto name = folder.path().filename().string();
+      const auto path = folder.path() / "level.json";
+      if ( !validFolder( name ) || !folder.is_directory() ||
+           !std::filesystem::is_regular_file( path ) )
+        continue;
+      try
+      {
+        std::ifstream source{ path };
+        // Keep only the menu labels. Build the selected level after Start.
+        const auto header = Json::parse(
+            source,
+            []( int, Json::parse_event_t event, const Json& value ) -> bool
+            {
+              return event != Json::parse_event_t::key || value == "name" ||
+                     value == "type" || value == "version";
+            } );
+        if ( header.at( "version" ) == "1.1" )
+          levels.push_back(
+              { .m_folder = name, .m_name = name, .m_type = {} } );
+        else
+        {
+          require( header.at( "version" ) == "1.2",
+                   "unsupported level version" );
+          levels.push_back( { .m_folder = name,
+                              .m_name = label( header, "name" ),
+                              .m_type = label( header, "type" ) } );
+        }
+      }
+      catch ( const std::exception& error )
+      {
+        std::cerr << path << ": " << error.what() << '\n';
+      }
+    }
+    require( !levels.empty(), "no levels found" );
+    std::ranges::sort( levels, {}, &LevelEntry::m_folder );
+    return levels;
+  }
 
   auto readLevel( std::istream& source ) -> LevelDefinition
   {
@@ -449,11 +584,34 @@ namespace chaingore
       return true;
     };
     const auto root = Json::parse( source, uniqueKeys );
-    fields( root, { "version", "assets", "objects", "placements", "map" } );
     LevelDefinition result;
     result.m_version = root.at( "version" ).get< std::string >();
-    require( result.m_version == "1.1",
-             "unsupported level version (expected 1.1)" );
+    const bool legacy = result.m_version == "1.1";
+    if ( legacy )
+    {
+      fields( root, { "version", "assets", "objects", "placements", "map" } );
+      result.m_audio = legacyAudio();
+    }
+    else
+    {
+      require( result.m_version == "1.2",
+               "unsupported level version (expected 1.1 or 1.2)" );
+      fields( root, { "version", "name", "type", "audio", "assets", "objects",
+                      "placements", "map" } );
+      result.m_name = label( root, "name" );
+      result.m_type = label( root, "type" );
+      if ( root.contains( "audio" ) )
+      {
+        const auto& audio = root.at( "audio" );
+        fields( audio, { "music", "sawIdle", "sounds" } );
+        if ( audio.contains( "music" ) )
+          result.m_audio.m_music = asset( audio, "music" );
+        if ( audio.contains( "sawIdle" ) )
+          result.m_audio.m_sawIdle = asset( audio, "sawIdle" );
+        if ( audio.contains( "sounds" ) )
+          result.m_audio.m_sounds = sounds( audio.at( "sounds" ) );
+      }
+    }
     each( root, "assets",
           [ & ]( const Json& path ) -> void
           {
@@ -480,6 +638,16 @@ namespace chaingore
       {
         result.m_objects.push_back(
             { .m_name = name, .m_properties = properties( data ) } );
+        auto& object = result.m_objects.back();
+        if ( data.contains( "sounds" ) )
+        {
+          require( !legacy, "sounds require level version 1.2" );
+          object.m_sounds = sounds( data.at( "sounds" ),
+                                    data.at( "type" ).get< std::string >() );
+        }
+        else if ( legacy && std::holds_alternative< PlayerDefinition >(
+                                object.m_properties ) )
+          object.m_sounds[ SoundAction::Hit ] = { "gore-contact" };
       }
       catch ( const std::exception& error )
       {
@@ -492,11 +660,7 @@ namespace chaingore
 
   auto loadLevel( std::string_view name ) -> LevelDefinition
   {
-    require( !name.empty() &&
-                 name.find_first_not_of( "abcdefghijklmnopqrstuvwxyzABCDEFGHIJK"
-                                         "LMNOPQRSTUVWXYZ0123456789-_" ) ==
-                     std::string_view::npos,
-             "invalid level name" );
+    require( validFolder( name ), "invalid level name" );
     const auto path = "levels/" + std::string{ name } + "/level.json";
     std::ifstream source{ path };
     if ( !source )

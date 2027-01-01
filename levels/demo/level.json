@@ -1,19 +1,52 @@
 {
-  "version": "1.1",
+  "version": "1.2",
+  "name": "Demo",
+  "type": "Outerworld",
   "assets": [
     "/models/player", "/models/chainsaw", "/models/shambler",
     "/models/butcher", "/models/butcher-cleaver",
-    "/materials/meadow", "/materials/orchard", "/materials/track", "/materials/crossroads"
+    "/materials/meadow", "/materials/orchard", "/materials/track", "/materials/crossroads",
+    "/sounds/d-trance", "/sounds/ravens", "/sounds/chainsaw-idle-loop", "/sounds/chainsaw-swing",
+    "/sounds/chainsaw-swing-accent", "/sounds/chainsaw-stone-impact", "/sounds/chainsaw-contact-wall",
+    "/sounds/guard-impact", "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter",
+    "/sounds/item-pickup", "/sounds/pack-open", "/sounds/pack-close", "/sounds/glass-break",
+    "/sounds/wall-break", "/sounds/defeat"
   ],
+  "audio": {
+    "music": "d-trance",
+    "sawIdle": "chainsaw-idle-loop",
+    "sounds": {
+      "ravens": "ravens",
+      "pickUp": "item-pickup",
+      "recover": "item-pickup",
+      "impact": "chainsaw-stone-impact",
+      "metal": "chainsaw-stone-impact",
+      "wood": "chainsaw-contact-wall",
+      "crash": "wall-break",
+      "glass": "glass-break",
+      "hit": ["chainsaw-swing", "gore-contact", "gore-bones", "gore-splatter"],
+      "kill": ["chainsaw-swing", "gore-contact", "gore-bones", "gore-splatter"],
+      "inventoryOpen": "pack-open",
+      "inventoryClose": "pack-close",
+      "defeat": "defeat"
+    }
+  },
   "map": { "center": [150, 150], "width": 300 },
   "objects": {
-    "survivor": { "type": "player", "models": { "body": "player" } },
+    "survivor": {
+      "type": "player", "models": { "body": "player" },
+      "sounds": { "swing": "chainsaw-swing-accent", "block": "guard-impact", "hit": "gore-contact" }
+    },
     "player-lamp": { "type": "light", "variant": "point", "color": [1, 0.84, 0.66], "intensity": 1.24, "radius": 2.85 },
     "sky": { "type": "light", "variant": "ambient", "color": [0.6, 0.66, 0.86], "intensity": 0.54 },
     "moon": { "type": "light", "variant": "directional", "color": [0.69, 0.8, 1], "intensity": 0.65 },
     "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
     "walker": { "type": "npc", "variant": "shambler", "models": { "body": "shambler" } },
-    "village-boss": { "type": "boss", "variant": "butcher", "models": { "body": "butcher", "weapon": "butcher-cleaver" } },
+    "village-boss": {
+      "type": "boss", "variant": "butcher",
+      "models": { "body": "butcher", "weapon": "butcher-cleaver" },
+      "sounds": { "groundImpact": "chainsaw-stone-impact" }
+    },
     "countryside": {
       "type": "terrain", "tileSize": 20,
       "tiles": {

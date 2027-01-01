@@ -44,6 +44,8 @@ namespace chaingore
     Effect m_effect;
     glm::vec3 m_position{};
     unsigned m_amount{};
+    // The actor performing the action, or the victim for hit and kill sounds.
+    EntityId m_actor{};
   };
   using Feedback = std::vector< Cue >;
 

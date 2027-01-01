@@ -159,7 +159,8 @@ namespace chaingore
         continue;
       m_feedback.push_back(
           { .m_effect = m_groundImpact ? Effect::GroundImpact : Effect::Impact,
-            .m_position = hit.m_point } );
+            .m_position = hit.m_point,
+            .m_actor = m_attack->m_attacker } );
       m_impacted = true;
       break;
     }

@@ -1,6 +1,8 @@
-# ChainGore-Level 1.1
+# ChainGore-Level 1.2
 
-Ein Level liegt unter `levels/<name>/level.json`. Der Web-Build bindet diese Dateien ein. Nach Änderungen ist ein neuer Build nötig. Ohne Auswahl startet [demo](demo/level.json), mit `?level=foundry` die [Gießerei](foundry/level.json).
+Der Web-Build bindet alle `levels/<ordner>/level.json` ein. Nach einer Änderung oder einem neuen Level ist ein neuer Build nötig. Der Ordnername darf Buchstaben von A bis Z, Ziffern, Bindestriche und Unterstriche enthalten. Im Menü stehen `name` und `type` aus der Datei. Beide sind frei wählbare Anzeigetexte.
+
+Im Hauptmenü ist [Demo](demo/level.json) vorausgewählt. Klicke unter **Steuerung** auf den linken oder rechten Pfeil neben dem Levelnamen und dann auf **Spiel starten**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Ein Link mit `?level=foundry` wählt [Foundry](foundry/level.json) vor. Version 1.1 bleibt mit Ordnername und bisheriger Tonmischung spielbar.
 
 ## Einmal beschreiben, mehrfach platzieren
 
@@ -8,7 +10,9 @@ Ein Level liegt unter `levels/<name>/level.json`. Der Web-Build bindet diese Dat
 
 ```json
 {
-  "version": "1.1",
+  "version": "1.2",
+  "name": "Wachstube",
+  "type": "Dungeon",
   "objects": {
     "kitchen-chair": { "type": "prop", "model": "club-chair", "destructible": true, "health": 20 }
   },
@@ -22,6 +26,18 @@ Ein Level liegt unter `levels/<name>/level.json`. Der Web-Build bindet diese Dat
 ```
 
 Ein spielbares Level braucht genau einen platzierten `player`. Positionen und Größen stehen in Metern als `[x,y,z]`, Drehungen in Grad. Y zeigt nach oben. `map.center` ist der Mittelpunkt der Karte in X und Z, `map.width` ihre Breite.
+
+## Musik und Geräusche
+
+`assets` führt die benötigten Dateien als `/sounds/<name>` auf. In `audio.music` und `audio.sawIdle` steht jeweils der Name ohne Pfad und Dateiendung. `audio.sounds` legt gemeinsame Geräusche fest. Ein Name spielt einen Clip, eine Liste spielt alle Clips gleichzeitig.
+
+Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hit` zählt die getroffene Figur. So spielt Foundry beim Spieler nur `gore-contact`, beim Gegner alle vier Clips aus `audio.sounds.hit`. Fehlt eine Aktion auch dort, bleibt sie stumm.
+
+| Zuordnung | Aktionen |
+|---|---|
+| Spieler | `hit`, `block`, `swing`, `impact`, `pickUp`, `recover` |
+| Gegner und Boss | `hit`, `kill`, zusätzlich beim Boss `groundImpact` |
+| Nur im Level | `ravens`, `wood`, `metal`, `glass`, `crash`, `inventoryOpen`, `inventoryClose`, `defeat` |
 
 ## Was der Builder baut
 

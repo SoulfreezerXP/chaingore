@@ -226,7 +226,8 @@ namespace chaingore
       m_stagger = .16F;
       m_encounter.m_feedback.push_back(
           { .m_effect = m_health ? Effect::Flesh : Effect::Kill,
-            .m_position = hit.m_point } );
+            .m_position = hit.m_point,
+            .m_actor = id() } );
       if ( !m_health )
         m_killer = attack->m_attacker ? attack->m_attacker : hit.m_sourceId;
     }

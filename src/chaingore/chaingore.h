@@ -18,8 +18,8 @@ namespace chaingore
   class ChainGore final : public engine::game::GameInterface
   {
   public:
-    explicit ChainGore( std::string levelName )
-        : m_levelName{ std::move( levelName ) }
+    explicit ChainGore( std::string levelFolder )
+        : m_levelFolder{ std::move( levelFolder ) }
     {
     }
     auto initialize( engine::game::EngineToolsInterface& tools )
@@ -44,7 +44,7 @@ namespace chaingore
         -> void;
     auto play( double dt, PlayerInput input, float aspect ) -> void;
 
-    std::string m_levelName;
+    std::string m_levelFolder;
     LevelDefinition m_definition;
     PlayerControls m_controls;
     Screen m_screen{ Screen::Play };

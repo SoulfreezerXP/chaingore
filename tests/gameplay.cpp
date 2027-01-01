@@ -30,10 +30,13 @@
 #include "chaingore/roof.h"
 #include "chaingore/scenery.h"
 #include "chaingore/shambler.h"
+#include "chaingore/soundscape.h"
+#include "chaingore/start_screen.h"
 #include "chaingore/trees.h"
 #include "chaingore/trigger_context.h"
 #include "chaingore/wall.h"
 #include "chaingore/weapon.h"
+#include "engine/game/asset_id.h"
 #include "engine/game/entity.h"
 #include "engine/game/entity_state.h"
 #include "engine/game/event.h"
@@ -42,6 +45,7 @@
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/render_state.h"
+#include "engine/game/sound_engine_interface.h"
 #include "engine/tools/asset_manager.h"
 #include "engine/tools/event_queue.h"
 
@@ -318,12 +322,13 @@ namespace
     {
       return m_level.state( m_player->id() );
     }
-    auto emitted( Effect effect ) const -> bool
+    auto emitted( Effect effect, EntityId actor = {} ) const -> bool
     {
       return std::ranges::any_of( m_feedback,
-                                  [ effect ]( const Cue& cue ) -> bool
+                                  [ effect, actor ]( const Cue& cue ) -> bool
                                   {
-                                    return cue.m_effect == effect;
+                                    return cue.m_effect == effect &&
+                                           ( !actor || cue.m_actor == actor );
                                   } );
     }
 
@@ -579,7 +584,8 @@ namespace
                               forward, 1.F );
     game.tick( { .m_guard = true } );
     check(
-        game.emitted( Effect::Block ) && game.emitted( Effect::Wound ) &&
+        game.emitted( Effect::Block, game.player().id() ) &&
+            game.emitted( Effect::Wound, game.player().id() ) &&
             game.status().m_health == 80 &&
             !contexts.claimTarget( blade, game.player().id() ) &&
             !contexts.claimTarget( foot, game.player().id() ) &&
@@ -590,7 +596,7 @@ namespace
   auto butcher( AssetManager& assets ) -> void
   {
     Duel game{ assets };
-    game.butcher( assets, { 0, 0, -2.45F } );
+    const auto boss = game.butcher( assets, { 0, 0, -2.45F } ).id();
     int wounds = 0;
     int slams = 0;
     for ( int i = 0; i < 100; ++i )
@@ -598,7 +604,7 @@ namespace
       game.tick();
       if ( game.emitted( Effect::Wound ) )
         ++wounds;
-      if ( game.emitted( Effect::GroundImpact ) )
+      if ( game.emitted( Effect::GroundImpact, boss ) )
         ++slams;
     }
     check( slams == 1, "overhead cleaver should hit the ground once" );
@@ -1143,6 +1149,18 @@ namespace
     };
     rejects( R"({"version":"2.0","objects":{},"placements":{}})",
              "unsupported level version" );
+    rejects(
+        R"({"version":"1.2","name":" ","type":"Dungeon","objects":{},"placements":{}})",
+        "missing level name" );
+    rejects(
+        R"({"version":"1.2","name":"Test","type":"Dungeon","audio":{"sounds":{"hitt":"gore-contact"}}})",
+        "unknown sound action" );
+    rejects(
+        R"({"version":"1.2","name":"Test","type":"Dungeon","audio":{"sounds":{"hit":[]}}})",
+        "empty sound" );
+    rejects( R"({"version":"1.2","name":"Test","type":"Dungeon","objects":{
+      "walker":{"type":"npc","variant":"shambler","models":{"body":"shambler"},"sounds":{"inventoryOpen":"pack-open"}}}})",
+             "objects.walker: unknown field" );
     rejects( R"({"version":"1.1","objects":{"a":{},"a":{}},"placements":{}})",
              "duplicate key 'a'" );
     rejects(
@@ -1165,6 +1183,131 @@ namespace
                     "openings":[{"type":"door","at":0},{"type":"window","at":0.2}]}},
        "placements":{"hero":[{"position":[0,0,0]}],"partition":[{"position":[1,0,1]}]}})",
         "Overlapping" );
+  }
+
+  auto levelSelection( AssetManager& assets ) -> void
+  {
+    const auto levels = availableLevels();
+    const auto foundry =
+        std::ranges::find( levels, "foundry", &LevelEntry::m_folder );
+    check( foundry != levels.end() && foundry->m_name == "Foundry" &&
+               foundry->m_type == "Dungeon",
+           "level menu metadata" );
+    StartScreen menu{ assets, "foundry" };
+    check( menu.selectedFolder() == "foundry", "preferred level" );
+    engine::tools::EventQueue events;
+    const auto send = [ & ]( Event event ) -> bool
+    {
+      events.push( event );
+      events.swapQueues();
+      return menu.read( events );
+    };
+    check( !send( { .m_key = Key::Down, .m_action = KeyAction::Pressed } ) &&
+               menu.selectedFolder() != "foundry",
+           "level key started the game" );
+    GamepadState pad{ .m_connected = true };
+    pad.m_buttons.set( static_cast< std::size_t >( GamepadState::Button::Up ) );
+    check( !send( { .m_type = EventType::Gamepad, .m_gamepad = pad } ) &&
+               !send( { .m_type = EventType::Gamepad, .m_gamepad = pad } ) &&
+               menu.selectedFolder() == "foundry",
+           "held d-pad changed level twice" );
+    pad.m_buttons.reset();
+    pad.m_buttons.set(
+        static_cast< std::size_t >( GamepadState::Button::South ) );
+    check( send( { .m_type = EventType::Gamepad, .m_gamepad = pad } ) &&
+               menu.gamepad(),
+           "confirm the selected level with a controller" );
+  }
+
+  class AudioLog final : public SoundEngineInterface
+  {
+  public:
+    auto expect( AssetId music, float fade, AssetId loop,
+                 const std::vector< AssetId >& effects ) -> void
+    {
+      check( m_preloaded.size() == 16, "missing preloaded effects" );
+      check( m_music == music && m_fade == fade, "level music and fade" );
+      check( m_loop == loop, "saw loop" );
+      check( m_played == effects,
+             "wrong actor, repeated contact or missing sound layer" );
+      m_played.clear();
+    }
+
+    auto preload( AssetId sound ) -> void override
+    {
+      check( m_preloaded.insert( sound ).second, "sound preloaded twice" );
+    }
+    auto play( AssetId sound ) -> void override
+    {
+      m_played.push_back( sound );
+    }
+    auto startLoop( AssetId sound ) -> void override
+    {
+      check( m_loop == AssetId::None, "saw loop restarted" );
+      m_loop = sound;
+    }
+    auto stopLoop( AssetId sound ) -> void override
+    {
+      check( m_loop == sound, "stopped the wrong loop" );
+      m_loop = AssetId::None;
+    }
+    auto playMusic( AssetId sound, float fade, float ) -> void override
+    {
+      m_music = sound;
+      m_fade = fade;
+    }
+    auto stopMusic( float fade ) -> void override
+    {
+      m_music = AssetId::None;
+      m_fade = fade;
+    }
+    auto duckMusic( float, float, float ) -> void override
+    {
+    }
+
+  private:
+    std::set< AssetId > m_preloaded;
+    std::vector< AssetId > m_played;
+    AssetId m_music{}, m_loop{};
+    float m_fade{};
+  };
+
+  auto levelAudio( AssetManager& assets ) -> void
+  {
+    const auto id = [ & ]( std::string_view name ) -> AssetId
+    {
+      return assets.loadSound( name )->id();
+    };
+    const auto definition = loadLevel( "foundry" );
+    AudioLog output;
+    Soundscape audio{ assets, output, definition };
+    for ( int visit = 0; visit < 2; ++visit )
+    {
+      const GameLevel level{ assets, definition };
+      audio.bindActors( level );
+      audio.start();
+      output.expect( id( "d-trance" ), 10.F, AssetId::None, {} );
+      const auto boss = level.objectIds( "foreman" ).front();
+      const auto hero = level.objectIds( "survivor" ).front();
+      audio.play( { { .m_effect = Effect::Flesh, .m_actor = boss },
+                    { .m_effect = Effect::Flesh, .m_actor = boss },
+                    { .m_effect = Effect::Wound, .m_actor = hero },
+                    { .m_effect = Effect::GroundImpact, .m_actor = boss },
+                    { .m_effect = Effect::Block, .m_actor = hero } },
+                  true );
+      audio.play( {}, true );
+      output.expect(
+          id( "d-trance" ), 10.F, id( "chainsaw-idle-loop" ),
+          { id( "chainsaw-swing" ), id( "gore-contact" ), id( "gore-bones" ),
+            id( "gore-splatter" ), id( "gore-contact" ),
+            id( "chainsaw-stone-impact" ), id( "guard-impact" ) } );
+      audio.inventory( true );
+      audio.inventory( false );
+      audio.defeat();
+      output.expect(
+          AssetId::None, .95F, AssetId::None,
+          { id( "pack-open" ), id( "pack-close" ), id( "defeat" ) } );
+    }
   }
 
   auto placedProps( AssetManager& assets ) -> void
@@ -1363,6 +1506,8 @@ auto main() -> int
     controls();
     focusButton();
     invalidLevels( assets );
+    levelSelection( assets );
+    levelAudio( assets );
     placedProps( assets );
     foundry( assets );
     recovery( assets );

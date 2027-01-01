@@ -1,5 +1,7 @@
 {
-  "version": "1.1",
+  "version": "1.2",
+  "name": "Foundry",
+  "type": "Dungeon",
   "map": { "center": [0, 0], "width": 100 },
   "assets": [
     "/models/player", "/models/chainsaw", "/models/butcher", "/models/butcher-cleaver", "/models/shambler",
@@ -9,13 +11,44 @@
     "/materials/brick", "/materials/masonry", "/materials/pavers", "/materials/rail", "/materials/beam",
     "/materials/byre", "/materials/stable", "/materials/floorboards", "/materials/shingles", "/materials/tin",
     "/materials/redwood", "/materials/pine", "/materials/grass-tuft", "/materials/bramble", "/materials/meadow",
-    "/materials/orchard", "/materials/track", "/materials/crossroads"
+    "/materials/orchard", "/materials/track", "/materials/crossroads",
+    "/sounds/d-trance", "/sounds/ravens", "/sounds/chainsaw-idle-loop", "/sounds/chainsaw-swing",
+    "/sounds/chainsaw-swing-accent", "/sounds/chainsaw-stone-impact", "/sounds/chainsaw-contact-wall",
+    "/sounds/guard-impact", "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter",
+    "/sounds/item-pickup", "/sounds/pack-open", "/sounds/pack-close", "/sounds/glass-break",
+    "/sounds/wall-break", "/sounds/defeat"
   ],
+  "audio": {
+    "music": "d-trance",
+    "sawIdle": "chainsaw-idle-loop",
+    "sounds": {
+      "ravens": "ravens",
+      "pickUp": "item-pickup",
+      "recover": "item-pickup",
+      "impact": "chainsaw-stone-impact",
+      "metal": "chainsaw-stone-impact",
+      "wood": "chainsaw-contact-wall",
+      "crash": "wall-break",
+      "glass": "glass-break",
+      "hit": ["chainsaw-swing", "gore-contact", "gore-bones", "gore-splatter"],
+      "kill": ["chainsaw-swing", "gore-contact", "gore-bones", "gore-splatter"],
+      "inventoryOpen": "pack-open",
+      "inventoryClose": "pack-close",
+      "defeat": "defeat"
+    }
+  },
   "objects": {
-    "survivor": { "type": "player", "models": { "body": "player" } },
+    "survivor": {
+      "type": "player", "models": { "body": "player" },
+      "sounds": { "swing": "chainsaw-swing-accent", "block": "guard-impact", "hit": "gore-contact" }
+    },
     "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
     "watchman": { "type": "npc", "variant": "shambler", "models": { "body": "shambler" } },
-    "foreman": { "type": "boss", "variant": "butcher", "models": { "body": "butcher", "weapon": "butcher-cleaver" } },
+    "foreman": {
+      "type": "boss", "variant": "butcher",
+      "models": { "body": "butcher", "weapon": "butcher-cleaver" },
+      "sounds": { "groundImpact": "chainsaw-stone-impact" }
+    },
 
     "dusk": { "type": "light", "variant": "ambient", "color": [0.52, 0.63, 0.86], "intensity": 0.48 },
     "moon": { "type": "light", "variant": "directional", "color": [0.78, 0.84, 1], "intensity": 0.74 },
