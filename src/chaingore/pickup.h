@@ -3,10 +3,11 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/scene_renderer.h"
-#include "trigger_context_registry.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/render_state.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
@@ -16,27 +17,30 @@ namespace chaingore
     EntityId m_target{};
   };
 
-  class Pickup final : public engine::game_ext::ModelEntity
+  [[nodiscard]] auto inReach( const engine::game::Level& level, EntityId actor,
+                              EntityId item ) -> bool;
+
+  class Pickup final : public engine::game::ModelEntity
   {
   public:
     Pickup( const std::shared_ptr< const engine::game::Model >& model,
             glm::vec3 position, const Interaction& interaction,
-            TriggerContextRegistry& contexts, TriggerContext item );
-    [[nodiscard]] auto inReach( const engine::game_ext::Level& level ) const
+            TriggerContexts& contexts, TriggerContext item );
+    [[nodiscard]] auto inReach( const engine::game::Level& level ) const
         -> bool;
 
   protected:
-    auto draw( engine::game_ext::SceneRenderer& renderer,
-               const engine::game_ext::RenderStates& states ) const
+    auto draw( engine::game::DrawInterface& renderer,
+               const engine::game::RenderStates& states ) const
         -> void override;
-    auto update( double dt, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void override;
+    auto update( double dt, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void override;
 
   private:
     const Interaction& m_interaction;
-    TriggerContextRegistry& m_contexts;
+    TriggerContexts& m_contexts;
     TriggerContext m_item;
-    engine::game_ext::TransformState m_beacon;
+    engine::game::TransformState m_beacon;
   };
 }  // namespace chaingore

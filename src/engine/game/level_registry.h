@@ -3,112 +3,86 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <map>
 #include <optional>
 #include <set>
 #include <span>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace engine::game
 {
-  class Camera;
   class Entity;
+  struct EntityState;
   class Light;
+  struct OrientedBox;
 
-  // Determines how the registry indexes an entity.
-  enum class LevelRegistryEntryType : std::uint8_t
-  {
-    Geometry,
-    NonGeometry,
-    Light
-  };
-
-  // Non-owning result of a spatial query.
-  struct LevelRegistryEntry
-  {
-    Entity* m_entity;
-    LevelRegistryEntryType m_type;
-  };
-
-  // Non-owning index of the entities belonging to one level.
+  // The indices match the level's insertion order. Only Level writes entries,
+  // on add and once collision and trigger processing have finished.
   class LevelRegistry
   {
   public:
-    struct SearchRegion
+    using Cell = std::array< int, 3 >;
+    [[nodiscard]] static auto cell( glm::vec3 point ) -> Cell;
+    using Candidates = std::vector< std::size_t >;
+    struct Region
     {
-      glm::vec3 m_position;
-      glm::vec3 m_dimensions;
+      glm::vec3 m_minimum, m_maximum;
     };
-
-    // World-axis enclosure of maxDimensions() with its rotated local offset.
-    [[nodiscard]] static auto maxRegion( const Entity& entity, glm::vec3 position,
-                                         glm::vec3 rotation ) -> SearchRegion;
-
-    // Classify and register a newly added entity.
-    auto add( Entity& entity ) -> void;
-    // Refresh the occupied cells and update-policy membership.
-    auto update( Entity& entity ) -> void;
-    // Return unique candidates in level insertion order from overlapping grid cells.
-    // Dimensions are full extents in metres. No exact intersection test is made.
-    // Entities without spatial cells are not included.
-    [[nodiscard]] auto query( glm::vec3 position, glm::vec3 dimensions ) const
-        -> std::vector< LevelRegistryEntry >;
-
-    // Both lists preserve insertion order within each group. Cameras update last.
-    [[nodiscard]] auto updateCandidates( const Camera* camera, float aspectRatio ) const
-        -> std::vector< Entity* >;
-    [[nodiscard]] auto drawCandidates( const Camera* camera, float aspectRatio ) const
-        -> std::vector< Entity* >;
+    [[nodiscard]] static auto bounds( const OrientedBox& box ) -> Region;
+    [[nodiscard]] static auto bounds( const Entity& entity,
+                                      const EntityState& state ) -> Region;
+    auto update( std::size_t index, const Entity& entity,
+                 const EntityState& state ) -> void;
+    [[nodiscard]] auto updateCandidates(
+        const std::optional< glm::mat4 >& viewProjection ) const -> Candidates;
+    [[nodiscard]] auto drawCandidates(
+        const std::optional< glm::mat4 >& viewProjection,
+        bool modelsOnly = false ) const -> Candidates;
+    [[nodiscard]] auto query( glm::vec3 minimum, glm::vec3 maximum ) const
+        -> Candidates;
 
   private:
-    using Cell = std::array< int, 3 >;
-
-    struct CellRange
+    struct Range
     {
-      Cell m_first;
-      Cell m_last;
+      Cell m_minimum, m_maximum;
+      friend auto operator==( const Range&, const Range& ) -> bool = default;
     };
-
-    // Indices remain stable when the level grows.
-    struct EntityRegistration
+    struct Entry
     {
-      Entity* m_entity;
-      LevelRegistryEntryType m_type;
-      std::optional< CellRange > m_cells;
+      std::optional< Range > m_cells;
+      const Light* m_light{};
+      glm::vec3 m_lightDirection{};
+      bool m_castsShadow{};
+      bool m_updates{};
     };
+    [[nodiscard]] static auto cells( const Entity& entity,
+                                     const EntityState& state )
+        -> std::optional< Range >;
+    [[nodiscard]] auto viewRegion( const glm::mat4& viewProjection ) const
+        -> std::optional< Region >;
+    enum class Query : std::uint8_t
+    {
+      Update,
+      Scene,
+      Models
+    };
+    [[nodiscard]] auto candidates(
+        const std::optional< glm::mat4 >& viewProjection, Query query ) const
+        -> Candidates;
+    auto collect( const Region& region, const auto& include,
+                  std::span< const glm::vec4 > planes = {},
+                  bool collectByRow = true ) const -> void;
 
-    static auto entryType( const Entity& entity ) -> LevelRegistryEntryType;
-    static auto cell( glm::vec3 position ) -> Cell;
-    auto removeCells( std::size_t index ) -> void;
-    auto addCells( std::size_t index ) -> void;
-    template < typename Visitor >
-    auto visitCellCandidates( glm::vec3 position, glm::vec3 dimensions,
-                              Visitor visit,
-                              const CellRange* covered = nullptr ) const -> void;
+    std::vector< Entry > m_entries;
+    std::map< Cell, Candidates > m_cells;
+    std::map< int, std::size_t > m_heights;
+    std::set< std::size_t > m_global, m_always;
 
-    static auto regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion;
-    static auto viewRegion( const Camera& camera, float aspectRatio,
-                            const SearchRegion& world ) -> std::optional< SearchRegion >;
-    [[nodiscard]] auto geometryRegion() const -> std::optional< SearchRegion >;
-    [[nodiscard]] auto viewCandidates( const Camera* camera, float aspectRatio,
-                                       float padding ) const
-        -> std::vector< Entity* >;
-    auto includeShadowCasters( std::span< Entity* > candidates,
-                               std::span< const Light* const > lights,
-                               const SearchRegion& view,
-                               const SearchRegion& world ) const -> void;
-
-    static constexpr float cellSize{ 4.0F };
-    // Cells and policy sets store indices into the same registration order.
-    std::map< Cell, std::vector< std::size_t > > m_cells;
-    std::vector< EntityRegistration > m_registrations;
-    std::unordered_map< Entity*, std::size_t > m_indices;
-    std::unordered_set< std::size_t > m_globalEntities;
-    std::unordered_set< std::size_t > m_alwaysUpdatedEntities;
-    // Cell-range endpoints allow occupied geometry bounds without scanning entities.
-    std::array< std::multiset< int >, 3 > m_geometryAxes;
+    // Scratch space shared by the level's sequential update and draw queries.
+    mutable std::vector< std::uint32_t > m_candidateStamps;
+    mutable std::uint32_t m_candidateGeneration{};
   };
 }  // namespace engine::game

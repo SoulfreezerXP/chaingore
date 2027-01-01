@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "combat.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
@@ -22,12 +22,12 @@ namespace chaingore
 
   struct Encounter
   {
-    TriggerContextRegistry& m_contexts;
+    TriggerContexts& m_contexts;
     Feedback& m_feedback;
     EntityId m_player;
   };
 
-  class Enemy : public engine::game_ext::ModelEntity
+  class Enemy : public engine::game::ModelEntity
   {
   public:
     [[nodiscard]] auto health() const -> int
@@ -68,22 +68,23 @@ namespace chaingore
            Encounter encounter, Patrol patrol, Behaviour behaviour,
            float mass );
     virtual auto chooseBlow() -> Blow = 0;
-    virtual auto approach( engine::game_ext::UpdateState& newState,
-                           float distance ) -> float;
-    virtual auto strikingShape( engine::game_ext::UpdateState& newState )
-        -> engine::game_ext::CollisionShapeId = 0;
+    virtual auto approach( engine::game::UpdateState& newState, float distance )
+        -> float;
+    virtual auto strike( engine::game::UpdateState& newState,
+                         TriggerContexts& contexts,
+                         std::optional< Attack > attack, bool groundImpact )
+        -> void = 0;
 
-    auto update( double deltaTime, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void override;
-    auto onTrigger(
-        const std::vector< engine::game_ext::TriggerMessage >& messages,
-        engine::game_ext::TriggerState newState ) -> void override;
+    auto update( double deltaTime, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void override;
+    auto onTrigger( const std::vector< engine::game::TriggerMessage >& messages,
+                    engine::game::TriggerState newState ) -> void override;
 
   private:
-    auto pursue( float dt, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void;
+    auto pursue( float dt, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void;
 
     Encounter m_encounter;
     Patrol m_patrol;
@@ -94,6 +95,5 @@ namespace chaingore
     float m_rest{}, m_stagger{};
     EntityId m_killer{};
     std::optional< Blow > m_blow;
-    Strike m_strike;
   };
 }  // namespace chaingore

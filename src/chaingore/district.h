@@ -13,9 +13,9 @@
 
 #include "breakable.h"
 #include "combat.h"
-#include "engine/game_ext/entity_state.h"
+#include "engine/game/entity_state.h"
 #include "scenery.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
@@ -33,9 +33,9 @@ namespace chaingore
   class District
   {
   public:
-    District( engine::game_ext::Level& world,
+    District( engine::game::Level& world,
               engine::game::AssetManagerInterface& manager, EntityId hero,
-              TriggerContextRegistry& registry, Feedback& cues,
+              TriggerContexts& registry, Feedback& cues,
               const CameraInput& view, std::mt19937::result_type seed )
         : level{ world },
           assets{ manager },
@@ -55,10 +55,10 @@ namespace chaingore
     using Kind = Breakable::Kind;
     using BoxKey = std::tuple< std::string, float, float, float, float >;
 
-    engine::game_ext::Level& level;
+    engine::game::Level& level;
     engine::game::AssetManagerInterface& assets;
     EntityId player;
-    TriggerContextRegistry& contexts;
+    TriggerContexts& contexts;
     Feedback& feedback;
     const CameraInput& camera;
     std::map< BoxKey, Model > boxes{};
@@ -67,7 +67,7 @@ namespace chaingore
 
     auto box( std::string_view surface, glm::vec3 size, float repeat = 2.F )
         -> Model;
-    auto object( Model model, engine::game_ext::EntityState state, Kind kind,
+    auto object( Model model, engine::game::EntityState state, Kind kind,
                  EntityId fade = {} ) -> EntityId;
     auto prop( std::string_view name, glm::vec3 base, float yaw = 0,
                Kind kind = Kind::Planks, std::string_view surface = {},

@@ -6,15 +6,15 @@
 #include <memory>
 #include <numbers>
 
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
+#include "engine/game/model_entity.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto orbit( glm::vec3 roost, float phase ) -> TransformState
@@ -35,8 +35,8 @@ namespace chaingore
           AnimationState{ .m_clipIndex = model.getAnimationIdByName( "Fly" ),
                           .m_timeSeconds = phase * .06F } );
       state.m_transform = orbit( roost, phase );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Solid, false );
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
       return state;
     }
   }  // namespace

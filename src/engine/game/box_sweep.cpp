@@ -17,12 +17,14 @@
 #include <limits>
 #include <optional>
 
+#include "engine/game/render_state.h"
+
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/euler_angles.hpp>
 
 #include "engine/game/collision_mesh.h"
 
-namespace engine::game_ext
+namespace engine::game
 {
   namespace
   {
@@ -43,7 +45,7 @@ namespace engine::game_ext
       return 2.F * std::acos( std::min( 1.F, std::abs( glm::dot( a, b ) ) ) );
     }
 
-    auto radius( const game::OrientedBox& box, glm::vec3 axis ) -> float
+    auto radius( const OrientedBox& box, glm::vec3 axis ) -> float
     {
       return box.m_halfExtent.x *
                  std::abs( glm::dot( axis, box.m_axes[ 0 ] ) ) +
@@ -52,7 +54,7 @@ namespace engine::game_ext
              box.m_halfExtent.z * std::abs( glm::dot( axis, box.m_axes[ 2 ] ) );
     }
 
-    auto nearest( const game::OrientedBox& box, glm::vec3 point ) -> glm::vec3
+    auto nearest( const OrientedBox& box, glm::vec3 point ) -> glm::vec3
     {
       auto result = box.m_center;
       for ( int i = 0; i < 3; ++i )
@@ -68,10 +70,16 @@ namespace engine::game_ext
 
   auto steps( const BoxPath& path ) -> int
   {
-    const auto turn =
+    auto turn =
         path.m_end.m_rotateWithEntity
             ? angleBetween( path.m_from.m_rotation, path.m_to.m_rotation )
             : 0.F;
+    if ( !path.m_path.empty() )
+    {
+      turn = 0.F;
+      for ( const auto& step : path.m_path )
+        turn += angleBetween( step.m_from.m_rotation, step.m_to.m_rotation );
+    }
     const auto bend =
         path.m_start.m_rotation == path.m_end.m_rotation
             ? 0.F
@@ -84,17 +92,32 @@ namespace engine::game_ext
   }
 
   auto boxAt( const BoxPath& path, float time, glm::vec3 position )
-      -> game::OrientedBox
+      -> OrientedBox
   {
     glm::quat world{ 1.F, 0.F, 0.F, 0.F };
-    if ( path.m_end.m_rotateWithEntity )
-      world = path.m_from.m_rotation == path.m_to.m_rotation
-                  ? path.m_to.m_rotation
-                  : glm::slerp( path.m_from.m_rotation, path.m_to.m_rotation,
-                                time );
-    const auto scale = glm::mix( path.m_from.m_scale, path.m_to.m_scale, time );
+    glm::vec3 scale, pivot;
+    if ( path.m_path.empty() )
+    {
+      if ( path.m_end.m_rotateWithEntity )
+        world = path.m_from.m_rotation == path.m_to.m_rotation
+                    ? path.m_to.m_rotation
+                    : glm::slerp( path.m_from.m_rotation, path.m_to.m_rotation,
+                                  time );
+      scale = glm::mix( path.m_from.m_scale, path.m_to.m_scale, time );
+      pivot = glm::mix( path.m_from.m_pivot, path.m_to.m_pivot, time );
+    }
+    else
+    {
+      const auto pose = samplePath( path.m_path, time, position );
+      if ( path.m_end.m_rotateWithEntity )
+        world = pose.m_rotation;
+      scale = pose.m_scale;
+      pivot = pose.m_pivot;
+      position = pose.m_position;
+    }
     const auto offset =
-        glm::mix( path.m_start.m_position, path.m_end.m_position, time );
+        glm::mix( path.m_start.m_position, path.m_end.m_position, time ) -
+        pivot;
     auto local = orientation( path.m_start.m_rotation );
     if ( path.m_start.m_rotation != path.m_end.m_rotation )
       local = glm::slerp( local, orientation( path.m_end.m_rotation ), time );
@@ -120,8 +143,7 @@ namespace engine::game_ext
   {
     using Axes = std::array< glm::vec3, 15 >;
 
-    auto separatingAxes( const game::OrientedBox& a,
-                         const game::OrientedBox& b ) -> Axes
+    auto separatingAxes( const OrientedBox& a, const OrientedBox& b ) -> Axes
     {
       Axes axes{};
       auto next = std::ranges::copy( a.m_axes, axes.begin() ).out;
@@ -131,8 +153,7 @@ namespace engine::game_ext
       return axes;
     }
 
-    auto contactPoint( const game::OrientedBox& a, const game::OrientedBox& b )
-        -> glm::vec3
+    auto contactPoint( const OrientedBox& a, const OrientedBox& b ) -> glm::vec3
     {
       const auto point = nearest( a, nearest( b, a.m_center ) );
       return .5F * ( point + nearest( b, point ) );
@@ -165,9 +186,9 @@ namespace engine::game_ext
       bool m_tangent;
     };
 
-    auto interval( const Axes& axes, const game::OrientedBox& a,
-                   const game::OrientedBox& endA, const game::OrientedBox& b,
-                   const game::OrientedBox& endB, glm::vec3 curve, float from,
+    auto interval( const Axes& axes, const OrientedBox& a,
+                   const OrientedBox& endA, const OrientedBox& b,
+                   const OrientedBox& endB, glm::vec3 curve, float from,
                    float to ) -> std::optional< Contact >
     {
       float first = 0.F;
@@ -242,15 +263,15 @@ namespace engine::game_ext
     }
   }  // namespace
 
-  auto surfaceGap( const game::OrientedBox& a, const game::OrientedBox& b,
+  auto surfaceGap( const OrientedBox& a, const OrientedBox& b,
                    glm::vec3 normal ) -> float
   {
     return glm::dot( a.m_center - b.m_center, normal ) -
            ( radius( a, normal ) + radius( b, normal ) );
   }
 
-  auto overlap( const game::OrientedBox& a, const game::OrientedBox& b,
-                bool horizontal ) -> std::optional< BoxOverlap >
+  auto overlap( const OrientedBox& a, const OrientedBox& b, bool horizontal )
+      -> std::optional< BoxOverlap >
   {
     float depth = std::numeric_limits< float >::infinity();
     glm::vec3 normal{};
@@ -291,8 +312,8 @@ namespace engine::game_ext
                        .m_point = contactPoint( a, b ) };
   }
 
-  auto sweep( const game::OrientedBox& a, const game::OrientedBox& endA,
-              const game::OrientedBox& b, const game::OrientedBox& endB,
+  auto sweep( const OrientedBox& a, const OrientedBox& endA,
+              const OrientedBox& b, const OrientedBox& endB,
               glm::vec3 quadraticA, glm::vec3 quadraticB )
       -> std::optional< BoxHit >
   {
@@ -372,4 +393,4 @@ namespace engine::game_ext
     }
     return std::nullopt;
   }
-}  // namespace engine::game_ext
+}  // namespace engine::game

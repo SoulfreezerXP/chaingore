@@ -1,32 +1,26 @@
 #pragma once
 
-#include <glm/ext/vector_float4.hpp>
 #include <string>
 
-#include "engine/game/entity.h"
+#include "engine/game/rectangle.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
+  class DrawInterface;
 
-  // Screen-space position (X/Y, normalized viewport coordinates). Z is unused.
-  class Text : public Entity
+  class Text : public Rectangle
   {
   public:
-    [[nodiscard]] auto color() const -> glm::vec4;
-    auto setColor( glm::vec4 color ) -> void;
-
     [[nodiscard]] auto text() const -> const std::string&;
     auto setText( std::string text ) -> void;
-    // Default-font height relative to the viewport height.
+    // Single UTF-8 line, top left at position(). Height is relative to
+    // the viewport. A zero width lets the renderer measure the line.
     [[nodiscard]] auto height() const -> float;
     auto setHeight( float height ) -> void;
 
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+    auto draw( DrawInterface& renderer ) const -> void override;
 
   private:
-    glm::vec4 m_color{ 1.0F };
     std::string m_text;
     float m_height{};
   };

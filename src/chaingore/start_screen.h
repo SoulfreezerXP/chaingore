@@ -22,8 +22,8 @@ namespace chaingore
         -> void;
     auto setControlOpacity( float opacity ) -> void;
     auto read( engine::game::EventReaderInterface& events ) -> bool;
-    auto draw( engine::game::RenderSubmissionInterface& renderer,
-               bool loading ) const -> void;
+    auto draw( engine::game::DrawInterface& renderer, bool loading ) const
+        -> void;
     [[nodiscard]] auto gamepad() const -> bool
     {
       return m_usePad;

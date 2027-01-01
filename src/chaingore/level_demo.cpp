@@ -16,57 +16,38 @@
 #include "boss.h"
 #include "enemy.h"
 #include "engine/game/asset_manager_interface.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/scene_renderer.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
 #include "pickup.h"
 #include "player.h"
 #include "player_camera.h"
 #include "player_controls.h"
 #include "scenery.h"
 #include "shambler.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
+#include "weapon.h"
 
 namespace chaingore
 {
   namespace
   {
-    using namespace engine::game_ext;
+    using namespace engine::game;
     using engine::game::AssetManagerInterface;
-
-    class ShoulderLight final : public Light
-    {
-    public:
-      explicit ShoulderLight( EntityId player, glm::vec3 centre )
-          : Light{ { .m_type = LightType::Point,
-                     .m_color = { 1.F, .84F, .66F },
-                     .m_intensity = 1.24F,
-                     .m_radius = 2.85F },
-                   TransformState{ .m_position = centre } },
-            m_player{ player }
-      {
-      }
-
-    protected:
-      auto update( double, const Level& level, const EntityState&,
-                   UpdateState& newState ) -> void override
-      {
-        const auto& player = level.state( m_player ).m_transform;
-        newState.setPosition( player.m_position +
-                              player.m_rotation *
-                                  glm::vec3{ -.68F, 1.16F, .36F } );
-      }
-
-    private:
-      EntityId m_player;
-    };
 
     auto addLighting( Level& level, EntityId player ) -> void
     {
-      level.add( std::make_unique< ShoulderLight >(
-          player, level.state( player ).m_transform.m_position ) );
+      auto light = std::make_unique< Light >(
+          LightSettings{ .m_type = LightType::Point,
+                         .m_color = { 1.F, .84F, .66F },
+                         .m_intensity = 1.24F,
+                         .m_radius = 2.85F },
+          TransformState{}, UpdatePolicy::Never );
+      const auto lamp = light->id();
+      level.add( std::move( light ) );
+      level.addChild( player, lamp, { .m_position = { -.68F, 1.16F, .36F } } );
       level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Ambient,
                          .m_color = { .60F, .66F, .86F },
@@ -84,13 +65,14 @@ namespace chaingore
   }  // namespace
 
   DemoLevel::DemoLevel( AssetManagerInterface& assets, Remains lost )
+      : m_effects{ assets }
   {
     Level level;
 
     const auto saw = assets.loadModel( "chainsaw" );
-    auto player = std::make_unique< Player >( assets.loadModel( "player" ), saw,
-                                              spawnPoint, m_input, m_contexts,
-                                              m_feedback );
+    auto player =
+        std::make_unique< Player >( assets.loadModel( "player" ), spawnPoint,
+                                    m_input, m_contexts, m_feedback );
     m_player = player.get();
     level.add( std::move( player ) );
     const auto id = m_player->id();
@@ -108,8 +90,8 @@ namespace chaingore
     }
 
     m_use.m_actor = id;
-    auto pickup = std::make_unique< Pickup >( saw, sawPosition, m_use,
-                                              m_contexts, PickUpSaw{} );
+    auto pickup = std::make_unique< WeaponEntity >(
+        saw, Weapon::Saw, m_contexts, m_feedback, sawPosition, &m_use );
     m_saw = pickup.get();
     level.add( std::move( pickup ) );
     if ( lost.m_gore )
@@ -142,14 +124,20 @@ namespace chaingore
     patrol( { 130, 0, 151.5F }, { 124.3F, 0, 149 }, .94F );
     patrol( { 133, 0, 139.55F }, { 138.9F, 0, 134.25F }, .81F );
     patrol( { 165, 0, 138 }, { 160.8F, 0, 142 }, 1.05F );
-    auto boss = std::make_unique< Boss >(
-        assets.loadModel( "butcher" ), assets.loadModel( "butcher-cleaver" ),
-        encounter,
-        Patrol{ .m_home = { 164.5F, 0, 150.25F },
-                .m_end = { 171.F, 0, 149.25F } } );
+    auto boss =
+        std::make_unique< Boss >( assets.loadModel( "butcher" ), encounter,
+                                  Patrol{ .m_home = { 164.5F, 0, 150.25F },
+                                          .m_end = { 171.F, 0, 149.25F } } );
+    auto& butcher = *boss;
     m_boss = boss.get();
     m_enemies.push_back( m_boss );
     level.add( std::move( boss ) );
+    auto weapon = std::make_unique< WeaponEntity >(
+        assets.loadModel( "butcher-cleaver" ), Weapon::Cleaver, m_contexts,
+        m_feedback );
+    auto& cleaver = *weapon;
+    level.add( std::move( weapon ) );
+    butcher.equip( level, cleaver );
     m_fires =
         buildScenery( level, assets, id, m_contexts, m_feedback, m_camera );
     m_world.add( std::move( level ) );
@@ -204,16 +192,23 @@ namespace chaingore
     return camera->project( pose, point, m_aspect );
   }
 
+  auto DemoLevel::focusTarget() const -> EntityId
+  {
+    return m_target && m_target->health() ? m_target->id() : EntityId{};
+  }
+
   auto DemoLevel::focusPoint() const -> std::optional< glm::vec2 >
   {
-    if ( !m_target || !m_target->health() )
-      return {};
-    return project(
-        m_world.activeLevel().state( m_target->id() ).m_transform.m_position );
+    if ( const auto target = focusTarget() )
+      return project(
+          m_world.activeLevel().state( target ).m_transform.m_position );
+    return {};
   }
 
   auto DemoLevel::focus( const PlayerInput& input, float dt ) -> void
   {
+    constexpr float focusRange = 20.F;
+    constexpr glm::vec3 eyeOffset{ 0, .4F, 0 };
     const auto& level = m_world.activeLevel();
     const auto here = position();
     if ( input.m_view == View::Isometric || input.m_view == View::Telephoto )
@@ -224,12 +219,12 @@ namespace chaingore
     if ( m_target )
     {
       const auto target = m_target->id();
-      m_occluded = level.hasLineOfSight( m_player->id(), target )
+      m_occluded = level.hasLineOfSight( m_player->id(), target, eyeOffset )
                        ? 0.F
                        : m_occluded + dt;
       if ( input.m_focus || !m_target->health() || m_occluded > .55F ||
            glm::distance( here, level.state( target ).m_transform.m_position ) >
-               20.F )
+               focusRange )
       {
         m_target = nullptr;
         return;
@@ -248,7 +243,7 @@ namespace chaingore
       const auto& body = level.state( enemy->id() );
       const auto centre = body.m_transform.m_position;
       const float range = glm::distance( here, centre );
-      if ( range > 16.F )
+      if ( range > focusRange )
         continue;
       auto point = project( centre );
       if ( !point )
@@ -268,7 +263,8 @@ namespace chaingore
           continue;
         score = gap + .6F * ( 1.F - along / gap ) + .013F * range;
       }
-      if ( score < best && level.hasLineOfSight( m_player->id(), enemy->id() ) )
+      if ( score < best &&
+           level.hasLineOfSight( m_player->id(), enemy->id(), eyeOffset ) )
       {
         best = score;
         chosen = enemy;
@@ -329,10 +325,17 @@ namespace chaingore
     }
     m_world.update( dt, viewProjection() );
     m_contexts.finishTick();
+    auto& level = m_world.activeLevel();
+    if ( m_player->pickup() == m_saw->id() )
+      m_player->equip( level, *m_saw );
+    const auto here = position();
+    for ( auto& fire : m_fires ) fire.update( level, here, dt );
+    m_effects.update( level, *this, m_saw->id(), static_cast< float >( dt ) );
   }
 
-  auto DemoLevel::draw( SceneRenderer& renderer ) const -> void
+  auto DemoLevel::draw( DrawInterface& renderer ) const -> void
   {
     m_world.draw( renderer, viewProjection() );
+    m_effects.draw( renderer );
   }
 }  // namespace chaingore

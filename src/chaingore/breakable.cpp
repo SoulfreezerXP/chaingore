@@ -9,17 +9,17 @@
 #include <vector>
 
 #include "combat.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto vulnerable( EntityState state, Breakable::Kind kind, EntityId fade )
@@ -29,20 +29,19 @@ namespace chaingore
            state.m_updatePolicy == UpdatePolicy::Near )
         state.m_updatePolicy = UpdatePolicy::Never;
       if ( kind == Breakable::Kind::Foliage )
-        Entity::setAllCollisionShapesAttribute(
-            state, CollisionShapeAttribute::Solid, false );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::ReceiveContacts, true );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Hurtbox, true );
+        setAllCollisionShapesAttribute( state.m_geometry,
+                                        CollisionShapeAttribute::Solid, false );
+      setAllCollisionShapesAttribute(
+          state.m_geometry, CollisionShapeAttribute::ReceiveContacts, true );
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Hurtbox, true );
       return state;
     }
   }  // namespace
 
   Breakable::Breakable( std::shared_ptr< const engine::game::Model > model,
-                        EntityState state, Kind kind,
-                        TriggerContextRegistry& contexts, Feedback& feedback,
-                        EntityId fade )
+                        EntityState state, Kind kind, TriggerContexts& contexts,
+                        Feedback& feedback, EntityId fade )
       : ModelEntity{ std::move( model ),
                      vulnerable( std::move( state ), kind, fade ) },
         m_kind{ kind },
@@ -97,8 +96,8 @@ namespace chaingore
       return;
     if ( m_kind == Kind::Timber && m_fall < 1.F )
     {
-      setAllCollisionShapesAttribute(
-          newState, CollisionShapeAttribute::ReceiveContacts, false );
+      newState.setAllCollisionShapesAttribute(
+          CollisionShapeAttribute::ReceiveContacts, false );
       m_fall = std::min( 1.F, m_fall + static_cast< float >( dt ) / .88F );
       const auto turn = glm::angleAxis(
           m_fall * m_fall * std::numbers::pi_v< float > * .5F, m_axis );

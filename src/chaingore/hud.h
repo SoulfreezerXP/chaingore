@@ -5,7 +5,6 @@
 #include <memory>
 
 #include "engine/game/camera.h"
-#include "engine/game/entity.h"
 #include "engine/game/filled_area.h"
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
@@ -36,9 +35,8 @@ namespace chaingore
     auto layout( glm::vec2 viewport, Screen screen, bool pad,
                  const DemoLevel& game, const SoulFlow& souls, float dt,
                  float deathTime ) -> void;
-    auto draw( engine::game::RenderSubmissionInterface& renderer ) const
-        -> void;
-    auto drawMap( engine::game::RenderSubmissionInterface& renderer,
+    auto draw( engine::game::DrawInterface& renderer ) const -> void;
+    auto drawMap( engine::game::DrawInterface& renderer,
                   const DemoLevel& game ) const -> void;
 
   private:
@@ -49,14 +47,13 @@ namespace chaingore
       Rectangle m_track, m_fill;
     };
 
-    auto place( engine::game::Entity& item, glm::vec2 origin,
+    auto place( engine::game::Rectangle& item, glm::vec2 origin,
                 glm::vec2 size ) const -> void;
     auto meter( Bar& bar, glm::vec2 position, glm::vec2 size,
                 float fraction ) const -> void;
     auto compass( const DemoLevel& game, const SoulFlow& souls ) -> void;
     auto tanks( const DemoLevel& game, float dt ) -> void;
-    auto drawContents( engine::game::RenderSubmissionInterface& renderer ) const
-        -> void;
+    auto drawContents( engine::game::DrawInterface& renderer ) const -> void;
     auto counter( unsigned amount, glm::vec2 origin ) -> void;
 
     glm::vec2 m_area{};
@@ -75,7 +72,7 @@ namespace chaingore
     std::array< Sprite, 6 > m_digits;
     std::array< Sprite, 3 > m_healthDigits, m_staminaDigits;
     std::array< std::shared_ptr< const engine::game::Texture >, 10 > m_numbers;
-    engine::game::Camera m_chart;
+    engine::game::CameraView m_chart;
     engine::game::FilledArea m_fuel, m_oil;
   };
 }  // namespace chaingore

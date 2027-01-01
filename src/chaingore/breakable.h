@@ -5,15 +5,15 @@
 #include <vector>
 
 #include "combat.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  class Breakable final : public engine::game_ext::ModelEntity
+  class Breakable final : public engine::game::ModelEntity
   {
   public:
     enum class Kind : std::uint8_t
@@ -25,26 +25,25 @@ namespace chaingore
       Glass
     };
     Breakable( std::shared_ptr< const engine::game::Model > model,
-               engine::game_ext::EntityState state, Kind kind,
-               TriggerContextRegistry& contexts, Feedback& feedback,
+               engine::game::EntityState state, Kind kind,
+               TriggerContexts& contexts, Feedback& feedback,
                EntityId fade = {} );
 
   protected:
-    auto update( double dt, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void override;
-    auto onTrigger(
-        const std::vector< engine::game_ext::TriggerMessage >& messages,
-        engine::game_ext::TriggerState newState ) -> void override;
+    auto update( double dt, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void override;
+    auto onTrigger( const std::vector< engine::game::TriggerMessage >& messages,
+                    engine::game::TriggerState newState ) -> void override;
 
   private:
     Kind m_kind;
     EntityId m_fade;
-    TriggerContextRegistry& m_contexts;
+    TriggerContexts& m_contexts;
     Feedback& m_feedback;
     int m_health;
     float m_fall{};
     glm::vec3 m_axis{};
-    engine::game_ext::TransformState m_upright;
+    engine::game::TransformState m_upright;
   };
 }  // namespace chaingore

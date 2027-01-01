@@ -6,10 +6,9 @@
 #include <glm/ext/vector_float4.hpp>
 
 #include "engine/game/asset_manager_interface.h"
-#include "engine/game/entity.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/event_reader_interface.h"
-#include "engine/game/render_submission_interface.h"
 
 namespace chaingore
 {
@@ -17,7 +16,7 @@ namespace chaingore
 
   StartScreen::StartScreen( AssetManagerInterface& assets )
   {
-    m_backdrop.setDimensions( { 1, 1, 0 } );
+    m_backdrop.setDimensions( { 1, 1 } );
     m_backdrop.setColor( { .025F, .019F, .016F, 1 } );
     m_track.setColor( { .12F, .06F, .04F, 1 } );
     m_fill.setColor( { 1, .43F, .045F, 1 } );
@@ -42,11 +41,11 @@ namespace chaingore
         std::min( viewport.x / artwork.x, viewport.y / artwork.y );
     const auto origin = ( viewport - artwork * scale ) * .5F;
     m_backdrop.setOpacity( opacity );
-    const auto place = [ & ]( Entity& item, glm::vec2 position,
+    const auto place = [ & ]( Rectangle& item, glm::vec2 position,
                               glm::vec2 size ) -> void
     {
-      item.setPosition( { ( origin + position * scale ) / viewport, 0 } );
-      item.setDimensions( { size * scale / viewport, 0 } );
+      item.setPosition( ( origin + position * scale ) / viewport );
+      item.setDimensions( size * scale / viewport );
       item.setOpacity( opacity );
     };
     place( m_art, {}, artwork );
@@ -131,24 +130,24 @@ namespace chaingore
     return start;
   }
 
-  auto StartScreen::draw( RenderSubmissionInterface& renderer,
-                          bool loading ) const -> void
+  auto StartScreen::draw( DrawInterface& renderer, bool loading ) const -> void
   {
-    renderer.pushRectangle( &m_backdrop );
-    renderer.pushSprite( &m_art );
+    m_backdrop.draw( renderer );
+    m_art.draw( renderer );
     if ( loading )
     {
-      renderer.pushRectangle( &m_track );
-      renderer.pushRectangle( &m_fill );
-      renderer.pushRectangle( &m_tip );
-      renderer.pushSprite( &m_loading );
+      m_track.draw( renderer );
+      m_fill.draw( renderer );
+      m_tip.draw( renderer );
+      m_loading.draw( renderer );
     }
     else
     {
-      renderer.pushSprite( !m_pad.m_connected ? &m_disconnected
-                           : m_usePad         ? &m_controller
-                                              : &m_keyboard );
-      renderer.pushSprite( m_usePad ? &m_padStart : &m_start );
+      const auto& input = !m_pad.m_connected ? m_disconnected
+                          : m_usePad         ? m_controller
+                                             : m_keyboard;
+      input.draw( renderer );
+      ( m_usePad ? m_padStart : m_start ).draw( renderer );
     }
   }
 }  // namespace chaingore

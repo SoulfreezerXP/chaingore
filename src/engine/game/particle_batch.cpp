@@ -1,8 +1,9 @@
 #include "engine/game/particle_batch.h"
 
+#include <cstdint>
 #include <span>
 
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
 
 namespace engine::game
 {
@@ -17,12 +18,14 @@ namespace engine::game
     return m_instances;
   }
 
-  auto ParticleBatch::update( double ) -> void
+  ParticleBatch::ParticleBatch()
   {
+    static std::uint64_t nextId = 1;
+    m_id = nextId++;
   }
 
-  auto ParticleBatch::draw( RenderSubmissionInterface& renderer ) const -> void
+  auto ParticleBatch::draw( DrawInterface& renderer ) const -> void
   {
-    renderer.pushParticleBatch( this );
+    renderer.pushParticleBatch( *this );
   }
 }  // namespace engine::game

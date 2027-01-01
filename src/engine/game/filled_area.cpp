@@ -1,13 +1,12 @@
 #include "engine/game/filled_area.h"
 
 #include <algorithm>
-#include <glm/ext/vector_float4.hpp>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
 #include "engine/game/asset_id.h"
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/texture.h"
 
 namespace engine::game
@@ -39,27 +38,6 @@ namespace engine::game
     return m_surface;
   }
 
-  auto FilledArea::setColor( glm::vec4 color ) -> void
-  {
-    m_color = color;
-  }
-
-  auto FilledArea::color() const -> glm::vec4
-  {
-    return m_color;
-  }
-
-  auto FilledArea::setTexture( std::shared_ptr< const Texture > texture )
-      -> void
-  {
-    m_texture = std::move( texture );
-  }
-
-  auto FilledArea::textureId() const -> AssetId
-  {
-    return m_texture ? m_texture->id() : AssetId::None;
-  }
-
   auto FilledArea::setMask( std::shared_ptr< const Texture > mask ) -> void
   {
     m_mask = std::move( mask );
@@ -70,12 +48,8 @@ namespace engine::game
     return m_mask ? m_mask->id() : AssetId::None;
   }
 
-  auto FilledArea::update( double ) -> void
+  auto FilledArea::draw( DrawInterface& renderer ) const -> void
   {
-  }
-
-  auto FilledArea::draw( RenderSubmissionInterface& renderer ) const -> void
-  {
-    renderer.pushFilledArea( this );
+    renderer.pushFilledArea( *this );
   }
 }  // namespace engine::game

@@ -1,68 +1,145 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
+#include <set>
+#include <unordered_map>
 #include <vector>
 
 #include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/render_state.h"
 #include "engine/game/surface_hit.h"
-#include "engine/game/trigger.h"
+#include "engine/game/trigger_message.h"
 
 namespace engine::game
 {
-  class Camera;
-  class ParticleSystem;
-  class DecalSystem;
-  class CollisionHandler;
+  class DrawInterface;
   class LevelRegistry;
-  class RenderSubmissionInterface;
-  class TriggerQueue;
+  class DecalSystem;
+  class ParticleSystem;
+  struct CollisionBody;
+  struct SurfaceCache;
 
   class Level
   {
   public:
     Level();
     ~Level();
+    Level( Level&& ) noexcept;
+    auto operator=( Level&& ) noexcept -> Level&;
     Level( const Level& ) = delete;
     auto operator=( const Level& ) -> Level& = delete;
-    Level( Level&& other ) noexcept;
-    auto operator=( Level&& other ) noexcept -> Level&;
 
     auto add( std::unique_ptr< Entity > entity ) -> void;
-    auto update( double deltaTime, const Camera* camera = nullptr,
-                 float aspectRatio = 0.0F ) -> void;
-    auto draw( RenderSubmissionInterface& renderer, const Camera* camera = nullptr,
-               float aspectRatio = 0.0F ) const -> void;
 
-    // First blocking entry along a finite segment. Ignores triggers and
-    // boxes containing the origin. No movement or contact notifications.
+    // Change links between ticks. Both entities already belong to this level.
+    // The local transform places the child's pivot at the parent or bone.
+    auto addChild( EntityId parent, EntityId child, TransformState local = {} )
+        -> void;
+    auto addChildToBone( EntityId parent, EntityId child, std::uint32_t bone,
+                         TransformState local = {} ) -> void;
+    auto detachChild( EntityId child ) -> void;
+    [[nodiscard]] auto parentOf( EntityId child ) const -> EntityId;
+
+    // World-space acceleration in m/s². Configure between ticks.
+    auto setGravity( glm::vec3 gravity ) -> void;
+    [[nodiscard]] auto gravity() const noexcept -> glm::vec3
+    {
+      return m_gravity;
+    }
+
+    // Test against other solid shapes in the published snapshot.
+    // The start offset is relative to the observer's centre in world space.
+    [[nodiscard]] auto hasLineOfSight( EntityId from, EntityId to,
+                                       glm::vec3 startOffset = {} ) const
+        -> bool;
+
+    // First surface along a segment. A solid surface can stop a particle
+    // even if its owner does not accept a decal.
     [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to,
-                                     const Entity* ignore = nullptr ) const
+                                     EntityId ignore = {} ) const
         -> std::optional< SurfaceHit >;
 
+    // During update() only. The current entity is the sender. Signals precede
+    // contacts in the recipient's single batch, even for entities without
+    // shapes.
+    auto sendTriggerMessage( EntityId target, TriggerContextId context ) const
+        -> void;
+
+    auto update( double deltaTime,
+                 const std::optional< glm::mat4 >& viewProjection = {} )
+        -> void;
+    auto draw( DrawInterface& renderer,
+               const std::optional< glm::mat4 >& viewProjection = {} ) const
+        -> void;
+
+    // The published snapshot stays unchanged through update() and onTrigger().
+    [[nodiscard]] auto state( EntityId id ) const -> const EntityState&;
+    // Exact local dimensions of the published pose, evaluated on first use.
+    [[nodiscard]] auto dimensions( EntityId id ) const -> glm::vec3;
+    // Available after publication until the next update reuses the buffer.
+    // A failed update leaves only state() available until the next publication.
+    [[nodiscard]] auto previousState( EntityId id ) const -> const EntityState&;
+
   private:
-    // Only owned entities may request registry and collision updates.
-    friend class Entity;
+    [[nodiscard]] auto getNewStateIndex() const noexcept -> std::size_t;
+    // Only the buffers written last tick can differ.
+    auto prepareNewStates() -> void;
+    auto trackChanges() -> void;
+    [[nodiscard]] auto prepareBody( std::size_t index, bool inRegion )
+        -> CollisionBody;
+    friend class UpdateState;
     friend class ParticleEmitter;
+    friend class ParticleSystem;
+    [[nodiscard]] auto traceSegment( glm::vec3 from, glm::vec3 to,
+                                     EntityId ignore,
+                                     SurfaceCache& cache ) const
+        -> std::optional< SurfaceHit >;
     friend class DecalEmitter;
+    auto clearEntitiesForLevelRegistryUpdate() -> void;
+    auto addEntityForLevelRegistryUpdate( std::size_t index ) -> void;
+    auto updateRegistry() -> void;
+    auto swapStateIndices() noexcept -> void;
 
-    // Refresh registration when an owned entity changes its bounds, shapes or policy.
-    auto updateLevelRegistry( Entity& entity ) -> void;
-    // The caller has already refreshed spatial membership if needed.
-    auto updateContacts( Entity& entity ) -> void;
-
-    // Resolve movement for an owned entity before changing its position.
-    [[nodiscard]] auto resolveMovement( Entity& entity,
-                                        glm::vec3 targetPosition ) -> glm::vec3;
-    // Forward explicit notifications to the level-local queue.
-    auto queueTrigger( Entity& source, Entity& target, TriggerType type ) -> void;
-
+    struct Child
+    {
+      std::size_t m_parent;
+      std::size_t m_root;
+      std::optional< std::uint32_t > m_bone;
+      TransformState m_local, m_previous;
+      std::vector< TransformStep > m_path{};
+      mutable std::array< AppearanceState, 2 > m_appearance{};
+    };
+    auto bind( EntityId parent, EntityId child,
+               std::optional< std::uint32_t > bone, TransformState local )
+        -> void;
+    auto refreshLinks( std::size_t changed ) -> void;
+    auto preparePath( std::size_t index, bool snap ) -> void;
+    auto selectFamilies() -> void;
+    auto updateEntities( double deltaTime ) -> void;
+    auto drawChild( DrawInterface& renderer, std::size_t index ) const -> void;
+    // Same slots as m_entities. Only a child allocates a link.
+    std::vector< std::unique_ptr< Child > > m_children;
+    std::vector< std::size_t > m_childOrder;
     std::vector< std::unique_ptr< Entity > > m_entities;
-    std::unique_ptr< LevelRegistry > m_levelRegistry;
-    std::unique_ptr< TriggerQueue > m_triggerQueue;
-    std::unique_ptr< CollisionHandler > m_collisionHandler;
+    std::unique_ptr< LevelRegistry > m_registry;
     std::unique_ptr< ParticleSystem > m_particleSystem;
     std::unique_ptr< DecalSystem > m_decalSystem;
+    std::vector< std::size_t > m_writtenEntities;
+    std::set< std::size_t > m_registryUpdates;
+    std::unordered_map< EntityId, std::size_t > m_byId;
+    mutable std::unordered_map< EntityId, glm::vec3 > m_poseDimensions;
+    EntityId m_sender{};
+    mutable std::vector< TriggerMessage > m_signals;
+    glm::vec3 m_gravity{ 0.F, -9.81F, 0.F };
+    bool m_updating{};
+    bool m_previousValid{ true };
+    std::size_t m_oldStateIndex{ 0 };
   };
 }  // namespace engine::game

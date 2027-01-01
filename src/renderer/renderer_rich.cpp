@@ -38,10 +38,11 @@
 #include "engine/game/asset_id.h"
 #include "engine/game/asset_reader_interface.h"
 #include "engine/game/bone.h"
-#include "engine/game/box.h"
 #include "engine/game/camera.h"
 #include "engine/game/decal.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 #include "engine/game/filled_area.h"
 #include "engine/game/light.h"
 #include "engine/game/material.h"
@@ -50,26 +51,26 @@
 #include "engine/game/model_entity.h"
 #include "engine/game/particle_batch.h"
 #include "engine/game/rectangle.h"
+#include "engine/game/render_state.h"
 #include "engine/game/sprite.h"
+#include "engine/game/text.h"
 #include "engine/game/texture.h"
-#include "engine/game_ext/camera.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/scene_renderer.h"
 #include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
+
+extern "C" auto webUploadTextLine( const char* utf8, int height, int maxSize ) -> int;
 
 namespace renderer
 {
   using engine::game::AssetId;
   using engine::game::AssetType;
-  using engine::game_ext::LightType;
+  using engine::game::LightType;
 
   namespace
   {
     constexpr GLsizei shadowSize = 1024;
     constexpr GLsizei overviewSize = 512;
-    constexpr float hazeDistance = engine::game_ext::Camera::visibilityDistance;
+    constexpr float hazeDistance = engine::game::Camera::visibilityDistance;
     // Both the sky and the farthest visible geometry converge on this mist.
     constexpr auto atmosphere = R"glsl(
 const vec3 sun = normalize(vec3(-0.52, 0.215, -0.85));
@@ -191,6 +192,14 @@ vec3 skyColor(vec3 ray)
           glm::orthoRH_NO( -radius, radius, -radius, radius, -depth, depth );
       return glm::translate( ortho, -origin ) * lightView;
     }
+    auto attachmentPose( std::span< const engine::game::TransformStep > path,
+                         float alpha ) -> engine::game::TransformState
+    {
+      const auto& root = path.front();
+      const auto position =
+          glm::mix( root.m_from.m_position, root.m_to.m_position, alpha );
+      return engine::game::samplePath( path, alpha, position );
+    }
   }  // namespace
 
   RendererRich::RendererRich()
@@ -254,6 +263,7 @@ vec3 skyColor(vec3 ray)
              EMSCRIPTEN_RESULT_SUCCESS )
       throw std::runtime_error( "Cannot initialize WebGL2" );
 
+    glGetIntegerv( GL_MAX_TEXTURE_SIZE, &m_maxTextureSize );
     // A uniform block fits larger rigs than the minimum WebGL2 vertex uniforms.
     GLint blockBytes{};
     glGetIntegerv( GL_MAX_UNIFORM_BLOCK_SIZE, &blockBytes );
@@ -907,6 +917,8 @@ void main()
       for ( const auto& entry : m_liveLayersByPage )
         glDeleteTextures( 1, &entry.first );
 
+      for ( const auto& text : m_texts )
+        glDeleteTextures( 1, &text.m_texture );
       glDeleteTextures( 1, &m_whiteTexture );
       glDeleteTextures( 1, &m_shadowTexture );
       glDeleteTextures( 1, &m_dummyShadowTexture );
@@ -1044,7 +1056,7 @@ void main()
     collect( requestedTextureId );
     for ( const auto& particle : m_particles )
       collect( particle.m_instance.m_textureId );
-    for ( const auto& mark : m_decals ) collect( mark.m_entity->textureId() );
+    for ( const auto& mark : m_decals ) collect( mark->textureId() );
     for ( const auto& quad : m_screenQuads )
       collect( quad.m_textureId );
     for ( const auto& fill : m_fills ) collect( fill.m_maskId );
@@ -1133,79 +1145,40 @@ void main()
     return slice;
   }
 
-  auto RendererRich::transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4
-  {
-    auto matrix = glm::translate( glm::mat4{ 1.0F }, position );
-    if ( rotation == glm::vec3{ 0.0F } )
-      return matrix;
-
-    matrix = glm::rotate( matrix, rotation.y, glm::vec3{ 0.0F, 1.0F, 0.0F } );
-    matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
-
-    return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
-  }
-
-  auto RendererRich::recordPose( const engine::game::Entity& entity ) -> std::size_t
-  {
-    return recordPose( entity, glm::quat_cast(
-        glm::mat3{ transform( glm::vec3{ 0.0F }, entity.rotation() ) } ) );
-  }
-
-  auto RendererRich::recordPose( const engine::game::Entity& entity,
-                                 glm::quat orientation ) -> std::size_t
-  {
-    // Match once per tick, never during frame rendering. IDs survive address reuse.
-    const auto previous =
-        m_submittingInset || m_overviewActive
-            ? m_previousPoses.end()
-            : std::ranges::lower_bound( m_previousPoses, entity.id(), {},
-                                        &Pose::m_entityId );
-    const auto previousIndex =
-        previous != m_previousPoses.end() && previous->m_entityId == entity.id()
-            ? static_cast< std::size_t >( previous - m_previousPoses.begin() )
-            : m_previousPoses.size();
-    const auto index = m_currentPoses.size();
-    m_currentPoses.push_back( Pose{ .m_entityId = entity.id(),
-                                    .m_position = entity.position(),
-                                    .m_orientation = orientation,
-                                    .m_previousPoseIndex = previousIndex,
-                                    .m_opacity = entity.opacity() } );
-    return index;
-  }
-
-  auto RendererRich::recordPair( const engine::game_ext::RenderStates& states )
+  auto RendererRich::recordPair( const engine::game::RenderStates& states )
       -> std::size_t
   {
-    const auto previous = m_pairedPrevious.size();
-    const auto pose = [ previous ]( const engine::game_ext::RenderState& state ) -> Pose
+    const auto pose = []( const engine::game::RenderState& state ) -> Pose
     {
       const auto& transform = state.m_transform;
-      return { .m_entityId = {}, .m_position = transform.m_position,
-               .m_orientation = transform.m_rotation, .m_previousPoseIndex = previous,
-               .m_opacity = state.m_appearance.m_opacity, .m_scale = transform.m_scale,
-               .m_paired = true };
+      return { .m_position = transform.m_position,
+               .m_orientation = transform.m_rotation,
+               .m_opacity = state.m_appearance.m_opacity,
+               .m_scale = transform.m_scale,
+               .m_pivot = transform.m_pivot };
     };
-    m_pairedPrevious.push_back( pose( states.m_previous ) );
+    m_previousPoses.push_back( pose( states.m_previous ) );
     m_currentPoses.push_back( pose( states.m_current ) );
+    if ( !states.m_path.empty() )
+    {
+      m_paths.emplace_back( states.m_path.begin(), states.m_path.end() );
+      m_currentPoses.back().m_path = m_paths.size();
+    }
     return m_currentPoses.size() - 1;
   }
 
   auto RendererRich::previousPose( std::size_t index ) const -> const Pose&
   {
-    const auto& current = m_currentPoses[ index ];
-    if ( current.m_paired )
-      return m_pairedPrevious[ current.m_previousPoseIndex ];
-    // New or newly visible submissions start at their current pose.
-    return current.m_previousPoseIndex < m_previousPoses.size()
-               ? m_previousPoses[ current.m_previousPoseIndex ]
-               : current;
+    return m_previousPoses[ index ];
   }
 
   auto RendererRich::poseVariesWithinTick( std::size_t index ) const -> bool
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
-    return old.m_position != current.m_position || old.m_orientation != current.m_orientation ||
+    return current.m_path || old.m_pivot != current.m_pivot ||
+           old.m_position != current.m_position ||
+           old.m_orientation != current.m_orientation ||
            old.m_scale != current.m_scale || old.m_opacity != current.m_opacity;
   }
 
@@ -1221,6 +1194,17 @@ void main()
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
+    if ( current.m_path )
+      return worldCenter( attachmentPose( m_paths[ current.m_path - 1 ],
+                                          m_interpolationAlpha ) );
+    if ( current.m_pivot != glm::vec3{} || old.m_pivot != glm::vec3{} )
+    {
+      const auto t = m_interpolationAlpha;
+      return glm::mix( old.m_position, current.m_position, t ) -
+             presentationOrientation( index ) *
+                 ( glm::mix( old.m_scale, current.m_scale, t ) *
+                   glm::mix( old.m_pivot, current.m_pivot, t ) );
+    }
     if ( m_interpolationAlpha >= 1.0F || old.m_position == current.m_position )
       return current.m_position;
     if ( m_interpolationAlpha <= 0.0F )
@@ -1232,6 +1216,10 @@ void main()
   {
     const auto& old = previousPose( index );
     const auto& current = m_currentPoses[ index ];
+    if ( current.m_path )
+      return attachmentPose( m_paths[ current.m_path - 1 ],
+                             m_interpolationAlpha )
+          .m_rotation;
     if ( m_interpolationAlpha >= 1.0F || old.m_orientation == current.m_orientation )
       return current.m_orientation;
     if ( m_interpolationAlpha <= 0.0F )
@@ -1241,6 +1229,14 @@ void main()
 
   auto RendererRich::entityTransform( std::size_t index ) const -> glm::mat4
   {
+    if ( const auto path = m_currentPoses[ index ].m_path )
+    {
+      const auto pose =
+          attachmentPose( m_paths[ path - 1 ], m_interpolationAlpha );
+      auto matrix = glm::mat4_cast( pose.m_rotation );
+      matrix[ 3 ] = glm::vec4{ worldCenter( pose ), 1.F };
+      return glm::scale( matrix, pose.m_scale );
+    }
     auto matrix = glm::mat4_cast( presentationOrientation( index ) );
     matrix[ 3 ] = glm::vec4{ presentationPosition( index ), 1.0F };
     const auto scale = glm::mix( previousPose( index ).m_scale, m_currentPoses[ index ].m_scale,
@@ -1378,14 +1374,13 @@ void main()
 
     for ( const auto& submission : m_boxes )
     {
-      const auto* box = submission.m_entity;
-      const auto dimensions = box->dimensions();
+      const auto dimensions = submission.m_dimensions;
 
       if ( dimensions.x <= 0.0F || dimensions.y <= 0.0F ||
            dimensions.z <= 0.0F )
         continue;
 
-      material.m_color = glm::vec4{ box->color(), 1.0F };
+      material.m_color = glm::vec4{ submission.m_color, presentationOpacity( submission.m_poseIndex ) };
       const auto matrix = glm::scale( entityTransform( submission.m_poseIndex ), dimensions );
       const auto mvp = m_viewProjection * matrix;
       const auto& buffers = m_boxBuffers;
@@ -1396,20 +1391,6 @@ void main()
       }
     }
 
-    // Explicit debug submissions show simulation bounds, with a minimum marker size.
-    for ( const auto* entity : m_debugEntities )
-    {
-      const auto dimensions = glm::max( entity->dimensions(), glm::vec3{ 0.12F } );
-      const auto matrix = glm::scale( transform( entity->position(), entity->rotation() ), dimensions );
-      const auto mvp = m_viewProjection * matrix;
-      const auto& buffers = m_boxBuffers;
-      material.m_color = glm::vec4{ 1.0F };
-      if ( intersectsClip( buffers.m_lower, buffers.m_upper, mvp ) )
-      {
-        bindMaterial( material, false );
-        drawMesh( buffers, matrix, mvp );
-      }
-    }
   }
 
   auto RendererRich::drawCollisionMeshes( int width, int height ) -> void
@@ -1533,23 +1514,6 @@ void main() {
       outlines.clear();
       boundsCount = 0;
     };
-    for ( const auto* entity : m_collisionEntities )
-    {
-      const auto model = transform( entity->position(), entity->rotation() );
-      bounds( model, entity->maxDimensionsOffset(), entity->maxDimensions(),
-              entity->naturalDimensions(),
-              m_collisionDebug.m_current ? entity->dimensions() : glm::vec3{} );
-      if ( m_collisionDebug.m_mesh )
-        for ( const auto& box : entity->collisionMesh() )
-        {
-          const auto parent = box.m_rotateWithEntity
-                                  ? model
-                                  : glm::translate( glm::mat4{ 1.F }, entity->position() );
-          wire( parent * transform( box.m_position, box.m_rotation ),
-                box.m_dimensions, meshColor );
-        }
-      flush();
-    }
     for ( const auto& submission : m_debugSubmissions )
     {
       const auto& state = submission.m_current;
@@ -1557,14 +1521,14 @@ void main() {
       const auto* asset = submission.m_model;
       const auto size = submission.m_dimensions;
       auto model = glm::scale( glm::mat4_cast( pose.m_rotation ), pose.m_scale );
-      model[ 3 ] = glm::vec4{ pose.m_position, 1.F };
+      model[ 3 ] = glm::vec4{ worldCenter( pose ), 1.F };
       bounds( model, asset ? asset->maxDimensionsOffset() : glm::vec3{},
               asset ? asset->maxDimensions() : size,
               asset ? asset->naturalDimensions() : size, size );
       if ( m_collisionDebug.m_mesh )
         for ( const auto& shape : state.m_geometry.m_collisionMesh )
         {
-          const auto box = engine::game_ext::worldOrientedBox( state, shape );
+          const auto box = engine::game::worldOrientedBox( state, shape );
           glm::mat4 matrix{ glm::mat3{ box.m_axes[ 0 ], box.m_axes[ 1 ], box.m_axes[ 2 ] } };
           matrix[ 3 ] = glm::vec4{ box.m_center, 1.F };
           wire( matrix, 2.F * box.m_halfExtent, meshColor );
@@ -1578,35 +1542,14 @@ void main() {
 
   auto RendererRich::beginTick() -> void
   {
-    // Swap only compact value snapshots; no previous-tick entity pointers
-    // survive. Only the main view needs pose history. Avoid sorting a second
-    // snapshot of the same entities, or the entire level for a distant
-    // overview.
-    if ( m_overviewActive )
-      m_currentPoses.clear();
-    else if ( m_insetCamera )
-      m_currentPoses.resize( m_insetPoseStart );
     m_overviewActive = false;
-    // Only the original push API needs a history lookup on the next tick.
-    if ( !m_pairedPrevious.empty() )
-    {
-      if ( !m_insetCamera && m_pairedPrevious.size() == m_currentPoses.size() )
-        m_currentPoses.clear();
-      else
-        std::erase_if( m_currentPoses, []( const Pose& pose ) -> bool { return pose.m_paired; } );
-      m_pairedPrevious.clear();
-    }
-    m_skinCount = 0;
-    m_previousPoses.swap( m_currentPoses );
+    m_previousPoses.clear();
     m_currentPoses.clear();
-    m_previousBones.swap( m_currentBones );
-    m_currentBones.clear();
-    std::ranges::sort( m_previousPoses, {}, &Pose::m_entityId );
+    m_paths.clear();
+    m_skinCount = 0;
     m_shadowDirty = true;
     m_cameras.clear();
     m_boxes.clear();
-    m_debugEntities.clear();
-    m_collisionEntities.clear();
     m_debugSubmissions.clear();
     m_collisionDebugRadius = 0.F;
     m_lights.clear();
@@ -1618,15 +1561,20 @@ void main() {
     m_repeatedInset = m_insetFrames > 1;
     m_insetFrames = 0;
     m_insetCached = false;
-    m_insetCamera = nullptr;
+    m_insetCamera.reset();
     m_submittingInset = false;
     m_screenQuads.clear();
     m_fills.clear();
-    m_texts.clear();
+    m_textCount = 0;
   }
 
   auto RendererRich::endTick() -> void
   {
+    while ( m_texts.size() > m_textCount )
+    {
+      glDeleteTextures( 1, &m_texts.back().m_texture );
+      m_texts.pop_back();
+    }
     if ( m_overviewActive )
       return;
     m_overviewExpires = 0;
@@ -1671,7 +1619,7 @@ void main() {
     m_metricsVertexCount = 0;
   }
 
-  auto RendererRich::beginOverview( const engine::game::Camera& camera,
+  auto RendererRich::beginOverview( const engine::game::CameraView& camera,
                                     glm::vec4 rect ) -> Overview
   {
     const auto projection = camera.projectionMatrix( 1.F );
@@ -1691,7 +1639,12 @@ void main() {
     m_overviewExpires = 0;
     // Omit fine detail below seven texels at the overview scale.
     m_detailThreshold = 14.F / ( projection[ 1 ][ 1 ] * overviewSize );
-    pushCamera( &camera );
+    const Pose pose{ .m_position = camera.position(),
+                     .m_orientation = glm::quat_cast( glm::mat3{ camera.viewMatrix() } ) };
+    m_cameras.push_back( { .m_squareProjection = projection,
+                           .m_poseIndex = m_currentPoses.size() } );
+    m_previousPoses.push_back( pose );
+    m_currentPoses.push_back( pose );
     m_overviewActive = true;
     return Overview::RequestModels;
   }
@@ -1893,15 +1846,14 @@ void main()
     glUseProgram( m_program );
   }
 
-  auto RendererRich::beginInset( const engine::game::Camera& camera,
+  auto RendererRich::beginInset( const engine::game::CameraView& camera,
                                  glm::vec4 rect ) -> bool
   {
     if ( m_insetCamera || m_cameras.empty() || rect.z <= 0 || rect.w <= 0 )
       return false;
     m_insetRect = rect;
-    m_insetCamera = &camera;
+    m_insetCamera = camera;
     m_insetStart = m_modelSubmissions.size();
-    m_insetPoseStart = m_currentPoses.size();
     m_insetBoneStart = m_skinCount;
     // Reject details smaller than two pixels in an orthographic inset.
     int width{}, height{};
@@ -1926,14 +1878,14 @@ void main()
     m_submittingInset = false;
   }
 
-  auto RendererRich::submitCamera( const glm::mat4& squareProjection,
-                                   const engine::game_ext::RenderStates& states ) -> void
+  auto RendererRich::pushCamera( const glm::mat4& squareProjection,
+                                   const engine::game::RenderStates& states ) -> void
   {
-    if ( m_submittingInset || m_overviewActive )
+    if ( modelsOnly() )
       return;
     const auto index = recordPair( states );
     auto& current = m_currentPoses[ index ];
-    auto& previous = m_pairedPrevious.back();
+    auto& previous = m_previousPoses[ index ];
     // Turn the camera's local +Z forward into the view space -Z axis.
     constexpr glm::quat flip{ 0.F, 0.F, 1.F, 0.F };
     current.m_orientation = flip * glm::conjugate( current.m_orientation );
@@ -1941,22 +1893,22 @@ void main()
     m_cameras.push_back( { .m_squareProjection = squareProjection, .m_poseIndex = index } );
   }
 
-  auto RendererRich::submitLight( const engine::game_ext::LightSettings& light,
-                                  const engine::game_ext::RenderStates& states ) -> void
+  auto RendererRich::pushLight( const engine::game::LightSettings& light,
+                                  const engine::game::RenderStates& states ) -> void
   {
-    if ( m_submittingInset || m_overviewActive )
+    if ( modelsOnly() )
       return;
     m_lights.push_back( { .m_light = light, .m_poseIndex = recordPair( states ) } );
   }
 
-  auto RendererRich::submitModel( const engine::game::Model& model,
-                                  const engine::game_ext::RenderStates& states ) -> void
+  auto RendererRich::pushModel( const engine::game::Model& model,
+                                  const engine::game::RenderStates& states ) -> void
   {
     const auto previous = states.m_previous.m_bones;
     const auto current = states.m_current.m_bones;
     if ( m_overviewActive && ( !previous.empty() || !current.empty() ) )
       return;
-    if ( ( m_submittingInset || m_overviewActive ) &&
+    if ( modelsOnly() &&
          glm::length( states.m_current.m_transform.m_scale * model.maxDimensions() ) <
              m_detailThreshold )
       return;
@@ -1969,9 +1921,10 @@ void main()
       const auto size = scale * ( glm::abs( model.maxDimensionsOffset() ) +
                                   .5F * model.maxDimensions() );
       const glm::vec3 radius{ glm::length( size ) };
-      if ( !intersectsClip( glm::min( a.m_position, b.m_position ) - radius,
-                            glm::max( a.m_position, b.m_position ) + radius,
-                            m_insetProjection ) )
+      if ( !intersectsClip(
+               glm::min( worldCenter( a ), worldCenter( b ) ) - radius,
+               glm::max( worldCenter( a ), worldCenter( b ) ) + radius,
+               m_insetProjection ) )
         return;
     }
     const auto count = model.data().m_bones.size();
@@ -2000,10 +1953,10 @@ void main()
           .m_currentBones = current } );
   }
 
-  auto RendererRich::submitDebug( const engine::game_ext::RenderState& current,
+  auto RendererRich::pushDebug( const engine::game::RenderState& current,
                                   const engine::game::Model* model ) -> void
   {
-    if ( m_submittingInset || m_overviewActive ||
+    if ( modelsOnly() ||
          !engine::renderer::anyEnabled( m_collisionDebug ) ||
          current.m_appearance.m_opacity <= 0.F )
       return;
@@ -2015,7 +1968,7 @@ void main()
     {
       const auto& transform = current.m_transform;
       const auto center = glm::conjugate( transform.m_rotation ) *
-                          ( m_collisionDebugCenter - transform.m_position );
+                          ( m_collisionDebugCenter - worldCenter( transform ) );
       const auto delta = center - transform.m_scale * model->maxDimensionsOffset();
       const auto half = .5F * glm::abs( transform.m_scale ) * size;
       const auto gap = glm::max( glm::abs( delta ) - half, glm::vec3{} );
@@ -2024,90 +1977,33 @@ void main()
     }
     const auto dimensions =
         model && m_collisionDebug.m_current
-            ? engine::game_ext::currentDimensions( *model, current )
+            ? engine::game::currentDimensions( *model, current )
             : geometry.m_dimensions;
     m_debugSubmissions.push_back( { .m_current = current,
                                     .m_model = model,
                                     .m_dimensions = dimensions } );
   }
 
-  auto RendererRich::pushCamera( const engine::game::Camera* camera ) -> void
+  auto RendererRich::pushBox( glm::vec3 color, const engine::game::RenderStates& states ) -> void
   {
-    if ( m_submittingInset || m_overviewActive )
+    if ( modelsOnly() )
       return;
-    m_cameras.push_back( { .m_squareProjection = camera->projectionMatrix( 1.F ),
-                           .m_poseIndex = recordPose(
-                               *camera, glm::quat_cast( glm::mat3{
-                                            camera->viewMatrix() } ) ) } );
-  }
-
-  auto RendererRich::pushBox( const engine::game::Box* box ) -> void
-  {
-    if ( m_submittingInset || m_overviewActive )
-      return;
-    m_boxes.push_back( { .m_entity = box, .m_poseIndex = recordPose( *box ) } );
-  }
-
-  auto RendererRich::pushDebugEntity( const engine::game::Entity* entity ) -> void
-  {
-    if ( m_submittingInset || m_overviewActive )
-      return;
-    m_debugEntities.push_back( entity );
-  }
-
-  auto RendererRich::pushCollisionDebug(
-      std::span< const engine::game::Entity* const > entities ) -> void
-  {
-    if ( m_submittingInset || m_overviewActive ||
-         !engine::renderer::anyEnabled( m_collisionDebug ) )
-      return;
-
-    for ( const auto* entity : entities )
-    {
-      if ( !entity->isVisible() || entity->opacity() <= 0.F )
-        continue;
-      const auto size = entity->maxDimensions();
-      if ( size == glm::vec3{ 0.F } )
-        continue;
-      if ( m_collisionDebugRadius > 0.F )
-      {
-        // Test the nearest point of the rotated red box. A long wall can
-        // be beside the player even when its centre is out of range.
-        const auto delta = m_collisionDebugCenter - entity->position();
-        const auto axes = glm::mat3{ transform( {}, entity->rotation() ) };
-        const auto local = glm::transpose( axes ) * delta - entity->maxDimensionsOffset();
-        const auto gap = glm::max( glm::abs( local ) - .5F * size, glm::vec3{} );
-        if ( glm::dot( gap, gap ) > m_collisionDebugRadius * m_collisionDebugRadius )
-          continue;
-      }
-      m_collisionEntities.push_back( entity );
-    }
-  }
-
-  auto RendererRich::pushLight( const engine::game::Light* light ) -> void
-  {
-    if ( m_submittingInset || m_overviewActive )
-      return;
-    m_lights.push_back(
-        { .m_light = { .m_type = static_cast< LightType >( light->type() ),
-                       .m_color = light->color(), .m_intensity = light->intensity(),
-                       .m_radius = light->radius(), .m_openingAngle = light->openingAngle(),
-                       .m_considersLightBlocking = light->considersLightBlocking() },
-          .m_poseIndex = recordPose( *light ) } );
+    m_boxes.push_back( { .m_color = color, .m_dimensions = states.m_current.m_geometry.m_dimensions,
+                         .m_poseIndex = recordPair( states ) } );
   }
 
   auto RendererRich::pushParticleBatch(
-      const engine::game::ParticleBatch* particleBatch ) -> void
+      const engine::game::ParticleBatch& particleBatch ) -> void
   {
-    if ( m_submittingInset || m_overviewActive )
+    if ( modelsOnly() )
       return;
     // Stable emission order lets us merge surviving serials in one pass.
     // The snapshots contain values only. Reused storage has a new serial.
     std::size_t old = 0;
-    for ( const auto& instance : particleBatch->instances() )
+    for ( const auto& instance : particleBatch.instances() )
     {
       while ( old < m_previousParticles.size() &&
-              ( m_previousParticles[ old ].m_batch != particleBatch->id() ||
+              ( m_previousParticles[ old ].m_batch != particleBatch.id() ||
                 m_previousParticles[ old ].m_instance.m_serial <
                     instance.m_serial ) )
         ++old;
@@ -2115,76 +2011,43 @@ void main()
           old < m_previousParticles.size() &&
           m_previousParticles[ old ].m_instance.m_serial == instance.m_serial;
       m_particles.push_back(
-          { .m_batch = particleBatch->id(),
+          { .m_batch = particleBatch.id(),
             .m_instance = instance,
             .m_previous = found ? old : m_previousParticles.size() } );
     }
   }
 
-  auto RendererRich::pushDecal( const engine::game::Decal* decal ) -> void
+  auto RendererRich::pushDecal( const engine::game::Decal& decal ) -> void
   {
-    if ( m_submittingInset || m_overviewActive )
-      return;
-    const auto index = recordPose( *decal );
-    if ( const auto* receiver = decal->receiver() )
-      m_currentPoses[ index ].m_opacity *= receiver->opacity();
-    m_decals.push_back( { .m_entity = decal, .m_poseIndex = index } );
+    if ( !modelsOnly() )
+      m_decals.push_back( &decal );
   }
 
-  auto RendererRich::pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void
+  auto RendererRich::pushSprite( const engine::game::Sprite& sprite ) -> void
   {
-    const auto bones = modelEntity->bonePose();
-    if ( m_submittingInset || m_overviewActive )
-    {
-      const auto size = modelEntity->maxDimensions();
-      if ( m_overviewActive && !bones.empty() )
-        return;
-      if ( glm::length( size ) < m_detailThreshold )
-        return;
-    }
-    const auto index = recordPose( *modelEntity );
-    if ( !bones.empty() )
-    {
-      if ( bones.size() > m_boneCapacity )
-        throw std::runtime_error( "Skeleton exceeds WebGL2 uniform block size" );
-      m_currentPoses[ index ].m_historyBoneOffset = m_currentBones.size();
-      m_currentPoses[ index ].m_boneOffset = m_skinCount;
-      m_skinCount += bones.size();
-      m_currentPoses[ index ].m_boneCount = bones.size();
-      m_currentBones.insert( m_currentBones.end(), bones.begin(), bones.end() );
-    }
-    m_modelSubmissions.push_back(
-        { .m_modelId = modelEntity->modelId(),
-          .m_materialOverride =
-              materialInfo( modelEntity->materialOverrideId() ),
-          .m_poseIndex = index,
-          .m_maxDimensions = modelEntity->maxDimensions(),
-          .m_maxDimensionsOffset = modelEntity->maxDimensionsOffset(),
-          .m_castsShadow = modelEntity->castsShadow() } );
+    const auto index = m_screenQuads.size();
+    submitQuad( sprite, sprite.color(), sprite.textureId() );
+    if ( sprite.worldAnchor() && m_screenQuads.size() != index )
+      m_screenQuads.back().m_worldAnchor = sprite.worldAnchor();
   }
 
-  auto RendererRich::pushSprite( const engine::game::Sprite* sprite ) -> void
-  {
-    submitQuad( *sprite, sprite->color(), sprite->textureId() );
-  }
-
-  auto RendererRich::pushFilledArea( const engine::game::FilledArea* area )
+  auto RendererRich::pushFilledArea( const engine::game::FilledArea& area )
       -> void
   {
     const auto index = m_screenQuads.size();
-    submitQuad( *area, area->color(), area->textureId() );
+    submitQuad( area, area.color(), area.textureId() );
     if ( m_screenQuads.size() != index )
       m_fills.push_back( { .m_quadIndex = index,
-                           .m_maskId = area->maskId(),
-                           .m_surface = area->surface() } );
+                           .m_maskId = area.maskId(),
+                           .m_surface = area.surface() } );
   }
 
-  auto RendererRich::pushRectangle( const engine::game::Rectangle* rectangle ) -> void
+  auto RendererRich::pushRectangle( const engine::game::Rectangle& rectangle ) -> void
   {
-    submitQuad( *rectangle, rectangle->color(), AssetId::None );
+    submitQuad( rectangle, rectangle.color(), AssetId::None );
   }
 
-  auto RendererRich::submitQuad( const engine::game::Entity& entity,
+  auto RendererRich::submitQuad( const engine::game::Rectangle& entity,
                                   glm::vec4 color, AssetId textureId ) -> void
   {
     if ( m_submittingInset )
@@ -2196,7 +2059,7 @@ void main()
 
     const auto origin = entity.position();
     m_screenQuads.push_back( { .m_rect = { origin.x, origin.y, size.x, size.y },
-                               .m_angle = entity.rotation().z,
+                               .m_angle = entity.rotation(),
                                .m_color = color,
                                .m_textureId = textureId } );
   }
@@ -2205,6 +2068,7 @@ void main()
   {
     GLuint active = 0;
     auto fill = m_fills.begin();
+    auto line = m_texts.begin();
     glBindVertexArray( 0 );
     glDisable( GL_DEPTH_TEST );
     glEnable( GL_BLEND );
@@ -2215,6 +2079,20 @@ void main()
     for ( std::size_t i = 0; i < m_screenQuads.size(); ++i )
     {
       const auto& quad = m_screenQuads[ i ];
+      auto rect = quad.m_rect;
+      if ( const auto& anchor = quad.m_worldAnchor )
+      {
+        if ( m_cameras.empty() || m_overviewActive )
+          continue;
+        const auto point = glm::mix( anchor->m_previous, anchor->m_current,
+                                     m_interpolationAlpha );
+        const auto clip = m_viewProjection * glm::vec4{ point, 1.F };
+        if ( clip.w <= 0.F || std::abs( clip.x ) > clip.w ||
+             std::abs( clip.y ) > clip.w || std::abs( clip.z ) > clip.w )
+          continue;
+        rect.x = .5F * ( 1.F + clip.x / clip.w - rect.z );
+        rect.y = .5F * ( 1.F - clip.y / clip.w - rect.w );
+      }
       const bool filled = fill != m_fills.end() && fill->m_quadIndex == i;
       const auto& program = filled ? m_fill : m_quad;
       if ( active != program.m_program )
@@ -2232,19 +2110,59 @@ void main()
       }
       const auto c = std::cos( quad.m_angle ), sine = std::sin( quad.m_angle );
       glUniform4f( program.m_rotation, c, sine * aspect, -sine / aspect, c );
-      glUniform4fv( program.m_rect, 1, glm::value_ptr( quad.m_rect ) );
+      float slice = 0.F;
+      if ( line != m_texts.end() && line->m_quadIndex == i )
+      {
+        const auto pixels = static_cast< int >( std::clamp(
+            std::round( rect.w * static_cast< float >( height ) ), 1.F,
+            static_cast< float >( m_maxTextureSize ) ) );
+        if ( !line->m_texture )
+          glGenTextures( 1, &line->m_texture );
+        glActiveTexture( GL_TEXTURE0 );
+        glBindTexture( GL_TEXTURE_2D_ARRAY, line->m_texture );
+        glBindSampler( 0, m_clampSampler );
+        m_textureBindings.front() = {};
+        if ( pixels != line->m_height )
+        {
+          glTexParameteri( GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0 );
+          line->m_width = webUploadTextLine( line->m_content.c_str(), pixels,
+                                             m_maxTextureSize );
+          line->m_height = pixels;
+        }
+        const float natural = static_cast< float >( line->m_width ) / static_cast< float >( width );
+        rect.z = rect.z > 0.F ? std::min( natural, rect.z ) : natural;
+        ++line;
+      }
+      else
+        slice = bindTexture( quad.m_textureId, 0, false );
+      glUniform4fv( program.m_rect, 1, glm::value_ptr( rect ) );
       glUniform4fv( program.m_color, 1, glm::value_ptr( quad.m_color ) );
-      glUniform1f( program.m_slice, bindTexture( quad.m_textureId, 0, false ) );
+      glUniform1f( program.m_slice, slice );
       glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
     }
     glDisable( GL_BLEND );
   }
 
-  auto RendererRich::pushText( const engine::game::Text* text ) -> void
+  auto RendererRich::pushText( const engine::game::Text& text ) -> void
   {
-    if ( m_submittingInset )
+    const float height = text.height() > 0.F ? text.height() : text.dimensions().y;
+    auto color = text.color();
+    color.a *= text.opacity();
+    if ( m_submittingInset || !text.isVisible() || color.a <= 0.F ||
+         text.text().empty() || !( height > 0.F ) )
       return;
-    m_texts.push_back( text );
+    if ( m_textCount == m_texts.size() )
+      m_texts.emplace_back();
+    auto& line = m_texts[ m_textCount++ ];
+    if ( line.m_content != text.text() )
+    {
+      line.m_content = text.text();
+      line.m_height = 0;
+    }
+    line.m_quadIndex = m_screenQuads.size();
+    m_screenQuads.push_back( { .m_rect = { text.position(), text.dimensions().x, height },
+                               .m_angle = text.rotation(), .m_color = color,
+                               .m_textureId = AssetId::None } );
   }
 
   auto RendererRich::prepareMetrics( int width, int height ) -> void
@@ -2500,17 +2418,8 @@ void main()
       if ( pose.m_boneCount == 0 )
         continue;
 
-      const auto& old = previousPose( model.m_poseIndex );
-      auto previous = model.m_previousBones;
-      auto current = model.m_currentBones;
-      if ( !pose.m_paired )
-      {
-        current = std::span{ m_currentBones }.subspan( pose.m_historyBoneOffset, pose.m_boneCount );
-        previous = pose.m_previousPoseIndex < m_previousPoses.size() &&
-                           old.m_boneCount == pose.m_boneCount
-                       ? std::span{ m_previousBones }.subspan( old.m_historyBoneOffset, pose.m_boneCount )
-                       : current;
-      }
+      const auto previous = model.m_previousBones;
+      const auto current = model.m_currentBones;
       const auto& asset = m_assetReader->model( model.m_modelId );
       const auto& bones = asset.data().m_bones;
       const auto offset = pose.m_boneOffset;
@@ -3058,19 +2967,17 @@ void main()
       // along with the quad so the visible part never stretches after a cut.
       glEnable( GL_POLYGON_OFFSET_FILL );
       glPolygonOffset( -1.F, -1.F );
-      for ( const auto& mark : m_decals )
+      for ( const auto* decal : m_decals )
       {
-        const auto* decal = mark.m_entity;
-        const auto center = presentationPosition( mark.m_poseIndex );
-        const auto frame =
-            glm::mat3_cast( presentationOrientation( mark.m_poseIndex ) );
-        if ( glm::dot( frame[ 2 ], perspective ? eye - center : axes[ 2 ] ) <=
-             0.F )
+        const auto center = glm::mix( decal->previous().m_position, decal->current().m_position,
+                                      m_interpolationAlpha );
+        const auto frame = glm::mat3_cast( glm::slerp( decal->previous().m_rotation,
+                                                      decal->current().m_rotation,
+                                                      m_interpolationAlpha ) );
+        if ( glm::dot( frame[ 2 ], perspective ? eye - center : axes[ 2 ] ) <= 0.F )
           continue;
-        const glm::vec2 size{ decal->dimensions() };
-        m_clips.clear();
-        decal->appendClips( m_clips );
-        for ( const auto& rect : m_clips )
+        const auto size = decal->dimensions();
+        for ( const auto& rect : decal->clips() )
         {
           const glm::vec2 lo{ rect }, hi{ rect.z, rect.w };
           const auto offset = ( lo + hi ) * .5F;
@@ -3079,7 +2986,7 @@ void main()
           append( decal->textureId(),
                   center + frame[ 0 ] * offset.x + frame[ 1 ] * offset.y,
                   frame[ 0 ] * ( hi.x - lo.x ), frame[ 1 ] * ( hi.y - lo.y ),
-                  uv, decal->color(), presentationOpacity( mark.m_poseIndex ) );
+                  uv, decal->color(), 1.F );
         }
       }
       flush( m_effects );
@@ -3422,7 +3329,7 @@ void main()
     }
 
     drawEffects( view, cameraPosition, perspective );
-    if ( ( !m_collisionEntities.empty() || !m_debugSubmissions.empty() ) && !m_overviewActive )
+    if ( !m_debugSubmissions.empty() && !m_overviewActive )
       drawCollisionMeshes( width, height );
 
     if ( m_insetCamera )
@@ -3451,9 +3358,11 @@ void main()
       glDepthMask( GL_TRUE );
       glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
       // Reuse the material and skinning pass, without another shadow pass.
-      const auto insetView = m_insetCamera->viewMatrix();
+      const auto& inset = m_insetCamera.value();
+      const auto insetView = inset.viewMatrix();
+      const auto mainViewProjection = m_viewProjection;
       m_viewProjection =
-          m_insetCamera->projectionMatrix( static_cast< float >( w ) /
+          inset.projectionMatrix( static_cast< float >( w ) /
                                            static_cast< float >( h ) ) *
           insetView;
       glUniform1i( uniform( "uPerspective" ), GL_FALSE );
@@ -3463,7 +3372,8 @@ void main()
       glUniform1i( uniform( "uLightCount" ), 0 );
       drawModels( allModels.subspan( m_insetStart ),
                   std::span{ presented }.subspan( m_insetStart ), ModelPass::Color );
-      drawEffects( insetView, m_insetCamera->position(), false, true );
+      drawEffects( insetView, inset.position(), false, true );
+      m_viewProjection = mainViewProjection;
       if ( m_captureInset && x >= 0 && y >= 0 &&
            x <= width - w && y <= height - h )
       {

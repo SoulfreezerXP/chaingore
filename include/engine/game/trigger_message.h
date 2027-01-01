@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 
-#include "engine/game_ext/entity_state.h"
+#include "engine/game/entity_state.h"
 
-namespace engine::game_ext
+namespace engine::game
 {
   using EntityId = std::uint64_t;
   // Index in one entity's collision mesh for the reported tick.
@@ -37,4 +37,4 @@ namespace engine::game_ext
     glm::vec3 m_normal{};  // From source towards target.
     bool m_blocking{};     // Both shapes are solid.
   };
-}  // namespace engine::game_ext
+}  // namespace engine::game

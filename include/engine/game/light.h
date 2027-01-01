@@ -4,11 +4,10 @@
 #include <glm/ext/vector_float3.hpp>
 
 #include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
-
   enum class LightType : std::uint8_t
   {
     Ambient,
@@ -17,38 +16,28 @@ namespace engine::game
     Directional
   };
 
+  struct LightSettings
+  {
+    LightType m_type{ LightType::Point };
+    glm::vec3 m_color{ 1.F };
+    float m_intensity{ 1.F };
+    float m_radius{};                     // Metres for point and spot lights.
+    float m_openingAngle{ .785398163F };  // Full spot cone in radians.
+    bool m_considersLightBlocking{ true };
+  };
+
   class Light : public Entity
   {
   public:
-    [[nodiscard]] auto type() const -> LightType;
-    auto setType( LightType type ) -> void;
+    explicit Light( LightSettings settings, TransformState transform = {},
+                    UpdatePolicy policy = UpdatePolicy::Near );
 
-    [[nodiscard]] auto intensity() const -> float;
-    auto setIntensity( float intensity ) -> void;
-
-    // Full cone angle in radians, used by spot lights.
-    [[nodiscard]] auto openingAngle() const -> float;
-    auto setOpeningAngle( float angle ) -> void;
-
-    [[nodiscard]] auto considersLightBlocking() const -> bool;
-    auto setConsidersLightBlocking( bool enabled ) -> void;
-
-    [[nodiscard]] auto color() const -> glm::vec3;
-    auto setColor( glm::vec3 color ) -> void;
-
-    [[nodiscard]] auto radius() const -> float;
-    auto setRadius( float radius ) -> void;
-
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+  protected:
+    auto draw( DrawInterface& renderer, const RenderStates& states ) const
+        -> void override;
 
   private:
-    // Ambient and directional lights ignore position and radius.
-    LightType m_type{ LightType::Point };
-    float m_intensity{ 1.0F };
-    float m_openingAngle{ 0.785398163F };
-    bool m_considersLightBlocking{ true };
-    glm::vec3 m_color{ 1.0F };
-    float m_radius{};
+    friend class LevelRegistry;
+    const LightSettings m_settings;
   };
 }  // namespace engine::game

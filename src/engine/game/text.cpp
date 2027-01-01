@@ -1,23 +1,12 @@
 #include "engine/game/text.h"
 
-#include <glm/ext/vector_float4.hpp>
 #include <string>
 #include <utility>
 
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
 
 namespace engine::game
 {
-  auto Text::color() const -> glm::vec4
-  {
-    return m_color;
-  }
-
-  auto Text::setColor( glm::vec4 color ) -> void
-  {
-    m_color = color;
-  }
-
   auto Text::text() const -> const std::string&
   {
     return m_text;
@@ -38,12 +27,8 @@ namespace engine::game
     m_height = height;
   }
 
-  auto Text::update( double ) -> void
+  auto Text::draw( DrawInterface& renderer ) const -> void
   {
-  }
-
-  auto Text::draw( RenderSubmissionInterface& renderer ) const -> void
-  {
-    renderer.pushText( this );
+    renderer.pushText( *this );
   }
 }  // namespace engine::game

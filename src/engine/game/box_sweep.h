@@ -2,11 +2,13 @@
 
 #include <glm/ext/vector_float3.hpp>
 #include <optional>
+#include <span>
 
 #include "engine/game/collision_mesh.h"
-#include "engine/game_ext/entity_state.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/render_state.h"
 
-namespace engine::game_ext
+namespace engine::game
 {
   struct BoxPath
   {
@@ -14,11 +16,12 @@ namespace engine::game_ext
     const TransformState& m_to;
     const CollisionShape& m_start;
     const CollisionShape& m_end;
+    std::span< const TransformStep > m_path{};
   };
 
   // Position is supplied separately because a blocking contact can change it.
   [[nodiscard]] auto boxAt( const BoxPath& path, float time,
-                            glm::vec3 position ) -> game::OrientedBox;
+                            glm::vec3 position ) -> OrientedBox;
   [[nodiscard]] auto steps( const BoxPath& path ) -> int;
 
   struct BoxHit
@@ -41,17 +44,17 @@ namespace engine::game_ext
   };
 
   // Minimum separation of the two boxes in their actual end orientations.
-  auto overlap( const game::OrientedBox& a, const game::OrientedBox& b,
-                bool horizontal ) -> std::optional< BoxOverlap >;
+  auto overlap( const OrientedBox& a, const OrientedBox& b, bool horizontal )
+      -> std::optional< BoxOverlap >;
 
   // Signed gap on the contact normal, pointing from B towards A.
-  auto surfaceGap( const game::OrientedBox& a, const game::OrientedBox& b,
+  auto surfaceGap( const OrientedBox& a, const OrientedBox& b,
                    glm::vec3 normal ) -> float;
 
   // Each centre follows the chord between its endpoints plus
   // quadratic * t * (t - 1). Projected radii vary linearly per pose interval.
-  auto sweep( const game::OrientedBox& a, const game::OrientedBox& endA,
-              const game::OrientedBox& b, const game::OrientedBox& endB,
+  auto sweep( const OrientedBox& a, const OrientedBox& endA,
+              const OrientedBox& b, const OrientedBox& endB,
               glm::vec3 quadraticA, glm::vec3 quadraticB )
       -> std::optional< BoxHit >;
-}  // namespace engine::game_ext
+}  // namespace engine::game

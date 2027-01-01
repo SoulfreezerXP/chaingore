@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/game/asset_id.h"
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
 #include "engine/renderer/collision_debug.h"
 
 namespace engine::game
@@ -15,7 +15,7 @@ namespace engine::renderer
 
   // The engine advances simulation and submits each completed tick.
   // The renderer owns presentation and the lifetime of GPU resources.
-  class RendererInterface : public game::RenderSubmissionInterface
+  class RendererInterface : public game::DrawInterface
   {
   public:
     ~RendererInterface() override;
@@ -45,7 +45,7 @@ namespace engine::renderer
     virtual auto setCollisionDebug( CollisionDebug layers ) -> void = 0;
 
     // Engine-owned measurements, independent of the renderer implementation.
-    virtual auto setPerformanceMetrics( const PerformanceMetrics& metrics ) -> void = 0;
-
+    virtual auto setPerformanceMetrics( const PerformanceMetrics& metrics )
+        -> void = 0;
   };
 }  // namespace engine::renderer

@@ -3,21 +3,20 @@
 #include <glm/ext/vector_float3.hpp>
 
 #include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
-
   class Box : public Entity
   {
   public:
-    [[nodiscard]] auto color() const -> glm::vec3;
-    auto setColor( glm::vec3 color ) -> void;
+    explicit Box( EntityState initial, glm::vec3 color = glm::vec3{ 1.F } );
 
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+  protected:
+    auto draw( DrawInterface& renderer, const RenderStates& states ) const
+        -> void override;
 
   private:
-    glm::vec3 m_color{ 1.0F };
+    glm::vec3 m_color;
   };
 }  // namespace engine::game

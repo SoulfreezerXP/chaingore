@@ -4,6 +4,7 @@
 #include <cmath>
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/geometric.hpp>
 #include <memory>
 #include <random>
 #include <string>
@@ -16,19 +17,20 @@
 #include "combat.h"
 #include "district.h"
 #include "engine/game/asset_manager_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
 #include "engine/game/model.h"
+#include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/model_entity.h"
+#include "engine/game/particle_emitter.h"
 #include "raven.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     constexpr glm::vec3 up{ 0, 1, 0 };
@@ -91,8 +93,8 @@ namespace chaingore
   auto District::object( Model model, EntityState state, Kind kind,
                          EntityId fade ) -> EntityId
   {
-    Entity::setAllCollisionShapesAttribute(
-        state, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( state.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     auto body =
         std::make_unique< Breakable >( std::move( model ), std::move( state ),
                                        kind, contexts, feedback, fade );
@@ -205,8 +207,8 @@ namespace chaingore
     state.m_updatePolicy = UpdatePolicy::Never;
     state.m_transform = stand( *model, base, yaw );
     state.m_appearance.m_castsShadow = true;
-    Entity::setAllCollisionShapesAttribute(
-        state, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( state.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     level.add( std::make_unique< ModelEntity >( model, std::move( state ) ) );
   }
 
@@ -230,6 +232,7 @@ namespace chaingore
     constexpr float thickness = .08F;
     EntityState land;
     land.m_updatePolicy = UpdatePolicy::Never;
+    land.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
     land.m_transform.m_position = { extent * .5F, -thickness * .5F,
                                     extent * .5F };
     land.m_geometry.m_dimensions = { extent, thickness, extent };
@@ -298,6 +301,53 @@ namespace chaingore
     light( base + 2.07F * up + .84F * forward, color, 2.9F, 5.7F, fixture );
   }
 
+  Fire::Fire( AssetManagerInterface& assets, glm::vec3 source, EntityId support,
+              bool chimney )
+      : m_source{ source },
+        m_support{ support },
+        m_smoke{ { .m_texture = assets.loadTexture( "smoke" ),
+                   .m_launch = { -.14F, 1.18F, .09F },
+                   .m_spread = { .18F, .26F, .13F },
+                   .m_acceleration = { -.23F, -.12F, .15F },
+                   .m_startSize = { .44F, .50F },
+                   .m_endSize = { 1.82F, 2.12F },
+                   .m_startColor = { .38F, .34F, .31F, .31F },
+                   .m_endColor = { .63F, .65F, .68F, 0 },
+                   .m_lifetime = 3.4F,
+                   .m_spin = 1.2F,
+                   .m_rate = 9.F,
+                   .m_inheritVisibility = true } }
+  {
+    if ( !chimney )
+      m_flame.emplace(
+          ParticleEmitter::Settings{ .m_texture = assets.loadTexture( "flame" ),
+                                     .m_launch = { 0, 1.3F, 0 },
+                                     .m_spread = { .175F, 0, 0 },
+                                     .m_startSize = { .65F, .99F },
+                                     .m_endSize = { .2F, .3F },
+                                     .m_startColor = { 1, .84F, .55F, .83F },
+                                     .m_endColor = { 1, .84F, .55F, 0 },
+                                     .m_lifetime = .47F,
+                                     .m_angleSpread = .225F,
+                                     .m_spin = .21F,
+                                     .m_rate = 1.F / .046F,
+                                     .m_inheritVisibility = true,
+                                     .m_positionSpread = { .235F, 0, .2F } } );
+  }
+
+  auto Fire::update( Level& level, glm::vec3 observer, double dt ) -> void
+  {
+    if ( glm::distance( m_source, observer ) >= 42.F )
+      return;
+    TransformState source{ .m_position = m_source };
+    if ( m_flame )
+    {
+      m_flame->update( level, source, dt, m_support );
+      source.m_position.y += .86F;
+    }
+    m_smoke.update( level, source, dt, m_support );
+  }
+
   auto District::fire( glm::vec3 base, bool campfire ) -> void
   {
     const auto source = base + ( campfire ? .31F : 1.035F ) * up;
@@ -306,7 +356,7 @@ namespace chaingore
     if ( !campfire )
       detail( "ember-bed", base + .924F * up, 0, {}, support );
     light( source + .4F * up, { 1, .32F, .085F }, 2.35F, 4.75F, support );
-    fires.push_back( { .m_source = source, .m_support = support } );
+    fires.emplace_back( assets, source, support, false );
   }
 
   auto District::farmyard() -> void
@@ -427,7 +477,7 @@ namespace chaingore
   }
 
   auto buildScenery( Level& level, engine::game::AssetManagerInterface& assets,
-                     EntityId player, TriggerContextRegistry& contexts,
+                     EntityId player, TriggerContexts& contexts,
                      Feedback& feedback, const CameraInput& camera )
       -> std::vector< Fire >
   {

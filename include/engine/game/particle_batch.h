@@ -7,14 +7,13 @@
 #include <span>
 
 #include "engine/game/asset_id.h"
-#include "engine/game/entity.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
+  class DrawInterface;
 
   // A read-only view over the live simulation until the next tick.
-  class ParticleBatch : public Entity
+  class ParticleBatch
   {
   public:
     struct Instance
@@ -28,10 +27,18 @@ namespace engine::game
     };
     auto setInstances( std::span< const Instance > instances ) -> void;
     [[nodiscard]] auto instances() const -> std::span< const Instance >;
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+    ParticleBatch();
+    ParticleBatch( const ParticleBatch& ) = delete;
+    auto operator=( const ParticleBatch& ) -> ParticleBatch& = delete;
+    [[nodiscard]] auto id() const -> std::uint64_t
+    {
+      return m_id;
+    }
+
+    auto draw( DrawInterface& renderer ) const -> void;
 
   private:
+    std::uint64_t m_id;
     std::span< const Instance > m_instances;
   };
 }  // namespace engine::game

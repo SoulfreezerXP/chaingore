@@ -9,7 +9,7 @@
 
 #include "combat.h"
 #include "engine/game/asset_manager_interface.h"
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
 
 namespace chaingore
 {
@@ -112,10 +112,9 @@ namespace chaingore
   {
     return 1.F - glm::smoothstep( .06F, .58F, m_elapsed );
   }
-  auto SoulFlow::draw( engine::game::RenderSubmissionInterface& renderer ) const
-      -> void
+  auto SoulFlow::draw( engine::game::DrawInterface& renderer ) const -> void
   {
     if ( !m_points.empty() )
-      renderer.pushParticleBatch( &m_batch );
+      m_batch.draw( renderer );
   }
 }  // namespace chaingore

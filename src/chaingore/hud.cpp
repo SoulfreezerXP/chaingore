@@ -7,20 +7,20 @@
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
-#include <numbers>
 #include <string>
 
 #include "combat.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/camera.h"
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/level.h"
 #include "level_demo.h"
 #include "player.h"
 #include "soul_flow.h"
 
 namespace chaingore
 {
-  using engine::game::RenderSubmissionInterface;
+  using engine::game::DrawInterface;
   using glm::vec2;
 
   Hud::Hud( engine::game::AssetManagerInterface& assets )
@@ -56,17 +56,14 @@ namespace chaingore
     m_health.m_fill.setColor( { .82F, .046F, .02F, 1 } );
     m_stamina.m_fill.setColor( { .37F, .71F, .17F, 1 } );
     m_enemy.m_fill.setColor( { .88F, .09F, .02F, 1 } );
-    m_wound.setDimensions( { 1, 1, 0 } );
-    m_chart.setProjection( engine::game::Projection::Orthographic );
-    const auto pi = std::numbers::pi_v< float >;
-    m_chart.setRotation( { pi * .5F, pi, 0 } );
+    m_wound.setDimensions( { 1, 1 } );
   }
 
-  auto Hud::place( engine::game::Entity& item, vec2 origin, vec2 size ) const
+  auto Hud::place( engine::game::Rectangle& item, vec2 origin, vec2 size ) const
       -> void
   {
-    item.setPosition( { origin / m_area, 0 } );
-    item.setDimensions( { size / m_area, 0 } );
+    item.setPosition( origin / m_area );
+    item.setDimensions( size / m_area );
   }
 
   auto Hud::meter( Bar& bar, vec2 position, vec2 size, float fraction ) const
@@ -105,15 +102,16 @@ namespace chaingore
     const vec2 here{ point.x, point.z };
     const auto centre = full ? vec2{ 150.F } : here;
     const auto width = full ? 300.F : 48.F;
-    m_chart.setPosition( { centre.x, 100, centre.y } );
-    m_chart.setZoom( 11.F / width );
+    m_chart = engine::game::CameraView::orthographic(
+        { centre.x, 100, centre.y }, { centre.x, 0, centre.y }, { 0, 0, -1 },
+        width );
     place( m_frame, origin, vec2{ side } );
     const auto marker = full ? 42.F : 32.F;
     place( m_arrow,
            origin + vec2{ ( side - marker ) * .5F } +
                ( here - centre ) * ( side / width ),
            vec2{ marker } );
-    m_arrow.setRotation( { 0, 0, game.heading() } );
+    m_arrow.setRotation( game.heading() );
     const auto plate = origin + vec2{ -191, 6 };
     counter( souls.displayed(), plate );
     const vec2 glow{ 62.F + 52.F * souls.flash() };
@@ -198,10 +196,16 @@ namespace chaingore
     if ( screen == Screen::Map )
       return;
     const auto& player = game.player();
-    const auto target = game.focusPoint();
-    m_focus.setVisible( target.has_value() );
+    const auto target = game.focusTarget();
+    m_focus.setVisible( target != 0 );
     if ( target )
-      place( m_focus, *target * m_area - vec2{ 17.F }, vec2{ 34.F } );
+    {
+      const auto& level = game.world().activeLevel();
+      m_focus.setDimensions( vec2{ 34.F } / m_area );
+      m_focus.setWorldAnchor(
+          level.previousState( target ).m_transform.m_position,
+          level.state( target ).m_transform.m_position );
+    }
     const vec2 life{ 22, std::max( 20.F, 68.F / scale ) };
     // The skull covers the left part of both tracks. Scale the fill over
     // the visible span so a low reading still has a visible segment.
@@ -276,17 +280,17 @@ namespace chaingore
     }
   }
 
-  auto Hud::drawMap( RenderSubmissionInterface& renderer,
-                     const DemoLevel& game ) const -> void
+  auto Hud::drawMap( DrawInterface& renderer, const DemoLevel& game ) const
+      -> void
   {
     const vec2 where{ m_frame.position() }, size{ m_frame.dimensions() };
     const auto mapView = m_chart.projectionMatrix( 1.F ) * m_chart.viewMatrix();
     if ( m_screen == Screen::Map )
     {
       const auto request = renderer.beginOverview( m_chart, { where, size } );
-      if ( request != RenderSubmissionInterface::Overview::Cached )
+      if ( request != DrawInterface::Overview::Cached )
         game.world().draw( renderer, mapView );
-      if ( request == RenderSubmissionInterface::Overview::Unavailable )
+      if ( request == DrawInterface::Overview::Unavailable )
         return;
     }
     else
@@ -297,41 +301,41 @@ namespace chaingore
         return;
       game.world().draw( renderer, mapView );
       renderer.endInset();
-      renderer.pushSprite( &m_frame );
+      m_frame.draw( renderer );
     }
-    renderer.pushSprite( &m_arrow );
+    m_arrow.draw( renderer );
   }
 
-  auto Hud::draw( RenderSubmissionInterface& renderer ) const -> void
+  auto Hud::draw( DrawInterface& renderer ) const -> void
   {
     drawContents( renderer );
     if ( m_woundPulse > 0.F )
-      renderer.pushRectangle( &m_wound );
+      m_wound.draw( renderer );
   }
 
-  auto Hud::drawContents( RenderSubmissionInterface& renderer ) const -> void
+  auto Hud::drawContents( DrawInterface& renderer ) const -> void
   {
     const auto show = [ & ]( const Sprite& image ) -> void
     {
       if ( image.isVisible() )
-        renderer.pushSprite( &image );
+        image.draw( renderer );
     };
     const auto bar = [ & ]( const Bar& gauge ) -> void
     {
-      renderer.pushRectangle( &gauge.m_track );
-      renderer.pushRectangle( &gauge.m_fill );
+      gauge.m_track.draw( renderer );
+      gauge.m_fill.draw( renderer );
     };
     switch ( m_screen )
     {
       case Screen::Defeat:
-        renderer.pushRectangle( &m_shade );
+        m_shade.draw( renderer );
         show( m_death );
         show( m_retry );
         return;
       case Screen::Map:
         return;
       case Screen::Inventory:
-        renderer.pushRectangle( &m_shade );
+        m_shade.draw( renderer );
         show( m_pack );
         if ( m_pad )
           show( m_closePad );
@@ -355,8 +359,8 @@ namespace chaingore
     show( m_pulse );
     for ( const auto& glyph : m_digits ) show( glyph );
     show( m_panel );
-    renderer.pushFilledArea( &m_fuel );
-    renderer.pushFilledArea( &m_oil );
+    m_fuel.draw( renderer );
+    m_oil.draw( renderer );
     show( m_tool );
     show( m_pad ? m_padTake : m_take );
     show( m_pad ? m_padFind : m_find );

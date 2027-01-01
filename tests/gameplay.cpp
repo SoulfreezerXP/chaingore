@@ -24,21 +24,23 @@
 #include "chaingore/roof.h"
 #include "chaingore/scenery.h"
 #include "chaingore/shambler.h"
-#include "chaingore/trigger_context_registry.h"
+#include "chaingore/trigger_context.h"
 #include "chaingore/wall.h"
+#include "chaingore/weapon.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 #include "engine/game/event.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/scene_renderer.h"
+#include "engine/game/level.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/model_shape.h"
+#include "engine/game/render_state.h"
 #include "engine/tools/asset_manager.h"
 #include "engine/tools/event_queue.h"
 
 namespace
 {
   using namespace chaingore;
-  using namespace engine::game_ext;
+  using namespace engine::game;
   using engine::tools::AssetManager;
   constexpr double dt = .02;
 
@@ -50,16 +52,16 @@ namespace
 
   auto contexts() -> void
   {
-    TriggerContextRegistry registry;
+    TriggerContexts registry;
     const auto id =
         registry.registerContext( Attack{ .m_weapon = Weapon::Hand,
                                           .m_damage = 10,
                                           .m_impulse = 80,
                                           .m_direction = { 0, 0, 1 } } );
-    check( registry.claimHit( id, 1 ) && registry.claimHit( id, 2 ),
+    check( registry.claimTarget( id, 1 ) && registry.claimTarget( id, 2 ),
            "one swing must be able to hit two targets" );
     registry.finishTick();
-    check( !registry.claimHit( id, 1 ), "repeat across frames" );
+    check( !registry.claimTarget( id, 1 ), "repeat across frames" );
     registry.release( id );
     check( std::get< Attack >( registry.getContext( id ) ).m_damage == 10,
            "expired before delivery" );
@@ -73,7 +75,7 @@ namespace
     {
       expired = true;
     }
-    check( expired && registry.registerContext( PickUpSaw{} ) != id,
+    check( expired && registry.registerContext( PickUpWeapon{} ) != id,
            "stale context reused" );
   }
 
@@ -186,6 +188,42 @@ namespace
     check( sprint.m_sprint && sprint.m_repeatLight, "sprint suppressed saw" );
   }
 
+  auto focusButton() -> void
+  {
+    PlayerControls controls;
+    engine::tools::EventQueue events;
+    const auto sample = [ & ]( double timeMs, bool pressed ) -> void
+    {
+      GamepadState pad{ .m_connected = true };
+      pad.m_buttons.set(
+          static_cast< std::size_t >( GamepadState::Button::RightStick ),
+          pressed );
+      events.push( { .m_type = EventType::Gamepad,
+                     .m_gamepad = pad,
+                     .m_timestampMs = timeMs } );
+    };
+    const auto focus = [ & ]() -> bool
+    {
+      events.swapQueues();
+      return controls.read( events, dt, true ).m_focus;
+    };
+
+    sample( 100, true );
+    check( focus(), "first R3 press was delayed" );
+    sample( 110, false );
+    sample( 115, true );
+    check( !focus(), "R3 bounce toggled focus twice" );
+    sample( 135, false );
+    check( !focus(), "releasing R3 toggled focus" );
+    sample( 168, true );
+    check( !focus(), "R3 bounce across ticks toggled focus" );
+    sample( 180, false );
+    check( !focus(), "R3 release toggled focus" );
+    sample( 220, true );
+    sample( 226, false );
+    check( focus() && !focus(), "short R3 tap after a stable release" );
+  }
+
   class Duel
   {
   public:
@@ -197,14 +235,16 @@ namespace
           { .m_dimensions = { 20, 1, 20 } } );
       m_level.add( std::make_unique< Entity >( std::move( ground ) ) );
       const auto saw = assets.loadModel( "chainsaw" );
-      auto hero = std::make_unique< Player >( assets.loadModel( "player" ), saw,
-                                              glm::vec3{}, m_input, m_contexts,
-                                              m_feedback );
+      auto hero =
+          std::make_unique< Player >( assets.loadModel( "player" ), glm::vec3{},
+                                      m_input, m_contexts, m_feedback );
       m_player = hero.get();
       m_level.add( std::move( hero ) );
       m_use.m_actor = m_player->id();
-      auto pickup = std::make_unique< Pickup >(
-          saw, glm::vec3{ .5F, .16F, 0 }, m_use, m_contexts, PickUpSaw{} );
+      auto pickup = std::make_unique< WeaponEntity >(
+          saw, Weapon::Saw, m_contexts, m_feedback, glm::vec3{ .5F, .16F, 0 },
+          &m_use );
+      m_saw = pickup.get();
       m_use.m_target = pickup->id();
       m_level.add( std::move( pickup ) );
     }
@@ -214,14 +254,43 @@ namespace
       m_feedback.clear();
       m_level.update( dt );
       m_contexts.finishTick();
+      if ( m_player->pickup() == m_saw->id() )
+        m_player->equip( m_level, *m_saw );
       m_use.m_target = {};
     }
     auto equip() -> void
     {
       for ( int i = 0; i < 30; ++i ) tick();
-      check(
-          status().m_equipped && state().m_geometry.m_attachments.size() == 1,
-          "pickup and draw" );
+      check( status().m_equipped &&
+                 m_level.parentOf( m_saw->id() ) == m_player->id(),
+             "pickup and draw" );
+    }
+    auto player() -> Player&
+    {
+      return *m_player;
+    }
+    auto saw() -> WeaponEntity&
+    {
+      return *m_saw;
+    }
+    auto tool() const -> const EntityState&
+    {
+      return m_level.state( m_saw->id() );
+    }
+    auto butcher( AssetManager& assets, glm::vec3 home ) -> Boss&
+    {
+      auto actor = std::make_unique< Boss >(
+          assets.loadModel( "butcher" ), encounter(),
+          Patrol{ .m_home = home, .m_end = { 0, 0, 0 } } );
+      auto& boss = *actor;
+      m_level.add( std::move( actor ) );
+      auto weapon = std::make_unique< WeaponEntity >(
+          assets.loadModel( "butcher-cleaver" ), Weapon::Cleaver, m_contexts,
+          m_feedback );
+      auto& axe = *weapon;
+      m_level.add( std::move( weapon ) );
+      boss.equip( m_level, axe );
+      return boss;
     }
     auto encounter() -> Encounter
     {
@@ -252,10 +321,11 @@ namespace
 
   private:
     PlayerInput m_input;
-    TriggerContextRegistry m_contexts;
+    TriggerContexts m_contexts;
     Feedback m_feedback;
     Interaction m_use;
-    const Player* m_player{};
+    Player* m_player{};
+    WeaponEntity* m_saw{};
     Level m_level;
   };
 
@@ -275,7 +345,7 @@ namespace
                    .m_attack = tick == 0 ? Cut::Light : Cut::None } );
       const auto& state = game.state();
       const auto& animation = playback( state );
-      const auto& saw = state.m_geometry.m_attachments.front();
+      const auto& saw = game.tool();
       check( animation.m_clipIndex == jog &&
                  animation.m_pose.at( leg ).m_rotation ==
                      playback( control.state() ).m_pose.at( leg ).m_rotation,
@@ -289,13 +359,11 @@ namespace
                    std::abs( playback( saw ).m_speed - .1F ) < .001F,
                "initial player or chain acceleration" );
       if ( tick == 9 )
-        check(
-            std::abs( state.m_physics.m_velocity.z + 4.6F ) < .001F &&
-                std::abs( playback( saw ).m_speed - 1.F ) < .001F &&
-                saw.m_local.m_position != control.state()
-                                              .m_geometry.m_attachments.front()
-                                              .m_local.m_position,
-            "saw must follow the swing over a full-speed jog" );
+        check( std::abs( state.m_physics.m_velocity.z + 4.6F ) < .001F &&
+                   std::abs( playback( saw ).m_speed - 1.F ) < .001F &&
+                   saw.m_transform.m_position !=
+                       control.tool().m_transform.m_position,
+               "saw must follow the swing over a full-speed jog" );
     }
     game.tick( { .m_movement = { 0, -1 } } );
     check( game.state().m_physics.m_velocity.z > 2.19F &&
@@ -314,7 +382,7 @@ namespace
                       .m_charge = charged } );
         int damage = 0;
         const auto& state = heavy.state();
-        for ( const auto& shape : state.m_geometry.m_collisionMesh )
+        for ( const auto& shape : heavy.tool().m_geometry.m_collisionMesh )
           if ( shape.m_contextId )
             damage =
                 std::get< Attack >( heavy.encounter().m_contexts.getContext(
@@ -412,13 +480,109 @@ namespace
     }
   }
 
+  auto equipment( AssetManager& assets ) -> void
+  {
+    Duel game{ assets };
+    const auto sawId = game.saw().id();
+    game.equip();
+    auto& player = game.player();
+    auto& level = game.level();
+    auto& boss = game.butcher( assets, { 0, 0, -6 } );
+    const auto original = game.tool().m_transform;
+    auto& axe = boss.dropWeapon( level );
+    auto& saw = player.dropWeapon( level );
+    check( saw.id() == sawId && game.tool().m_transform == original &&
+               !level.parentOf( sawId ),
+           "drop lost original weapon or moved its grip" );
+    player.equip( level, axe );
+    boss.equip( level, saw );
+    for ( int tick = 0; tick < 30; ++tick ) game.tick();
+    check( level.parentOf( sawId ) == boss.id() &&
+               level.parentOf( axe.id() ) == player.id(),
+           "weapon swap lost the parent" );
+    game.tick( { .m_attack = Cut::Light } );
+    const auto blade = axe.getCollisionShapeIdByName( "Blade" );
+    const auto& edge =
+        level.state( axe.id() ).m_geometry.m_collisionMesh.at( blade );
+    check( edge.m_contextId && !hasCollisionShapeAttribute(
+                                   edge, CollisionShapeAttribute::Solid ),
+           "swapped blade was not active" );
+    const auto attack = std::get< Attack >(
+        game.encounter().m_contexts.getContext( edge.m_contextId ) );
+    check(
+        attack.m_weapon == Weapon::Cleaver && attack.m_attacker == player.id(),
+        "wrong attacker after swapping" );
+    const auto grip = level.state( axe.id() ).m_transform;
+    auto& dropped = player.dropWeapon( level );
+    check( level.state( dropped.id() ).m_transform == grip,
+           "detach changed the world pose" );
+    game.tick();
+    const auto& falling = level.state( dropped.id() );
+    check( falling.m_physics.m_velocity.y < 0 &&
+               falling.m_geometry.m_collisionMesh[ blade ].m_contextId == 0 &&
+               hasCollisionShapeAttribute(
+                   falling.m_geometry.m_collisionMesh[ blade ],
+                   CollisionShapeAttribute::Solid ),
+           "dropped weapon should fall without an attack" );
+    for ( int tick = 0; tick < 80; ++tick ) game.tick();
+    const auto& landed = level.state( dropped.id() );
+    check( landed.m_transform.m_position.y < grip.m_position.y &&
+               std::abs( landed.m_physics.m_velocity.y ) < .001F,
+           "dropped weapon did not land" );
+    player.equip( level, dropped );
+    game.tick();
+    check( !hasCollisionShapeAttribute(
+               level.state( axe.id() ).m_geometry.m_collisionMesh[ blade ],
+               CollisionShapeAttribute::Solid ) &&
+               level.state( axe.id() ).m_physics.m_velocity == glm::vec3{},
+           "reattach retained free-body physics" );
+  }
+
+  auto simultaneousAttacks( AssetManager& assets ) -> void
+  {
+    Duel game{ assets };
+    game.equip();
+    for ( int i = 0; i < 5; ++i ) game.tick( { .m_guard = true } );
+    auto& contexts = game.encounter().m_contexts;
+    const auto addHit = [ & ]( glm::vec3 target, Weapon kind,
+                               glm::vec3 direction,
+                               float size ) -> TriggerContextId
+    {
+      EntityState hit;
+      hit.m_transform.m_position = target;
+      auto context = contexts.registerContext( Attack{
+          .m_weapon = kind, .m_damage = 20, .m_direction = direction } );
+      hit.m_geometry.m_collisionMesh.push_back(
+          { .m_dimensions = glm::vec3{ size },
+            .m_contextId = context,
+            .m_attributes = { false, false, false, true, false } } );
+      game.level().add( std::make_unique< Entity >( std::move( hit ) ) );
+      return context;
+    };
+    const auto& tool = game.tool();
+    const auto tip = game.saw().getCollisionShapeIdByName( "Tip" );
+    const auto point =
+        worldOrientedBox( renderState( tool ),
+                          tool.m_geometry.m_collisionMesh.at( tip ) )
+            .m_center;
+    auto forward = game.state().m_transform.m_rotation * glm::vec3{ 0, 0, 1 };
+    const auto blade = addHit( point, Weapon::Cleaver, -forward, .28F );
+    const auto foot = addHit( game.state().m_transform.m_position, Weapon::Hand,
+                              forward, 1.F );
+    game.tick( { .m_guard = true } );
+    check(
+        game.emitted( Effect::Block ) && game.emitted( Effect::Wound ) &&
+            game.status().m_health == 80 &&
+            !contexts.claimTarget( blade, game.player().id() ) &&
+            !contexts.claimTarget( foot, game.player().id() ) &&
+            contexts.claimTarget( blade, game.saw().id() ),
+        "weapon guard consumed a different attack or used the tool as victim" );
+  }
+
   auto butcher( AssetManager& assets ) -> void
   {
     Duel game{ assets };
-    game.level().add( std::make_unique< Boss >(
-        assets.loadModel( "butcher" ), assets.loadModel( "butcher-cleaver" ),
-        game.encounter(),
-        Patrol{ .m_home = { 0, 0, -2.45F }, .m_end = { 0, 0, 0 } } ) );
+    game.butcher( assets, { 0, 0, -2.45F } );
     int wounds = 0;
     int slams = 0;
     for ( int i = 0; i < 100; ++i )
@@ -445,12 +609,7 @@ namespace
   {
     Duel game{ assets };
     game.equip();
-    auto boss = std::make_unique< Boss >(
-        assets.loadModel( "butcher" ), assets.loadModel( "butcher-cleaver" ),
-        game.encounter(),
-        Patrol{ .m_home = { 0, 0, -1.7F }, .m_end = { 0, 0, 0 } } );
-    const auto& enemy = *boss;
-    game.level().add( std::move( boss ) );
+    const auto& enemy = game.butcher( assets, { 0, 0, -1.7F } );
     // Stay in close and track the opponent through the published transforms.
     for ( int tick = 0; tick < 800 && enemy.health() && game.status().m_health;
           ++tick )
@@ -471,6 +630,31 @@ namespace
                corpse.m_geometry.m_collisionMesh.empty() &&
                game.status().m_gore == 500,
            "corpse blocks movement or reward repeated" );
+  }
+
+  auto roofBetweenCameraAndPlayer( AssetManager& assets ) -> void
+  {
+    Duel game{ assets };
+    CameraInput camera;
+    const auto centre = game.state().m_transform.m_position;
+    const auto panel = .5F * ( centre + cameraEye( camera, centre ) );
+    auto model = assets.createModel(
+        "test-roof", ModelShape::Box, { 4, .2F, 4 },
+        assets.loadMaterial( "shingles" ), glm::vec3{ 1.F }, glm::vec3{ 1.F } );
+    auto roof = std::make_unique< Roof >(
+        game.encounter().m_player, panel, glm::vec3{ 4, 2, 4 },
+        std::vector< Roof::Panel >{
+            { .m_model = model, .m_transform = { .m_position = panel } } },
+        camera );
+    const auto id = roof->id();
+    game.level().add( std::move( roof ) );
+    game.tick();
+    check( game.level().state( id ).m_appearance.m_opacity == 0.F,
+           "roof between camera and player outside the house" );
+    camera.m_yaw = std::numbers::pi_v< float >;
+    for ( int i = 0; i < 10; ++i ) game.tick();
+    check( game.level().state( id ).m_appearance.m_opacity == 1.F,
+           "roof stayed hidden with a clear view" );
   }
 
   auto farmhouseRoof( AssetManager& assets ) -> void
@@ -636,8 +820,8 @@ namespace
         auto state = ModelEntity::initialState( *model );
         state.m_transform.m_position = { 0, y, -1.F };
         state.m_physics.m_mass = mass;
-        Entity::setAllCollisionShapesAttribute(
-            state, CollisionShapeAttribute::Walkable, false );
+        setAllCollisionShapesAttribute(
+            state.m_geometry, CollisionShapeAttribute::Walkable, false );
         auto body = std::make_unique< Breakable >(
             model, std::move( state ), Breakable::Kind::Planks,
             battle.m_contexts, battle.m_feedback );
@@ -675,17 +859,16 @@ namespace
       blade.m_physics.m_velocity.x = 2.F / static_cast< float >( dt );
       blade.m_geometry.m_collisionMesh.push_back(
           { .m_dimensions = glm::vec3{ .1F } } );
-      Entity::setAllCollisionShapesAttribute(
-          blade, CollisionShapeAttribute::Solid, false );
-      Entity::setCollisionShapeAttribute(
-          blade, 0, CollisionShapeAttribute::Hitbox, true );
-      Entity::setCollisionShapeContext(
-          blade, 0,
-          battle.m_contexts.registerContext(
-              Attack{ .m_weapon = Weapon::Saw,
-                      .m_damage = 20,
-                      .m_impulse = 0,
-                      .m_direction = { 0, 0, -1 } } ) );
+      setAllCollisionShapesAttribute( blade.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
+      setCollisionShapeAttribute( blade.m_geometry, 0,
+                                  CollisionShapeAttribute::Hitbox, true );
+      setCollisionShapeContext( blade.m_geometry, 0,
+                                battle.m_contexts.registerContext(
+                                    Attack{ .m_weapon = Weapon::Saw,
+                                            .m_damage = 20,
+                                            .m_impulse = 0,
+                                            .m_direction = { 0, 0, -1 } } ) );
       level.add( std::make_unique< Entity >( std::move( blade ) ) );
       game.tick();
       check( level.state( base ).m_updatePolicy == UpdatePolicy::Near &&
@@ -718,8 +901,8 @@ namespace
       auto state = ModelEntity::initialState( *model );
       state.m_transform.m_position = {
           0, base + .5F * state.m_geometry.m_dimensions.y, -1.F };
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Walkable, false );
+      setAllCollisionShapesAttribute(
+          state.m_geometry, CollisionShapeAttribute::Walkable, false );
       const auto battle = game.encounter();
       auto prop =
           std::make_unique< Breakable >( model, std::move( state ), kind,
@@ -752,8 +935,8 @@ namespace
     auto tree = ModelEntity::initialState( *model );
     tree.m_transform.m_position = { 0, tree.m_geometry.m_dimensions.y * .5F,
                                     -1.F };
-    Entity::setAllCollisionShapesAttribute(
-        tree, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( tree.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     const auto battle = game.encounter();
     auto timber = std::make_unique< Breakable >(
         model, std::move( tree ), Breakable::Kind::Timber, battle.m_contexts,
@@ -896,10 +1079,16 @@ namespace
     for ( int i = 0; i < 90; ++i )
       game.update( dt, { .m_movement = { 0, 1 },
                          .m_yaw = -std::numbers::pi_v< float > * .5F } );
-    game.update(
-        dt, { .m_yaw = -std::numbers::pi_v< float > * .5F, .m_focus = true } );
-    check( game.position().x > 146.F && game.focused() && game.focusPoint(),
-           "leave through the door and focus the nearest visible enemy" );
+    check( game.position().x > 146.F && !game.bossEngaged(),
+           "leave the house before the boss notices the player" );
+    const PlayerInput focus{ .m_yaw = -std::numbers::pi_v< float > * .5F,
+                             .m_focus = true };
+    game.update( dt, focus );
+    check( game.focused() && game.focusPoint() && game.bossEngaged(),
+           "first press must focus the visible boss beyond 16 metres" );
+    game.update( dt, focus );
+    check( !game.focused() && !game.focusPoint(),
+           "second press must release the target" );
   }
 }  // namespace
 
@@ -911,16 +1100,20 @@ auto main() -> int
         "assets", std::make_shared< engine::tools::ResourceReleaseQueue >() };
     contexts();
     controls();
+    focusButton();
     recovery( assets );
     props( assets );
     animatedDimensions( assets );
     stackedCrates( assets );
     butcher( assets );
     victory( assets );
+    roofBetweenCameraAndPlayer( assets );
     farmhouseRoof( assets );
     movement( assets );
     evadeBetweenSwings( assets );
     guard( assets );
+    simultaneousAttacks( assets );
+    equipment( assets );
     breach( assets );
     turnToAttack( assets );
     shambler( assets );

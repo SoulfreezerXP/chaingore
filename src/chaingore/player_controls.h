@@ -58,14 +58,15 @@ namespace chaingore
     }
 
   private:
-    auto pad( const engine::game::GamepadState& state, PlayerInput& input )
-        -> void;
+    auto pad( const engine::game::GamepadState& state, double timestampMs,
+              PlayerInput& input ) -> void;
     auto key( const engine::game::Event& event, PlayerInput& input ) -> void;
     auto dodge( bool held, PlayerInput& input ) -> void;
     [[nodiscard]] auto movement() const -> glm::vec2;
 
     engine::game::GamepadState m_pad;
     decltype( m_pad.m_buttons ) m_blocked{};
+    double m_rightStickReadyMs{};
     bool m_usePad{ true }, m_blockMove{}, m_blockLook{};
     bool m_freeTurn{}, m_flick{}, m_latch{}, m_run{};
     glm::vec2 m_tapDirection{};

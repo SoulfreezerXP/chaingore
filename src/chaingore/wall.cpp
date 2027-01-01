@@ -14,18 +14,19 @@
 
 #include "combat.h"
 #include "engine/game/asset_manager_interface.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/mesh.h"
 #include "engine/game/model_shape.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/scene_renderer.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/render_state.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto panel( TransformState transform, glm::vec3 size, EntityId fade )
@@ -36,13 +37,14 @@ namespace chaingore
         state.m_updatePolicy = UpdatePolicy::Never;
       state.m_transform = transform;
       state.m_geometry.m_dimensions = size;
+      state.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
       state.m_geometry.m_collisionMesh.push_back( { .m_dimensions = size } );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::ReceiveContacts, true );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Hurtbox, true );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Walkable, false );
+      setAllCollisionShapesAttribute(
+          state.m_geometry, CollisionShapeAttribute::ReceiveContacts, true );
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Hurtbox, true );
+      setAllCollisionShapesAttribute(
+          state.m_geometry, CollisionShapeAttribute::Walkable, false );
       state.m_appearance.m_castsShadow = true;
       return state;
     }
@@ -93,8 +95,8 @@ namespace chaingore
   Wall::Wall( engine::game::AssetManagerInterface& assets,
               TransformState transform, glm::vec3 size,
               std::string_view outside, std::string_view inside,
-              TriggerContextRegistry& contexts, Feedback& feedback,
-              EntityId fade, glm::vec2 fullSize, glm::vec2 offset )
+              TriggerContexts& contexts, Feedback& feedback, EntityId fade,
+              glm::vec2 fullSize, glm::vec2 offset )
       : Wall{ assets,   panel( transform, size, fade ),
               outside,  inside,
               contexts, feedback,
@@ -105,7 +107,7 @@ namespace chaingore
 
   Wall::Wall( engine::game::AssetManagerInterface& assets,
               const EntityState& state, std::string_view outside,
-              std::string_view inside, TriggerContextRegistry& contexts,
+              std::string_view inside, TriggerContexts& contexts,
               Feedback& feedback, EntityId fade, glm::vec2 fullSize,
               glm::vec2 offset )
       : Entity{ state },
@@ -253,7 +255,7 @@ namespace chaingore
     }
   }
 
-  auto Wall::draw( SceneRenderer& renderer, const RenderStates& states ) const
+  auto Wall::draw( DrawInterface& renderer, const RenderStates& states ) const
       -> void
   {
     for ( const auto& face : m_surfaces )
@@ -265,10 +267,10 @@ namespace chaingore
                  .m_geometry = state.m_geometry,
                  .m_bones = {} };
       };
-      renderer.submitModel( *face.m_model,
-                            { .m_previous = view( states.m_previous ),
-                              .m_current = view( states.m_current ) } );
+      renderer.pushModel( *face.m_model,
+                          { .m_previous = view( states.m_previous ),
+                            .m_current = view( states.m_current ) } );
     }
-    renderer.submitDebug( states.m_current, nullptr );
+    renderer.pushDebug( states.m_current, nullptr );
   }
 }  // namespace chaingore

@@ -7,22 +7,23 @@
 #include <glm/geometric.hpp>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "combat.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
 
   namespace
   {
@@ -118,7 +119,6 @@ namespace chaingore
       return;
     const auto dt = static_cast< float >( deltaTime );
     auto& motion = newState.physics();
-    const auto shape = strikingShape( newState );
     if ( m_blow && playback( oldState ).m_timeSeconds >=
                        animationDuration( m_blow->m_clip ) )
     {
@@ -150,12 +150,12 @@ namespace chaingore
       newState.setAnimationRepeat( false );
       // The collapse clip is authored relative to the standing origin.
       motion = {};
-      Entity::setAllCollisionShapesAttribute(
-          newState, CollisionShapeAttribute::Solid, false );
-      Entity::setAllCollisionShapesAttribute(
-          newState, CollisionShapeAttribute::ReceiveContacts, false );
-      Entity::setAllCollisionShapesAttribute(
-          newState, CollisionShapeAttribute::Hurtbox, false );
+      newState.setAllCollisionShapesAttribute( CollisionShapeAttribute::Solid,
+                                               false );
+      newState.setAllCollisionShapesAttribute(
+          CollisionShapeAttribute::ReceiveContacts, false );
+      newState.setAllCollisionShapesAttribute( CollisionShapeAttribute::Hurtbox,
+                                               false );
       auto opacity = oldState.m_appearance.m_opacity;
       if ( playback( oldState ).m_clipIndex == m_fall &&
            playback( oldState ).m_timeSeconds >= animationDuration( m_fall ) )
@@ -186,13 +186,15 @@ namespace chaingore
     const bool active =
         m_blow && phase >= m_blow->m_open && phase <= m_blow->m_close;
     const auto forward = newState.transform().m_rotation * glm::vec3{ 0, 0, 1 };
-    const auto attack = active ? Attack{ .m_weapon = m_blow->m_weapon,
-                                         .m_damage = m_blow->m_damage,
-                                         .m_impulse = m_blow->m_impulse,
-                                         .m_direction = forward }
-                               : Attack{};
-    m_strike.update( m_encounter.m_contexts, newState, { shape }, active,
-                     attack );
+    std::optional< Attack > attack;
+    if ( active )
+      attack = Attack{ .m_weapon = m_blow->m_weapon,
+                       .m_damage = m_blow->m_damage,
+                       .m_impulse = m_blow->m_impulse,
+                       .m_direction = forward,
+                       .m_attacker = id() };
+    strike( newState, m_encounter.m_contexts, attack,
+            m_blow && m_blow->m_groundImpact );
   }
 
   auto Enemy::onTrigger( const std::vector< TriggerMessage >& messages,
@@ -214,17 +216,6 @@ namespace chaingore
         }
         continue;
       }
-      using enum CollisionShapeAttribute;
-      if ( m_blow && m_blow->m_groundImpact && hit.m_normal.y > .5F &&
-           sourceHas( hit, Solid ) && sourceHas( hit, Walkable ) &&
-           hasCollisionShapeAttribute( newState.m_geometry.m_collisionMesh.at(
-                                           hit.m_targetCollisionShapeId ),
-                                       Hitbox ) )
-      {
-        m_blow->m_groundImpact = false;
-        m_encounter.m_feedback.push_back(
-            { .m_effect = Effect::GroundImpact, .m_position = hit.m_point } );
-      }
       const auto* attack =
           receiveAttack( m_encounter.m_contexts, hit, newState );
       if ( !attack )
@@ -237,7 +228,7 @@ namespace chaingore
           { .m_effect = m_health ? Effect::Flesh : Effect::Kill,
             .m_position = hit.m_point } );
       if ( !m_health )
-        m_killer = hit.m_sourceId;
+        m_killer = attack->m_attacker ? attack->m_attacker : hit.m_sourceId;
     }
   }
 }  // namespace chaingore

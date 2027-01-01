@@ -1,97 +1,34 @@
 #include "engine/game/light.h"
 
 #include <cmath>
-#include <glm/ext/vector_float3.hpp>
 #include <numbers>
 #include <stdexcept>
 
-#include "engine/game/render_submission_interface.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 
 namespace engine::game
 {
-  auto Light::type() const -> LightType
+  Light::Light( LightSettings settings, TransformState transform,
+                UpdatePolicy policy )
+      : Entity{
+            EntityState{ .m_transform = transform, .m_updatePolicy = policy } },
+        m_settings{ settings }
   {
-    return m_type;
+    if ( !std::isfinite( settings.m_intensity ) || settings.m_intensity < 0.F ||
+         !std::isfinite( settings.m_radius ) || settings.m_radius < 0.F )
+      throw std::invalid_argument(
+          "Light intensity and radius must be finite and non-negative" );
+    if ( !std::isfinite( settings.m_openingAngle ) ||
+         settings.m_openingAngle < 0.F ||
+         settings.m_openingAngle > std::numbers::pi_v< float > )
+      throw std::invalid_argument( "Light cone must be between zero and pi" );
   }
 
-  auto Light::setType( LightType type ) -> void
+  auto Light::draw( DrawInterface& renderer, const RenderStates& states ) const
+      -> void
   {
-    if ( m_type != type )
-    {
-      m_type = type;
-      updateLevelRegistry();
-    }
-  }
-
-  auto Light::intensity() const -> float
-  {
-    return m_intensity;
-  }
-
-  auto Light::setIntensity( float intensity ) -> void
-  {
-    if ( !std::isfinite( intensity ) || intensity < 0.0F )
-      throw std::invalid_argument( "Light intensity must be finite and non-negative" );
-
-    m_intensity = intensity;
-  }
-
-  auto Light::openingAngle() const -> float
-  {
-    return m_openingAngle;
-  }
-
-  auto Light::setOpeningAngle( float angle ) -> void
-  {
-    if ( !std::isfinite( angle ) || angle < 0.0F || angle > std::numbers::pi_v< float > )
-      throw std::invalid_argument( "Light opening angle must be between zero and pi" );
-
-    m_openingAngle = angle;
-  }
-
-  auto Light::considersLightBlocking() const -> bool
-  {
-    return m_considersLightBlocking;
-  }
-
-  auto Light::setConsidersLightBlocking( bool enabled ) -> void
-  {
-    m_considersLightBlocking = enabled;
-  }
-
-  auto Light::color() const -> glm::vec3
-  {
-    return m_color;
-  }
-
-  auto Light::setColor( glm::vec3 color ) -> void
-  {
-    m_color = color;
-  }
-
-  auto Light::radius() const -> float
-  {
-    return m_radius;
-  }
-
-  auto Light::setRadius( float radius ) -> void
-  {
-    if ( !std::isfinite( radius ) || radius < 0.0F )
-      throw std::invalid_argument( "Light radius must be finite and non-negative" );
-
-    if ( m_radius != radius )
-    {
-      m_radius = radius;
-      updateLevelRegistry();
-    }
-  }
-
-  auto Light::update( double ) -> void
-  {
-  }
-
-  auto Light::draw( RenderSubmissionInterface& renderer ) const -> void
-  {
-    renderer.pushLight( this );
+    renderer.pushLight( m_settings, states );
   }
 }  // namespace engine::game

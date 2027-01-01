@@ -14,23 +14,23 @@
 #include "breakable.h"
 #include "district.h"
 #include "engine/game/asset_manager_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/model_entity.h"
+#include "engine/game/model_entity.h"
 #include "player_camera.h"
 #include "player_controls.h"
 #include "roof.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
 #include "wall.h"
 
 namespace chaingore
 {
   namespace
   {
-    using namespace engine::game_ext;
+    using namespace engine::game;
     using Kind = Breakable::Kind;
     constexpr glm::vec3 up{ 0, 1, 0 };
 
@@ -193,9 +193,7 @@ namespace chaingore
           glm::vec3{ plan.width, plan.height, plan.depth }, std::move( panels ),
           site.camera, yaw, plan.entry + .4F, plan.porch );
       if ( smoke )
-        site.fires.push_back( { .m_source = *smoke,
-                                .m_support = cover->id(),
-                                .m_chimney = true } );
+        site.fires.emplace_back( site.assets, *smoke, cover->id(), true );
       site.level.add( std::move( cover ) );
     }
 
@@ -225,6 +223,7 @@ namespace chaingore
     {
       const auto model = site.box( material, size, 2.1F );
       auto state = ModelEntity::initialState( *model );
+      state.m_appearance.m_decalSurface = DecalSurface::Box;
       state.m_transform = { .m_position = world( pos ),
                             .m_rotation = rotation };
       state.m_updatePolicy = UpdatePolicy::Never;

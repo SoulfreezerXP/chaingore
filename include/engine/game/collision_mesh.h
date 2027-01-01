@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <optional>
 #include <string>
-#include <string_view>
 
 namespace engine::game
 {
@@ -26,14 +26,17 @@ namespace engine::game
     glm::vec3 m_center;
     glm::vec3 m_halfExtent;
     std::array< glm::vec3, 3 > m_axes;
-    std::string_view m_name{};  // Borrowed from the source shape when supplied.
   };
 
-  // Shape names and an approximate world-space point for the first contact.
-  struct MeshContact
+  struct SegmentHit
   {
-    std::string_view m_source;
-    std::string_view m_target;
-    glm::vec3 m_point;
+    // A negative entry means the segment starts inside the box.
+    float m_fraction;
+    glm::vec3 m_normal;
+    glm::vec3 m_up;
   };
+
+  [[nodiscard]] auto intersectSegment( const OrientedBox& box, glm::vec3 from,
+                                       glm::vec3 to )
+      -> std::optional< SegmentHit >;
 }  // namespace engine::game

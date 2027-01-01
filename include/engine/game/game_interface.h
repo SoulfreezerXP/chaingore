@@ -4,7 +4,7 @@ namespace engine::game
 {
   class EventReaderInterface;
   class EngineToolsInterface;
-  class RenderSubmissionInterface;
+  class DrawInterface;
 
   class GameInterface
   {
@@ -14,8 +14,8 @@ namespace engine::game
     virtual auto initialize( EngineToolsInterface& tools ) -> void = 0;
     virtual auto update( EngineToolsInterface& tools, double deltaTime,
                          EventReaderInterface& eventReader ) -> void = 0;
-    virtual auto draw( const EngineToolsInterface& tools, RenderSubmissionInterface& renderer ) const
-        -> void = 0;
+    virtual auto draw( const EngineToolsInterface& tools,
+                       DrawInterface& renderer ) const -> void = 0;
     virtual auto terminate() -> void = 0;
   };
 }  // namespace engine::game

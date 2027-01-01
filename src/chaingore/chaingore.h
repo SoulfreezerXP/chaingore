@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <memory>
 
-#include "effects.h"
 #include "engine/game/game_interface.h"
 #include "hud.h"
 #include "level_demo.h"
@@ -21,8 +20,7 @@ namespace chaingore
     auto update( engine::game::EngineToolsInterface& tools, double dt,
                  engine::game::EventReaderInterface& events ) -> void override;
     auto draw( const engine::game::EngineToolsInterface& tools,
-               engine::game::RenderSubmissionInterface& renderer ) const
-        -> void override;
+               engine::game::DrawInterface& renderer ) const -> void override;
     auto terminate() -> void override;
 
   private:
@@ -48,7 +46,6 @@ namespace chaingore
     Remains m_lost;
     float m_deathTime{};
     std::unique_ptr< DemoLevel > m_demo;
-    std::unique_ptr< Effects > m_effects;
     std::unique_ptr< Hud > m_hud;
     std::unique_ptr< Soundscape > m_audio;
   };

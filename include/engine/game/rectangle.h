@@ -1,25 +1,75 @@
 #pragma once
 
+#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
-
-#include "engine/game/entity.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
+  class DrawInterface;
 
-  // Screen-space position (X/Y, normalized viewport coordinates).
-  // Dimensions X/Y are normalized viewport extents. Z is unused.
-  class Rectangle : public Entity
+  // Screen coordinates are normalized to the viewport, origin at top left.
+  class Rectangle
   {
   public:
-    [[nodiscard]] auto color() const -> glm::vec4;
-    auto setColor( glm::vec4 color ) -> void;
+    auto setPosition( glm::vec2 value ) -> void
+    {
+      m_position = value;
+    }
+    auto setDimensions( glm::vec2 value ) -> void
+    {
+      m_dimensions = value;
+    }
+    auto setRotation( float angle ) -> void
+    {
+      m_rotation = angle;
+    }
+    auto setColor( glm::vec4 value ) -> void
+    {
+      m_color = value;
+    }
+    auto setOpacity( float value ) -> void
+    {
+      m_opacity = value;
+    }
+    auto setVisible( bool value ) -> void
+    {
+      m_visible = value;
+    }
 
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+    [[nodiscard]] auto position() const -> glm::vec2
+    {
+      return m_position;
+    }
+    [[nodiscard]] auto dimensions() const -> glm::vec2
+    {
+      return m_dimensions;
+    }
+    [[nodiscard]] auto rotation() const -> float
+    {
+      return m_rotation;
+    }
+    [[nodiscard]] auto color() const -> glm::vec4
+    {
+      return m_color;
+    }
+    [[nodiscard]] auto opacity() const -> float
+    {
+      return m_opacity;
+    }
+    [[nodiscard]] auto isVisible() const -> bool
+    {
+      return m_visible;
+    }
+
+    virtual ~Rectangle() = default;
+    virtual auto draw( DrawInterface& renderer ) const -> void;
 
   private:
-    glm::vec4 m_color{ 1.0F };
+    glm::vec2 m_position{};
+    glm::vec2 m_dimensions{};
+    glm::vec4 m_color{ 1.F };
+    float m_rotation{};
+    float m_opacity{ 1.F };
+    bool m_visible{ true };
   };
 }  // namespace engine::game

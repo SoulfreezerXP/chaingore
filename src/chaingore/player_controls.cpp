@@ -19,6 +19,7 @@ namespace chaingore
     using engine::game::GamepadState;
     using Button = GamepadState::Button;
     constexpr float sprintDelay = .22F;
+    constexpr double rightStickReleaseMs = 40.;
     constexpr float pi = std::numbers::pi_v< float >;
 
     auto stick( glm::vec2 value ) -> glm::vec2
@@ -40,7 +41,7 @@ namespace chaingore
     *this = {};
     m_usePad = usePad;
     PlayerInput ignored;
-    pad( state, ignored );
+    pad( state, 0., ignored );
     suspend();
   }
 
@@ -51,6 +52,7 @@ namespace chaingore
     m_blockMove |= m_pad.m_leftStick != glm::vec2{};
     m_blockLook |= m_pad.m_rightStick != glm::vec2{};
     m_pad = { .m_connected = m_pad.m_connected };
+    m_rightStickReadyMs = 0.;
     m_latch = m_flick = m_dodge = m_run = m_walk = false;
     m_left = m_right = m_forward = m_back = false;
     m_guard = m_light = m_heavy = m_shiftL = m_shiftR = false;
@@ -89,8 +91,8 @@ namespace chaingore
     m_dodge = down;
   }
 
-  auto PlayerControls::pad( const GamepadState& state, PlayerInput& input )
-      -> void
+  auto PlayerControls::pad( const GamepadState& state, double timestampMs,
+                            PlayerInput& input ) -> void
   {
     if ( !m_usePad )
       return;
@@ -100,6 +102,7 @@ namespace chaingore
     {
       m_blockMove = m_blockLook = m_latch = m_flick = false;
       m_blocked.reset();
+      m_rightStickReadyMs = 0.;
       if ( m_freeTurn )
       {
         m_freeTurn = m_dodge = false;
@@ -150,8 +153,15 @@ namespace chaingore
     input.m_toggleSaw |= pressed( Button::North );
     input.m_back |= pressed( Button::East );
     input.m_inventory |= pressed( Button::Start );
-    input.m_focus |= pressed( Button::RightStick );
     input.m_map |= pressed( Button::Select );
+    // R3 toggles immediately. At 60 Hz a bouncing switch can look released
+    // for two frames, so rearm only after a stable release.
+    if ( held( previous, Button::RightStick ) &&
+         !held( m_pad, Button::RightStick ) )
+      m_rightStickReadyMs = timestampMs + rightStickReleaseMs;
+    if ( pressed( Button::RightStick ) && timestampMs >= m_rightStickReadyMs )
+      input.m_focus = true;
+
     if ( !m_flick && glm::length( look ) >= .65F )
     {
       input.m_flick = glm::normalize( look );
@@ -255,7 +265,7 @@ namespace chaingore
     while ( events.pop( event ) )
     {
       if ( event.m_type == EventType::Gamepad )
-        pad( event.m_gamepad, input );
+        pad( event.m_gamepad, event.m_timestampMs, input );
       else if ( event.m_type == EventType::MouseMotion )
       {
         if ( cameraActive && !m_freeTurn && !event.m_pointerPosition )

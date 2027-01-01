@@ -1,11 +1,11 @@
 #include "shambler.h"
 
 #include <memory>
+#include <optional>
 
 #include "enemy.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/entity_state.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
@@ -36,9 +36,11 @@ namespace chaingore
              .m_impulse = 128.F };
   }
 
-  auto Shambler::strikingShape( engine::game_ext::UpdateState& )
-      -> engine::game_ext::CollisionShapeId
+  auto Shambler::strike( engine::game::UpdateState& newState,
+                         TriggerContexts& contexts,
+                         std::optional< Attack > attack, bool ) -> void
   {
-    return m_hand;
+    m_strike.update( contexts, newState, { &m_hand, 1 }, attack.has_value(),
+                     attack.value_or( Attack{} ) );
   }
 }  // namespace chaingore
