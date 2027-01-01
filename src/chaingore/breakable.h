@@ -1,6 +1,5 @@
 #pragma once
 #include <cstdint>
-#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <vector>
 
@@ -18,7 +17,7 @@ namespace chaingore
   public:
     enum class Kind : std::uint8_t
     {
-      Timber,
+      Log,
       Foliage,
       Planks,
       Metal,
@@ -41,9 +40,6 @@ namespace chaingore
     EntityId m_fade;
     TriggerContexts& m_contexts;
     Feedback& m_feedback;
-    int m_health;
-    float m_fall{};
-    glm::vec3 m_axis{};
-    engine::game::TransformState m_upright;
+    int m_health{ 20 };
   };
 }  // namespace chaingore

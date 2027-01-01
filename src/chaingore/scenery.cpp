@@ -26,6 +26,7 @@
 #include "engine/game/model_shape.h"
 #include "engine/game/particle_emitter.h"
 #include "raven.h"
+#include "trees.h"
 #include "trigger_context.h"
 
 namespace chaingore
@@ -160,9 +161,19 @@ namespace chaingore
             Kind::Foliage, "yarrow" );
   }
 
+  auto District::plant( std::string_view name, glm::vec3 base, float yaw,
+                        std::string_view bark ) -> void
+  {
+    // Keep the existing placement even for trees with asymmetric crowns.
+    const auto model = assets.loadModel( name );
+    const auto pose = stand( *model, base, yaw );
+    const auto root = pose.m_position - pose.m_rotation * model->localCenter();
+    trees.plant( level, model, root, yaw, assets.loadMaterial( bark ) );
+  }
+
   auto District::pine( glm::vec3 base, float yaw ) -> void
   {
-    prop( "black-pine", base, yaw, Kind::Timber, "pine" );
+    plant( "black-pine", base, yaw, "pine" );
     prop( "thicket", base, yaw, Kind::Foliage, "bramble" );
   }
 
@@ -175,10 +186,10 @@ namespace chaingore
     const auto species = variety < .49F   ? "elder"
                          : variety < .79F ? "sapling"
                                           : "ash";
-    prop( species, base, variety < .79F ? yaw : between( -3, 3 ), Kind::Timber,
-          variety < .49F   ? "elder-bark"
-          : variety < .79F ? "sapling-bark"
-                           : "rail" );
+    plant( species, base, variety < .79F ? yaw : between( -3, 3 ),
+           variety < .49F   ? "elder-bark"
+           : variety < .79F ? "sapling-bark"
+                            : "rail" );
     prop( "thicket", base, between( -1, 1 ), Kind::Foliage, "bramble" );
   }
 
@@ -402,7 +413,7 @@ namespace chaingore
 
     tree( { 145.12F, 0, 144.69F } );
     constexpr glm::vec3 roost{ 159.45F, 0, 153.16F };
-    prop( "sapling", roost, .71F, Kind::Timber, "sapling-bark" );
+    plant( "sapling", roost, .71F, "sapling-bark" );
     stone( { 154.23F, 0, 154.57F }, .64F );
     for ( const float shift : { -4.F, -2.14F, 2.1F, 3.54F } )
     {
@@ -462,7 +473,7 @@ namespace chaingore
     else if ( centre.x == centre.z )
     {
       prop( "truck", at( 6.69F, 6.86F ), .48F, Kind::Metal );
-      prop( "snag", at( 9.15F, 5.67F ), .71F, Kind::Timber, "rail" );
+      plant( "snag", at( 9.15F, 5.67F ), .71F, "rail" );
     }
     else
     {
@@ -477,11 +488,12 @@ namespace chaingore
   }
 
   auto buildScenery( Level& level, engine::game::AssetManagerInterface& assets,
-                     EntityId player, TriggerContexts& contexts,
+                     Trees& trees, EntityId player, TriggerContexts& contexts,
                      Feedback& feedback, const CameraInput& camera )
       -> std::vector< Fire >
   {
-    return District{ level, assets, player, contexts, feedback, camera, 1742U }
+    return District{ level,    assets,   trees,  player,
+                     contexts, feedback, camera, 1742U }
         .build();
   }
 

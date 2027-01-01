@@ -34,11 +34,12 @@ namespace chaingore
   {
   public:
     District( engine::game::Level& world,
-              engine::game::AssetManagerInterface& manager, EntityId hero,
-              TriggerContexts& registry, Feedback& cues,
+              engine::game::AssetManagerInterface& manager, Trees& forestTrees,
+              EntityId hero, TriggerContexts& registry, Feedback& cues,
               const CameraInput& view, std::mt19937::result_type seed )
         : level{ world },
           assets{ manager },
+          trees{ forestTrees },
           player{ hero },
           contexts{ registry },
           feedback{ cues },
@@ -57,6 +58,7 @@ namespace chaingore
 
     engine::game::Level& level;
     engine::game::AssetManagerInterface& assets;
+    Trees& trees;
     EntityId player;
     TriggerContexts& contexts;
     Feedback& feedback;
@@ -84,6 +86,8 @@ namespace chaingore
     auto stone( glm::vec3 base, float yaw ) -> void;
     auto forest( glm::vec3 centre, int density ) -> void;
     auto verge( glm::vec3 base ) -> void;
+    auto plant( std::string_view name, glm::vec3 base, float yaw,
+                std::string_view bark ) -> void;
     auto tree( glm::vec3 base ) -> void;
     auto pine( glm::vec3 base, float yaw ) -> void;
     auto fence( glm::vec3 start, int sections, float yaw ) -> void;

@@ -1,10 +1,6 @@
 #include "breakable.h"
 
-#include <algorithm>
-#include <glm/ext/quaternion_trigonometric.hpp>
-#include <glm/geometric.hpp>
 #include <memory>
-#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -47,8 +43,7 @@ namespace chaingore
         m_kind{ kind },
         m_fade{ fade },
         m_contexts{ contexts },
-        m_feedback{ feedback },
-        m_health{ kind == Kind::Timber ? 40 : 20 }
+        m_feedback{ feedback }
   {
   }
 
@@ -59,6 +54,16 @@ namespace chaingore
     {
       if ( m_health <= 0 )
         break;
+      if ( m_kind == Kind::Log && newState.m_physics.m_mass > 0.F &&
+           hit.m_blocking && hit.m_normal.y > .5F &&
+           sourceHas( hit, CollisionShapeAttribute::Walkable ) )
+      {
+        newState.m_physics = {};
+        newState.m_updatePolicy = UpdatePolicy::Never;
+        m_feedback.push_back( { .m_effect = Effect::Splinter,
+                                .m_position = hit.m_point,
+                                .m_amount = 6 } );
+      }
       const auto* attack = receiveAttack( m_contexts, hit, newState );
       if ( !attack || attack->m_weapon == Weapon::Hand )
         continue;
@@ -72,21 +77,10 @@ namespace chaingore
                                                   : Effect::Wood,
             .m_position = hit.m_point,
             .m_amount = m_kind == Kind::Glass ? 18U : 8U } );
-      if ( m_health <= 0 && m_kind == Kind::Timber )
-      {
-        // The trunk cracks at the cut. The falling wood lands later.
-        m_feedback.push_back(
-            { .m_effect = Effect::Crash, .m_position = hit.m_point } );
-        m_upright = newState.m_transform;
-        const auto axis =
-            glm::cross( glm::vec3{ 0, 1, 0 }, attack->m_direction );
-        m_axis = glm::length( axis ) > 0.F ? glm::normalize( axis )
-                                           : glm::vec3{ 1, 0, 0 };
-      }
     }
   }
 
-  auto Breakable::update( double dt, const Level& level,
+  auto Breakable::update( double, const Level& level,
                           const EntityState& oldState, UpdateState& newState )
       -> void
   {
@@ -94,23 +88,8 @@ namespace chaingore
       newState.setOpacity( level.state( m_fade ).m_appearance.m_opacity );
     if ( m_health > 0 || !oldState.m_appearance.m_visible )
       return;
-    if ( m_kind == Kind::Timber && m_fall < 1.F )
-    {
-      newState.setAllCollisionShapesAttribute(
-          CollisionShapeAttribute::ReceiveContacts, false );
-      m_fall = std::min( 1.F, m_fall + static_cast< float >( dt ) / .88F );
-      const auto turn = glm::angleAxis(
-          m_fall * m_fall * std::numbers::pi_v< float > * .5F, m_axis );
-      const auto trunk =
-          glm::vec3{ 0, oldState.m_geometry.m_dimensions.y * .5F, 0 };
-      newState.setPosition( m_upright.m_position - trunk + turn * trunk );
-      newState.setRotation( turn * m_upright.m_rotation );
-      return;
-    }
-    if ( m_kind == Kind::Timber || m_kind == Kind::Planks )
-      m_feedback.push_back( { .m_effect = m_kind == Kind::Timber
-                                              ? Effect::Splinter
-                                              : Effect::Crash,
+    if ( m_kind == Kind::Planks || m_kind == Kind::Log )
+      m_feedback.push_back( { .m_effect = Effect::Crash,
                               .m_position = oldState.m_transform.m_position,
                               .m_amount = 32 } );
     newState.setVisible( false );

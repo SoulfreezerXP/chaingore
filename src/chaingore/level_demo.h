@@ -16,6 +16,7 @@
 #include "player_controls.h"
 #include "scenery.h"
 #include "soul_flow.h"
+#include "trees.h"
 #include "trigger_context.h"
 
 namespace engine::game
@@ -90,6 +91,7 @@ namespace chaingore
     TriggerContexts m_contexts;
     Feedback m_feedback;
     Effects m_effects;
+    Trees m_trees;
     std::vector< Fire > m_fires;
     PlayerInput m_input;
     CameraInput m_camera;

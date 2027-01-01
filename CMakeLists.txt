@@ -72,6 +72,7 @@ set(GAMEPLAY_SOURCES
   src/chaingore/scenery.cpp
   src/chaingore/shambler.cpp
   src/chaingore/soul_flow.cpp
+  src/chaingore/trees.cpp
 )
 set(SOURCES
   src/main.cpp
@@ -159,6 +160,7 @@ set(HEADERS
   src/chaingore/scenery.h
   src/chaingore/shambler.h
   src/chaingore/soul_flow.h
+  src/chaingore/trees.h
   src/chaingore/soundscape.h
   src/chaingore/start_screen.h
   src/chaingore/trigger_context.h

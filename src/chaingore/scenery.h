@@ -17,6 +17,7 @@ namespace engine::game
 namespace chaingore
 {
   struct CameraInput;
+  class Trees;
 
   inline constexpr glm::vec3 farmhouse{ 141.8F, 0, 151 };
   inline constexpr glm::vec3 spawnPoint =
@@ -41,7 +42,7 @@ namespace chaingore
 
   // World-space fire sources are also used by the presentation layer.
   auto buildScenery( engine::game::Level& level,
-                     engine::game::AssetManagerInterface& assets,
+                     engine::game::AssetManagerInterface& assets, Trees& trees,
                      EntityId player, TriggerContexts& contexts,
                      Feedback& feedback, const CameraInput& camera )
       -> std::vector< Fire >;

@@ -65,7 +65,7 @@ namespace chaingore
   }  // namespace
 
   DemoLevel::DemoLevel( AssetManagerInterface& assets, Remains lost )
-      : m_effects{ assets }
+      : m_effects{ assets }, m_trees{ assets, m_contexts, m_feedback }
   {
     Level level;
 
@@ -138,8 +138,8 @@ namespace chaingore
     auto& cleaver = *weapon;
     level.add( std::move( weapon ) );
     butcher.equip( level, cleaver );
-    m_fires =
-        buildScenery( level, assets, id, m_contexts, m_feedback, m_camera );
+    m_fires = buildScenery( level, assets, m_trees, id, m_contexts, m_feedback,
+                            m_camera );
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
   }
@@ -326,6 +326,7 @@ namespace chaingore
     m_world.update( dt, viewProjection() );
     m_contexts.finishTick();
     auto& level = m_world.activeLevel();
+    m_trees.addFallenWood( level );
     if ( m_player->pickup() == m_saw->id() )
       m_player->equip( level, *m_saw );
     const auto here = position();

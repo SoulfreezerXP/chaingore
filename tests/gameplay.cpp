@@ -7,6 +7,7 @@
 #include <iostream>
 #include <memory>
 #include <numbers>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "chaingore/roof.h"
 #include "chaingore/scenery.h"
 #include "chaingore/shambler.h"
+#include "chaingore/trees.h"
 #include "chaingore/trigger_context.h"
 #include "chaingore/wall.h"
 #include "chaingore/weapon.h"
@@ -805,6 +807,32 @@ namespace
            "wrong pose used for lazy dimensions" );
   }
 
+  // A single short pass through a known point, independent of player reach.
+  auto cutThrough( Duel& game, EntityId target ) -> void
+  {
+    auto& level = game.level();
+    const auto battle = game.encounter();
+    EntityState blade;
+    blade.m_transform = level.state( target ).m_transform;
+    blade.m_transform.m_position.x -= 1.F;
+    blade.m_physics.m_mass = 1.F;
+    blade.m_physics.m_gravityEnabled = false;
+    blade.m_physics.m_velocity.x = 2.F / static_cast< float >( dt );
+    blade.m_geometry.m_collisionMesh.push_back(
+        { .m_dimensions = glm::vec3{ .1F } } );
+    setAllCollisionShapesAttribute( blade.m_geometry,
+                                    CollisionShapeAttribute::Solid, false );
+    setCollisionShapeAttribute( blade.m_geometry, 0,
+                                CollisionShapeAttribute::Hitbox, true );
+    setCollisionShapeContext( blade.m_geometry, 0,
+                              battle.m_contexts.registerContext(
+                                  Attack{ .m_weapon = Weapon::Saw,
+                                          .m_damage = 20,
+                                          .m_impulse = 0,
+                                          .m_direction = { 0, 0, -1 } } ) );
+    level.add( std::make_unique< Entity >( std::move( blade ) ) );
+  }
+
   auto stackedCrates( AssetManager& assets ) -> void
   {
     const auto model = assets.loadModel( "packing-case.uv-1m" );
@@ -851,25 +879,7 @@ namespace
       }
 
       // The blade must leave before the upper crate falls into its path.
-      EntityState blade;
-      blade.m_transform = level.state( base ).m_transform;
-      blade.m_transform.m_position.x = -1.F;
-      blade.m_physics.m_mass = 1.F;
-      blade.m_physics.m_gravityEnabled = false;
-      blade.m_physics.m_velocity.x = 2.F / static_cast< float >( dt );
-      blade.m_geometry.m_collisionMesh.push_back(
-          { .m_dimensions = glm::vec3{ .1F } } );
-      setAllCollisionShapesAttribute( blade.m_geometry,
-                                      CollisionShapeAttribute::Solid, false );
-      setCollisionShapeAttribute( blade.m_geometry, 0,
-                                  CollisionShapeAttribute::Hitbox, true );
-      setCollisionShapeContext( blade.m_geometry, 0,
-                                battle.m_contexts.registerContext(
-                                    Attack{ .m_weapon = Weapon::Saw,
-                                            .m_damage = 20,
-                                            .m_impulse = 0,
-                                            .m_direction = { 0, 0, -1 } } ) );
-      level.add( std::make_unique< Entity >( std::move( blade ) ) );
+      cutThrough( game, base );
       game.tick();
       check( level.state( base ).m_updatePolicy == UpdatePolicy::Near &&
                  level.state( base ).m_appearance.m_visible,
@@ -929,37 +939,84 @@ namespace
 
   auto timber( AssetManager& assets ) -> void
   {
-    Duel game{ assets };
-    game.equip();
-    const auto model = assets.loadModel( "elder" );
-    auto tree = ModelEntity::initialState( *model );
-    tree.m_transform.m_position = { 0, tree.m_geometry.m_dimensions.y * .5F,
-                                    -1.F };
-    setAllCollisionShapesAttribute( tree.m_geometry,
-                                    CollisionShapeAttribute::Walkable, false );
-    const auto battle = game.encounter();
-    auto timber = std::make_unique< Breakable >(
-        model, std::move( tree ), Breakable::Kind::Timber, battle.m_contexts,
-        battle.m_feedback );
-    const auto id = timber->id();
-    game.level().add( std::move( timber ) );
-    int cuts = 0, cracks = 0;
-    for ( int i = 0; i < 120; ++i )
+    for ( const auto* name :
+          { "elder", "black-pine", "sapling", "ash", "snag" } )
     {
-      game.tick(
-          { .m_attack = i == 0 ? Cut::Heavy : Cut::None, .m_charge = i < 40 } );
-      if ( game.emitted( Effect::Wood ) )
-        ++cuts;
-      if ( game.emitted( Effect::Crash ) )
+      Duel game{ assets };
+      game.equip();
+      auto& level = game.level();
+      const auto battle = game.encounter();
+      Trees trees{ assets, battle.m_contexts, battle.m_feedback };
+      const auto bark = assets.loadMaterial( "elder-bark" );
+      const auto id =
+          trees.plant( level, assets.loadModel( name ), { 0, 0, -1 }, 0, bark );
+      int cuts = 0, cracks = 0;
+      std::set< EntityId > logs;
+      for ( int i = 0; i < 150; ++i )
       {
-        ++cracks;
-        check( game.emitted( Effect::Wood ),
-               "trunk must crack on the cutting stroke" );
+        const bool standing = level.state( id ).m_appearance.m_visible;
+        game.tick( { .m_attack = i == 0 ? Cut::Heavy : Cut::None,
+                     .m_charge = i < 40 } );
+        trees.addFallenWood( level );
+        if ( game.emitted( Effect::Wood ) )
+          ++cuts;
+        if ( game.emitted( Effect::Crash ) )
+        {
+          ++cracks;
+          check( game.emitted( Effect::Wood ),
+                 "trunk must crack on the cutting stroke" );
+        }
+        const auto& tree = level.state( id );
+        if ( !standing || tree.m_appearance.m_visible )
+          continue;
+        check( tree.m_geometry.m_collisionMesh.empty(),
+               "tree left an invisible obstacle" );
+        // Probe across the tilted trunk at the instant of the split.
+        const auto& root = tree.m_transform;
+        const auto axis = root.m_rotation * glm::vec3{ 0, 1, 0 };
+        const auto side =
+            glm::normalize( glm::cross( glm::vec3{ 0, 1, 0 }, axis ) );
+        for ( int section = 0; section < 27; ++section )
+        {
+          const auto t = .25F + .2F * static_cast< float >( section );
+          const auto centre = root.m_position + t * axis;
+          const auto hit = level.traceSegment( centre - side, centre + side );
+          if ( hit )
+            logs.insert( hit->m_entityId );
+        }
+        check( logs.size() >= 2 && logs.size() <= 4,
+               "a felled tree must leave two to four solid pieces" );
+        for ( const auto piece : logs )
+        {
+          const auto& wood = level.state( piece );
+          check( wood.m_appearance.m_materialOverride == bark &&
+                     wood.m_appearance.m_visible &&
+                     wood.m_physics.m_mass > 0.F &&
+                     wood.m_physics.m_angularVelocity != glm::vec3{},
+                 "missing bark or motion at split" );
+        }
       }
+      check( cuts == 1 && cracks == 1 && !logs.empty(), name );
+      for ( const auto piece : logs )
+      {
+        const auto& wood = level.state( piece );
+        const auto& pose = wood.m_transform;
+        check( wood.m_appearance.m_visible &&
+                   wood.m_updatePolicy == UpdatePolicy::Never &&
+                   wood.m_physics.m_velocity == glm::vec3{} &&
+                   wood.m_physics.m_angularVelocity == glm::vec3{} &&
+                   pose.m_position.y > 0.F && pose.m_position.y < .45F &&
+                   !wood.m_geometry.m_collisionMesh.empty(),
+               "fallen timber must land, stay visible and stop simulating" );
+      }
+      const auto target = *logs.begin();
+      cutThrough( game, target );
+      game.tick();
+      game.tick();
+      check( !level.state( target ).m_appearance.m_visible &&
+                 level.state( target ).m_geometry.m_collisionMesh.empty(),
+             "landed timber did not break on a second cut" );
     }
-    check( cuts == 1 && cracks == 1 &&
-               game.level().state( id ).m_geometry.m_collisionMesh.empty(),
-           "heavy saw attack failed to fell tree" );
   }
 
   auto breach( AssetManager& assets ) -> void
