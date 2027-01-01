@@ -1,53 +1,37 @@
 #include "decal_system.h"
 
-#include <vector>
+#include <cstddef>
+#include <utility>
 
 #include "engine/game/decal.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/level.h"
 #include "engine/game/surface_hit.h"
 
 namespace engine::game
 {
-  auto DecalSystem::emit( const SurfaceHit& hit, const Decal::Style& style )
-      -> void
+  auto DecalSystem::emit( const Level& level, const SurfaceHit& hit,
+                          Decal::Style style ) -> void
   {
-    if ( !hit.m_receivesDecals )
-      return;
-
-    if ( m_free.empty() )
-    {
-      if ( m_marks.size() < capacity )
-        m_free.push_back( &m_marks.emplace_back() );
-      else
-      {
-        m_free.push_back( m_live.front() );
-        m_live.erase( m_live.begin() );
-      }
-    }
-    auto* slot = m_free.back();
-    slot->emplace( style ).project( hit );
-    m_live.push_back( slot );
-    m_free.pop_back();
+    constexpr std::size_t capacity = 512;
+    m_marks.emplace_back( level, hit, std::move( style ) );
+    if ( m_marks.size() > capacity )
+      m_marks.pop_front();
   }
 
-  auto DecalSystem::update( double deltaTime ) -> void
+  auto DecalSystem::update( const Level& level, double deltaTime ) -> void
   {
-    std::erase_if( m_live,
-                   [ & ]( Slot* slot ) -> bool
+    for ( auto& mark : m_marks )
+      mark.update( level, static_cast< float >( deltaTime ) );
+    std::erase_if( m_marks,
+                   []( const Decal& mark ) -> bool
                    {
-                     auto& mark = **slot;
-                     mark.update( deltaTime );
-                     if ( !mark.expired() )
-                       return false;
-                     slot->reset();
-                     m_free.push_back( slot );
-                     return true;
+                     return mark.expired();
                    } );
   }
 
-  auto DecalSystem::draw( RenderSubmissionInterface& renderer ) const -> void
+  auto DecalSystem::draw( DrawInterface& renderer ) const -> void
   {
-    for ( const auto* slot : m_live )
-      if ( *slot )
-        ( *slot )->draw( renderer );
+    for ( const auto& mark : m_marks ) mark.draw( renderer );
   }
 }  // namespace engine::game

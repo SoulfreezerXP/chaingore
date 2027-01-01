@@ -1,23 +1,21 @@
 #pragma once
 
+#include <glm/ext/vector_float3.hpp>
+
 #include "engine/game/decal.h"
-#include "engine/game/entity.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
+  class Level;
   struct SurfaceHit;
 
-  // An attached source can leave a mark at its own +Z ray's first hit
-  // or at a contact already resolved by the simulation.
-  class DecalEmitter : public Entity
+  class DecalEmitter
   {
   public:
     explicit DecalEmitter( Decal::Style style );
-    auto emit( float reach ) const -> void;
-    auto emit( const SurfaceHit& hit, float scale = 1.F ) const -> void;
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+    auto emit( Level& level, glm::vec3 from, glm::vec3 to ) const -> void;
+    auto emit( Level& level, const SurfaceHit& hit, float scale = 1.F ) const
+        -> void;
 
   private:
     Decal::Style m_style;

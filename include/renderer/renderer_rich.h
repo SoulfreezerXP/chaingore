@@ -11,6 +11,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -18,12 +19,15 @@
 
 #include "engine/game/asset_id.h"
 #include "engine/game/bone.h"
-#include "engine/game/entity.h"
+#include "engine/game/camera.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/filled_area.h"
+#include "engine/game/light.h"
 #include "engine/game/material.h"
+#include "engine/game/model.h"
 #include "engine/game/particle_batch.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/scene_renderer.h"
+#include "engine/game/render_state.h"
+#include "engine/game/sprite.h"
 #include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/renderer/renderer_interface.h"
@@ -32,12 +36,7 @@ namespace engine::game
 {
   class AssetReaderInterface;
   struct Mesh;
-  class Camera;
-  class Box;
-  class Light;
   class Decal;
-  class ModelEntity;
-  class Sprite;
   class Rectangle;
   class Text;
 }
@@ -72,54 +71,51 @@ namespace renderer
     }
     auto setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void override;
 
-    auto beginOverview( const engine::game::Camera& camera, glm::vec4 rect )
+    auto beginOverview( const engine::game::CameraView& camera, glm::vec4 rect )
         -> Overview override;
-    auto beginInset( const engine::game::Camera& camera, glm::vec4 rect )
+    auto beginInset( const engine::game::CameraView& camera, glm::vec4 rect )
         -> bool override;
     auto endInset() -> void override;
-    auto submitModel( const engine::game::Model& model,
-                      const engine::game_ext::RenderStates& states ) -> void override;
-    auto submitCamera( const glm::mat4& squareProjection,
-                       const engine::game_ext::RenderStates& states ) -> void override;
-    auto submitLight( const engine::game_ext::LightSettings& light,
-                      const engine::game_ext::RenderStates& states ) -> void override;
-    auto submitDebug( const engine::game_ext::RenderState& current,
+    auto pushModel( const engine::game::Model& model,
+                      const engine::game::RenderStates& states ) -> void override;
+    [[nodiscard]] auto modelsOnly() const -> bool override
+    {
+      return m_submittingInset || m_overviewActive;
+    }
+
+    auto pushCamera( const glm::mat4& squareProjection,
+                       const engine::game::RenderStates& states ) -> void override;
+    auto pushLight( const engine::game::LightSettings& light,
+                      const engine::game::RenderStates& states ) -> void override;
+    auto pushDebug( const engine::game::RenderState& current,
                       const engine::game::Model* model ) -> void override;
 
-    auto pushCamera( const engine::game::Camera* camera ) -> void override;
-    auto pushBox( const engine::game::Box* box ) -> void override;
-    auto pushDebugEntity( const engine::game::Entity* entity ) -> void override;
+    auto pushBox( glm::vec3 color, const engine::game::RenderStates& states ) -> void override;
     auto setCollisionDebugRange( glm::vec3 center, float radius ) -> void override
     {
       m_collisionDebugCenter = center;
       m_collisionDebugRadius = radius;
     }
-    auto pushCollisionDebug( std::span< const engine::game::Entity* const > entities )
+    auto pushParticleBatch( const engine::game::ParticleBatch& particleBatch ) -> void override;
+    auto pushDecal( const engine::game::Decal& decal ) -> void override;
+    auto pushSprite( const engine::game::Sprite& sprite ) -> void override;
+    auto pushFilledArea( const engine::game::FilledArea& area )
         -> void override;
-    auto pushLight( const engine::game::Light* light ) -> void override;
-    auto pushParticleBatch( const engine::game::ParticleBatch* particleBatch ) -> void override;
-    auto pushDecal( const engine::game::Decal* decal ) -> void override;
-    auto pushModelEntity( const engine::game::ModelEntity* modelEntity ) -> void override;
-    auto pushSprite( const engine::game::Sprite* sprite ) -> void override;
-    auto pushFilledArea( const engine::game::FilledArea* area )
-        -> void override;
-    auto pushRectangle( const engine::game::Rectangle* rectangle ) -> void override;
-    auto pushText( const engine::game::Text* text ) -> void override;
+    auto pushRectangle( const engine::game::Rectangle& rectangle ) -> void override;
+    auto pushText( const engine::game::Text& text ) -> void override;
 
   private:
     // Compact visual state, independent of simulation ownership and update policy.
     struct Pose
     {
-      engine::game::EntityId m_entityId;
       glm::vec3 m_position;
       glm::quat m_orientation;
-      std::size_t m_previousPoseIndex;
       float m_opacity{ 1.0F };
       std::size_t m_boneOffset{};
       std::size_t m_boneCount{};
       glm::vec3 m_scale{ 1.F };
-      bool m_paired{};
-      std::size_t m_historyBoneOffset{};  // Only for the original push API.
+      glm::vec3 m_pivot{};
+      std::size_t m_path{};
     };
 
     struct CameraSubmission
@@ -130,21 +126,17 @@ namespace renderer
 
     struct LightSubmission
     {
-      engine::game_ext::LightSettings m_light;
+      engine::game::LightSettings m_light;
       std::size_t m_poseIndex;
     };
 
-    template< typename T >
-    struct Submission
+    struct BoxSubmission
     {
-      const T* m_entity;
+      glm::vec3 m_color, m_dimensions;
       std::size_t m_poseIndex;
     };
 
-    auto recordPair( const engine::game_ext::RenderStates& states ) -> std::size_t;
-    static auto transform( glm::vec3 position, glm::vec3 rotation ) -> glm::mat4;
-    auto recordPose( const engine::game::Entity& entity ) -> std::size_t;
-    auto recordPose( const engine::game::Entity& entity, glm::quat orientation ) -> std::size_t;
+    auto recordPair( const engine::game::RenderStates& states ) -> std::size_t;
     [[nodiscard]] auto previousPose( std::size_t index ) const -> const Pose&;
     [[nodiscard]] auto presentationOpacity( std::size_t index ) const -> float;
     [[nodiscard]] auto presentationPosition( std::size_t index ) const -> glm::vec3;
@@ -173,6 +165,7 @@ namespace renderer
       float m_angle;
       glm::vec4 m_color;
       engine::game::AssetId m_textureId;
+      std::optional< engine::game::Sprite::WorldAnchor > m_worldAnchor{};
     };
 
     struct Fill
@@ -326,13 +319,12 @@ namespace renderer
     GLint m_wireColorCount{};
     struct DebugSubmission
     {
-      engine::game_ext::RenderState m_current;
+      engine::game::RenderState m_current;
       const engine::game::Model* m_model;
       glm::vec3 m_dimensions;
     };
     std::vector< DebugSubmission > m_debugSubmissions;
-    std::vector< const engine::game::Entity* > m_collisionEntities;
-    auto submitQuad( const engine::game::Entity& entity, glm::vec4 color,
+    auto submitQuad( const engine::game::Rectangle& rectangle, glm::vec4 color,
                      engine::game::AssetId textureId ) -> void;
     auto drawScreenQuads( int width, int height ) -> void;
     auto prepareMetrics( int width, int height ) -> void;
@@ -403,21 +395,17 @@ namespace renderer
     glm::mat4 m_viewProjection{ 1.0F };
     float m_interpolationAlpha{ 1.0F };
 
-    // Both paths share the GPU matrix buffer. Paired poses expire at beginTick.
     std::size_t m_skinCount{};
-    std::vector< Pose > m_pairedPrevious;
     std::vector< Pose > m_previousPoses;
     std::vector< Pose > m_currentPoses;
-    std::vector< engine::game::BonePose > m_previousBones;
-    std::vector< engine::game::BonePose > m_currentBones;
+    std::vector< std::vector< engine::game::TransformStep > > m_paths;
     std::vector< glm::mat4 > m_skinMatrices;
     std::vector< CameraSubmission > m_cameras;
-    std::vector< Submission< engine::game::Box > > m_boxes;
-    std::vector< const engine::game::Entity* > m_debugEntities;
+    std::vector< BoxSubmission > m_boxes;
     std::vector< LightSubmission > m_lights;
     struct ParticlePose
     {
-      engine::game::EntityId m_batch;
+      std::uint64_t m_batch;
       engine::game::ParticleBatch::Instance m_instance;
       std::size_t m_previous;
     };
@@ -434,8 +422,7 @@ namespace renderer
     GLuint m_effectProgram{};
     GLint m_effectProjection{}, m_effectData{};
     std::vector< ParticlePose > m_particles, m_previousParticles;
-    std::vector< Submission< engine::game::Decal > > m_decals;
-    std::vector< glm::vec4 > m_clips;
+    std::vector< const engine::game::Decal* > m_decals;
     std::vector< EffectQuad > m_effects;
     // Reuse storage between passes. The submissions still own the frame data.
     std::vector< PresentedModel > m_presented;
@@ -467,14 +454,22 @@ namespace renderer
     bool m_submittingInset{};
     glm::mat4 m_insetProjection{ 1.F };
     glm::vec4 m_insetRect{};
-    const engine::game::Camera* m_insetCamera{};
+    std::optional< engine::game::CameraView > m_insetCamera;
     std::size_t m_insetStart{};
-    std::size_t m_insetPoseStart{};
     std::size_t m_insetBoneStart{};
     float m_detailThreshold{};
     std::vector< ScreenQuad > m_screenQuads;
     std::vector< Fill > m_fills;
-    std::vector< const engine::game::Text* > m_texts;
+    struct TextLine
+    {
+      std::size_t m_quadIndex{};
+      std::string m_content;
+      GLuint m_texture{};
+      int m_width{}, m_height{};
+    };
+    std::vector< TextLine > m_texts;
+    std::size_t m_textCount{};
+    GLint m_maxTextureSize{};
 
     std::unordered_map< std::string, GLint > m_uniforms;
     const engine::game::AssetReaderInterface* m_assetReader{};

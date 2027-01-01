@@ -21,8 +21,7 @@ namespace chaingore
   public:
     explicit SoulFlow( engine::game::AssetManagerInterface& assets );
     auto update( const Feedback& feedback, glm::vec3 chest, float dt ) -> void;
-    auto draw( engine::game::RenderSubmissionInterface& renderer ) const
-        -> void;
+    auto draw( engine::game::DrawInterface& renderer ) const -> void;
     [[nodiscard]] auto displayed() const -> unsigned;
     [[nodiscard]] auto recovered() const -> bool
     {

@@ -25,26 +25,42 @@ execute_process(
   COMMAND_ERROR_IS_FATAL ANY
 )
 
-set(GAME_EXT_SOURCES
-  src/engine/game_ext/box_sweep.cpp
-  src/engine/game_ext/camera.cpp
-  src/engine/game_ext/collision_handler.cpp
-  src/engine/game_ext/entity.cpp
-  src/engine/game_ext/level.cpp
-  src/engine/game_ext/level_registry.cpp
-  src/engine/game_ext/light.cpp
-  src/engine/game_ext/model_entity.cpp
-  src/engine/game_ext/physics.cpp
-  src/engine/game_ext/scene_renderer.cpp
-  src/engine/game_ext/world.cpp
+set(GAME_SOURCES
+  src/engine/game/attachment.cpp
+  src/engine/game/box.cpp
+  src/engine/game/box_sweep.cpp
+  src/engine/game/camera.cpp
+  src/engine/game/collision_handler.cpp
+  src/engine/game/collision_mesh.cpp
+  src/engine/game/decal.cpp
+  src/engine/game/decal_emitter.cpp
+  src/engine/game/decal_system.cpp
+  src/engine/game/entity.cpp
+  src/engine/game/filled_area.cpp
+  src/engine/game/level.cpp
+  src/engine/game/level_registry.cpp
+  src/engine/game/light.cpp
+  src/engine/game/model_entity.cpp
+  src/engine/game/particle_batch.cpp
+  src/engine/game/particle_emitter.cpp
+  src/engine/game/particle_system.cpp
+  src/engine/game/physics.cpp
+  src/engine/game/rectangle.cpp
+  src/engine/game/render_state.cpp
+  src/engine/game/sprite.cpp
+  src/engine/game/text.cpp
+  src/engine/game/world.cpp
 )
 set(GAMEPLAY_SOURCES
   src/chaingore/bat.cpp
   src/chaingore/boss.cpp
   src/chaingore/breakable.cpp
   src/chaingore/combat.cpp
+  src/chaingore/debris.cpp
+  src/chaingore/effects.cpp
   src/chaingore/enemy.cpp
   src/chaingore/house.cpp
+  src/chaingore/weapon.cpp
   src/chaingore/wall.cpp
   src/chaingore/level_demo.cpp
   src/chaingore/pickup.cpp
@@ -55,42 +71,19 @@ set(GAMEPLAY_SOURCES
   src/chaingore/roof.cpp
   src/chaingore/scenery.cpp
   src/chaingore/shambler.cpp
-  src/chaingore/trigger_context_registry.cpp
+  src/chaingore/soul_flow.cpp
 )
 set(SOURCES
   src/main.cpp
   ${GAMEPLAY_SOURCES}
   src/chaingore/chaingore.cpp
-  src/chaingore/debris.cpp
-  src/chaingore/soul_flow.cpp
-  src/chaingore/effects.cpp
   src/chaingore/hud.cpp
   src/chaingore/soundscape.cpp
   src/chaingore/start_screen.cpp
   src/engine/engine.cpp
-  ${GAME_EXT_SOURCES}
-  src/engine/game/world.cpp
-  src/engine/game/level.cpp
-  src/engine/game/level_registry.cpp
-  src/engine/game/collision_handler.cpp
-  src/engine/game/trigger_queue.cpp
-  src/engine/game/entity.cpp
+  ${GAME_SOURCES}
   src/engine/renderer/renderer_interface.cpp
   src/renderer/renderer_rich.cpp
-  src/engine/game/camera.cpp
-  src/engine/game/light.cpp
-  src/engine/game/particle_emitter.cpp
-  src/engine/game/particle_system.cpp
-  src/engine/game/decal_system.cpp
-  src/engine/game/decal_emitter.cpp
-  src/engine/game/decal.cpp
-  src/engine/game/box.cpp
-  src/engine/game/sprite.cpp
-  src/engine/game/filled_area.cpp
-  src/engine/game/rectangle.cpp
-  src/engine/game/text.cpp
-  src/engine/game/particle_batch.cpp
-  src/engine/game/model_entity.cpp
   src/engine/game/material.cpp
   src/engine/game/sound.cpp
   src/engine/game/texture.cpp
@@ -104,16 +97,57 @@ set(SOURCES
   src/engine/platform/platform_web.cpp
 )
 set(HEADERS
+  include/engine/game/animation.h
+  include/engine/game/asset_id.h
+  include/engine/game/asset_manager_interface.h
+  include/engine/game/asset_reader_interface.h
+  include/engine/game/bone.h
+  include/engine/game/box.h
+  include/engine/game/camera.h
+  include/engine/game/collision_mesh.h
+  include/engine/game/decal.h
+  include/engine/game/decal_emitter.h
+  include/engine/game/draw_interface.h
+  include/engine/game/engine_tools_interface.h
+  include/engine/game/entity.h
+  include/engine/game/entity_state.h
+  include/engine/game/event.h
+  include/engine/game/event_reader_interface.h
+  include/engine/game/filled_area.h
+  include/engine/game/game_interface.h
+  include/engine/game/level.h
+  include/engine/game/light.h
+  include/engine/game/material.h
+  include/engine/game/mesh.h
+  include/engine/game/model.h
+  include/engine/game/model_entity.h
+  include/engine/game/model_shape.h
+  include/engine/game/particle_batch.h
+  include/engine/game/particle_emitter.h
+  include/engine/game/rectangle.h
+  include/engine/game/render_state.h
+  include/engine/game/sound.h
+  include/engine/game/sound_engine_interface.h
+  include/engine/game/sprite.h
+  include/engine/game/surface_hit.h
+  include/engine/game/text.h
+  include/engine/game/texture.h
+  include/engine/game/trigger_context_registry.h
+  include/engine/game/trigger_message.h
+  include/engine/game/world.h
+  include/engine/renderer/collision_debug.h
+  include/engine/renderer/performance_metrics.h
+  include/engine/renderer/renderer_interface.h
+  include/renderer/renderer_rich.h
   src/chaingore/bat.h
   src/chaingore/boss.h
   src/chaingore/breakable.h
   src/chaingore/chaingore.h
   src/chaingore/combat.h
   src/chaingore/debris.h
-  src/chaingore/soul_flow.h
+  src/chaingore/district.h
   src/chaingore/effects.h
   src/chaingore/enemy.h
-  src/chaingore/wall.h
   src/chaingore/hud.h
   src/chaingore/level_demo.h
   src/chaingore/pickup.h
@@ -124,77 +158,27 @@ set(HEADERS
   src/chaingore/roof.h
   src/chaingore/scenery.h
   src/chaingore/shambler.h
+  src/chaingore/soul_flow.h
   src/chaingore/soundscape.h
   src/chaingore/start_screen.h
-  src/chaingore/trigger_context_registry.h
-  src/engine/game_ext/box_sweep.h
-  src/engine/game_ext/collision_handler.h
-  src/engine/game_ext/level_registry.h
-  src/engine/game_ext/physics.h
-  include/engine/game_ext/camera.h
-  include/engine/game_ext/entity.h
-  include/engine/game_ext/entity_state.h
-  include/engine/game_ext/group_entity.h
-  include/engine/game_ext/level.h
-  include/engine/game_ext/light.h
-  include/engine/game_ext/model_entity.h
-  include/engine/game_ext/scene_renderer.h
-  include/engine/game_ext/trigger_message.h
-  include/engine/game_ext/world.h
-  include/engine/game/sound_engine_interface.h
-  include/engine/game/asset_id.h
-  include/engine/game/asset_reader_interface.h
-  include/engine/game/asset_manager_interface.h
+  src/chaingore/trigger_context.h
+  src/chaingore/weapon.h
+  src/chaingore/wall.h
   src/engine/debug_keys.h
   src/engine/engine.h
-  include/engine/game/world.h
-  include/engine/game/level.h
-  src/engine/game/level_registry.h
+  src/engine/game/box_sweep.h
   src/engine/game/collision_handler.h
-  src/engine/game/trigger_queue.h
-  include/engine/game/trigger.h
-  include/engine/game/entity.h
-  include/engine/game/group_entity.h
-  include/engine/renderer/renderer_interface.h
-  include/engine/renderer/collision_debug.h
-  include/engine/renderer/performance_metrics.h
-  include/renderer/renderer_rich.h
-  include/engine/game/camera.h
-  include/engine/game/light.h
-  include/engine/game/particle_emitter.h
-  src/engine/game/particle_system.h
   src/engine/game/decal_system.h
-  include/engine/game/decal_emitter.h
-  include/engine/game/decal.h
-  include/engine/game/box.h
-  include/engine/game/sprite.h
-  include/engine/game/filled_area.h
-  include/engine/game/rectangle.h
-  include/engine/game/text.h
-  include/engine/game/particle_batch.h
-  include/engine/game/model_entity.h
-  include/engine/game/mesh.h
-  include/engine/game/material.h
-  include/engine/game/sound.h
-  include/engine/game/texture.h
-  include/engine/game/bone.h
-  include/engine/game/animation.h
-  include/engine/game/model.h
-  src/engine/tools/sound_engine.h
-  src/engine/tools/asset_manager.h
+  src/engine/game/level_registry.h
+  src/engine/game/particle_system.h
+  src/engine/game/physics.h
+  src/engine/game/surface_cache.h
+  src/engine/platform/platform.h
   src/engine/tools/asset_loader.h
-  include/engine/game/surface_hit.h
-  include/engine/game/collision_mesh.h
-  include/engine/game/collision_shape.h
+  src/engine/tools/asset_manager.h
   src/engine/tools/event_queue.h
   src/engine/tools/input_processor.h
-  include/engine/game/game_interface.h
-  include/engine/game/engine_tools_interface.h
-  include/engine/game/event.h
-  include/engine/game/event_reader_interface.h
-  include/engine/game/model_shape.h
-  include/engine/game/render_submission_interface.h
-  src/engine/platform/platform.h
+  src/engine/tools/sound_engine.h
 )
 
 add_executable(chaingore ${SOURCES} ${HEADERS})
@@ -224,6 +208,7 @@ target_link_options(chaingore PRIVATE
   -sALLOW_MEMORY_GROWTH=1
   "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js\""
   "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/window_web.js\""
+  "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/text_web.js\""
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
@@ -236,30 +221,31 @@ endif()
 set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/sound_web.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/platform/window_web.js"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/text_web.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
 )
 
 # Standalone engine tests. The browser build remains independent of Node.
-add_executable(game_ext_tests EXCLUDE_FROM_ALL
-  tests/game_ext_tick.cpp
-  ${GAME_EXT_SOURCES}
+add_executable(game_tests EXCLUDE_FROM_ALL
+  tests/game_tick.cpp
+  ${GAME_SOURCES}
   src/engine/tools/event_queue.cpp
   src/engine/tools/input_processor.cpp
   src/engine/game/model.cpp
   src/engine/game/material.cpp
   src/engine/game/texture.cpp
 )
-target_include_directories(game_ext_tests PRIVATE include src)
-target_link_libraries(game_ext_tests PRIVATE glm::glm)
-target_compile_options(game_ext_tests PRIVATE -fexceptions)
-target_link_options(game_ext_tests PRIVATE -fexceptions -sENVIRONMENT=node -sEXIT_RUNTIME=1)
+target_include_directories(game_tests PRIVATE include src)
+target_link_libraries(game_tests PRIVATE glm::glm)
+target_compile_options(game_tests PRIVATE -fexceptions)
+target_link_options(game_tests PRIVATE -fexceptions -sENVIRONMENT=node -sEXIT_RUNTIME=1)
 
 # Run with Node from the repository root to exercise the shipped model data.
 add_executable(gameplay_tests EXCLUDE_FROM_ALL
   tests/gameplay.cpp
   ${GAMEPLAY_SOURCES}
-  ${GAME_EXT_SOURCES}
+  ${GAME_SOURCES}
   src/engine/tools/asset_manager.cpp
   src/engine/tools/asset_loader.cpp
   src/engine/tools/event_queue.cpp

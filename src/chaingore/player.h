@@ -6,14 +6,15 @@
 #include <vector>
 
 #include "combat.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
 #include "player_controls.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
+  class WeaponEntity;
   struct PlayerStatus
   {
     int m_health{ 100 };
@@ -22,13 +23,18 @@ namespace chaingore
     bool m_hasSaw{}, m_equipped{}, m_cutting{}, m_motorRunning{};
   };
 
-  class Player final : public engine::game_ext::ModelEntity
+  class Player final : public engine::game::ModelEntity
   {
   public:
+    [[nodiscard]] auto pickup() const -> EntityId
+    {
+      return m_pickup;
+    }
+    auto equip( engine::game::Level& level, WeaponEntity& weapon ) -> void;
+    auto dropWeapon( engine::game::Level& level ) -> WeaponEntity&;
     Player( const std::shared_ptr< const engine::game::Model >& model,
-            std::shared_ptr< const engine::game::Model > saw, glm::vec3 spawn,
-            const PlayerInput& input, TriggerContextRegistry& contexts,
-            Feedback& feedback );
+            glm::vec3 spawn, const PlayerInput& input,
+            TriggerContexts& contexts, Feedback& feedback );
     [[nodiscard]] auto status() const -> const PlayerStatus&
     {
       return m_status;
@@ -55,33 +61,32 @@ namespace chaingore
     };
 
   protected:
-    auto update( double seconds, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void override;
-    auto onTrigger(
-        const std::vector< engine::game_ext::TriggerMessage >& messages,
-        engine::game_ext::TriggerState newState ) -> void override;
+    auto update( double seconds, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void override;
+    auto onTrigger( const std::vector< engine::game::TriggerMessage >& messages,
+                    engine::game::TriggerState newState ) -> void override;
 
   private:
-    auto start( engine::game_ext::UpdateState& newState, Action action,
-                Clip clip ) -> void;
-    auto decide( engine::game_ext::UpdateState& newState, float dt ) -> void;
-    auto charge( engine::game_ext::UpdateState& newState ) -> void;
-    auto toggleSaw( engine::game_ext::UpdateState& newState ) -> void;
-    auto evade( engine::game_ext::UpdateState& newState, float dt ) -> void;
-    auto move( engine::game_ext::UpdateState& newState, glm::vec3 direction,
+    auto start( engine::game::UpdateState& newState, Action action, Clip clip )
+        -> void;
+    auto decide( engine::game::UpdateState& newState, float dt ) -> void;
+    auto charge( engine::game::UpdateState& newState ) -> void;
+    auto toggleSaw( engine::game::UpdateState& newState ) -> void;
+    auto evade( engine::game::UpdateState& newState, float dt ) -> void;
+    auto move( engine::game::UpdateState& newState, glm::vec3 direction,
                float dt ) -> void;
-    auto blade( engine::game_ext::UpdateState& newState ) -> void;
+    auto blade( engine::game::UpdateState& newState ) -> void;
     auto stamina( float speed, float dt ) -> void;
 
     const PlayerInput& m_input;
-    TriggerContextRegistry& m_contexts;
+    TriggerContexts& m_contexts;
     Feedback& m_feedback;
     PlayerStatus m_status;
-    const std::shared_ptr< const engine::game::Model > m_saw;
+    WeaponEntity* m_weapon{};
+    EntityId m_pickup{};
     const std::uint32_t m_grip;
-    const Clip m_chain;
-    engine::game_ext::CollisionShapeId m_bar{}, m_tip{};
+    bool m_drawPending{};
     const Gaits m_free, m_carry;
     const Clip m_draw, m_stow, m_light, m_windup, m_heavy, m_guard, m_brace,
         m_block, m_fall;
@@ -99,7 +104,5 @@ namespace chaingore
     glm::vec2 m_dodgeDirection{};
     glm::vec3 m_escape{};
     int m_damage{};
-    bool m_sparked{};
-    Strike m_strike;
   };
 }  // namespace chaingore

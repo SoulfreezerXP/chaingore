@@ -6,15 +6,15 @@
 #include <vector>
 
 #include "combat.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  class Raven final : public engine::game_ext::ModelEntity
+  class Raven final : public engine::game::ModelEntity
   {
   public:
     Raven( const std::shared_ptr< const engine::game::Model >& model,
@@ -22,12 +22,11 @@ namespace chaingore
            Feedback& feedback );
 
   protected:
-    auto update( double dt, const engine::game_ext::Level& level,
-                 const engine::game_ext::EntityState& oldState,
-                 engine::game_ext::UpdateState& newState ) -> void override;
-    auto onTrigger(
-        const std::vector< engine::game_ext::TriggerMessage >& messages,
-        engine::game_ext::TriggerState newState ) -> void override;
+    auto update( double dt, const engine::game::Level& level,
+                 const engine::game::EntityState& oldState,
+                 engine::game::UpdateState& newState ) -> void override;
+    auto onTrigger( const std::vector< engine::game::TriggerMessage >& messages,
+                    engine::game::TriggerState newState ) -> void override;
 
   private:
     const EntityId m_player;

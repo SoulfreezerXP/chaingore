@@ -3,11 +3,10 @@
 #include <algorithm>
 #include <memory>
 
-#include "effects.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
-#include "engine/game/render_submission_interface.h"
 #include "hud.h"
 #include "level_demo.h"
 #include "player.h"
@@ -57,7 +56,6 @@ namespace chaingore
       case LoadStage::Interface:
         if ( !m_hud )
           m_hud = std::make_unique< Hud >( assets );
-        m_effects = std::make_unique< Effects >( assets );
         m_title->layout( viewport, 2.F / 3.F );
         m_loadStage = LoadStage::Level;
         return;
@@ -118,7 +116,6 @@ namespace chaingore
     const auto& player = m_demo->player();
     m_audio->play( m_demo->feedback(),
                    player.m_motorRunning && player.m_health > 0 );
-    m_effects->update( *m_demo, static_cast< float >( dt ) );
     if ( !player.m_health )
     {
       m_screen = Screen::Defeat;
@@ -177,7 +174,6 @@ namespace chaingore
       m_deathTime += static_cast< float >( dt );
       if ( input.m_anyPress && m_deathTime >= retryDelaySeconds )
       {
-        m_effects.reset();
         m_demo.reset();
         m_controls.reset( m_usingPad, {} );
         m_title->layout( viewport );
@@ -187,13 +183,12 @@ namespace chaingore
     }
     else
       play( dt, input, viewport.y > 0 ? viewport.x / viewport.y : 16.F / 9.F );
-    m_hud->layout( viewport, m_screen, m_usingPad, *m_demo, m_effects->souls(),
+    m_hud->layout( viewport, m_screen, m_usingPad, *m_demo, m_demo->souls(),
                    static_cast< float >( dt ), m_deathTime );
   }
 
-  auto ChainGore::draw(
-      const EngineToolsInterface&,
-      engine::game::RenderSubmissionInterface& renderer ) const -> void
+  auto ChainGore::draw( const EngineToolsInterface&,
+                        engine::game::DrawInterface& renderer ) const -> void
   {
     if ( !m_demo )
     {
@@ -204,10 +199,7 @@ namespace chaingore
     }
     renderer.setCollisionDebugRange( m_demo->position(), 12.F );
     if ( m_screen != Screen::Map )
-    {
       m_demo->draw( renderer );
-      m_effects->draw( renderer );
-    }
     if ( m_screen == Screen::Play || m_screen == Screen::Map )
       m_hud->drawMap( renderer, *m_demo );
     m_hud->draw( renderer );
@@ -220,7 +212,6 @@ namespace chaingore
     if ( m_audio )
       m_audio->stop();
     m_audio.reset();
-    m_effects.reset();
     m_demo.reset();
     m_hud.reset();
     m_title.reset();

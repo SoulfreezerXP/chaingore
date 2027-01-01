@@ -1,32 +1,50 @@
 #pragma once
 
-#include <glm/ext/vector_float4.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
+#include <optional>
 
 #include "engine/game/asset_id.h"
-#include "engine/game/entity.h"
+#include "engine/game/rectangle.h"
 
 namespace engine::game
 {
-  class RenderSubmissionInterface;
+  class DrawInterface;
+
   class Texture;
 
-  // Screen-space position (X/Y, normalized viewport coordinates).
-  // Dimensions X/Y are normalized viewport extents. Z is unused.
-  class Sprite : public Entity
+  class Sprite : public Rectangle
   {
   public:
-    [[nodiscard]] auto color() const -> glm::vec4;
-    auto setColor( glm::vec4 color ) -> void;
+    struct WorldAnchor
+    {
+      glm::vec3 m_previous, m_current;
+    };
 
     [[nodiscard]] auto textureId() const -> AssetId;
     auto setTexture( std::shared_ptr< const Texture > texture ) -> void;
 
-    auto update( double deltaTime ) -> void override;
-    auto draw( RenderSubmissionInterface& renderer ) const -> void override;
+    // Centre the sprite on the interpolated world point. Its size stays
+    // in screen coordinates. Clearing the anchor restores the 2D position.
+    auto setWorldAnchor( glm::vec3 previous, glm::vec3 current ) -> void
+    {
+      m_worldAnchor =
+          WorldAnchor{ .m_previous = previous, .m_current = current };
+    }
+    auto clearWorldAnchor() -> void
+    {
+      m_worldAnchor.reset();
+    }
+    [[nodiscard]] auto worldAnchor() const
+        -> const std::optional< WorldAnchor >&
+    {
+      return m_worldAnchor;
+    }
+
+    auto draw( DrawInterface& renderer ) const -> void override;
 
   private:
-    glm::vec4 m_color{ 1.0F };
     std::shared_ptr< const Texture > m_texture;
+    std::optional< WorldAnchor > m_worldAnchor;
   };
 }  // namespace engine::game

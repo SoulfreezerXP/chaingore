@@ -7,15 +7,15 @@
 #include <glm/ext/vector_float3.hpp>
 #include <numbers>
 
-#include "engine/game_ext/camera.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/trigger_message.h"
+#include "engine/game/camera.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/trigger_message.h"
 #include "player_controls.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto lens( View view ) -> Projection

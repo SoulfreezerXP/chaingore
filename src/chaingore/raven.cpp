@@ -8,17 +8,17 @@
 #include <vector>
 
 #include "combat.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto perched( const engine::game::Model& model, glm::vec3 perch,
@@ -37,11 +37,11 @@ namespace chaingore
       mesh.push_back( { .m_position = { 0, -3.F, 0 },
                         .m_dimensions = { 10.F, 4.F, 11.F },
                         .m_rotateWithEntity = false } );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Solid, false );
-      Entity::setCollisionShapeAttribute(
-          state, mesh.size() - 1, CollisionShapeAttribute::ReceiveContacts,
-          true );
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
+      setCollisionShapeAttribute( state.m_geometry, mesh.size() - 1,
+                                  CollisionShapeAttribute::ReceiveContacts,
+                                  true );
       return state;
     }
   }  // namespace

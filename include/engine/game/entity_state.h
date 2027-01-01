@@ -7,27 +7,34 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "engine/game/bone.h"
 
 namespace engine::game
 {
+  struct TriggerMessage;
   struct Model;
   struct Material;
-}  // namespace engine::game
-
-namespace engine::game_ext
-{
   struct TransformState
   {
     glm::vec3 m_position{ 0.0F };
     glm::quat m_rotation{ 1.0F, 0.0F, 0.0F, 0.0F };
     glm::vec3 m_scale{ 1.0F };
+    // Position locates the pivot in world space. Pivot is measured from
+    // the geometry centre in unscaled local coordinates.
+    glm::vec3 m_pivot{};
 
     friend auto operator==( const TransformState&, const TransformState& )
         -> bool = default;
   };
+
+  [[nodiscard]] inline auto worldCenter( const TransformState& pose )
+      -> glm::vec3
+  {
+    return pose.m_position - pose.m_rotation * ( pose.m_scale * pose.m_pivot );
+  }
 
   struct PhysicsState
   {
@@ -54,10 +61,10 @@ namespace engine::game_ext
     float m_speed{ 1.0F };
     bool m_repeat{ true };
     // Parent-local pose sampled once for geometry and presentation.
-    std::vector< game::BonePose > m_pose{};
+    std::vector< BonePose > m_pose{};
     // Only held during a clip transition. Both graphics and geometry use
     // m_pose.
-    std::vector< game::BonePose > m_blendFrom{};
+    std::vector< BonePose > m_blendFrom{};
     float m_blendDuration{};
     float m_blendElapsed{};
     struct Overlay
@@ -113,30 +120,31 @@ namespace engine::game_ext
     return shape.m_attributes.at( static_cast< std::size_t >( attribute ) );
   }
 
-  // An attached model is rigidly carried by the owner. Its shapes occupy
-  // a range in the owner's mesh, so an attachment cannot hit its own carrier.
-  struct AttachmentState
-  {
-    std::shared_ptr< const game::Model > m_model;
-    std::uint32_t m_bone;
-    std::size_t m_firstShape;
-    TransformState m_local{};
-    std::optional< AnimationState > m_animation;
-
-    friend auto operator==( const AttachmentState&, const AttachmentState& )
-        -> bool = default;
-  };
-
   struct GeometryState
   {
     // Explicit local size or the model's natural size. For the size of the
     // current animated pose, use Level::dimensions(id).
     glm::vec3 m_dimensions{ 0.0F };
     std::vector< CollisionShape > m_collisionMesh;
-    std::vector< AttachmentState > m_attachments;
-
     friend auto operator==( const GeometryState&, const GeometryState& )
         -> bool = default;
+  };
+
+  auto setCollisionShapeAttribute( GeometryState& geometry, std::size_t id,
+                                   CollisionShapeAttribute attribute,
+                                   bool value ) -> void;
+  auto setCollisionShapeContext( GeometryState& geometry, std::size_t id,
+                                 TriggerContextId context ) -> void;
+  auto setAllCollisionShapesAttribute( GeometryState& geometry,
+                                       CollisionShapeAttribute attribute,
+                                       bool value ) -> void;
+
+  // A visual box can receive a mark without participating in contacts.
+  enum class DecalSurface : std::uint8_t
+  {
+    None,
+    CollisionMesh,
+    Box
   };
 
   struct AppearanceState
@@ -144,7 +152,8 @@ namespace engine::game_ext
     bool m_visible{ true };
     float m_opacity{ 1.0F };
     bool m_castsShadow{};
-    std::shared_ptr< const game::Material > m_materialOverride{};
+    DecalSurface m_decalSurface{};
+    std::shared_ptr< const Material > m_materialOverride{};
 
     friend auto operator==( const AppearanceState&, const AppearanceState& )
         -> bool = default;
@@ -179,7 +188,6 @@ namespace engine::game_ext
   class UpdateState
   {
     friend class Level;
-    friend class Entity;
     friend class ModelEntity;
 
     EntityState& m_state;
@@ -214,6 +222,16 @@ namespace engine::game_ext
       return m_state.m_appearance;
     }
 
+    auto setCollisionShapeAttribute( std::size_t id,
+                                     CollisionShapeAttribute attribute,
+                                     bool value ) -> void;
+    auto setCollisionShapeContext( std::size_t id, TriggerContextId context )
+        -> void;
+    auto setAllCollisionShapesAttribute( CollisionShapeAttribute attribute,
+                                         bool value ) -> void;
+    auto setPivot( glm::vec3 pivot ) -> void;
+    // Rotate relative to the parent or socket, while keeping the grip fixed.
+    auto setLocalRotation( glm::quat rotation ) -> void;
     auto setPosition( glm::vec3 position ) -> void;
     auto setRotation( glm::quat rotation ) -> void;
     auto setScale( glm::vec3 scale ) -> void;
@@ -227,7 +245,7 @@ namespace engine::game_ext
     auto setUpdatePolicy( UpdatePolicy policy ) -> void;
     auto setAnimationTime( float seconds ) -> void;
     auto setAnimationRepeat( bool repeat ) -> void;
-    auto setAttachmentSpeed( std::size_t index, float speed ) -> void;
+    auto setAnimationSpeed( float speed ) -> void;
     auto clearOverlay() -> void;
     auto clearAnimation() -> void;
   };
@@ -243,5 +261,8 @@ namespace engine::game_ext
     AppearanceState& m_appearance;
     // Takes effect after publication, so a contact can wake a dormant object.
     UpdatePolicy& m_updatePolicy;
+    // Only direct children's contacts. The original target identifies the
+    // child.
+    std::span< const TriggerMessage > m_childContacts{};
   };
-}  // namespace engine::game_ext
+}  // namespace engine::game

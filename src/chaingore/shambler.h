@@ -2,10 +2,13 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
+#include "combat.h"
 #include "enemy.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/trigger_message.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
@@ -17,11 +20,13 @@ namespace chaingore
 
   protected:
     auto chooseBlow() -> Blow override;
-    auto strikingShape( engine::game_ext::UpdateState& )
-        -> engine::game_ext::CollisionShapeId override;
+    auto strike( engine::game::UpdateState& newState, TriggerContexts& contexts,
+                 std::optional< Attack > attack, bool groundImpact )
+        -> void override;
 
   private:
-    const engine::game_ext::CollisionShapeId m_hand;
+    Strike m_strike;
+    const engine::game::CollisionShapeId m_hand;
     const std::uint32_t m_swipe;
   };
 }  // namespace chaingore

@@ -8,23 +8,26 @@
 #include <glm/geometric.hpp>
 #include <memory>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "combat.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
 #include "player_controls.h"
-#include "trigger_context_registry.h"
+#include "trigger_context.h"
+#include "weapon.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     constexpr glm::vec3 up{ 0, 1, 0 }, forward{ 0, 0, 1 };
@@ -80,16 +83,13 @@ namespace chaingore
   }  // namespace
 
   Player::Player( const std::shared_ptr< const engine::game::Model >& model,
-                  std::shared_ptr< const engine::game::Model > saw,
                   glm::vec3 spawn, const PlayerInput& input,
-                  TriggerContextRegistry& contexts, Feedback& feedback )
+                  TriggerContexts& contexts, Feedback& feedback )
       : ModelEntity{ model, spawnState( *model, spawn ) },
         m_input{ input },
         m_contexts{ contexts },
         m_feedback{ feedback },
-        m_saw{ std::move( saw ) },
         m_grip{ getBoneIdByName( "ToolGrip" ) },
-        m_chain{ m_saw->getAnimationIdByName( "Cut" ) },
         m_free{ .m_idle = getAnimationIdByName( "Idle_Loop" ),
                 .m_walk = getAnimationIdByName( "Walk_Loop" ),
                 .m_jog = getAnimationIdByName( "Jog_Fwd_Loop" ),
@@ -181,7 +181,7 @@ namespace chaingore
         charge( newState );
       return;
     }
-    if ( input.m_toggleSaw && m_status.m_hasSaw )
+    if ( input.m_toggleSaw && m_weapon )
     {
       toggleSaw( newState );
       return;
@@ -212,7 +212,7 @@ namespace chaingore
     const bool attack = ( m_queued != Cut::None || input.m_repeatLight ) &&
                         m_status.m_stamina >= cost;
     const bool guard = input.m_guard && m_status.m_stamina > 0.F;
-    if ( m_status.m_hasSaw && !m_status.m_equipped && ( attack || guard ) )
+    if ( m_weapon && !m_status.m_equipped && ( attack || guard ) )
     {
       toggleSaw( newState );
       return;
@@ -357,20 +357,39 @@ namespace chaingore
         m_action == Action::Swing ||
         ( m_action == Action::Overhead && m_phase >= .13F && m_phase <= .57F );
     const auto direction = newState.transform().m_rotation * forward;
-    if ( !active )
-      m_sparked = false;
-    const auto& geometry = newState.geometry();
-    for ( auto id = geometry.m_attachments.front().m_firstShape;
-          id < geometry.m_collisionMesh.size(); ++id )
-      setCollisionShapeAttribute(
-          newState, id, CollisionShapeAttribute::ReceiveContacts,
-          m_guardTime >= guardRaise ||
-              ( active && ( id == m_bar || id == m_tip ) ) );
-    m_strike.update( m_contexts, newState, { m_bar, m_tip }, active,
-                     { .m_weapon = Weapon::Saw,
+    std::optional< Attack > attack;
+    if ( active && m_status.m_health )
+      attack = Attack{ .m_weapon = m_weapon->kind(),
                        .m_damage = m_damage,
                        .m_impulse = 170.F,
-                       .m_direction = direction } );
+                       .m_direction = direction,
+                       .m_attacker = id() };
+    m_weapon->swing( attack, m_status.m_cutting, m_guardTime >= guardRaise );
+  }
+
+  auto Player::equip( Level& level, WeaponEntity& weapon ) -> void
+  {
+    if ( m_weapon )
+      throw std::logic_error( "Release the current weapon first" );
+    weapon.attach( level, id(), m_grip );
+    m_weapon = &weapon;
+    m_status.m_hasSaw = weapon.kind() == Weapon::Saw;
+    m_pickup = 0;
+    m_drawPending = true;
+  }
+
+  auto Player::dropWeapon( Level& level ) -> WeaponEntity&
+  {
+    if ( !m_weapon )
+      throw std::logic_error( "Player has no weapon" );
+    m_weapon->drop( level );
+    m_drawPending = false;
+    m_status.m_equipped = m_status.m_hasSaw = m_status.m_motorRunning =
+        m_status.m_cutting = false;
+    m_guardTime = 0;
+    m_queued = Cut::None;
+    m_action = Action::Free;
+    return *std::exchange( m_weapon, nullptr );
   }
 
   auto Player::update( double seconds, const Level& level,
@@ -391,140 +410,123 @@ namespace chaingore
       setAnimation( newState, m_fall );
       newState.setAnimationRepeat( false );
       newState.physics() = {};
-      setAllCollisionShapesAttribute( newState, CollisionShapeAttribute::Solid,
-                                      false );
+      newState.setAllCollisionShapesAttribute( CollisionShapeAttribute::Solid,
+                                               false );
     }
     else
     {
-      if ( m_status.m_hasSaw && newState.geometry().m_attachments.empty() )
-      {
-        const auto& tool = attachModel(
-            newState, m_grip, m_saw, {},
-            AnimationState{ .m_clipIndex = m_chain, .m_speed = 0.F } );
-        m_bar = getCollisionShapeIdByName( tool, "Bar" );
-        m_tip = getCollisionShapeIdByName( tool, "Tip" );
+      if ( std::exchange( m_drawPending, false ) )
         toggleSaw( newState );
-      }
       decide( newState, dt );
     }
     m_blocks.clear();
     m_status.m_cutting = m_action == Action::Charge ||
                          m_action == Action::Overhead ||
                          m_action == Action::Swing;
-    m_status.m_motorRunning =
-        m_status.m_equipped && m_action != Action::Draw && m_status.m_health;
+    m_status.m_motorRunning = m_status.m_hasSaw && m_status.m_equipped &&
+                              m_action != Action::Draw && m_status.m_health;
     if ( m_status.m_health )
       move( newState, worldDirection( m_input, m_input.m_movement ), dt );
-    if ( !newState.geometry().m_attachments.empty() )
-    {
-      const auto speed =
-          playback( newState.geometry().m_attachments.front() ).m_speed;
-      newState.setAttachmentSpeed(
-          0, m_status.m_cutting
-                 ? std::min( 1.85F, speed + dt * ( speed < 1.F ? 5.F : .55F ) )
-                 : std::max( 0.F, speed - dt * 4.5F ) );
-    }
     ModelEntity::update( seconds, level, oldState, newState );
     if ( const auto& overlay = newState.animation().m_overlay )
       m_phase =
           overlay->m_timeSeconds / animationDuration( overlay->m_clipIndex );
     else if ( m_status.m_health )
       m_action = Action::Free;
-    if ( !newState.geometry().m_attachments.empty() )
+    if ( m_weapon )
       blade( newState );
   }
 
   auto Player::onTrigger( const std::vector< TriggerMessage >& messages,
                           TriggerState newState ) -> void
   {
-    for ( const auto& hit : messages )
+    const auto process = [ & ]( std::span< const TriggerMessage > contacts,
+                                bool weapon ) -> void
     {
-      if ( !m_status.m_health )
-        break;
-      if ( hit.m_type == TriggerType::Signal )
+      for ( const auto& hit : contacts )
       {
-        const auto& context = m_contexts.getContext( hit.m_contextId );
-        if ( std::holds_alternative< PickUpSaw >( context ) )
+        if ( !m_status.m_health )
+          break;
+        if ( hit.m_type == TriggerType::Signal )
         {
-          m_status.m_hasSaw = true;
-          m_feedback.push_back( { .m_effect = Effect::PickUp } );
+          const auto& context = m_contexts.getContext( hit.m_contextId );
+          if ( std::holds_alternative< PickUpWeapon >( context ) )
+          {
+            m_pickup = hit.m_sourceId;
+            m_feedback.push_back( { .m_effect = Effect::PickUp } );
+          }
+          else if ( const auto* reward = std::get_if< Reward >( &context ) )
+          {
+            m_status.m_gore += reward->m_gore;
+            m_feedback.push_back( { .m_effect = reward->m_recovered
+                                                    ? Effect::Recover
+                                                    : Effect::Rewarded,
+                                    .m_position = reward->m_origin,
+                                    .m_amount = reward->m_gore } );
+          }
+          continue;
         }
-        else if ( const auto* reward = std::get_if< Reward >( &context ) )
+        if ( weapon && ( !m_weapon || hit.m_targetId != m_weapon->id() ||
+                         m_guardTime < guardRaise ) )
+          continue;
+        // The guard can intercept an attack before it reaches the body.
+        // A missed parry must leave the body's contact eligible.
+        const Attack* attack = nullptr;
+        if ( !weapon )
+          attack = receiveAttack( m_contexts, hit, newState );
+        else if ( hit.m_contextId &&
+                  sourceHas( hit, CollisionShapeAttribute::Hitbox ) )
+          attack = std::get_if< Attack >(
+              &m_contexts.getContext( hit.m_contextId ) );
+        if ( !attack )
+          continue;
+        if ( ( m_action == Action::Roll && m_phase < .6F ) ||
+             ( m_action == Action::Backstep && m_phase < .5F ) )
+          continue;
+        const auto cost = .0075F * static_cast< float >( attack->m_damage );
+        auto incoming = attack->m_direction;
+        incoming.y = 0.F;
+        const bool guarding =
+            m_guardTime >= guardRaise &&
+            glm::dot( newState.m_transform.m_rotation * forward, incoming ) <
+                -.5F * glm::length( incoming );
+        const bool blocked = guarding && m_status.m_stamina >= cost;
+        if ( weapon &&
+             ( !blocked || !m_contexts.claimTarget( hit.m_contextId, id() ) ) )
+          continue;
+        if ( guarding )
         {
-          m_status.m_gore += reward->m_gore;
-          m_feedback.push_back( { .m_effect = reward->m_recovered
-                                                  ? Effect::Recover
-                                                  : Effect::Rewarded,
-                                  .m_position = reward->m_origin,
-                                  .m_amount = reward->m_gore } );
+          m_regenDelay = .65F;
+          m_status.m_stamina = std::max( 0.F, m_status.m_stamina - cost );
+          if ( !blocked )
+            m_guardTime = 0.F;
         }
-        continue;
-      }
-      const auto& attachments = newState.m_geometry.m_attachments;
-      const bool saw =
-          !attachments.empty() &&
-          hit.m_targetCollisionShapeId >= attachments.front().m_firstShape;
-      if ( saw && m_guardTime < guardRaise )
-      {
-        if ( !m_sparked && sourceHas( hit, CollisionShapeAttribute::Solid ) &&
-             !sourceHas( hit, CollisionShapeAttribute::Hurtbox ) )
+        const auto impulse =
+            attack->m_direction * attack->m_impulse * ( blocked ? .75F : 1.F );
+        if ( blocked )
         {
+          m_blocks.push_back(
+              { .m_attacker =
+                    attack->m_attacker ? attack->m_attacker : hit.m_sourceId,
+                .m_reply = Deflected{ .m_impulse = -impulse } } );
           m_feedback.push_back(
-              { .m_effect = Effect::Impact, .m_position = hit.m_point } );
-          m_sparked = true;
+              { .m_effect = Effect::Block, .m_position = hit.m_point } );
         }
-        continue;
+        else
+        {
+          m_status.m_health =
+              std::max( 0, m_status.m_health - attack->m_damage );
+          m_feedback.push_back(
+              { .m_effect = Effect::Wound, .m_position = hit.m_point } );
+        }
+        horizontal( newState.m_physics, {} );
+        applyImpulse( newState.m_physics, impulse );
+        m_recoil = .16F;
       }
-      // The guard can intercept an attack before it reaches the body.
-      // A missed parry must leave the body's contact eligible.
-      const Attack* attack = nullptr;
-      if ( !saw )
-        attack = receiveAttack( m_contexts, hit, newState );
-      else if ( hit.m_contextId &&
-                sourceHas( hit, CollisionShapeAttribute::Hitbox ) )
-        attack =
-            std::get_if< Attack >( &m_contexts.getContext( hit.m_contextId ) );
-      if ( !attack )
-        continue;
-      if ( ( m_action == Action::Roll && m_phase < .6F ) ||
-           ( m_action == Action::Backstep && m_phase < .5F ) )
-        continue;
-      const auto cost = .0075F * static_cast< float >( attack->m_damage );
-      auto incoming = attack->m_direction;
-      incoming.y = 0.F;
-      const bool guarding =
-          m_guardTime >= guardRaise &&
-          glm::dot( newState.m_transform.m_rotation * forward, incoming ) <
-              -.5F * glm::length( incoming );
-      const bool blocked = guarding && m_status.m_stamina >= cost;
-      if ( saw && ( !blocked ||
-                    !m_contexts.claimHit( hit.m_contextId, hit.m_targetId ) ) )
-        continue;
-      if ( guarding )
-      {
-        m_regenDelay = .65F;
-        m_status.m_stamina = std::max( 0.F, m_status.m_stamina - cost );
-        if ( !blocked )
-          m_guardTime = 0.F;
-      }
-      const auto impulse =
-          attack->m_direction * attack->m_impulse * ( blocked ? .75F : 1.F );
-      if ( blocked )
-      {
-        m_blocks.push_back( { .m_attacker = hit.m_sourceId,
-                              .m_reply = Deflected{ .m_impulse = -impulse } } );
-        m_feedback.push_back(
-            { .m_effect = Effect::Block, .m_position = hit.m_point } );
-      }
-      else
-      {
-        m_status.m_health = std::max( 0, m_status.m_health - attack->m_damage );
-        m_feedback.push_back(
-            { .m_effect = Effect::Wound, .m_position = hit.m_point } );
-      }
-      horizontal( newState.m_physics, {} );
-      applyImpulse( newState.m_physics, impulse );
-      m_recoil = .16F;
-    }
+    };
+    // A successful guard claims the attack for the player, even when both
+    // the weapon and the body were struck. Other attack contexts remain live.
+    process( newState.m_childContacts, true );
+    process( messages, false );
   }
 }  // namespace chaingore

@@ -2,13 +2,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
-#include <initializer_list>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace engine::game
 {
@@ -49,7 +49,7 @@ namespace chaingore
 
   [[nodiscard]] auto standing( const engine::game::Model& model, glm::vec3 feet,
                                std::uint32_t clip, float mass )
-      -> engine::game_ext::EntityState;
+      -> engine::game::EntityState;
 
   // Actors in combat and the saw each require an active animation.
   [[nodiscard]] inline auto playback( auto& state ) -> auto&
@@ -62,28 +62,27 @@ namespace chaingore
   class Strike
   {
   public:
+    auto finish( TriggerContexts& registry ) -> void;
     // The same context stays on every active shape for the entire hit window.
-    auto update(
-        TriggerContextRegistry& registry,
-        engine::game_ext::UpdateState& newState,
-        std::initializer_list< engine::game_ext::CollisionShapeId > shapes,
-        bool active, const Attack& attack ) -> void;
+    auto update( TriggerContexts& registry, engine::game::UpdateState& newState,
+                 std::span< const engine::game::CollisionShapeId > shapes,
+                 bool active, const Attack& attack ) -> void;
 
   private:
     TriggerContextId m_id{};
   };
 
   [[nodiscard]] inline auto sourceHas(
-      const engine::game_ext::TriggerMessage& contact,
-      engine::game_ext::CollisionShapeAttribute attribute ) -> bool
+      const engine::game::TriggerMessage& contact,
+      engine::game::CollisionShapeAttribute attribute ) -> bool
   {
     return contact.m_sourceAttributes.at(
         static_cast< std::size_t >( attribute ) );
   }
 
   // Returns an attack only once per recipient, even across several ticks.
-  [[nodiscard]] auto receiveAttack(
-      TriggerContextRegistry& registry,
-      const engine::game_ext::TriggerMessage& contact,
-      const engine::game_ext::TriggerState& body ) -> const Attack*;
+  [[nodiscard]] auto receiveAttack( TriggerContexts& registry,
+                                    const engine::game::TriggerMessage& contact,
+                                    const engine::game::TriggerState& body )
+      -> const Attack*;
 }  // namespace chaingore

@@ -2,20 +2,19 @@
 
 #include <cstdint>
 #include <glm/ext/vector_float3.hpp>
-#include <initializer_list>
+#include <span>
 #include <utility>
 #include <variant>
 
+#include "engine/game/entity_state.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/trigger_message.h"
-#include "trigger_context_registry.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/trigger_message.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
 
   auto standing( const engine::game::Model& model, glm::vec3 feet,
                  std::uint32_t clip, float mass ) -> EntityState
@@ -27,31 +26,35 @@ namespace chaingore
     state.m_physics.m_mass = mass;
     state.m_appearance.m_castsShadow = true;
     using enum CollisionShapeAttribute;
-    Entity::setAllCollisionShapesAttribute( state, Walkable, false );
-    Entity::setAllCollisionShapesAttribute( state, ReceiveContacts, true );
-    Entity::setAllCollisionShapesAttribute( state, Hurtbox, true );
+    setAllCollisionShapesAttribute( state.m_geometry, Walkable, false );
+    setAllCollisionShapesAttribute( state.m_geometry, ReceiveContacts, true );
+    setAllCollisionShapesAttribute( state.m_geometry, Hurtbox, true );
     return state;
   }
 
-  auto Strike::update( TriggerContextRegistry& registry, UpdateState& newState,
-                       std::initializer_list< CollisionShapeId > shapes,
-                       bool active, const Attack& attack ) -> void
+  auto Strike::finish( TriggerContexts& registry ) -> void
+  {
+    if ( m_id )
+      registry.release( std::exchange( m_id, 0 ) );
+  }
+  auto Strike::update( TriggerContexts& registry, UpdateState& newState,
+                       std::span< const CollisionShapeId > shapes, bool active,
+                       const Attack& attack ) -> void
   {
     if ( active && !m_id )
       m_id = registry.registerContext( attack );
-    if ( !active && m_id )
-      registry.release( std::exchange( m_id, 0 ) );
+    if ( !active )
+      finish( registry );
     for ( auto shape : shapes )
     {
-      Entity::setCollisionShapeAttribute(
-          newState, shape, CollisionShapeAttribute::Hitbox, active );
-      Entity::setCollisionShapeContext( newState, shape, m_id );
+      newState.setCollisionShapeAttribute(
+          shape, CollisionShapeAttribute::Hitbox, active );
+      newState.setCollisionShapeContext( shape, m_id );
     }
   }
 
-  auto receiveAttack( TriggerContextRegistry& registry,
-                      const TriggerMessage& contact, const TriggerState& body )
-      -> const Attack*
+  auto receiveAttack( TriggerContexts& registry, const TriggerMessage& contact,
+                      const TriggerState& body ) -> const Attack*
   {
     if ( contact.m_type != TriggerType::Contact || !contact.m_contextId ||
          !sourceHas( contact, CollisionShapeAttribute::Hitbox ) ||
@@ -61,8 +64,8 @@ namespace chaingore
       return nullptr;
     const auto* attack =
         std::get_if< Attack >( &registry.getContext( contact.m_contextId ) );
-    return attack &&
-                   registry.claimHit( contact.m_contextId, contact.m_targetId )
+    return attack && registry.claimTarget( contact.m_contextId,
+                                           contact.m_targetId )
                ? attack
                : nullptr;
   }

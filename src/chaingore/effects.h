@@ -1,17 +1,15 @@
 #pragma once
 
-#include <cstdint>
-#include <deque>
-#include <glm/ext/vector_float3.hpp>
 #include <memory>
-#include <random>
 #include <vector>
 
 #include "combat.h"
 #include "debris.h"
-#include "engine/game/decal.h"
+#include "engine/game/decal_emitter.h"
 #include "engine/game/particle_batch.h"
+#include "engine/game/particle_emitter.h"
 #include "soul_flow.h"
+#include "trigger_context.h"
 
 namespace engine::game
 {
@@ -21,13 +19,15 @@ namespace engine::game
 namespace chaingore
 {
   class DemoLevel;
+
+  // ChainGore chooses the effect for a cue. The level simulates and draws it.
   class Effects
   {
   public:
     explicit Effects( engine::game::AssetManagerInterface& assets );
-    auto update( const DemoLevel& game, float dt ) -> void;
-    auto draw( engine::game::RenderSubmissionInterface& renderer ) const
-        -> void;
+    auto update( engine::game::Level& level, const DemoLevel& game,
+                 EntityId saw, float dt ) -> void;
+    auto draw( engine::game::DrawInterface& renderer ) const -> void;
 
     [[nodiscard]] auto souls() const -> const SoulFlow&
     {
@@ -35,34 +35,16 @@ namespace chaingore
     }
 
   private:
-    using Instance = engine::game::ParticleBatch::Instance;
-    using Texture = std::shared_ptr< const engine::game::Texture >;
-    struct Particle
-    {
-      Instance m_start;
-      glm::vec3 m_velocity;
-      float m_gravity;
-      float m_life;
-      float m_age{};
-    };
-    auto random() -> float;
-    auto burst( const Cue& cue ) -> void;
-    auto fire( glm::vec3 position, bool chimney ) -> void;
-    auto stain( glm::vec3 position, float diameter ) -> void;
-    auto emit( Instance sprite, glm::vec3 velocity, float gravity, float life )
-        -> void;
+    auto burst( engine::game::Level& level, const Cue& cue ) const -> void;
 
     Debris m_debris;
     SoulFlow m_souls;
-    engine::game::ParticleBatch m_batch;
-    std::minstd_rand m_random{
-        static_cast< std::minstd_rand::result_type >( m_batch.id() ) };
-    std::uint64_t m_serial{ 1 };
-    float m_clock{}, m_time{};
-    Texture m_drop, m_clot, m_pool, m_smear, m_flame, m_smoke, m_star, m_heart,
-        m_glint;
-    std::deque< engine::game::Decal > m_marks;
-    std::vector< Particle > m_particles;
-    std::vector< Instance > m_visible;
+    engine::game::DecalEmitter m_pool, m_splatter;
+    engine::game::ParticleEmitter m_drops, m_clots, m_dust, m_sparks, m_glass,
+        m_leaves, m_wood, m_glints;
+    std::shared_ptr< const engine::game::Texture > m_heart, m_glint;
+    float m_time{};
+    engine::game::ParticleBatch m_markers;
+    std::vector< engine::game::ParticleBatch::Instance > m_icons;
   };
 }  // namespace chaingore

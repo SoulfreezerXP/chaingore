@@ -5,12 +5,11 @@
 #include <cmath>
 #include <cstddef>
 #include <glm/common.hpp>
-#include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <limits>
 #include <optional>
@@ -19,478 +18,477 @@
 #include <vector>
 
 #include "engine/game/camera.h"
+#include "engine/game/collision_mesh.h"
 #include "engine/game/entity.h"
-#include "engine/game/filled_area.h"
-#include "engine/game/group_entity.h"
+#include "engine/game/entity_state.h"
 #include "engine/game/light.h"
-#include "engine/game/rectangle.h"
-#include "engine/game/sprite.h"
-#include "engine/game/text.h"
+#include "engine/game/model.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/render_state.h"
 
 namespace engine::game
 {
   namespace
   {
-    auto rotationMatrix( glm::vec3 rotation ) -> glm::mat4
+    constexpr float cellSize = 4.F;
+
+    auto visitCells( const auto& range, auto visit ) -> void
     {
-      auto matrix = glm::rotate( glm::mat4{ 1.0F }, rotation.y,
-                                 glm::vec3{ 0.0F, 1.0F, 0.0F } );
-      matrix = glm::rotate( matrix, rotation.x, glm::vec3{ 1.0F, 0.0F, 0.0F } );
-      return glm::rotate( matrix, rotation.z, glm::vec3{ 0.0F, 0.0F, 1.0F } );
+      const auto& low = range.m_minimum;
+      const auto& high = range.m_maximum;
+      for ( int x = low[ 0 ]; x <= high[ 0 ]; ++x )
+        for ( int y = low[ 1 ]; y <= high[ 1 ]; ++y )
+          for ( int z = low[ 2 ]; z <= high[ 2 ]; ++z )
+            visit( std::array{ x, y, z } );
     }
 
+    auto inView( const std::array< int, 3 >& key,
+                 std::span< const glm::vec4 > planes ) -> bool
+    {
+      const auto centre =
+          ( glm::vec3{ key[ 0 ], key[ 1 ], key[ 2 ] } + .5F ) * cellSize;
+      for ( const auto& plane : planes )
+        if ( glm::dot( plane, glm::vec4{ centre, 1.F } ) < 0.F )
+          return false;
+      return true;
+    }
   }  // namespace
 
-  auto LevelRegistry::regionFromExtrema( glm::vec3 minimum, glm::vec3 maximum ) -> SearchRegion
-  {
-    const auto dimensions = maximum - minimum;
-    return SearchRegion{ .m_position = minimum + dimensions * 0.5F,
-                         .m_dimensions = dimensions };
-  }
-
-  // Enclose the camera's view frustum within the occupied world height.
-  // The eight corners and intersections of its twelve edges suffice.
-  auto LevelRegistry::viewRegion( const Camera& camera, float aspectRatio,
-                                  const SearchRegion& world ) -> std::optional< SearchRegion >
-  {
-    const auto inverse = glm::inverse( camera.projectionMatrix( aspectRatio ) *
-                                       camera.viewMatrix() );
-    const auto worldHalfHeight = world.m_dimensions.y * 0.5F;
-    const auto bottom = world.m_position.y - worldHalfHeight;
-    const auto top = world.m_position.y + worldHalfHeight;
-
-    std::array< glm::vec3, 8 > corners{};
-    glm::vec3 minimum{ 0.0F };
-    glm::vec3 maximum{ 0.0F };
-    bool hasPoints{ false };
-    const auto include = [&]( glm::vec3 point ) -> void
-    {
-      if ( hasPoints )
-      {
-        minimum = glm::min( minimum, point );
-        maximum = glm::max( maximum, point );
-      }
-      else
-      {
-        minimum = point;
-        maximum = point;
-        hasPoints = true;
-      }
-    };
-
-    for ( std::size_t i = 0; i < corners.size(); ++i )
-    {
-      const auto point = inverse * glm::vec4{ ( i & 1U ) ? 1.0F : -1.0F,
-                                             ( i & 2U ) ? 1.0F : -1.0F,
-                                             ( i & 4U ) ? 1.0F : -1.0F, 1.0F };
-      if ( point.w == 0.0F )
-        return std::nullopt;
-
-      corners[ i ] = glm::vec3{ point } / point.w;
-      if ( corners[ i ].y >= bottom && corners[ i ].y <= top )
-        include( corners[ i ] );
-    }
-
-    for ( std::size_t i = 0; i < corners.size(); ++i )
-      for ( const auto bit : std::array< std::size_t, 3 >{ 1, 2, 4 } )
-      {
-        if ( ( i & bit ) != 0U )
-          continue;
-
-        const auto a = corners[ i ];
-        const auto b = corners[ i | bit ];
-        for ( const auto height : std::array{ bottom, top } )
-          if ( ( a.y < height && b.y > height ) ||
-               ( b.y < height && a.y > height ) )
-            include( a + ( b - a ) * ( ( height - a.y ) / ( b.y - a.y ) ) );
-      }
-
-    if ( !hasPoints )
-      return std::nullopt;
-
-    return regionFromExtrema( minimum, maximum );
-  }
-
-  auto LevelRegistry::entryType( const Entity& entity ) -> LevelRegistryEntryType
-  {
-    if ( dynamic_cast< const Light* >( &entity ) )
-      return LevelRegistryEntryType::Light;
-
-    if ( dynamic_cast< const GroupEntity* >( &entity ) ||
-         dynamic_cast< const Camera* >( &entity ) ||
-         dynamic_cast< const FilledArea* >( &entity ) ||
-         dynamic_cast< const Sprite* >( &entity ) ||
-         dynamic_cast< const Rectangle* >( &entity ) ||
-         dynamic_cast< const Text* >( &entity ) )
-      return LevelRegistryEntryType::NonGeometry;
-
-    return LevelRegistryEntryType::Geometry;
-  }
-
-  auto LevelRegistry::cell( glm::vec3 position ) -> Cell
+  auto LevelRegistry::cell( glm::vec3 point ) -> Cell
   {
     const auto coordinate = []( float value ) -> int
     {
       const auto index = std::floor( static_cast< double >( value ) /
                                      static_cast< double >( cellSize ) );
       if ( !std::isfinite( index ) ||
-           index < static_cast< double >( std::numeric_limits< int >::min() ) ||
-           index >= static_cast< double >( std::numeric_limits< int >::max() ) )
+           index < std::numeric_limits< int >::min() ||
+           index >= std::numeric_limits< int >::max() )
         throw std::invalid_argument( "Position outside level registry range" );
-
       return static_cast< int >( index );
     };
-
-    return { coordinate( position.x ), coordinate( position.y ),
-             coordinate( position.z ) };
+    return { coordinate( point.x ), coordinate( point.y ),
+             coordinate( point.z ) };
   }
 
-  auto LevelRegistry::add( Entity& entity ) -> void
+  auto LevelRegistry::cells( const Entity& entity, const EntityState& state )
+      -> std::optional< Range >
   {
-    if ( m_indices.try_emplace( &entity, m_registrations.size() ).second )
-      m_registrations.push_back( { .m_entity = &entity,
-                                   .m_type = entryType( entity ),
-                                   .m_cells = std::nullopt } );
-    update( entity );
-  }
-
-  auto LevelRegistry::maxRegion( const Entity& entity, glm::vec3 position,
-                                 glm::vec3 angles ) -> SearchRegion
-  {
-    const auto rotation = glm::mat3{ rotationMatrix( angles ) };
-    const auto size = glm::abs( entity.maxDimensions() );
-    return { .m_position = position + rotation * entity.maxDimensionsOffset(),
-             .m_dimensions = glm::abs( rotation[ 0 ] ) * size.x +
-                             glm::abs( rotation[ 1 ] ) * size.y +
-                             glm::abs( rotation[ 2 ] ) * size.z };
-  }
-
-  auto LevelRegistry::update( Entity& entity ) -> void
-  {
-    const auto index = m_indices.at( &entity );
-    auto& registration = m_registrations[ index ];
-
-    if ( entity.updatePolicy() == UpdatePolicy::Always )
-      m_alwaysUpdatedEntities.insert( index );
-    else
-      m_alwaysUpdatedEntities.erase( index );
-
-    std::optional< CellRange > range;
-    if ( registration.m_type == LevelRegistryEntryType::Geometry )
+    if ( dynamic_cast< const Camera* >( &entity ) )
+      return {};
+    const auto& transform = state.m_transform;
+    const auto position = worldCenter( transform );
+    if ( const auto* light = dynamic_cast< const Light* >( &entity ) )
     {
-      const auto region = maxRegion( entity, entity.position(), entity.rotation() );
-      const auto extent = region.m_dimensions * .5F;
-      range = CellRange{ .m_first = cell( region.m_position - extent ),
-                         .m_last = cell( region.m_position + extent ) };
-    }
-    else if ( registration.m_type == LevelRegistryEntryType::Light )
-    {
-      const auto& light = static_cast< const Light& >( entity );
-      if ( light.type() != LightType::Ambient && light.type() != LightType::Directional )
-      {
-        const glm::vec3 extent{ light.radius() };
-        range = CellRange{ .m_first = cell( light.position() - extent ),
-                           .m_last = cell( light.position() + extent ) };
-      }
+      const auto& settings = light->m_settings;
+      if ( settings.m_type == LightType::Ambient ||
+           settings.m_type == LightType::Directional )
+        return {};
+      return Range{ .m_minimum = cell( position - settings.m_radius ),
+                    .m_maximum = cell( position + settings.m_radius ) };
     }
 
-    // Non-geometry entities and global lights remain visible independently of cells.
-    if ( range )
-      m_globalEntities.erase( index );
-    else
-      m_globalEntities.insert( index );
-
-    if ( ( !range && !registration.m_cells ) ||
-         ( range && registration.m_cells && range->m_first == registration.m_cells->m_first &&
-           range->m_last == registration.m_cells->m_last ) )
-      return;
-
-    removeCells( index );
-    registration.m_cells = range;
-    addCells( index );
+    const auto region = bounds( entity, state );
+    return Range{ .m_minimum = cell( region.m_minimum ),
+                  .m_maximum = cell( region.m_maximum ) };
   }
 
-  auto LevelRegistry::removeCells( std::size_t index ) -> void
+  auto LevelRegistry::bounds( const OrientedBox& box ) -> Region
   {
-    const auto& registration = m_registrations[ index ];
-    if ( !registration.m_cells )
-      return;
-
-    const auto& [first, last] = *registration.m_cells;
-    for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
-      for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
-        for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
-        {
-          const auto cellEntry = m_cells.find( Cell{ x, y, z } );
-          std::erase( cellEntry->second, index );
-          if ( cellEntry->second.empty() )
-            m_cells.erase( cellEntry );
-        }
-
-    if ( registration.m_type == LevelRegistryEntryType::Geometry )
-      for ( std::size_t axis = 0; axis < m_geometryAxes.size(); ++axis )
-      {
-        auto& endpoints = m_geometryAxes[ axis ];
-        endpoints.erase( endpoints.find( first[ axis ] ) );
-        endpoints.erase( endpoints.find( last[ axis ] ) );
-      }
+    const auto half = glm::abs( box.m_axes[ 0 ] ) * box.m_halfExtent.x +
+                      glm::abs( box.m_axes[ 1 ] ) * box.m_halfExtent.y +
+                      glm::abs( box.m_axes[ 2 ] ) * box.m_halfExtent.z;
+    return { .m_minimum = box.m_center - half,
+             .m_maximum = box.m_center + half };
   }
 
-  auto LevelRegistry::addCells( std::size_t index ) -> void
+  auto LevelRegistry::bounds( const Entity& entity, const EntityState& state )
+      -> Region
   {
-    const auto& registration = m_registrations[ index ];
-    if ( !registration.m_cells )
-      return;
-
-    const auto& [first, last] = *registration.m_cells;
-    for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
-      for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
-        for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
-          m_cells[ Cell{ x, y, z } ].push_back( index );
-
-    if ( registration.m_type == LevelRegistryEntryType::Geometry )
-      for ( std::size_t axis = 0; axis < m_geometryAxes.size(); ++axis )
-      {
-        m_geometryAxes[ axis ].insert( first[ axis ] );
-        m_geometryAxes[ axis ].insert( last[ axis ] );
-      }
-  }
-
-  auto LevelRegistry::geometryRegion() const -> std::optional< SearchRegion >
-  {
-    if ( m_geometryAxes[ 0 ].empty() )
-      return std::nullopt;
-
-    glm::vec3 minimum{ 0.0F };
-    glm::vec3 maximum{ 0.0F };
-    for ( std::size_t axis = 0; axis < m_geometryAxes.size(); ++axis )
+    const auto& transform = state.m_transform;
+    const auto position = worldCenter( transform );
+    const auto rotation = glm::mat3_cast( transform.m_rotation );
+    const auto extent = [ & ]( glm::vec3 dimensions ) -> glm::vec3
     {
-      const auto& endpoints = m_geometryAxes[ axis ];
-      minimum[ static_cast< int >( axis ) ] =
-          static_cast< float >( *endpoints.begin() ) * cellSize;
-      maximum[ static_cast< int >( axis ) ] =
-          ( static_cast< float >( *endpoints.rbegin() ) + 1.0F ) * cellSize;
-    }
-
-    return regionFromExtrema( minimum, maximum );
-  }
-
-  template < typename Visitor >
-  auto LevelRegistry::visitCellCandidates( glm::vec3 position,
-                                           glm::vec3 dimensions,
-                                           Visitor visit,
-                                           const CellRange* covered ) const -> void
-  {
-    if ( !std::isfinite( dimensions.x ) || !std::isfinite( dimensions.y ) ||
-         !std::isfinite( dimensions.z ) ||
-         dimensions.x < 0.0F || dimensions.y < 0.0F || dimensions.z < 0.0F )
-      throw std::invalid_argument( "Query dimensions must be finite and non-negative" );
-
-    const auto half = dimensions * 0.5F;
-    const auto first = cell( position - half );
-    const auto last = cell( position + half );
-    const auto count =
-        ( static_cast< double >( last[ 0 ] ) - static_cast< double >( first[ 0 ] ) + 1.0 ) *
-        ( static_cast< double >( last[ 1 ] ) - static_cast< double >( first[ 1 ] ) + 1.0 ) *
-        ( static_cast< double >( last[ 2 ] ) - static_cast< double >( first[ 2 ] ) + 1.0 );
-
-    // Wide views spend more time on tree lookups and duplicate entries than
-    // on range comparisons. Keep the sparse lookup for small local queries.
-    constexpr double comparisonsPerLookup = 8.0;
-    if ( count * comparisonsPerLookup > static_cast< double >( m_registrations.size() ) )
-    {
-      for ( std::size_t i = 0; i < m_registrations.size(); ++i )
-      {
-        const auto& cells = m_registrations[ i ].m_cells;
-        if ( cells && cells->m_first[ 0 ] <= last[ 0 ] && cells->m_last[ 0 ] >= first[ 0 ] &&
-             cells->m_first[ 1 ] <= last[ 1 ] && cells->m_last[ 1 ] >= first[ 1 ] &&
-             cells->m_first[ 2 ] <= last[ 2 ] && cells->m_last[ 2 ] >= first[ 2 ] )
-          visit( i );
-      }
-      return;
-    }
-
-    // A view query has already visited every entity in its own cells.
-    // Exclude those cells when a shadow query extends the same selection.
-    const auto visited = [ covered ]( const Cell& key ) -> bool
-    {
-      return covered &&
-             covered->m_first[ 0 ] <= key[ 0 ] && key[ 0 ] <= covered->m_last[ 0 ] &&
-             covered->m_first[ 1 ] <= key[ 1 ] && key[ 1 ] <= covered->m_last[ 1 ] &&
-             covered->m_first[ 2 ] <= key[ 2 ] && key[ 2 ] <= covered->m_last[ 2 ];
+      const auto half = glm::abs( transform.m_scale * dimensions ) * .5F;
+      return glm::abs( rotation[ 0 ] ) * half.x +
+             glm::abs( rotation[ 1 ] ) * half.y +
+             glm::abs( rotation[ 2 ] ) * half.z;
     };
-
-    // For large sparse ranges, visit occupied cells in the requested X interval.
-    if ( count > static_cast< double >( m_cells.size() ) )
+    const auto half = extent( state.m_geometry.m_dimensions );
+    auto minimum = position - half;
+    auto maximum = position + half;
+    if ( const auto* modelEntity =
+             dynamic_cast< const ModelEntity* >( &entity ) )
     {
-      const auto minimum = std::numeric_limits< int >::min();
-      for ( auto entry = m_cells.lower_bound( Cell{ first[ 0 ], minimum, minimum } );
-            entry != m_cells.end() && entry->first[ 0 ] <= last[ 0 ]; ++entry )
-      {
-        const auto& key = entry->first;
-        if ( key[ 1 ] >= first[ 1 ] && key[ 1 ] <= last[ 1 ] &&
-             key[ 2 ] >= first[ 2 ] && key[ 2 ] <= last[ 2 ] && !visited( key ) )
-          std::ranges::for_each( entry->second, visit );
-      }
+      const auto& model = *modelEntity->m_model;
+      const auto centre = position + rotation * ( transform.m_scale *
+                                                  model.maxDimensionsOffset() );
+      const auto modelHalf = extent( model.maxDimensions() );
+      minimum = glm::min( minimum, centre - modelHalf );
+      maximum = glm::max( maximum, centre + modelHalf );
     }
-    else
-      for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
-        for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
-          for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
-          {
-            const Cell key{ x, y, z };
-            if ( visited( key ) )
-              continue;
-            const auto entry = m_cells.find( key );
-            if ( entry != m_cells.end() )
-              std::ranges::for_each( entry->second, visit );
-          }
+    // A procedural shape or a carried tool may extend beyond the model.
+    for ( const auto& shape : state.m_geometry.m_collisionMesh )
+    {
+      const auto box =
+          bounds( worldOrientedBox( renderState( state ), shape ) );
+      minimum = glm::min( minimum, box.m_minimum );
+      maximum = glm::max( maximum, box.m_maximum );
+    }
+    return { .m_minimum = minimum, .m_maximum = maximum };
   }
 
-  auto LevelRegistry::query( glm::vec3 position, glm::vec3 dimensions ) const
-      -> std::vector< LevelRegistryEntry >
+  auto LevelRegistry::update( std::size_t index, const Entity& entity,
+                              const EntityState& state ) -> void
   {
-    // Local queries store only the indices visited in the selected cells.
-    std::vector< std::size_t > indices;
-    visitCellCandidates( position, dimensions,
-                         [ &indices ]( std::size_t index ) -> void
-                         {
-                           indices.push_back( index );
-                         } );
-    if ( !std::ranges::is_sorted( indices ) )
-      std::ranges::sort( indices );
-    const auto unique = std::ranges::unique( indices );
-    indices.erase( unique.begin(), unique.end() );
-
-    std::vector< LevelRegistryEntry > result;
-    result.reserve( indices.size() );
-    for ( const auto index : indices )
+    const auto range = cells( entity, state );
+    if ( index == m_entries.size() )
     {
-      const auto& entry = m_registrations[ index ];
-      result.push_back(
-          { .m_entity = entry.m_entity, .m_type = entry.m_type } );
+      m_entries.push_back(
+          { .m_cells = {},
+            .m_light = dynamic_cast< const Light* >( &entity ) } );
+      m_candidateStamps.push_back( 0 );
     }
+    auto& entry = m_entries.at( index );
+    entry.m_castsShadow = state.m_appearance.m_castsShadow;
+    entry.m_updates = state.m_updatePolicy != UpdatePolicy::Never;
+    if ( entry.m_light )
+      entry.m_lightDirection =
+          state.m_transform.m_rotation * glm::vec3{ 0, 0, 1 };
+    if ( state.m_updatePolicy == UpdatePolicy::Always )
+      m_always.insert( index );
+    else
+      m_always.erase( index );
+    if ( !range )
+    {
+      m_global.insert( index );
+      return;
+    }
+    if ( entry.m_cells == range )
+      return;
+    if ( entry.m_cells )
+      visitCells( *entry.m_cells,
+                  [ & ]( const Cell& key ) -> void
+                  {
+                    auto& members = m_cells.at( key );
+                    std::erase( members, index );
+                    if ( members.empty() )
+                      m_cells.erase( key );
+                    if ( !entry.m_light && --m_heights.at( key[ 1 ] ) == 0 )
+                      m_heights.erase( key[ 1 ] );
+                  } );
+    entry.m_cells = range;
+    visitCells( *range,
+                [ & ]( const Cell& key ) -> void
+                {
+                  auto& members = m_cells[ key ];
+                  // Light radii extend beyond the floor. They do not lower the
+                  // ground.
+                  if ( !entry.m_light )
+                    ++m_heights[ key[ 1 ] ];
+                  members.push_back( index );
+                } );
+  }
+
+  // Clip the frustum to the occupied height of the level. This keeps the far
+  // plane of a downward-looking camera from selecting the entire landscape.
+  auto LevelRegistry::viewRegion( const glm::mat4& viewProjection ) const
+      -> std::optional< Region >
+  {
+    const auto inverse = glm::inverse( viewProjection );
+    const float bottom =
+        static_cast< float >( m_heights.begin()->first ) * cellSize;
+    const float top =
+        static_cast< float >( m_heights.rbegin()->first + 1 ) * cellSize;
+    Region view{
+        .m_minimum = glm::vec3{ std::numeric_limits< float >::max() },
+        .m_maximum = glm::vec3{ std::numeric_limits< float >::lowest() } };
+    const auto include = [ & ]( glm::vec3 point ) -> void
+    {
+      view.m_minimum = glm::min( view.m_minimum, point );
+      view.m_maximum = glm::max( view.m_maximum, point );
+    };
+    std::array< glm::vec3, 8 > corners{};
+    for ( std::size_t i = 0; i < corners.size(); ++i )
+    {
+      const auto point =
+          inverse * glm::vec4{ ( i & 1U ) ? 1.F : -1.F, ( i & 2U ) ? 1.F : -1.F,
+                               ( i & 4U ) ? 1.F : -1.F, 1.F };
+      corners[ i ] = glm::vec3{ point } / point.w;
+      const auto a = corners[ i ];
+      if ( a.y >= bottom && a.y <= top )
+        include( a );
+      for ( const auto bit : std::array< std::size_t, 3 >{ 1, 2, 4 } )
+      {
+        if ( !( i & bit ) )
+          continue;
+        const auto b = corners[ i ^ bit ];
+        for ( const auto height : { bottom, top } )
+          if ( ( a.y < height && b.y > height ) ||
+               ( a.y > height && b.y < height ) )
+            include( a + ( b - a ) * ( ( height - a.y ) / ( b.y - a.y ) ) );
+      }
+    }
+    // The camera is the common origin of perspective rays. In clip space
+    // this point has x = y = w = 0. An orthographic view has no such origin.
+    const auto eye = inverse[ 2 ];
+    if ( eye.w != 0.F )
+    {
+      const auto centre = glm::vec3{ eye } / eye.w;
+      view.m_minimum =
+          glm::max( view.m_minimum, centre - Camera::visibilityDistance );
+      view.m_maximum =
+          glm::min( view.m_maximum, centre + Camera::visibilityDistance );
+    }
+    if ( view.m_minimum.x > view.m_maximum.x ||
+         view.m_minimum.y > view.m_maximum.y ||
+         view.m_minimum.z > view.m_maximum.z )
+      return {};
+    return view;
+  }
+
+  auto LevelRegistry::collect( const Region& region, const auto& include,
+                               std::span< const glm::vec4 > planes,
+                               bool collectByRow ) const -> void
+  {
+    const Range range{ .m_minimum = cell( region.m_minimum ),
+                       .m_maximum = cell( region.m_maximum ) };
+    const auto& low = range.m_minimum;
+    const auto& high = range.m_maximum;
+    double volume = 1.;
+    for ( std::size_t i = 0; i < 3; ++i )
+      volume *= static_cast< double >( high[ i ] ) - low[ i ] + 1.;
+
+    // Wide queries are cheaper as a linear pass over registration ranges.
+    // Test the same cell centres as the sparse lookup, including at the edges.
+    constexpr double comparisonsPerLookup = 8.;
+    if ( volume * comparisonsPerLookup >
+         static_cast< double >( m_entries.size() ) )
+    {
+      const auto intersects = [ & ]( const Range& cells ) -> bool
+      {
+        Range overlap;
+        for ( std::size_t i = 0; i < 3; ++i )
+        {
+          if ( cells.m_maximum[ i ] < low[ i ] ||
+               cells.m_minimum[ i ] > high[ i ] )
+            return false;
+          overlap.m_minimum[ i ] = std::max( cells.m_minimum[ i ], low[ i ] );
+          overlap.m_maximum[ i ] = std::min( cells.m_maximum[ i ], high[ i ] );
+        }
+        if ( planes.empty() )
+          return true;
+        const auto& first = overlap.m_minimum;
+        const auto& last = overlap.m_maximum;
+        for ( int x = first[ 0 ]; x <= last[ 0 ]; ++x )
+          for ( int y = first[ 1 ]; y <= last[ 1 ]; ++y )
+            for ( int z = first[ 2 ]; z <= last[ 2 ]; ++z )
+              if ( inView( { x, y, z }, planes ) )
+                return true;
+        return false;
+      };
+      for ( std::size_t index = 0; index < m_entries.size(); ++index )
+      {
+        const auto& cells = m_entries[ index ].m_cells;
+        if ( cells && intersects( *cells ) )
+          include( index );
+      }
+      return;
+    }
+
+    const auto append = [ & ]( const Cell& key,
+                               const Candidates& members ) -> void
+    {
+      if ( inView( key, planes ) )
+        std::ranges::for_each( members, include );
+    };
+    // Cells are ordered by X, Y, Z. For views and shadows, seek once
+    // per row and visit only occupied cells in its Z interval.
+    if ( collectByRow )
+    {
+      for ( int x = low[ 0 ]; x <= high[ 0 ]; ++x )
+        for ( int y = low[ 1 ]; y <= high[ 1 ]; ++y )
+        {
+          const Cell last{ x, y, high[ 2 ] };
+          for ( auto it = m_cells.lower_bound( Cell{ x, y, low[ 2 ] } );
+                it != m_cells.end() && it->first <= last; ++it )
+            append( it->first, it->second );
+        }
+      return;
+    }
+    if ( volume > static_cast< double >( m_cells.size() ) )
+    {
+      for ( auto it = m_cells.lower_bound( low );
+            it != m_cells.end() && it->first <= high; ++it )
+      {
+        const auto& key = it->first;
+        if ( key[ 1 ] >= low[ 1 ] && key[ 1 ] <= high[ 1 ] &&
+             key[ 2 ] >= low[ 2 ] && key[ 2 ] <= high[ 2 ] )
+          append( key, it->second );
+      }
+      return;
+    }
+    visitCells( range,
+                [ & ]( const Cell& key ) -> void
+                {
+                  if ( const auto found = m_cells.find( key );
+                       found != m_cells.end() )
+                    append( key, found->second );
+                } );
+  }
+
+  auto LevelRegistry::query( glm::vec3 minimum, glm::vec3 maximum ) const
+      -> Candidates
+  {
+    Candidates result;
+    collect(
+        { .m_minimum = minimum, .m_maximum = maximum },
+        [ & ]( std::size_t index ) -> void
+        {
+          result.push_back( index );
+        },
+        {}, /*collectByRow=*/false );
+    if ( !std::ranges::is_sorted( result ) )
+      std::ranges::sort( result );
+    result.erase( std::ranges::unique( result ).begin(), result.end() );
     return result;
   }
 
-  auto LevelRegistry::includeShadowCasters(
-      std::span< Entity* > candidates, std::span< const Light* const > lights,
-      const SearchRegion& view, const SearchRegion& world ) const -> void
+  auto LevelRegistry::candidates(
+      const std::optional< glm::mat4 >& viewProjection, Query query ) const
+      -> Candidates
   {
-    const auto half = view.m_dimensions * 0.5F;
-    const CellRange covered{ .m_first = cell( view.m_position - half ),
-                             .m_last = cell( view.m_position + half ) };
-    for ( const auto* source : lights )
+    const bool forUpdate = query == Query::Update;
+    const auto eligible = [ & ]( std::size_t index ) -> bool
     {
-      const auto& light = *source;
-      if ( !light.isVisible() || !light.considersLightBlocking() ||
-           light.intensity() == 0.0F || light.type() == LightType::Ambient ||
-           ( light.type() != LightType::Directional && light.radius() <= 0.0F ) ||
-           ( light.type() == LightType::Spot && light.openingAngle() <= 0.0F ) )
-        continue;
-
-      SearchRegion region{ .m_position = light.position(),
-                           .m_dimensions = glm::vec3{ light.radius() * 2.0F } };
-      if ( light.type() == LightType::Directional )
-      {
-        // Extend the view opposite the light direction, only as far as the world.
-        const auto direction = glm::vec3{ rotationMatrix( light.rotation() )[ 2 ] };
-        const auto worldHalf = world.m_dimensions * 0.5F;
-        const auto viewHalf = view.m_dimensions * 0.5F;
-        const auto worldMinimum = world.m_position - worldHalf;
-        const auto worldMaximum = world.m_position + worldHalf;
-        const auto viewMinimum = view.m_position - viewHalf;
-        const auto viewMaximum = view.m_position + viewHalf;
-        const auto distance = glm::length( glm::max(
-            glm::abs( worldMinimum - viewMaximum ),
-            glm::abs( worldMaximum - viewMinimum ) ) );
-        const auto displacement = -direction * distance;
-        const auto minimum = glm::max( worldMinimum,
-            viewMinimum + glm::min( displacement, glm::vec3{ 0.0F } ) );
-        const auto maximum = glm::min( worldMaximum,
-            viewMaximum + glm::max( displacement, glm::vec3{ 0.0F } ) );
-
-        if ( minimum.x > maximum.x || minimum.y > maximum.y || minimum.z > maximum.z )
-          continue;
-
-        region = regionFromExtrema( minimum, maximum );
-      }
-
-      visitCellCandidates(
-          region.m_position, region.m_dimensions,
-          [ this, candidates ]( std::size_t index ) -> void
-          {
-            auto* entity = m_registrations[ index ].m_entity;
-            if ( !candidates[ index ] && entity->castsShadow() )
-              candidates[ index ] = entity;
-          }, &covered );
-    }
-  }
-
-  auto LevelRegistry::viewCandidates( const Camera* camera, float aspectRatio,
-                                      float padding ) const
-      -> std::vector< Entity* >
-  {
-    const auto world = geometryRegion();
-    auto view = camera && std::isfinite( aspectRatio ) && aspectRatio > 0.0F && world
-                    ? viewRegion( *camera, aspectRatio, *world ) : std::nullopt;
-
-    // The slot is both the duplicate check and the final registration order.
-    // Leave gaps until the caller has merged its policy-specific entries.
-    std::vector< Entity* > candidates( m_registrations.size() );
-    if ( !view )
+      const auto& entry = m_entries[ index ];
+      if ( forUpdate )
+        return entry.m_updates;
+      return query != Query::Models || !entry.m_light;
+    };
+    if ( !viewProjection || m_heights.empty() )
     {
-      for ( std::size_t i = 0; i < m_registrations.size(); ++i )
-        candidates[ i ] = m_registrations[ i ].m_entity;
-      return candidates;
+      Candidates all;
+      for ( std::size_t i = 0; i < m_entries.size(); ++i )
+        if ( eligible( i ) )
+          all.push_back( i );
+      return all;
     }
 
-    // Only lights in the original view can expand the shadow selection.
-    std::vector< const Light* > lights;
+    // Zero marks unused slots. Clear old stamps only on counter wraparound.
+    if ( ++m_candidateGeneration == 0 )
+    {
+      std::ranges::fill( m_candidateStamps, 0 );
+      m_candidateGeneration = 1;
+    }
+    Candidates result;
+    const auto select = [ & ]( std::size_t index ) -> bool
+    {
+      if ( m_candidateStamps[ index ] == m_candidateGeneration )
+        return false;
+      m_candidateStamps[ index ] = m_candidateGeneration;
+      result.push_back( index );
+      return true;
+    };
+
+    // Only lights in the original view extend the search.
+    Candidates lights;
     const auto include = [ & ]( std::size_t index ) -> void
     {
-      if ( candidates[ index ] )
+      if ( !eligible( index ) || !select( index ) )
         return;
-      const auto& entry = m_registrations[ index ];
-      candidates[ index ] = entry.m_entity;
-      if ( entry.m_type == LevelRegistryEntryType::Light )
-        lights.push_back( static_cast< const Light* >( entry.m_entity ) );
+      const auto* light = m_entries[ index ].m_light;
+      if ( query == Query::Scene && light &&
+           light->m_settings.m_considersLightBlocking )
+        lights.push_back( index );
     };
-    std::ranges::for_each( m_globalEntities, include );
-    const auto size = view->m_dimensions * padding;
-    view->m_dimensions += glm::vec3{ size.x, 0.0F, size.z } * 2.0F;
-    visitCellCandidates( view->m_position, view->m_dimensions, include );
-    includeShadowCasters( candidates, lights, *view, *world );
-    return candidates;
-  }
-
-  auto LevelRegistry::updateCandidates( const Camera* camera, float aspectRatio ) const
-      -> std::vector< Entity* >
-  {
-    // Near includes half the visible world width and depth on each side.
-    auto result = viewCandidates( camera, aspectRatio, 0.5F );
-    for ( const auto index : m_alwaysUpdatedEntities )
-      result[ index ] = m_registrations[ index ].m_entity;
-    std::erase_if( result,
-                   []( const Entity* entity ) -> bool
-                   {
-                     return !entity ||
-                            entity->updatePolicy() == UpdatePolicy::Never;
-                   } );
-
-    // A following camera must update after its target.
-    std::ranges::stable_partition( result, []( const Entity* entity ) -> bool
+    std::ranges::for_each( m_global, include );
+    const auto view = viewRegion( *viewProjection );
+    if ( forUpdate )
+      std::ranges::for_each( m_always, include );
+    if ( view )
     {
-      return dynamic_cast< const Camera* >( entity ) == nullptr;
-    } );
+      // The visible screen runs from -w to +w. Add half a screen per side
+      // for updates, even when the camera points towards the horizon.
+      const auto rows = glm::transpose( *viewProjection );
+      const auto limit = rows[ 3 ] * ( forUpdate ? 2.F : 1.F );
+      std::array planes{ limit + rows[ 0 ], limit - rows[ 0 ],
+                         limit + rows[ 1 ], limit - rows[ 1 ] };
+      // Expand each plane by the projected half extent of a 4 m cell.
+      for ( auto& plane : planes )
+      {
+        const auto normal = glm::abs( glm::vec3{ plane } );
+        plane.w += .5F * cellSize * ( normal.x + normal.y + normal.z );
+      }
+      const auto padding = forUpdate
+                               ? .5F * ( view->m_maximum - view->m_minimum ) *
+                                     glm::vec3{ 1, 0, 1 }
+                               : glm::vec3{};
+      collect( { .m_minimum = view->m_minimum - padding,
+                 .m_maximum = view->m_maximum + padding },
+               include, planes );
+    }
+    if ( query == Query::Scene && view )
+    {
+      const auto includeShadow = [ & ]( std::size_t index ) -> void
+      {
+        if ( m_entries[ index ].m_castsShadow )
+          select( index );
+      };
+      for ( const auto light : lights )
+      {
+        const auto& entry = m_entries[ light ];
+        if ( entry.m_cells )
+        {
+          const auto& bounds = *entry.m_cells;
+          const auto corner = []( const Cell& key ) -> glm::vec3
+          {
+            return glm::vec3{ key[ 0 ], key[ 1 ], key[ 2 ] } * cellSize;
+          };
+          collect( { .m_minimum = corner( bounds.m_minimum ),
+                     .m_maximum = corner( bounds.m_maximum ) + cellSize },
+                   includeShadow );
+        }
+        else if ( entry.m_light->m_settings.m_type == LightType::Directional )
+        {
+          // A caster can sit outside the camera, towards the light.
+          const auto direction = entry.m_lightDirection;
+          if ( std::abs( direction.y ) < 1.e-6F )
+          {
+            for ( std::size_t index = 0; index < m_entries.size(); ++index )
+              includeShadow( index );
+            continue;
+          }
+          const auto height =
+              ( static_cast< float >( m_heights.rbegin()->first ) -
+                static_cast< float >( m_heights.begin()->first ) + 1.F ) *
+              cellSize;
+          const auto displacement =
+              -direction * ( height / std::abs( direction.y ) );
+          collect( { .m_minimum = view->m_minimum +
+                                  glm::min( displacement, glm::vec3{} ),
+                     .m_maximum = view->m_maximum +
+                                  glm::max( displacement, glm::vec3{} ) },
+                   includeShadow );
+        }
+      }
+    }
+    if ( !std::ranges::is_sorted( result ) )
+      std::ranges::sort( result );
     return result;
   }
 
-  auto LevelRegistry::drawCandidates( const Camera* camera, float aspectRatio ) const
-      -> std::vector< Entity* >
+  auto LevelRegistry::updateCandidates(
+      const std::optional< glm::mat4 >& viewProjection ) const -> Candidates
   {
-    auto result = viewCandidates( camera, aspectRatio, 0.0F );
-    std::erase( result, nullptr );
-    return result;
+    return candidates( viewProjection, Query::Update );
+  }
+
+  auto LevelRegistry::drawCandidates(
+      const std::optional< glm::mat4 >& viewProjection, bool modelsOnly ) const
+      -> Candidates
+  {
+    return candidates( viewProjection,
+                       modelsOnly ? Query::Models : Query::Scene );
   }
 }  // namespace engine::game

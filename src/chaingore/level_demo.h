@@ -8,21 +8,21 @@
 #include <vector>
 
 #include "combat.h"
-#include "engine/game_ext/world.h"
+#include "effects.h"
+#include "engine/game/trigger_message.h"
+#include "engine/game/world.h"
 #include "pickup.h"
 #include "player_camera.h"
 #include "player_controls.h"
 #include "scenery.h"
-#include "trigger_context_registry.h"
+#include "soul_flow.h"
+#include "trigger_context.h"
 
 namespace engine::game
 {
   class AssetManagerInterface;
-}
-namespace engine::game_ext
-{
-  class SceneRenderer;
-}
+  class DrawInterface;
+}  // namespace engine::game
 
 namespace chaingore
 {
@@ -34,6 +34,7 @@ namespace chaingore
   };
   class Enemy;
   class Player;
+  class WeaponEntity;
   struct PlayerStatus;
 
   // Game-owned lifetime for a single hunt. Entities borrow input and context
@@ -47,7 +48,7 @@ namespace chaingore
     auto operator=( const DemoLevel& ) -> DemoLevel& = delete;
     auto update( double dt, const PlayerInput& input,
                  float aspect = 16.F / 9.F ) -> void;
-    auto draw( engine::game_ext::SceneRenderer& renderer ) const -> void;
+    auto draw( engine::game::DrawInterface& renderer ) const -> void;
     [[nodiscard]] auto player() const -> const PlayerStatus&;
     [[nodiscard]] auto position() const -> glm::vec3;
     [[nodiscard]] auto pickupReady() const -> bool;
@@ -56,14 +57,15 @@ namespace chaingore
     [[nodiscard]] auto heading() const -> float;
     [[nodiscard]] auto bossHealth() const -> float;
     [[nodiscard]] auto bossEngaged() const -> bool;
-    [[nodiscard]] auto fires() const -> const std::vector< Fire >&
+    [[nodiscard]] auto souls() const -> const SoulFlow&
     {
-      return m_fires;
+      return m_effects.souls();
     }
     [[nodiscard]] auto feedback() const -> const Feedback&
     {
       return m_feedback;
     }
+    [[nodiscard]] auto focusTarget() const -> engine::game::EntityId;
     [[nodiscard]] auto focusPoint() const -> std::optional< glm::vec2 >;
     [[nodiscard]] auto focused() const -> bool
     {
@@ -73,7 +75,7 @@ namespace chaingore
     {
       return m_camera.m_yaw;
     }
-    [[nodiscard]] auto world() const -> const engine::game_ext::World&
+    [[nodiscard]] auto world() const -> const engine::game::World&
     {
       return m_world;
     }
@@ -85,18 +87,19 @@ namespace chaingore
         -> std::optional< glm::vec2 >;
     std::array< const PlayerCamera*, 4 > m_views{};
     float m_aspect{ 16.F / 9.F }, m_occluded{};
-    TriggerContextRegistry m_contexts;
+    TriggerContexts m_contexts;
     Feedback m_feedback;
+    Effects m_effects;
     std::vector< Fire > m_fires;
     PlayerInput m_input;
     CameraInput m_camera;
-    const Player* m_player{};
+    Player* m_player{};
     Interaction m_use;
-    const Pickup* m_saw{};
+    WeaponEntity* m_saw{};
     const Pickup* m_remains{};
     const Boss* m_boss{};
     std::vector< const Enemy* > m_enemies;
     const Enemy* m_target{};
-    engine::game_ext::World m_world;
+    engine::game::World m_world;
   };
 }  // namespace chaingore

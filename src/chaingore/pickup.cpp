@@ -7,26 +7,27 @@
 #include <numbers>
 #include <variant>
 
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
+#include "engine/game/level.h"
+#include "engine/game/light.h"
 #include "engine/game/model.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/scene_renderer.h"
-#include "trigger_context_registry.h"
+#include "engine/game/model_entity.h"
+#include "engine/game/render_state.h"
+#include "trigger_context.h"
 
 namespace chaingore
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   namespace
   {
     auto pickup( const engine::game::Model& model, glm::vec3 position )
         -> EntityState
     {
       auto state = ModelEntity::initialState( model );
-      Entity::setAllCollisionShapesAttribute(
-          state, CollisionShapeAttribute::Solid, false );
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
       state.m_transform.m_position = position;
       state.m_transform.m_rotation =
           glm::angleAxis( std::numbers::pi_v< float >, glm::vec3{ 0, 1, 0 } );
@@ -37,7 +38,7 @@ namespace chaingore
 
   Pickup::Pickup( const std::shared_ptr< const engine::game::Model >& model,
                   glm::vec3 position, const Interaction& interaction,
-                  TriggerContextRegistry& contexts, TriggerContext item )
+                  TriggerContexts& contexts, TriggerContext item )
       : ModelEntity{ model, pickup( *model, position ) },
         m_interaction{ interaction },
         m_contexts{ contexts },
@@ -46,33 +47,34 @@ namespace chaingore
   {
   }
 
-  auto Pickup::draw( SceneRenderer& renderer, const RenderStates& states ) const
+  auto Pickup::draw( DrawInterface& renderer, const RenderStates& states ) const
       -> void
   {
-    const bool saw = std::holds_alternative< PickUpSaw >( m_item );
-    if ( saw )
-      ModelEntity::draw( renderer, states );
     const RenderState beacon{ .m_transform = m_beacon,
                               .m_appearance = states.m_current.m_appearance,
                               .m_geometry = states.m_current.m_geometry,
                               .m_bones = {} };
-    renderer.submitLight( { .m_type = LightType::Point,
-                            .m_color = saw ? glm::vec3{ .11F, .86F, 1.F }
-                                           : glm::vec3{ 1.F, .03F, .15F },
-                            .m_intensity = 1.65F,
-                            .m_radius = 1.65F,
-                            .m_considersLightBlocking = false },
-                          { .m_previous = beacon, .m_current = beacon } );
+    renderer.pushLight( { .m_type = LightType::Point,
+                          .m_color = glm::vec3{ 1.F, .03F, .15F },
+                          .m_intensity = 1.65F,
+                          .m_radius = 1.65F,
+                          .m_considersLightBlocking = false },
+                        { .m_previous = beacon, .m_current = beacon } );
   }
 
   auto Pickup::inReach( const Level& level ) const -> bool
   {
-    const auto& state = level.state( id() );
-    const auto distance = glm::distance(
-        state.m_transform.m_position,
-        level.state( m_interaction.m_actor ).m_transform.m_position );
+    return chaingore::inReach( level, m_interaction.m_actor, id() );
+  }
+
+  auto inReach( const Level& level, EntityId actor, EntityId item ) -> bool
+  {
+    const auto& state = level.state( item );
+    const auto distance =
+        glm::distance( worldCenter( state.m_transform ),
+                       worldCenter( level.state( actor ).m_transform ) );
     return state.m_appearance.m_visible && distance < 1.9F &&
-           level.hasLineOfSight( id(), m_interaction.m_actor );
+           level.hasLineOfSight( item, actor );
   }
 
   auto Pickup::update( double, const Level& level, const EntityState& oldState,

@@ -22,19 +22,25 @@
 #include "engine/debug_keys.h"
 #include "engine/game/animation.h"
 #include "engine/game/asset_id.h"
+#include "engine/game/box.h"
+#include "engine/game/camera.h"
+#include "engine/game/decal_emitter.h"
+#include "engine/game/draw_interface.h"
+#include "engine/game/entity.h"
+#include "engine/game/entity_state.h"
 #include "engine/game/event.h"
+#include "engine/game/filled_area.h"
+#include "engine/game/level.h"
+#include "engine/game/level_registry.h"
+#include "engine/game/light.h"
 #include "engine/game/model.h"
+#include "engine/game/model_entity.h"
 #include "engine/game/particle_batch.h"
-#include "engine/game_ext/camera.h"
-#include "engine/game_ext/entity.h"
-#include "engine/game_ext/entity_state.h"
-#include "engine/game_ext/level.h"
-#include "engine/game_ext/level_registry.h"
-#include "engine/game_ext/light.h"
-#include "engine/game_ext/model_entity.h"
-#include "engine/game_ext/scene_renderer.h"
-#include "engine/game_ext/trigger_message.h"
-#include "engine/game_ext/world.h"
+#include "engine/game/particle_emitter.h"
+#include "engine/game/render_state.h"
+#include "engine/game/sprite.h"
+#include "engine/game/trigger_message.h"
+#include "engine/game/world.h"
 #include "engine/renderer/collision_debug.h"
 #include "engine/renderer/performance_metrics.h"
 #include "engine/tools/event_queue.h"
@@ -42,7 +48,7 @@
 
 namespace
 {
-  using namespace engine::game_ext;
+  using namespace engine::game;
   constexpr double dt = 1.0 / 50.0;
 
   static_assert( std::is_same_v< decltype( TriggerState::m_transform ),
@@ -67,32 +73,73 @@ namespace
   {
     std::vector< RenderStates > models, cameras, lights;
     std::vector< RenderState > geometry;
+    std::vector< ParticleBatch::Instance > particles;
+    std::vector< Decal > decals;
+    unsigned boxes{}, sprites{}, rectangles{}, fills{};
   };
 
-  class SceneProbe final : public SceneRenderer
+  class SceneProbe final : public DrawInterface
   {
     Scene m_scene;
+    bool m_modelsOnly;
 
   public:
+    explicit SceneProbe( bool modelsOnly = false ) : m_modelsOnly{ modelsOnly }
+    {
+    }
+    [[nodiscard]] auto modelsOnly() const -> bool override
+    {
+      return m_modelsOnly;
+    }
     [[nodiscard]] auto scene() const -> const Scene&
     {
       return m_scene;
     }
 
-    auto submitModel( const engine::game::Model&, const RenderStates& states )
+    auto pushBox( glm::vec3, const RenderStates& ) -> void override
+    {
+      ++m_scene.boxes;
+    }
+    auto pushSprite( const Sprite& ) -> void override
+    {
+      ++m_scene.sprites;
+    }
+    auto pushRectangle( const Rectangle& ) -> void override
+    {
+      ++m_scene.rectangles;
+    }
+    auto pushFilledArea( const FilledArea& ) -> void override
+    {
+      ++m_scene.fills;
+    }
+    auto pushText( const Text& ) -> void override
+    {
+    }
+    auto pushDecal( const Decal& decal ) -> void override
+    {
+      m_scene.decals.push_back( decal );
+    }
+    auto pushParticleBatch( const ParticleBatch& batch ) -> void override
+    {
+      const auto particles = batch.instances();
+      m_scene.particles.insert( m_scene.particles.end(), particles.begin(),
+                                particles.end() );
+    }
+
+    auto pushModel( const engine::game::Model&, const RenderStates& states )
         -> void override
     {
       m_scene.models.emplace_back( states );
     }
 
-    auto submitCamera( const glm::mat4& projection, const RenderStates& states )
+    auto pushCamera( const glm::mat4& projection, const RenderStates& states )
         -> void override
     {
       check( projection[ 3 ][ 3 ] == 0.F, "wrong camera projection" );
       m_scene.cameras.emplace_back( states );
     }
 
-    auto submitLight( const LightSettings& light, const RenderStates& states )
+    auto pushLight( const LightSettings& light, const RenderStates& states )
         -> void override
     {
       check( light.m_type == LightType::Spot && near( light.m_radius, 4.F ),
@@ -100,7 +147,7 @@ namespace
       m_scene.lights.emplace_back( states );
     }
 
-    auto submitDebug( const RenderState& current, const engine::game::Model* )
+    auto pushDebug( const RenderState& current, const engine::game::Model* )
         -> void override
     {
       m_scene.geometry.emplace_back( current );
@@ -157,8 +204,8 @@ namespace
     state.m_transform.m_position = center;
     state.m_geometry.m_collisionMesh.push_back(
         { .m_dimensions = glm::vec3{ size } } );
-    Entity::setAllCollisionShapesAttribute(
-        state, CollisionShapeAttribute::ReceiveContacts, true );
+    setAllCollisionShapesAttribute(
+        state.m_geometry, CollisionShapeAttribute::ReceiveContacts, true );
     return state;
   }
 
@@ -412,6 +459,10 @@ namespace
     level.add( std::make_unique< Light >(
         LightSettings{ .m_type = LightType::Spot, .m_radius = 4.F },
         TransformState{ .m_position = { 9, 0, 2 } } ) );
+    SceneProbe inset{ true };
+    level.draw( inset, view );
+    check( inset.scene().lights.empty() && inset.scene().geometry.empty(),
+           "model-only view collected lights or offscreen casters" );
     SceneProbe shared;
     level.draw( shared, view );
     check( shared.scene().lights.size() == 2 &&
@@ -515,7 +566,7 @@ namespace
     checkWrite(
         []( const Level&, UpdateState& state ) -> void
         {
-          Entity::setCollisionShapeContext( state, 0, 7 );
+          state.setCollisionShapeContext( 0, 7 );
         } );
   }
 
@@ -597,6 +648,269 @@ namespace
     world.draw( empty );
     check( empty.scene().lights.empty(),
            "previous level submitted after switch" );
+  }
+
+  auto drawing() -> void
+  {
+    Level level;
+    EntityState state;
+    state.m_geometry.m_dimensions = { 1, 2, 3 };
+    level.add( std::make_unique< Box >( state ) );
+    level.update( dt );
+    SceneProbe renderer;
+    level.draw( renderer );
+    Rectangle{}.draw( renderer );
+    Sprite sprite;
+    check( !sprite.worldAnchor(),
+           "ordinary sprite must use screen coordinates" );
+    sprite.setWorldAnchor( { 1, 2, 3 }, { 4, 5, 6 } );
+    check( sprite.worldAnchor() &&
+               sprite.worldAnchor()->m_previous == glm::vec3{ 1, 2, 3 } &&
+               sprite.worldAnchor()->m_current == glm::vec3{ 4, 5, 6 },
+           "sprite lost a world position between ticks" );
+    sprite.clearWorldAnchor();
+    check( !sprite.worldAnchor(), "sprite kept its world anchor" );
+    sprite.draw( renderer );
+    FilledArea{}.draw( renderer );
+    const auto& scene = renderer.scene();
+    check( scene.boxes == 1 && scene.rectangles == 1 && scene.sprites == 1 &&
+               scene.fills == 1,
+           "draw interface lost a primitive" );
+    const auto camera =
+        CameraView::orthographic( { 5, 10, 7 }, { 5, 0, 7 }, { 0, 0, -1 }, 4 );
+    const auto clip = camera.projectionMatrix( 2.F ) * camera.viewMatrix() *
+                      glm::vec4{ 9, 0, 5, 1 };
+    check( near( clip.x, 1.F ) && near( clip.y, 1.F ),
+           "second view orientation or aspect" );
+  }
+
+  auto particleLifetime() -> void
+  {
+    Level level;
+    auto& owner = add( level, {} );
+    const TransformState origin{ .m_position = { 2, 0, 0 } };
+    {
+      ParticleEmitter emitter{ { .m_launch = { 0, 1, 0 },
+                                 .m_lifetime = .15F,
+                                 .m_rate = 25.F,
+                                 .m_inheritVisibility = true } };
+      emitter.update( level, origin, dt, owner.id() );
+      SceneProbe empty;
+      level.draw( empty );
+      check( empty.scene().particles.empty(),
+             "fractional emission rounded up" );
+      emitter.update( level, origin, dt, owner.id() );
+      emitter.emit( level, origin, 1 );
+    }
+    World world;
+    world.add( std::move( level ) );
+    world.activateLevel( 0 );
+    world.update( dt );
+    SceneProbe inset{ true };
+    world.draw( inset );
+    check( inset.scene().particles.empty(), "inset collected particles" );
+    SceneProbe live;
+    world.draw( live );
+    const auto& particles = live.scene().particles;
+    check( particles.size() == 2 &&
+               particles[ 0 ].m_serial < particles[ 1 ].m_serial &&
+               near( particles.front().m_position.y, .02F ),
+           "emitter lifetime, motion or order" );
+    owner.record().m_update = []( const Level&, UpdateState& next ) -> void
+    {
+      next.setVisible( false );
+    };
+    world.update( dt );
+    SceneProbe hidden;
+    world.draw( hidden );
+    check( hidden.scene().particles.size() == 1,
+           "owner visibility was ignored" );
+    for ( int i = 0; i < 10; ++i ) world.update( dt );
+    SceneProbe expired;
+    world.draw( expired );
+    check( expired.scene().particles.empty(), "expired particle retained" );
+  }
+
+  auto modelParticles() -> void
+  {
+    Level level;
+    level.setGravity( { 0, -10, 0 } );
+    EntityState plank;
+    plank.m_transform.m_position = { 0, 3.25F, 0 };
+    plank.m_geometry.m_dimensions = { 2, .5F, 2 };
+    plank.m_appearance.m_decalSurface = DecalSurface::Box;
+    add( level, plank );
+    Model::Data data;
+    data.m_dimensions =
+        Model::Dimensions{ .m_center = {},
+                           .m_naturalDimensions = glm::vec3{ .1F },
+                           .m_maxDimensions = glm::vec3{ .1F } };
+    const auto model =
+        std::make_shared< Model >( AssetId::None, std::move( data ) );
+    // Both paths cross the same registry cells. Only the first hits the plank.
+    for ( const auto x : { 0.F, 2.F } )
+      ParticleEmitter::emitModel(
+          level, { .m_model = model,
+                   .m_transform = { .m_position = { x, 4, 0 } },
+                   .m_appearance = {},
+                   .m_lifetime = .75F,
+                   .m_fade = .3F } );
+    for ( int i = 0; i < 10; ++i ) level.update( dt );
+    SceneProbe falling;
+    level.draw( falling );
+    const auto& airborne = falling.scene().models;
+    check(
+        airborne.size() == 2 &&
+            near( airborne[ 0 ].m_previous.m_transform.m_position.y, 3.838F ) &&
+            near( airborne[ 0 ].m_current.m_transform.m_position.y, 3.8F ),
+        "model particles must use level gravity" );
+    for ( int i = 0; i < 10; ++i ) level.update( dt );
+    SceneProbe impact, inset{ true };
+    level.draw( impact );
+    level.draw( inset );
+    const auto& models = impact.scene().models;
+    check( inset.scene().models.empty() && models.size() == 2 &&
+               near( models[ 0 ].m_current.m_transform.m_position.y, 3.55F ) &&
+               near( models[ 1 ].m_current.m_transform.m_position.y, 3.2F ),
+           "model particles must land on the actual surface along their path" );
+    for ( int i = 0; i < 10; ++i ) level.update( dt );
+    SceneProbe resting;
+    level.draw( resting );
+    const auto& settled = resting.scene().models.at( 0 ).m_current;
+    check( near( settled.m_transform.m_position.y, 3.55F ) &&
+               near( settled.m_appearance.m_opacity, .5F ),
+           "resting particle must fade" );
+    for ( int i = 0; i < 10; ++i ) level.update( dt );
+    SceneProbe expired;
+    level.draw( expired );
+    check( expired.scene().models.empty(), "expired model particles retained" );
+  }
+
+  auto surfaceEffects() -> void
+  {
+    Level level;
+    auto ground = cube( { 0, 2, 0 }, 2.F );
+    ground.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
+    auto& floor = add( level, ground );
+    EntityState plank;
+    plank.m_transform.m_position = { 0, 3.25F, 0 };
+    plank.m_geometry.m_dimensions = { 2, .5F, 2 };
+    plank.m_appearance.m_decalSurface = DecalSurface::Box;
+    auto& surface = add( level, plank );
+    const glm::vec3 above{ 0, 4, 0 }, below{ 0, 2, 0 };
+    const auto hit = level.traceSegment( above, below );
+    check( hit && hit->m_entityId == surface.id() &&
+               near( hit->m_point.y, 3.5F ) && near( hit->m_normal.y, 1.F ) &&
+               level.state( surface.id() ).m_geometry.m_collisionMesh.empty(),
+           "visual receiver must not create collision bodies" );
+    const auto second = level.traceSegment( above, below, surface.id() );
+    check( second && second->m_entityId == floor.id() &&
+               near( second->m_point.y, 3.F ),
+           "surface order or ignored owner" );
+    const ParticleEmitter spray{
+        { .m_launch = { 0, -60, 0 },
+          .m_lifetime = 1.F,
+          .m_onImpact = DecalEmitter{
+              { .m_size = { .4F, .4F }, .m_lifetime = .03F } } } };
+    spray.emit( level, { .m_position = above }, 1 );
+    level.update( dt );
+    SceneProbe inset{ true };
+    level.draw( inset );
+    check( inset.scene().decals.empty(), "inset collected decals" );
+    SceneProbe impact;
+    level.draw( impact );
+    check(
+        impact.scene().particles.empty() && impact.scene().decals.size() == 1 &&
+            near( impact.scene().decals.front().current().m_position.y, 3.5F ),
+        "particle must stop at first crossed surface" );
+    level.update( dt );
+    level.update( dt );
+    SceneProbe expired;
+    level.draw( expired );
+    check( expired.scene().decals.empty(), "decal lifetime" );
+
+    // Identical queries can still have different owners in the same tick.
+    spray.emit( level, { .m_position = above }, 1, surface.id() );
+    spray.emit( level, { .m_position = above }, 1, floor.id() );
+    level.update( dt );
+    SceneProbe owners;
+    level.draw( owners );
+    const auto& marks = owners.scene().decals;
+    check( marks.size() == 2 &&
+               near( marks[ 0 ].current().m_position.y, 3.F ) &&
+               near( marks[ 1 ].current().m_position.y, 3.5F ),
+           "surface reuse must keep particle owners independent" );
+
+    Level blocked;
+    add( blocked, ground );
+    add( blocked, cube( { 0, 3.6F, 0 }, .2F ) );
+    spray.emit( blocked, { .m_position = above }, 1 );
+    blocked.update( dt );
+    SceneProbe stopped;
+    blocked.draw( stopped );
+    check( stopped.scene().particles.empty() && stopped.scene().decals.empty(),
+           "unpaintable surface let a particle through" );
+  }
+
+  auto scaledDecal() -> void
+  {
+    Level level;
+    auto wall = cube( { 0, 0, 0 }, 2.F );
+    wall.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
+    wall.m_transform.m_scale = { 2, 1, .5F };
+    auto& owner = add( level, wall );
+    const DecalEmitter paint{ { .m_size = { .4F, .4F } } };
+    paint.emit( level, { 1, 0, 4 }, { 1, 0, -4 } );
+    owner.record().m_update = []( const Level&, UpdateState& next ) -> void
+    {
+      next.setScale( { 3, 1, 2 } );
+      next.setPosition( { 0, 1, 0 } );
+    };
+    level.update( dt );
+    SceneProbe scene;
+    level.draw( scene );
+    check( scene.scene().decals.size() == 1, "resizing lost a decal" );
+    const auto& mark = scene.scene().decals.front();
+    check( mark.previous().m_position == glm::vec3{ 1, 0, .5F } &&
+               mark.current().m_position == glm::vec3{ 1.5F, 1, 2 },
+           "resized wall did not carry its decal" );
+  }
+
+  auto decalOnCutWall() -> void
+  {
+    Level level;
+    auto wall = cube( { 0, 0, 0 }, 2.F );
+    wall.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
+    wall.m_transform.m_rotation = glm::angleAxis( .7F, glm::vec3{ 0, 1, 0 } );
+    auto& owner = add( level, wall );
+    const auto normal = wall.m_transform.m_rotation * glm::vec3{ 0, 0, 1 };
+    const DecalEmitter paint{ { .m_size = { 2, 2 }, .m_lifetime = 2.F } };
+    paint.emit( level, 2.F * normal, -2.F * normal );
+    owner.record().m_update = []( const Level&, UpdateState& next ) -> void
+    {
+      next.setPosition( { 0, 1, 0 } );
+      next.setCollisionMesh(
+          { { .m_position = { -.75F, 0, 0 }, .m_dimensions = { .5F, 2, 2 } },
+            { .m_position = { .75F, 0, 0 }, .m_dimensions = { .5F, 2, 2 } } } );
+    };
+    level.update( dt );
+    SceneProbe cut;
+    level.draw( cut );
+    check( cut.scene().decals.size() == 1, "lost rotating wall mark" );
+    const auto& mark = cut.scene().decals.front();
+    check( mark.clips().size() == 2 && near( mark.clips()[ 0 ].z, -.5F ) &&
+               near( mark.clips()[ 1 ].x, .5F ) &&
+               near( mark.previous().m_position.y, 0.F ) &&
+               near( mark.current().m_position.y, 1.F ),
+           "decal crossed a cut or stayed behind" );
+    owner.record().m_update = []( const Level&, UpdateState& next ) -> void
+    {
+      next.setCollisionMesh( {} );
+    };
+    level.update( dt );
+    SceneProbe removed;
+    level.draw( removed );
+    check( removed.scene().decals.empty(), "mark floated after wall removal" );
   }
 
   auto debugKeys() -> void
@@ -1056,10 +1370,10 @@ namespace
     state.m_physics.m_mass = .25F;
     state.m_geometry.m_collisionMesh.push_back(
         { .m_position = { -.02F, 0, 0 } } );
-    Entity::setCollisionShapeAttribute( state, 1,
-                                        CollisionShapeAttribute::Solid, false );
-    Entity::setCollisionShapeAttribute(
-        state, 1, CollisionShapeAttribute::ReceiveContacts, true );
+    setCollisionShapeAttribute( state.m_geometry, 1,
+                                CollisionShapeAttribute::Solid, false );
+    setCollisionShapeAttribute(
+        state.m_geometry, 1, CollisionShapeAttribute::ReceiveContacts, true );
     auto& last = add( level, state );
     level.update( dt );
     check(
@@ -1298,8 +1612,7 @@ namespace
                                             UpdateState& newState ) -> void
       {
         if ( listen )
-          Entity::setCollisionShapeAttribute( newState, 0, ReceiveContacts,
-                                              true );
+          newState.setCollisionShapeAttribute( 0, ReceiveContacts, true );
         newState.setPosition( { 5.F, newState.transform().m_position.y,
                                 newState.transform().m_position.z } );
       };
@@ -1322,8 +1635,8 @@ namespace
     auto& actor = add( level, state );
     state.m_transform.m_position.x = 2.F;
     state.m_geometry.m_collisionMesh.emplace_back();
-    Entity::setAllCollisionShapesAttribute( state, Solid, false );
-    Entity::setCollisionShapeAttribute( state, 1, ReceiveContacts, true );
+    setAllCollisionShapesAttribute( state.m_geometry, Solid, false );
+    setCollisionShapeAttribute( state.m_geometry, 1, ReceiveContacts, true );
     auto& sensor = add( level, state );
     move( actor, { 4, 0, 0 } );
     level.update( dt );
@@ -1340,8 +1653,8 @@ namespace
   {
     Level level;
     auto state = cube( { 0, 0, 0 }, .2F );
-    Entity::setAllCollisionShapesAttribute(
-        state, CollisionShapeAttribute::Solid, false );
+    setAllCollisionShapesAttribute( state.m_geometry,
+                                    CollisionShapeAttribute::Solid, false );
     auto& actor = add( level, state );
     for ( const float x : { 3.F, 1.F, 2.F } )
       add( level, cube( { x, 0, 0 }, .2F ) );
@@ -1434,8 +1747,8 @@ namespace
       auto initial = ModelEntity::initialState(
           *model, AnimationState{ .m_clipIndex = moveId, .m_speed = 2.F } );
       using enum CollisionShapeAttribute;
-      Entity::setAllCollisionShapesAttribute( initial, Hurtbox, true );
-      Entity::setCollisionShapeAttribute( initial, side, Walkable, false );
+      setAllCollisionShapesAttribute( initial.m_geometry, Hurtbox, true );
+      setCollisionShapeAttribute( initial.m_geometry, side, Walkable, false );
       auto first =
           std::make_unique< ModelEntity >( model, std::move( initial ) );
       auto second = std::make_unique< ModelEntity >( model );
@@ -1493,15 +1806,15 @@ namespace
     a.record().m_update = [ & ]( const Level& world,
                                  UpdateState& state ) -> void
     {
-      Entity::setCollisionShapeContext( state, 0, 23 );
-      Entity::setCollisionShapeAttribute(
-          state, 0, CollisionShapeAttribute::Hitbox, true );
+      state.setCollisionShapeContext( 0, 23 );
+      state.setCollisionShapeAttribute( 0, CollisionShapeAttribute::Hitbox,
+                                        true );
       world.sendTriggerMessage( b.id(), 42 );
       world.sendTriggerMessage( observer.id(), 43 );
     };
     b.record().m_update = []( const Level&, UpdateState& state ) -> void
     {
-      Entity::setCollisionShapeContext( state, 0, 17 );
+      state.setCollisionShapeContext( 0, 17 );
     };
     level.update( dt );
     const auto& batch = b.record().m_messages;
@@ -1522,7 +1835,7 @@ namespace
            "signal to entity without mesh lost" );
     a.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setCollisionShapeContext( newState, 0, {} );
+      newState.setCollisionShapeContext( 0, {} );
     };
     level.update( dt );
     check( observer.record().m_calls == 1 && batch.size() == 1 &&
@@ -1595,8 +1908,8 @@ namespace
     auto& crate = add( level, box );
     // The crate initially ends at x=3.95. Only the push reaches cell x>=4.
     auto sensor = cube( { 4.55F, 0, 0 } );
-    Entity::setCollisionShapeAttribute( sensor, 0,
-                                        CollisionShapeAttribute::Solid, false );
+    setCollisionShapeAttribute( sensor.m_geometry, 0,
+                                CollisionShapeAttribute::Solid, false );
     auto& end = add( level, sensor );
     auto& from =
         add( level,
@@ -1639,6 +1952,19 @@ namespace
   auto sightAndSignals() -> void
   {
     {
+      Level yard;
+      const auto observer = add( yard, cube( { 0, 1, 0 } ) ).id();
+      const auto target = add( yard, cube( { 6, 1, 0 } ) ).id();
+      add( yard, cube( { 2, .65F, 0 } ) );
+      constexpr glm::vec3 eye{ 0, .4F, 0 };
+      check( !yard.hasLineOfSight( observer, target ) &&
+                 yard.hasLineOfSight( observer, target, eye ),
+             "only the elevated sight line should clear a low fence" );
+      add( yard, cube( { 4, 1, 0 } ) );
+      check( !yard.hasLineOfSight( observer, target, eye ),
+             "elevated sight line passed through a wall" );
+    }
+    {
       Level reflected;
       auto& left = add( reflected, cube( { 1.6F, 0.F, -3.F } ) );
       auto& right = add( reflected, cube( { 1.6F, 0.F, 3.F } ) );
@@ -1666,8 +1992,8 @@ namespace
            "rotated wall failed to occlude" );
     wall.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setAllCollisionShapesAttribute(
-          newState, CollisionShapeAttribute::Solid, false );
+      newState.setAllCollisionShapesAttribute( CollisionShapeAttribute::Solid,
+                                               false );
     };
     b.record().m_update = [ & ]( const Level& view, UpdateState& ) -> void
     {
@@ -1710,54 +2036,42 @@ namespace
     tool.m_collisionMeshTemplate.push_back( { .m_name = "tip",
                                               .m_center = { 0, 1, 0 },
                                               .m_size = glm::vec3{ .1F } } );
-    class Carrier final : public ModelEntity
-    {
-      std::shared_ptr< const Model > m_tool;
-
-    public:
-      Carrier( std::shared_ptr< const Model > model,
-               std::shared_ptr< const Model > tool )
-          : ModelEntity{ std::move( model ), TransformState{},
-                         AnimationState{ .m_repeat = false } },
-            m_tool{ std::move( tool ) }
-      {
-      }
-
-    protected:
-      auto update( double seconds, const Level& level,
-                   const EntityState& oldState, UpdateState& newState )
-          -> void override
-      {
-        if ( newState.geometry().m_attachments.empty() )
-        {
-          const auto& item =
-              attachModel( newState, getBoneIdByName( "socket" ), m_tool, {} );
-          const auto tip = getCollisionShapeIdByName( item, "tip" );
-          setCollisionShapeContext( newState, tip, 79 );
-        }
-        ModelEntity::update( seconds, level, oldState, newState );
-      }
-    };
     Level level;
-    auto actor = std::make_unique< Carrier >(
+    auto actor = std::make_unique< ModelEntity >(
         std::make_shared< const Model >( AssetId::None, std::move( carrier ) ),
-        std::make_shared< const Model >( AssetId::None, std::move( tool ) ) );
+        TransformState{}, AnimationState{ .m_repeat = false } );
     const auto id = actor->id();
+    const auto bone = actor->getBoneIdByName( "socket" );
     level.add( std::move( actor ) );
+    auto model =
+        std::make_shared< const Model >( AssetId::None, std::move( tool ) );
+    auto initial = ModelEntity::initialState( *model );
+    setCollisionShapeContext( initial.m_geometry, 0, 79 );
+    setAllCollisionShapesAttribute( initial.m_geometry,
+                                    CollisionShapeAttribute::Solid, false );
+    initial.m_transform.m_position = { -5, 0, 0 };
+    auto weapon = std::make_unique< ModelEntity >( model, initial );
+    const auto toolId = weapon->id();
+    level.add( std::move( weapon ) );
     auto& handTarget = add( level, cube( { 0, 0, 0 }, .2F ) );
     auto& toolTarget = add( level, cube( { 0, 1, 0 }, .2F ) );
     level.update( dt );
     check( handTarget.record().m_calls == 1 && toolTarget.record().m_calls == 0,
            "mount lost the hand sweep or invented a previous weapon" );
+    level.addChildToBone( id, toolId, bone );
+    check( near( level.state( toolId ).m_transform.m_position.x, 2.F ),
+           "attach did not snap to grip" );
     level.update( dt );
     const auto& hits = toolTarget.record().m_messages;
-    check( hits.size() == 1 && hits.front().m_sourceId == id &&
-               hits.front().m_sourceCollisionShapeId == 1 &&
+    check( hits.size() == 1 && hits.front().m_sourceId == toolId &&
+               hits.front().m_sourceCollisionShapeId == 0 &&
                hits.front().m_contextId == 79 && !hits.front().m_blocking,
            "attached tool lost its owner, context or shape identity" );
     const auto& previous = level.previousState( id ).m_geometry;
     const auto& current = level.state( id ).m_geometry;
-    check( near( previous.m_collisionMesh.back().m_position.x, 2.F ) &&
+    check( previous.m_collisionMesh.size() == 1 &&
+               current.m_collisionMesh.size() == 1 &&
+               near( previous.m_collisionMesh.back().m_position.x, 2.F ) &&
                near( current.m_collisionMesh.back().m_position.x, -2.F ),
            "tool pose corrupted old state" );
 
@@ -1770,6 +2084,227 @@ namespace
            "weapon transform did not survive draw()" );
   }
 
+  auto attachedContacts() -> void
+  {
+    Level level;
+    auto& tool = add( level, cube( { -8, 0, 0 } ) );
+    auto& parent = add( level, cube( { 0, 0, 0 } ) );
+    auto& wall = add( level, cube( { 4, 0, 0 } ) );
+    auto& between = add( level, cube( { -4, 0, 0 } ) );
+    level.addChild( parent.id(), tool.id(), { .m_position = { 2, 0, 0 } } );
+    move( parent, { 4, 0, 0 } );
+    bool read = false;
+    parent.record().m_trigger = [ & ]( const auto& own,
+                                       TriggerState state ) -> auto
+    {
+      check( own.empty() && state.m_childContacts.size() == 1 &&
+                 state.m_childContacts.front().m_targetId == tool.id(),
+             "parent lost child contacts" );
+      read = true;
+    };
+    level.update( dt );
+    check( read && between.record().m_calls == 0 &&
+               tool.record().m_calls == 1 &&
+               wall.record().m_messages.size() == 1 &&
+               wall.record().m_messages.front().m_sourceId == tool.id() &&
+               wall.record().m_messages.front().m_sourceCollisionShapeId == 0,
+           "mount sweep, self hit or wrong shape owner" );
+    check( near( level.state( parent.id() ).m_transform.m_position.x, 1 ) &&
+               near( level.state( tool.id() ).m_transform.m_position.x, 3 ),
+           "blocking child did not stop the group" );
+    bool cycle = false;
+    try
+    {
+      level.addChild( tool.id(), parent.id() );
+    }
+    catch ( const std::invalid_argument& )
+    {
+      cycle = true;
+    }
+    check( cycle, "cycle accepted" );
+    level.detachChild( tool.id() );
+    parent.record().m_trigger = {};
+    move( parent, { -1, 0, 0 } );
+    level.update( dt );
+    check( !level.parentOf( tool.id() ) &&
+               near( level.state( tool.id() ).m_transform.m_position.x, 3 ),
+           "detach dragged child" );
+  }
+
+  // The carrier turns left and its tool turns right. The tool keeps its
+  // world orientation but the moving socket still traces an arc. Its own
+  // animation extends the tip along Z while the carrier swings.
+  auto independentMotion() -> void
+  {
+    class Tool final : public ModelEntity
+    {
+    public:
+      using ModelEntity::ModelEntity;
+
+    protected:
+      auto update( double seconds, const Level& level,
+                   const EntityState& oldState, UpdateState& state )
+          -> void override
+      {
+        state.setLocalRotation(
+            glm::angleAxis( -1.57079633F, glm::vec3{ 0, 0, 1 } ) );
+        ModelEntity::update( seconds, level, oldState, state );
+      }
+    };
+    Level level;
+    auto& carrier = add( level, {} );
+    carrier.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      state.setRotation( glm::angleAxis( 1.57079633F, glm::vec3{ 0, 0, 1 } ) );
+    };
+    Model::Data hand;
+    hand.m_bones.resize( 2 );
+    hand.m_bones[ 0 ].m_name = "socket";
+    hand.m_bones[ 1 ].m_name = "other";
+    hand.m_bones[ 1 ].m_translation = { 0, 4, 0 };
+    hand.m_animations.push_back(
+        { .m_name = "reach",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = AnimationPath::Translation,
+                .m_times = { 0.F, .02F },
+                .m_values = { { 1, 0, 0, 0 }, { 3, 0, 0, 0 } } } } } );
+    auto socket = std::make_unique< ModelEntity >(
+        std::make_shared< const Model >( AssetId::None, std::move( hand ) ),
+        TransformState{}, AnimationState{ .m_repeat = false } );
+    const auto handId = socket->id();
+    const auto joint = socket->getBoneIdByName( "socket" );
+    const auto other = socket->getBoneIdByName( "other" );
+    level.add( std::move( socket ) );
+    level.addChild( carrier.id(), handId );
+
+    Model::Data tool;
+    tool.m_bones.resize( 1 );
+    tool.m_collisionMeshTemplate.push_back(
+        { .m_name = "tip", .m_boneIndex = 0, .m_size = glm::vec3{ .1F } } );
+    tool.m_animations.push_back(
+        { .m_name = "extend",
+          .m_tracks = {
+              { .m_boneIndex = 0,
+                .m_path = AnimationPath::Translation,
+                .m_times = { 0.F, .02F },
+                .m_values = { { 0, 0, 0, 0 }, { 0, 0, 2, 0 } } } } } );
+    auto model =
+        std::make_shared< const Model >( AssetId::None, std::move( tool ) );
+    auto initial = ModelEntity::initialState(
+        *model, AnimationState{ .m_repeat = false } );
+    initial.m_transform.m_pivot = { -1, 0, 0 };
+    setAllCollisionShapesAttribute( initial.m_geometry,
+                                    CollisionShapeAttribute::Solid, false );
+    auto blade = std::make_unique< Tool >( model, initial );
+    const auto id = blade->id();
+    level.add( std::move( blade ) );
+    level.addChildToBone( handId, id, joint );
+    auto& onArc = add( level, cube( { 1.F + std::numbers::sqrt2_v< float >,
+                                      std::numbers::sqrt2_v< float >, 1.F },
+                                    .12F ) );
+    auto& onChord = add( level, cube( { 1.5F, 1.5F, 1.F }, .12F ) );
+    level.update( dt );
+    const auto& pose = level.state( id );
+    const auto box = worldOrientedBox(
+        renderState( pose ), pose.m_geometry.m_collisionMesh.front() );
+    check( near( box.m_center.x, 1.F ) && near( box.m_center.y, 3.F ) &&
+               near( box.m_center.z, 2.F ) &&
+               onArc.record().m_messages.size() == 1 &&
+               onArc.record().m_messages.front().m_sourceId == id &&
+               onChord.record().m_calls == 0,
+           "independent turns, bone motion or tool animation lost" );
+    level.addChildToBone( handId, id, other );
+    check( near( level.state( id ).m_transform.m_position.x, -4.F ),
+           "changing bones did not snap the pivot" );
+  }
+
+  auto attachedLight() -> void
+  {
+    Level level;
+    auto& carrier = add( level, {} );
+    auto light = std::make_unique< Light >(
+        LightSettings{ .m_type = LightType::Spot, .m_radius = 4.F },
+        TransformState{}, UpdatePolicy::Never );
+    const auto id = light->id();
+    level.add( std::move( light ) );
+    level.addChild( carrier.id(), id, { .m_position = { 1, 0, 0 } } );
+    carrier.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      state.setPosition( { 30, 0, 0 } );
+      state.appearance().m_opacity = .4F;
+    };
+    level.update( dt );
+    const auto view = glm::orthoRH_NO( 29.F, 33.F, -2.F, 2.F, -2.F, 2.F );
+    SceneProbe lit;
+    level.draw( lit, view );
+    check(
+        lit.scene().lights.size() == 1 &&
+            near( lit.scene().lights.front().m_current.m_appearance.m_opacity,
+                  .4F ) &&
+            near( level.state( id ).m_transform.m_position.x, 31.F ),
+        "attached light lost registration or inherited opacity" );
+    carrier.record().m_update = []( const Level&, UpdateState& state ) -> void
+    {
+      state.setVisible( false );
+    };
+    level.update( dt );
+    SceneProbe hidden;
+    level.draw( hidden, view );
+    check( hidden.scene().lights.empty(),
+           "hidden parent left its light visible" );
+    level.detachChild( id );
+    SceneProbe released;
+    level.draw( released, view );
+    check( released.scene().lights.size() == 1 &&
+               near( released.scene()
+                         .lights.front()
+                         .m_current.m_appearance.m_opacity,
+                     1.F ),
+           "detached light lost own appearance" );
+  }
+
+  auto pivotSweep() -> void
+  {
+    for ( const bool attached : { false, true } )
+    {
+      Level level;
+      auto& parent = add( level, {} );
+      auto blade = cube( { 0, 0, 0 }, .12F );
+      blade.m_transform.m_pivot = { -2, 0, 0 };
+      setAllCollisionShapesAttribute( blade.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
+      auto& tool = add( level, blade );
+      if ( attached )
+        level.addChild( parent.id(), tool.id() );
+      auto& onArc = add( level, cube( { std::numbers::sqrt2_v< float >,
+                                        std::numbers::sqrt2_v< float >, 0 },
+                                      .15F ) );
+      auto& chord = add( level, cube( { 1, 1, 0 }, .15F ) );
+      tool.record().m_update = [ attached ]( const Level&,
+                                             UpdateState& state ) -> void
+      {
+        const auto turn = glm::angleAxis( 1.57079633F, glm::vec3{ 0, 0, 1 } );
+        if ( attached )
+          state.setLocalRotation( turn );
+        else
+          state.setRotation( turn );
+      };
+      level.update( dt );
+      const auto& pose = level.state( tool.id() );
+      const auto box = worldOrientedBox(
+          renderState( pose ), pose.m_geometry.m_collisionMesh.front() );
+      check( near( box.m_center.x, 0 ) && near( box.m_center.y, 2 ) &&
+                 onArc.record().m_messages.size() == 1 &&
+                 chord.record().m_calls == 0,
+             "pivot arc missed or cut the corner" );
+      const auto& hit = onArc.record().m_messages.front();
+      check( hit.m_sourceId == tool.id() && hit.m_fraction > .35F &&
+                 hit.m_fraction < .55F,
+             "incorrect contact on pivot arc" );
+    }
+  }
+
   auto tickAttributes() -> void
   {
     using enum CollisionShapeAttribute;
@@ -1778,8 +2313,8 @@ namespace
     auto& wall = add( level, cube( { 2, 0, 0 } ) );
     actor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setAllCollisionShapesAttribute( newState, Solid, false );
-      Entity::setCollisionShapeAttribute( newState, 0, Hitbox, true );
+      newState.setAllCollisionShapesAttribute( Solid, false );
+      newState.setCollisionShapeAttribute( 0, Hitbox, true );
       newState.setPosition( { 4.F, newState.transform().m_position.y,
                               newState.transform().m_position.z } );
     };
@@ -1805,7 +2340,7 @@ namespace
     actor.record().m_trigger = {};
     actor.record().m_update = []( const Level&, UpdateState& newState ) -> void
     {
-      Entity::setCollisionShapeAttribute( newState, 0, Solid, true );
+      newState.setCollisionShapeAttribute( 0, Solid, true );
       newState.setPosition( { 0.F, newState.transform().m_position.y,
                               newState.transform().m_position.z } );
     };
@@ -1832,12 +2367,13 @@ namespace
       auto& side = slope.m_geometry.m_collisionMesh.front();
       side.m_dimensions = { 1.F, 8.F, 4.F };
       side.m_rotation.z = -.35F;
-      Entity::setAllCollisionShapesAttribute(
-          slope, CollisionShapeAttribute::Walkable, walkable );
+      setAllCollisionShapesAttribute(
+          slope.m_geometry, CollisionShapeAttribute::Walkable, walkable );
       add( level, slope );
       auto initial = cube( { -2.F, 0.F, 0.F } );
-      Entity::setAllCollisionShapesAttribute(
-          initial, CollisionShapeAttribute::Walkable, actorWalkable );
+      setAllCollisionShapesAttribute( initial.m_geometry,
+                                      CollisionShapeAttribute::Walkable,
+                                      actorWalkable );
       auto& actor = add( level, initial );
       move( actor, { 2.F, 0.F, .25F } );
       level.update( dt );
@@ -1860,12 +2396,12 @@ namespace
 
     Level level;
     auto ledge = cube( { 0, 0, 0 } );
-    Entity::setAllCollisionShapesAttribute(
-        ledge, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( ledge.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     add( level, ledge );
     auto body = cube( { 0, 2, 0 } );
-    Entity::setAllCollisionShapesAttribute(
-        body, CollisionShapeAttribute::Walkable, actorWalkable );
+    setAllCollisionShapesAttribute(
+        body.m_geometry, CollisionShapeAttribute::Walkable, actorWalkable );
     body.m_physics.m_mass = 1.F;
     body.m_physics.m_velocity.y = -60.F;
     auto& falling = add( level, body );
@@ -1886,8 +2422,8 @@ namespace
     // The initial pose already puts the foot slightly inside the ground.
     auto body = cube( { 1.F, .4998F, 0.F } );
     body.m_physics = { .m_velocity = { 1, 0, 0 }, .m_mass = 1.F };
-    Entity::setAllCollisionShapesAttribute(
-        body, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( body.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     auto& actor = add( level, body );
     level.update( dt );
     const auto& after = level.state( actor.id() );
@@ -1904,8 +2440,8 @@ namespace
   {
     Level level;
     auto ledge = cube( { 0, 0, 0 } );
-    Entity::setAllCollisionShapesAttribute(
-        ledge, CollisionShapeAttribute::Walkable, false );
+    setAllCollisionShapesAttribute( ledge.m_geometry,
+                                    CollisionShapeAttribute::Walkable, false );
     add( level, ledge );
     auto body = cube( { -1.1F, .9F, 0.F } );
     body.m_physics.m_mass = 1.F;
@@ -2010,13 +2546,13 @@ namespace
       level.add( std::move( arm ) );
       auto body = cube( {}, .2F );
       body.m_physics = { .m_mass = 80.F, .m_gravityEnabled = false };
-      Entity::setAllCollisionShapesAttribute(
-          body, CollisionShapeAttribute::Solid, solid );
+      setAllCollisionShapesAttribute( body.m_geometry,
+                                      CollisionShapeAttribute::Solid, solid );
       auto& target = add( level, body );
       // Only the pushed body crosses this sensor. Both endpoints miss it.
       auto sensor = cube( { .28F, 0, 0 }, .02F );
-      Entity::setAllCollisionShapesAttribute(
-          sensor, CollisionShapeAttribute::Solid, false );
+      setAllCollisionShapesAttribute( sensor.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
       auto& probe = add( level, sensor );
       level.update( dt );
       const auto& messages = target.record().m_messages;
@@ -2156,6 +2692,12 @@ auto main() -> int
     registryBounds();
     registryLighting();
     sceneSubmission();
+    drawing();
+    particleLifetime();
+    modelParticles();
+    surfaceEffects();
+    scaledDecal();
+    decalOnCutWall();
     debugKeys();
     headOn( false );
     headOn( true );
@@ -2187,6 +2729,10 @@ auto main() -> int
     projectedTargets();
     sightAndSignals();
     attachmentSweep();
+    attachedContacts();
+    independentMotion();
+    attachedLight();
+    pivotSweep();
     nonWalkableSide( true );
     nonWalkableSide( false );
     nonWalkableBodyOnGround();
@@ -2196,7 +2742,7 @@ auto main() -> int
     boneRotation();
     entityRotation();
     slidingAndScale();
-    std::cout << "game_ext tick tests passed\n";
+    std::cout << "game tick tests passed\n";
     return EXIT_SUCCESS;
   }
   catch ( const std::exception& e )
