@@ -29,17 +29,10 @@
     "/textures/spatter.png"
   ],
   "dependencies": [
-    "/materials/campfire-coals",
-    "/materials/ember-bed-coals",
-    "/materials/embers-coals",
-    "/materials/glass-shard-glass",
-    "/materials/gore-fragment-tissue",
-    "/materials/marrow-chip-bone",
-    "/materials/offal-tissue",
-    "/materials/sawn-bough-wood",
-    "/materials/sawn-log-wood",
-    "/materials/wall-chip-boards",
-    "/materials/wall-shard-boards",
-    "/textures/bonfire.png"
+    "/materials/beam",
+    "/materials/vertex-color",
+    "/textures/bonfire.png",
+    "/textures/oak.uv-1m-color.png",
+    "/textures/oak.uv-1m-normal.png"
   ]
 }

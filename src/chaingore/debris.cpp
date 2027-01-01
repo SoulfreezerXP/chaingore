@@ -21,7 +21,6 @@ namespace chaingore
         m_chip{ assets.loadModel( "wall-chip" ) },
         m_shard{ assets.loadModel( "wall-shard" ) },
         m_glass{ assets.loadModel( "glass-shard" ) },
-        m_timber{ assets.loadMaterial( "beam" ) },
         m_metal{ assets.loadMaterial( "iron" ) }
   {
   }
@@ -57,8 +56,8 @@ namespace chaingore
           glm::quat{ glm::vec3{ sample(), sample(), sample() } * 3.F };
       pose.m_scale = glm::vec3{ .85F + .36F * sample() };
       AppearanceState look;
-      if ( !blood && !glass )
-        look.m_materialOverride = metal ? m_metal : m_timber;
+      if ( metal )
+        look.m_materialOverride = m_metal;
       const auto speed = burst ? 5.2F : 3.2F;
       ParticleEmitter::emitModel(
           level,

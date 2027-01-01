@@ -72,7 +72,7 @@ namespace chaingore
                Kind kind = Kind::Planks, std::string_view surface = {},
                EntityId fade = {}, bool destructible = true ) -> EntityId;
     auto detail( std::string_view name, glm::vec3 base, float yaw,
-                 std::string_view surface, EntityId support ) -> void;
+                 EntityId support ) -> void;
     auto light( glm::vec3 source, glm::vec3 color, float intensity,
                 float radius, EntityId support = {} ) -> void;
     auto house( Building type, glm::vec3 foundation, float yaw ) -> void;

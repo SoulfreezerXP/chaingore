@@ -43,7 +43,7 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 
 ## Was der Builder baut
 
-- **Gegenstände** nutzen `prop`. Ein optionales `material` ersetzt das Modellmaterial. Jede Platzierung darf `solid`, `mass`, `destructible` und `health` überschreiben. Bäume mit Fallverhalten haben den Typ `tree`.
+- **Gegenstände** nutzen `prop`. Ohne `material` gilt die im Modell hinterlegte Oberfläche. Für eine einzelne abweichende Variante kann ein zweiter Eintrag in `objects` dasselbe Modell mit einem anderen `material` verwenden. Jede Platzierung darf `solid`, `mass`, `destructible` und `health` überschreiben. Bäume mit Fallverhalten haben den Typ `tree`.
 - **Boden** entsteht bei `floor` aus `size` und `materials.surface`. Bei `terrain` definiert `tiles` die Kacheln mit Material und optionaler Y-Drehung in 90°-Schritten. `rows` setzt ihre Namen ins Raster, spaltenweise nach +X und zeilenweise nach +Z. `tileSize` gibt die Kantenlänge an. Der Builder erzeugt die flachen Modelle und eine durchgehende Kollisionsfläche. Die Position bezeichnet die Mitte der Oberseite.
 - **Häuser** besitzen `size`, Materialien und ein Dach. `walls` konfiguriert die Seiten, `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`. Lokale `placements` für Innenwände (`wall`), Gegenstände und Lichter drehen sich beim Aufbau mit dem Haus.
 - **Figuren** verwenden `models.body`. `npc` unterstützt `shambler`. Der einzige optionale `boss` mit Variante `butcher` trägt `models.weapon` von Anfang an. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.

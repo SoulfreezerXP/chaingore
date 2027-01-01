@@ -2,7 +2,7 @@
   "version": 2,
   "id": "woodpile",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/woodpile-wood/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/beam/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

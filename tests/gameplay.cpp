@@ -1313,6 +1313,42 @@ namespace
     }
   }
 
+  auto modelMaterials( AssetManager& assets ) -> void
+  {
+    const auto door = assets.loadModel( "barn-door.uv-1m" );
+    const auto gable = assets.loadModel( "gable-loft" );
+    const auto wood = assets.loadMaterial( "redwood" );
+    check( door->data().m_parts.at( 0 ).materialId() == wood->id() &&
+               gable->data().m_parts.at( 0 ).materialId() == wood->id(),
+           "two models must use the same material asset" );
+    std::istringstream input{ R"({
+      "version": "1.2", "name": "Materials", "type": "Test",
+      "objects": {
+        "door":{"type":"prop","model":"barn-door.uv-1m"},
+        "steel":{"type":"prop","model":"barn-door.uv-1m","material":"iron"},
+        "hero":{"type":"player","models":{"body":"player"}}
+      },
+      "placements": {
+        "door":[{"position":[0,0,4]}],
+        "steel":[{"position":[4,0,4]}],
+        "hero":[{"position":[0,0,0]}]
+      }
+    })" };
+    const GameLevel level{ assets, readLevel( input ) };
+    const auto& world = level.world().activeLevel();
+    const auto doors = level.objectIds( "door" );
+    const auto steelDoors = level.objectIds( "steel" );
+    check( doors.size() == 1 && steelDoors.size() == 1, "door placements" );
+    const auto& plain = world.state( doors.front() );
+    const auto& steel = world.state( steelDoors.front() );
+    check( !plain.m_appearance.m_materialOverride &&
+               steel.m_appearance.m_materialOverride ==
+                   assets.loadMaterial( "iron" ) &&
+               door->data().m_parts.at( 0 ).materialId() == wood->id(),
+           "an override must leave the shared model and its other instances "
+           "intact" );
+  }
+
   auto placedProps( AssetManager& assets ) -> void
   {
     std::istringstream input{ R"({
@@ -1513,6 +1549,7 @@ auto main() -> int
     invalidLevels( assets );
     levelSelection( assets );
     levelAudio( assets );
+    modelMaterials( assets );
     placedProps( assets );
     levelConstruction( assets );
     recovery( assets );

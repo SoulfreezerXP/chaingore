@@ -24,7 +24,7 @@
     {
       "colorTexture": "/textures/dirt.uv-1m-color.png",
       "normalTexture": "/textures/dirt.uv-1m-normal.png",
-      "blendMaskTexture": "/textures/orchard-1.png",
+      "blendMaskTexture": "/textures/meadow-1.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.55,
       "blendMaskWrap": "clampToEdge",
@@ -42,7 +42,7 @@
     {
       "colorTexture": "/textures/mud.uv-1m-color.png",
       "normalTexture": "/textures/mud.uv-1m-normal.png",
-      "blendMaskTexture": "/textures/orchard-3.png",
+      "blendMaskTexture": "/textures/meadow-3.png",
       "surfaceWrap": "repeat",
       "normalScale": 0.55,
       "blendMaskWrap": "clampToEdge",

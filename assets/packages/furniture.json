@@ -11,18 +11,21 @@
     "/models/workbench.uv-1m"
   ],
   "dependencies": [
+    "/materials/beam",
     "/materials/club-chair-leather",
-    "/materials/cot-cloth",
     "/materials/dresser-boards",
-    "/materials/lamp-metal",
     "/materials/lockbox-metal",
-    "/materials/seat-wood",
+    "/materials/rail",
+    "/materials/vertex-color",
     "/materials/woodstove-metal",
-    "/materials/workbench-wood",
+    "/textures/clapboard.uv-1m-color.png",
+    "/textures/clapboard.uv-1m-normal.png",
     "/textures/club-chair-leather-color.png",
     "/textures/dresser-boards-color.png",
     "/textures/lantern.png",
     "/textures/lockbox-metal-color.png",
+    "/textures/oak.uv-1m-color.png",
+    "/textures/oak.uv-1m-normal.png",
     "/textures/woodstove-metal-color.png"
   ]
 }

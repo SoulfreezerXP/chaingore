@@ -2,7 +2,7 @@
   "version": 2,
   "id": "wind-pump",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/wind-pump-metal/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/iron/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

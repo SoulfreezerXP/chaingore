@@ -235,9 +235,9 @@ namespace chaingore
       if ( window )
       {
         prop( "casement", point( opening.m_at, opening.m_sill ), yaw,
-              Kind::Planks, "beam", fade, wall.m_destructible );
-        prop( "glass-pane", point( opening.m_at, bottom ), yaw, Kind::Glass,
-              "old-glass", fade, wall.m_destructible );
+              Kind::Planks, {}, fade, wall.m_destructible );
+        prop( "glass-pane", point( opening.m_at, bottom ), yaw, Kind::Glass, {},
+              fade, wall.m_destructible );
       }
     }
     span( left, .5F * width, 0, height );
@@ -442,7 +442,7 @@ namespace chaingore
           site.detail(
               "vine",
               world( { sign * ( x + .161F ), plan.height - 1.44F, -z * .62F } ),
-              yaw + turn, "ivy", flank );
+              yaw + turn, flank );
         for ( const float end : { -z, z } )
           post( "beam", { .21F, plan.height + .12F, .21F },
                 { sign * x, plan.height * .5F, end }, Kind::Planks,
@@ -465,8 +465,6 @@ namespace chaingore
       const float run = std::hypot( z, plan.rise ) + .47F;
       const std::shared_ptr< const engine::game::Model > gable =
           site.assets.loadModel( plan.gable );
-      const auto boards = site.assets.loadMaterial(
-          type == Building::Barn ? "redwood" : "rail" );
       for ( const float sign : { -1.F, 1.F } )
       {
         const glm::vec3 midpoint{ 0,
@@ -482,13 +480,12 @@ namespace chaingore
                  sign * pitch );
         panels.push_back(
             { .m_model = gable,
-              .m_transform =
-                  { .m_position = world(
-                        { sign * ( x + .035F ),
-                          h - .06F + .5F * gable->naturalDimensions().y, 0 } ),
-                    .m_rotation =
-                        glm::angleAxis( yaw + sign * quarterTurn, up ) },
-              .m_current = { .m_materialOverride = boards } } );
+              .m_transform = {
+                  .m_position = world(
+                      { sign * ( x + .035F ),
+                        h - .06F + .5F * gable->naturalDimensions().y, 0 } ),
+                  .m_rotation =
+                      glm::angleAxis( yaw + sign * quarterTurn, up ) } } );
       }
       cover( "iron", { w + 1, .16F, .27F }, { 0, h + plan.rise + .045F, 0 } );
       if ( type != Building::Barn )
@@ -518,15 +515,15 @@ namespace chaingore
       {
         for ( const float offset : { .98F, 3.24F } )
           item( "porch-post.uv-1m", { sign * offset, .025F, edge }, 0,
-                Kind::Planks, "beam" );
+                Kind::Planks );
         for ( const float offset : { 1.545F, 2.675F } )
         {
           const auto rail =
               item( "porch-rail.uv-1m", { sign * offset, .155F, edge }, 0,
-                    Kind::Planks, "beam" );
+                    Kind::Planks );
           if ( sign < 0 && offset > 2 )
             site.detail( "vine", world( { -2.88F, .46F, edge + .1F } ), yaw,
-                         "ivy", rail );
+                         rail );
         }
         item( "packing-case.uv-1m", { sign * 2.64F, .035F, z + .74F },
               .11F * sign, Kind::Planks, "rail" );
@@ -539,19 +536,18 @@ namespace chaingore
       {
         for ( const float sign : { -1.F, 1.F } )
           item( "barn-door.uv-1m", { sign * 2.59F, .02F, z + .29F }, 0,
-                Kind::Planks, "redwood", front );
-        site.detail( "rag", world( { 0, 2.72F, z + .53F } ), yaw, "pennant",
-                     front );
+                Kind::Planks, {}, front );
+        site.detail( "rag", world( { 0, 2.72F, z + .53F } ), yaw, front );
       }
       else
-        item( "door-frame.uv-1m", { 0, 0, z + .045F }, 0, Kind::Planks, "beam",
+        item( "door-frame.uv-1m", { 0, 0, z + .045F }, 0, Kind::Planks, {},
               front );
       if ( type == Building::Farm )
         porch();
       if ( type == Building::Station )
       {
         site.detail( "placard", world( { 0, plan.height - .9F, z + .27F } ),
-                     yaw, "gas-sign", front );
+                     yaw, front );
         for ( const float sign : { -1.F, 1.F } )
         {
           item( "fuel-pump", { sign * 2.28F, 0, z + 3.26F }, 0, Kind::Metal );
@@ -560,10 +556,9 @@ namespace chaingore
         }
       }
       site.detail( "vine", world( { x - .66F, plan.height - 1.55F, z + .19F } ),
-                   yaw, "ivy", front );
+                   yaw, front );
       const float lamp = plan.entry * .5F + .26F;
-      site.detail( "lamp", world( { lamp, 1.46F, z + .34F } ), yaw, "lantern",
-                   front );
+      site.detail( "lamp", world( { lamp, 1.46F, z + .34F } ), yaw, front );
       site.light( world( { lamp - .03F, 1.72F, z + .75F } ), { 1, .46F, .155F },
                   1.42F, 4.14F );
       site.light( world( { -1.13F, 1.86F, -.81F } ), { 1, .55F, .27F }, 2.3F,
@@ -585,13 +580,12 @@ namespace chaingore
     {
       if ( type == Building::Barn )
       {
-        item( "workbench.uv-1m", { 0, .01F, .87F - z }, 0, Kind::Planks,
-              "beam" );
+        item( "workbench.uv-1m", { 0, .01F, .87F - z }, 0, Kind::Planks );
         item( "lockbox", { -2.15F, .01F, -2.36F }, -1, Kind::Metal );
         for ( const float sign : { -1.F, 1.F } )
         {
           item( "woodpile", { 3.9F * sign, .01F, -1 }, quarterTurn,
-                Kind::Planks, "beam" );
+                Kind::Planks );
           item( "drum", { 3.5F * sign, .01F, .27F }, .4F, Kind::Metal );
           item( "packing-case.uv-1m", { 2.66F * sign, .01F, 2.64F }, .28F,
                 Kind::Planks, "rail" );
@@ -626,12 +620,10 @@ namespace chaingore
         item( "woodstove", { 1 - x, .01F, z - .95F }, .62F, Kind::Metal );
       }
       item( "dresser", { x - .98F, .01F, .83F - z }, -1.32F );
-      item( "seat.uv-1m", { -.17F, .01F, 1.73F - z }, .12F, Kind::Planks,
-            "rail" );
-      const auto bench = item( "workbench.uv-1m", { 0, .01F, .82F - z }, 0,
-                               Kind::Planks, "beam" );
-      site.detail( "lamp", world( { -.87F, .91F, .91F - z } ), .78F, "lantern",
-                   bench );
+      item( "seat.uv-1m", { -.17F, .01F, 1.73F - z }, .12F, Kind::Planks );
+      const auto bench =
+          item( "workbench.uv-1m", { 0, .01F, .82F - z }, 0, Kind::Planks );
+      site.detail( "lamp", world( { -.87F, .91F, .91F - z } ), .78F, bench );
       site.light( world( { -.87F, 1.28F, 1.05F - z } ), { 1, .42F, .125F },
                   1.58F, 2.72F, bench );
     }

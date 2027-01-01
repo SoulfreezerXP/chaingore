@@ -2,7 +2,7 @@
   "version": 2,
   "id": "glass-shard",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/glass-shard-glass/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/vertex-color/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

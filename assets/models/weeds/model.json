@@ -2,7 +2,7 @@
   "version": 2,
   "id": "weeds",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/weeds-foliage/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/yarrow/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

@@ -136,16 +136,13 @@ namespace chaingore
   }
 
   auto LevelBuilder::detail( std::string_view name, glm::vec3 base, float yaw,
-                             std::string_view surface, EntityId support )
-      -> void
+                             EntityId support ) -> void
   {
     const auto model = assets.loadModel( name );
     EntityState state;
     state.m_transform = stand( *model, base, yaw );
     state.m_geometry.m_dimensions = model->naturalDimensions();
     state.m_appearance.m_castsShadow = true;
-    if ( !surface.empty() )
-      state.m_appearance.m_materialOverride = assets.loadMaterial( surface );
     level.add( std::make_unique< Supported< ModelEntity > >(
         support, model, std::move( state ) ) );
   }
@@ -175,10 +172,10 @@ namespace chaingore
 
   auto LevelBuilder::verge( glm::vec3 base ) -> void
   {
-    prop( "tufts", base, between( -1.3F, 1.3F ), Kind::Foliage, "grass-tuft" );
+    prop( "tufts", base, between( -1.3F, 1.3F ), Kind::Foliage );
     if ( between( 0, 1 ) < .64F )
       prop( "weeds", base + glm::vec3{ .41F, 0, .26F }, between( -.5F, .5F ),
-            Kind::Foliage, "yarrow" );
+            Kind::Foliage );
   }
 
   auto LevelBuilder::plant( std::string_view name, glm::vec3 base, float yaw,
@@ -194,7 +191,7 @@ namespace chaingore
   auto LevelBuilder::pine( glm::vec3 base, float yaw ) -> void
   {
     plant( "black-pine", base, yaw, "pine" );
-    prop( "thicket", base, yaw, Kind::Foliage, "bramble" );
+    prop( "thicket", base, yaw, Kind::Foliage );
   }
 
   auto LevelBuilder::tree( glm::vec3 base ) -> void
@@ -210,7 +207,7 @@ namespace chaingore
            variety < .49F   ? "elder-bark"
            : variety < .79F ? "sapling-bark"
                             : "rail" );
-    prop( "thicket", base, between( -1, 1 ), Kind::Foliage, "bramble" );
+    prop( "thicket", base, between( -1, 1 ), Kind::Foliage );
   }
 
   auto LevelBuilder::roadside( glm::vec3 centre, bool vertical,
@@ -325,9 +322,8 @@ namespace chaingore
       for ( int n = 0; n < rails; ++n )
       {
         const float p = ( static_cast< float >( n ) + .5F ) * stride;
-        prop( "split-rail.uv-1m", { p, 0, edge }, 0, Kind::Planks, "rail" );
-        prop( "split-rail.uv-1m", { edge, 0, p }, quarterTurn, Kind::Planks,
-              "rail" );
+        prop( "split-rail.uv-1m", { p, 0, edge }, 0, Kind::Planks );
+        prop( "split-rail.uv-1m", { edge, 0, p }, quarterTurn, Kind::Planks );
       }
   }
 
@@ -338,7 +334,7 @@ namespace chaingore
     {
       const auto base = start + step * static_cast< float >( i );
       prop( "split-rail.uv-1m", base, yaw + between( -.04F, .04F ),
-            Kind::Planks, "rail" );
+            Kind::Planks );
       verge( base + glm::vec3{ .04F, 0, .36F } );
     }
   }
@@ -406,7 +402,7 @@ namespace chaingore
     const auto support = prop( campfire ? "campfire" : "drum", base, 0,
                                campfire ? Kind::Planks : Kind::Metal );
     if ( !campfire )
-      detail( "ember-bed", base + .924F * up, 0, {}, support );
+      detail( "ember-bed", base + .924F * up, 0, support );
     light( source + .4F * up, { 1, .32F, .085F }, 2.35F, 4.75F, support );
     fires.emplace_back( assets, source, support, false );
   }
@@ -435,14 +431,13 @@ namespace chaingore
     {
       verge( base );
       verge( base + glm::vec3{ .57F, 0, -.49F } );
-      prop( "thicket", base, .76F, Kind::Foliage, "bramble" );
+      prop( "thicket", base, .76F, Kind::Foliage );
     }
 
-    prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, Kind::Metal, "iron" );
+    prop( "wind-pump", { 146.08F, 0, 158.67F }, .95F, Kind::Metal );
     prop( "pickup", { 156.85F, 0, 147.92F }, 1.06F, Kind::Metal );
     prop( "lockbox", { 146.51F, 0, 155.58F }, .51F, Kind::Metal );
-    prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, Kind::Planks,
-          "beam" );
+    prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, Kind::Planks );
     prop( "packing-case.uv-1m", { 146.19F, 0, 153.57F }, .39F, Kind::Planks,
           "rail" );
     prop( "packing-case.uv-1m", { 150.19F, 0, 145.76F }, .2F, Kind::Planks,
@@ -462,8 +457,7 @@ namespace chaingore
       verge( { 153.8F + shift, 0, 145.33F } );
     }
     for ( const float shift : { -3.63F, -2.18F, 2.2F, 3.51F } )
-      prop( "thicket", { 153.8F + shift, 0, 145.07F }, .24F, Kind::Foliage,
-            "bramble" );
+      prop( "thicket", { 153.8F + shift, 0, 145.07F }, .24F, Kind::Foliage );
 
     const auto bat = assets.loadModel( "bat" );
     for ( const float n : { 0.F, 1.F, 2.F, 3.F } )
@@ -502,13 +496,13 @@ namespace chaingore
     }
     else
     {
-      prop( "wind-pump", at( -6.75F, 6.45F ), .55F, Kind::Metal, "iron" );
+      prop( "wind-pump", at( -6.75F, 6.45F ), .55F, Kind::Metal );
       fence( at( 4.89F, 3.4F ), 2, 0 );
     }
     if ( lumberyard )
     {
       for ( const float x : { 4.4F, 6.1F, 7.8F } )
-        prop( "woodpile", at( x, 5.1F ), 0, Kind::Planks, "beam" );
+        prop( "woodpile", at( x, 5.1F ), 0, Kind::Planks );
       prop( "workbench.uv-1m", at( 5.2F, 7.41F ), -.24F, Kind::Planks, "rail" );
     }
     else if ( centre.x == centre.z )

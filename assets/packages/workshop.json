@@ -14,10 +14,8 @@
   "dependencies": [
     "/materials/drum-metal",
     "/materials/packing-case-wood",
-    "/materials/woodpile-wood",
+    "/materials/vertex-color",
     "/materials/woodstove-metal",
-    "/materials/work-light-metal",
-    "/materials/workbench-wood",
     "/textures/clapboard.uv-1m-color.png",
     "/textures/clapboard.uv-1m-normal.png",
     "/textures/dirt.uv-1m-color.png",

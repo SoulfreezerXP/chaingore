@@ -2,7 +2,7 @@
   "version": 2,
   "id": "lamp",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/lamp-metal/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/lantern/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

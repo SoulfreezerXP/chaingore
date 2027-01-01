@@ -2,7 +2,7 @@
   "version": 2,
   "id": "gable-loft",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/gable-loft-boards/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/redwood/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

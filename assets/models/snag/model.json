@@ -2,7 +2,7 @@
   "version": 2,
   "id": "snag",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/snag-bark/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/rail/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

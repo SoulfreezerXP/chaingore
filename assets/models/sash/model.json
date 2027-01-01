@@ -2,7 +2,7 @@
   "version": 2,
   "id": "sash",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/sash-wood/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/candle-window/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

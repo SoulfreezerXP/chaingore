@@ -2,7 +2,7 @@
   "version": 2,
   "id": "bat",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/bat-hide/", "boneIndex": 0}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/vertex-color-satin/", "boneIndex": 0}
   ],
   "bones": "bones.bin",
   "boneNames": [

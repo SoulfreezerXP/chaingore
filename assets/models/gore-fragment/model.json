@@ -2,7 +2,7 @@
   "version": 2,
   "id": "gore-fragment",
   "parts": [
-    {"mesh": "meshes/mesh-0.bin", "material": "/materials/gore-fragment-tissue/", "boneIndex": -1}
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/vertex-color/", "boneIndex": -1}
   ],
   "bones": null,
   "boneNames": [],

@@ -27,7 +27,7 @@ namespace chaingore
     using Model = std::shared_ptr< const engine::game::Model >;
     std::array< Model, 3 > m_flesh;
     Model m_chip, m_shard, m_glass;
-    std::shared_ptr< const engine::game::Material > m_timber, m_metal;
+    std::shared_ptr< const engine::game::Material > m_metal;
     std::minstd_rand m_random{ std::random_device{}() };
   };
 }  // namespace chaingore
