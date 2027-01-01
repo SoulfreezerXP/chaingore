@@ -27,8 +27,8 @@ namespace chaingore
     auto plant( engine::game::Level& level,
                 const std::shared_ptr< const engine::game::Model >& model,
                 glm::vec3 base, float yaw,
-                const std::shared_ptr< const engine::game::Material >& bark )
-        -> EntityId;
+                const std::shared_ptr< const engine::game::Material >& bark,
+                int health = 40 ) -> EntityId;
     auto addFallenWood( engine::game::Level& level ) -> void;
 
   private:

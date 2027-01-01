@@ -58,7 +58,9 @@ function bootFailed() {
 }
 window.addEventListener('error', bootFailed, true);
 window.addEventListener('unhandledrejection', bootFailed);
+const levelName = new URLSearchParams(location.search).get('level');
 var Module = {
+  arguments: levelName ? [levelName] : [],
   canvas: document.getElementById('canvas'),
   onAbort: bootFailed,
   onRuntimeInitialized() {

@@ -16,7 +16,7 @@ namespace engine::game
 
 namespace chaingore
 {
-  class DemoLevel;
+  class GameLevel;
   class SoulFlow;
   enum class Screen : std::uint8_t
   {
@@ -33,11 +33,11 @@ namespace chaingore
   public:
     explicit Hud( engine::game::AssetManagerInterface& assets );
     auto layout( glm::vec2 viewport, Screen screen, bool pad,
-                 const DemoLevel& game, const SoulFlow& souls, float dt,
+                 const GameLevel& game, const SoulFlow& souls, float dt,
                  float deathTime ) -> void;
     auto draw( engine::game::DrawInterface& renderer ) const -> void;
     auto drawMap( engine::game::DrawInterface& renderer,
-                  const DemoLevel& game ) const -> void;
+                  const GameLevel& game ) const -> void;
 
   private:
     using Sprite = engine::game::Sprite;
@@ -51,8 +51,8 @@ namespace chaingore
                 glm::vec2 size ) const -> void;
     auto meter( Bar& bar, glm::vec2 position, glm::vec2 size,
                 float fraction ) const -> void;
-    auto compass( const DemoLevel& game, const SoulFlow& souls ) -> void;
-    auto tanks( const DemoLevel& game, float dt ) -> void;
+    auto compass( const GameLevel& game, const SoulFlow& souls ) -> void;
+    auto tanks( const GameLevel& game, float dt ) -> void;
     auto drawContents( engine::game::DrawInterface& renderer ) const -> void;
     auto counter( unsigned amount, glm::vec2 origin ) -> void;
 

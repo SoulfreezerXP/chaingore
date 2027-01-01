@@ -18,15 +18,11 @@ namespace chaingore
   using namespace engine::game;
   namespace
   {
-    auto vulnerable( EntityState state, Breakable::Kind kind, EntityId fade )
-        -> EntityState
+    auto vulnerable( EntityState state, EntityId fade ) -> EntityState
     {
       if ( !fade && state.m_physics.m_mass == 0.F &&
            state.m_updatePolicy == UpdatePolicy::Near )
         state.m_updatePolicy = UpdatePolicy::Never;
-      if ( kind == Breakable::Kind::Foliage )
-        setAllCollisionShapesAttribute( state.m_geometry,
-                                        CollisionShapeAttribute::Solid, false );
       setAllCollisionShapesAttribute(
           state.m_geometry, CollisionShapeAttribute::ReceiveContacts, true );
       setAllCollisionShapesAttribute( state.m_geometry,
@@ -37,13 +33,14 @@ namespace chaingore
 
   Breakable::Breakable( std::shared_ptr< const engine::game::Model > model,
                         EntityState state, Kind kind, TriggerContexts& contexts,
-                        Feedback& feedback, EntityId fade )
+                        Feedback& feedback, EntityId fade, int health )
       : ModelEntity{ std::move( model ),
-                     vulnerable( std::move( state ), kind, fade ) },
+                     vulnerable( std::move( state ), fade ) },
         m_kind{ kind },
         m_fade{ fade },
         m_contexts{ contexts },
-        m_feedback{ feedback }
+        m_feedback{ feedback },
+        m_health{ health }
   {
   }
 

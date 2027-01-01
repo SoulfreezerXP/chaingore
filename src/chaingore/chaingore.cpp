@@ -7,8 +7,9 @@
 #include "engine/game/engine_tools_interface.h"
 #include "engine/game/event.h"
 #include "engine/game/game_interface.h"
+#include "game_level.h"
 #include "hud.h"
-#include "level_demo.h"
+#include "level_loader.h"
 #include "player.h"
 #include "player_controls.h"
 #include "soundscape.h"
@@ -21,6 +22,7 @@ namespace chaingore
 
   auto ChainGore::initialize( EngineToolsInterface& tools ) -> void
   {
+    m_definition = loadLevel( m_levelName );
     m_title = std::make_unique< StartScreen >( tools.assetManager() );
   }
 
@@ -60,7 +62,7 @@ namespace chaingore
         m_loadStage = LoadStage::Level;
         return;
       case LoadStage::Level:
-        m_demo = std::make_unique< DemoLevel >( assets, m_lost );
+        m_level = std::make_unique< GameLevel >( assets, m_definition, m_lost );
         m_screen = Screen::Play;
         m_deathTime = 0;
         m_title->layout( viewport, 1.F );
@@ -83,7 +85,7 @@ namespace chaingore
   auto ChainGore::play( double dt, PlayerInput input, float aspect ) -> void
   {
     const auto previous = m_screen;
-    if ( m_demo->player().m_health )
+    if ( m_level->player().m_health )
     {
       if ( input.m_back && m_screen != Screen::Play )
         m_screen = Screen::Play;
@@ -99,29 +101,29 @@ namespace chaingore
          ( m_screen == Screen::Inventory ) )
       m_audio->inventory( m_screen == Screen::Inventory );
     if ( m_screen != Screen::Play || previous != Screen::Play ||
-         !m_demo->player().m_health )
+         !m_level->player().m_health )
     {
-      input = { .m_yaw = m_demo->yaw(),
+      input = { .m_yaw = m_level->yaw(),
                 .m_pitch = input.m_pitch,
                 .m_view = input.m_view };
       m_controls.align( input.m_yaw );
     }
     const bool recenter =
-        input.m_freeTurn && input.m_focus && !m_demo->focused();
-    m_demo->update( dt, input, aspect );
-    if ( recenter && !m_demo->focused() )
-      m_controls.align( -m_demo->heading() );
-    if ( m_demo->focused() )
-      m_controls.align( m_demo->yaw() );
-    const auto& player = m_demo->player();
-    m_audio->play( m_demo->feedback(),
+        input.m_freeTurn && input.m_focus && !m_level->focused();
+    m_level->update( dt, input, aspect );
+    if ( recenter && !m_level->focused() )
+      m_controls.align( -m_level->heading() );
+    if ( m_level->focused() )
+      m_controls.align( m_level->yaw() );
+    const auto& player = m_level->player();
+    m_audio->play( m_level->feedback(),
                    player.m_motorRunning && player.m_health > 0 );
     if ( !player.m_health )
     {
       m_screen = Screen::Defeat;
       if ( m_deathTime == 0 )
       {
-        m_lost = { .m_position = m_demo->position(), .m_gore = player.m_gore };
+        m_lost = { .m_position = m_level->position(), .m_gore = player.m_gore };
         m_audio->defeat();
       }
       m_deathTime += static_cast< float >( dt );
@@ -133,7 +135,7 @@ namespace chaingore
   {
     const auto viewport = tools.viewportDimensions();
     const bool loading = m_loadStage != LoadStage::Idle;
-    if ( !m_demo && !loading )
+    if ( !m_level && !loading )
     {
       m_title->layout( viewport );
       if ( m_title->read( events ) )
@@ -152,7 +154,7 @@ namespace chaingore
       advanceLoading( tools, static_cast< float >( dt ) );
     const bool cameraActive = !loading && m_screen == Screen::Play;
     auto input = m_controls.read( events, dt, cameraActive,
-                                  m_demo ? -m_demo->heading() : 0.F );
+                                  m_level ? -m_level->heading() : 0.F );
     if ( m_usingPad != input.m_freeTurn )
     {
       m_usingPad = input.m_freeTurn;
@@ -163,7 +165,7 @@ namespace chaingore
     {
       // Consume each tick's events, but never start an action under the title.
       m_controls.suspend();
-      if ( !m_demo )
+      if ( !m_level )
         return;
       input = { .m_yaw = input.m_yaw,
                 .m_pitch = input.m_pitch,
@@ -174,7 +176,7 @@ namespace chaingore
       m_deathTime += static_cast< float >( dt );
       if ( input.m_anyPress && m_deathTime >= retryDelaySeconds )
       {
-        m_demo.reset();
+        m_level.reset();
         m_controls.reset( m_usingPad, {} );
         m_title->layout( viewport );
         m_loadStage = LoadStage::Sound;
@@ -183,25 +185,25 @@ namespace chaingore
     }
     else
       play( dt, input, viewport.y > 0 ? viewport.x / viewport.y : 16.F / 9.F );
-    m_hud->layout( viewport, m_screen, m_usingPad, *m_demo, m_demo->souls(),
+    m_hud->layout( viewport, m_screen, m_usingPad, *m_level, m_level->souls(),
                    static_cast< float >( dt ), m_deathTime );
   }
 
   auto ChainGore::draw( const EngineToolsInterface&,
                         engine::game::DrawInterface& renderer ) const -> void
   {
-    if ( !m_demo )
+    if ( !m_level )
     {
       const bool menu =
           m_loadStage == LoadStage::Idle || m_loadStage == LoadStage::MenuFade;
       m_title->draw( renderer, !menu );
       return;
     }
-    renderer.setCollisionDebugRange( m_demo->position(), 12.F );
+    renderer.setCollisionDebugRange( m_level->position(), 12.F );
     if ( m_screen != Screen::Map )
-      m_demo->draw( renderer );
+      m_level->draw( renderer );
     if ( m_screen == Screen::Play || m_screen == Screen::Map )
-      m_hud->drawMap( renderer, *m_demo );
+      m_hud->drawMap( renderer, *m_level );
     m_hud->draw( renderer );
     if ( m_loadStage == LoadStage::SceneFade )
       m_title->draw( renderer, true );
@@ -212,7 +214,7 @@ namespace chaingore
     if ( m_audio )
       m_audio->stop();
     m_audio.reset();
-    m_demo.reset();
+    m_level.reset();
     m_hud.reset();
     m_title.reset();
   }

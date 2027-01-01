@@ -26,7 +26,7 @@ namespace chaingore
     Breakable( std::shared_ptr< const engine::game::Model > model,
                engine::game::EntityState state, Kind kind,
                TriggerContexts& contexts, Feedback& feedback,
-               EntityId fade = {} );
+               EntityId fade = {}, int health = 20 );
 
   protected:
     auto update( double dt, const engine::game::Level& level,
@@ -40,6 +40,6 @@ namespace chaingore
     EntityId m_fade;
     TriggerContexts& m_contexts;
     Feedback& m_feedback;
-    int m_health{ 20 };
+    int m_health;
   };
 }  // namespace chaingore

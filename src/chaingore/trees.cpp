@@ -35,8 +35,10 @@ namespace chaingore
   public:
     Tree( Trees& trees,
           const std::shared_ptr< const engine::game::Model >& model,
-          EntityState state )
-        : ModelEntity{ model, std::move( state ) }, m_trees{ trees }
+          EntityState state, int health )
+        : ModelEntity{ model, std::move( state ) },
+          m_trees{ trees },
+          m_health{ health }
     {
     }
 
@@ -90,7 +92,7 @@ namespace chaingore
 
   private:
     Trees& m_trees;
-    int m_health{ 40 };
+    int m_health;
     float m_progress{};
     glm::vec3 m_axis{};
     glm::quat m_upright{ 1, 0, 0, 0 };
@@ -108,7 +110,8 @@ namespace chaingore
   auto Trees::plant( Level& level,
                      const std::shared_ptr< const engine::game::Model >& model,
                      glm::vec3 base, float yaw,
-                     const std::shared_ptr< const Material >& bark ) -> EntityId
+                     const std::shared_ptr< const Material >& bark, int health )
+      -> EntityId
   {
     auto state = ModelEntity::initialState( *model );
     state.m_transform = { .m_position = base,
@@ -121,7 +124,8 @@ namespace chaingore
     setAllCollisionShapesAttribute( state.m_geometry, Walkable, false );
     setAllCollisionShapesAttribute( state.m_geometry, ReceiveContacts, true );
     setAllCollisionShapesAttribute( state.m_geometry, Hurtbox, true );
-    auto tree = std::make_unique< Tree >( *this, model, std::move( state ) );
+    auto tree =
+        std::make_unique< Tree >( *this, model, std::move( state ), health );
     const auto id = tree->id();
     level.add( std::move( tree ) );
     return id;

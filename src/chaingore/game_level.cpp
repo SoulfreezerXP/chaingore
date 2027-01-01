@@ -1,166 +1,84 @@
-#include "level_demo.h"
+#include "game_level.h"
 
 #include <algorithm>
 #include <cmath>
 #include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
-#include <memory>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
 #include "boss.h"
 #include "enemy.h"
-#include "engine/game/asset_manager_interface.h"
 #include "engine/game/draw_interface.h"
-#include "engine/game/entity.h"
 #include "engine/game/entity_state.h"
 #include "engine/game/level.h"
-#include "engine/game/light.h"
+#include "level_builder.h"
+#include "level_definition.h"
 #include "pickup.h"
 #include "player.h"
 #include "player_camera.h"
 #include "player_controls.h"
 #include "scenery.h"
-#include "shambler.h"
 #include "trigger_context.h"
 #include "weapon.h"
 
 namespace chaingore
 {
-  namespace
-  {
-    using namespace engine::game;
-    using engine::game::AssetManagerInterface;
+  using namespace engine::game;
 
-    auto addLighting( Level& level, EntityId player ) -> void
-    {
-      auto light = std::make_unique< Light >(
-          LightSettings{ .m_type = LightType::Point,
-                         .m_color = { 1.F, .84F, .66F },
-                         .m_intensity = 1.24F,
-                         .m_radius = 2.85F },
-          TransformState{}, UpdatePolicy::Never );
-      const auto lamp = light->id();
-      level.add( std::move( light ) );
-      level.addChild( player, lamp, { .m_position = { -.68F, 1.16F, .36F } } );
-      level.add( std::make_unique< Light >(
-          LightSettings{ .m_type = LightType::Ambient,
-                         .m_color = { .60F, .66F, .86F },
-                         .m_intensity = .54F },
-          TransformState{}, UpdatePolicy::Never ) );
-      level.add( std::make_unique< Light >(
-          LightSettings{ .m_type = LightType::Directional,
-                         .m_color = { .69F, .8F, 1.F },
-                         .m_intensity = .65F },
-          TransformState{ .m_rotation =
-                              glm::angleAxis( -.42F, glm::vec3{ 0, 1, 0 } ) *
-                              glm::angleAxis( 1.53F, glm::vec3{ 1, 0, 0 } ) },
-          UpdatePolicy::Never ) );
-    }
-  }  // namespace
-
-  DemoLevel::DemoLevel( AssetManagerInterface& assets, Remains lost )
-      : m_effects{ assets }, m_trees{ assets, m_contexts, m_feedback }
+  GameLevel::GameLevel( AssetManagerInterface& assets,
+                        const LevelDefinition& definition, Remains lost )
+      : m_mapCentre{ definition.m_mapCentre },
+        m_mapWidth{ definition.m_mapWidth },
+        m_effects{ assets },
+        m_trees{ assets, m_contexts, m_feedback }
   {
     Level level;
-
-    const auto saw = assets.loadModel( "chainsaw" );
-    auto player =
-        std::make_unique< Player >( assets.loadModel( "player" ), spawnPoint,
-                                    m_input, m_contexts, m_feedback );
-    m_player = player.get();
-    level.add( std::move( player ) );
-    const auto id = m_player->id();
-    addLighting( level, id );
-    const auto centre = level.state( id ).m_transform.m_position;
-    m_camera.m_playerHeight = 2.F * centre.y;
-    m_camera.m_yaw = std::numbers::pi_v< float > * .5F - .28F;
-    for ( const auto view :
-          { View::Close, View::Perspective, View::Telephoto, View::Isometric } )
-    {
-      auto camera =
-          std::make_unique< PlayerCamera >( id, centre, view, m_camera );
-      m_views.at( std::to_underlying( view ) ) = camera.get();
-      level.add( std::move( camera ) );
-    }
-
-    m_use.m_actor = id;
-    auto pickup = std::make_unique< WeaponEntity >(
-        saw, Weapon::Saw, m_contexts, m_feedback, sawPosition, &m_use );
-    m_saw = pickup.get();
-    level.add( std::move( pickup ) );
-    if ( lost.m_gore )
-    {
-      lost.m_position.y = .17F;
-      auto drop =
-          std::make_unique< Pickup >( assets.loadModel( "gore-fragment" ),
-                                      lost.m_position, m_use, m_contexts,
-                                      Reward{ .m_gore = lost.m_gore,
-                                              .m_recovered = true,
-                                              .m_origin = lost.m_position } );
-      m_remains = drop.get();
-      level.add( std::move( drop ) );
-    }
-    const Encounter encounter{
-        .m_contexts = m_contexts, .m_feedback = m_feedback, .m_player = id };
-    const auto zombie = assets.loadModel( "shambler" );
-    const auto patrol = [ & ]( glm::vec3 from, glm::vec3 to,
-                               float pace ) -> void
-    {
-      auto actor = std::make_unique< Shambler >(
-          zombie, encounter,
-          Patrol{ .m_home = from, .m_end = to, .m_pace = pace } );
-      m_enemies.push_back( actor.get() );
-      level.add( std::move( actor ) );
-    };
-    patrol( { 149.3F, 0, 163 }, { 150.6F, 0, 170 }, 1.F );
-    patrol( { 145.7F, 0, 137.6F }, { 149.4F, 0, 134.25F }, .86F );
-    patrol( { 159.83F, 0, 163 }, { 155.1F, 0, 159 }, 1.09F );
-    patrol( { 130, 0, 151.5F }, { 124.3F, 0, 149 }, .94F );
-    patrol( { 133, 0, 139.55F }, { 138.9F, 0, 134.25F }, .81F );
-    patrol( { 165, 0, 138 }, { 160.8F, 0, 142 }, 1.05F );
-    auto boss =
-        std::make_unique< Boss >( assets.loadModel( "butcher" ), encounter,
-                                  Patrol{ .m_home = { 164.5F, 0, 150.25F },
-                                          .m_end = { 171.F, 0, 149.25F } } );
-    auto& butcher = *boss;
-    m_boss = boss.get();
-    m_enemies.push_back( m_boss );
-    level.add( std::move( boss ) );
-    auto weapon = std::make_unique< WeaponEntity >(
-        assets.loadModel( "butcher-cleaver" ), Weapon::Cleaver, m_contexts,
-        m_feedback );
-    auto& cleaver = *weapon;
-    level.add( std::move( weapon ) );
-    butcher.equip( level, cleaver );
-    m_fires = buildScenery( level, assets, m_trees, id, m_contexts, m_feedback,
-                            m_camera );
+    LevelBuilder{ *this, level, assets }.build( definition, lost );
     m_world.add( std::move( level ) );
     m_world.activateLevel( 0 );
   }
 
-  auto DemoLevel::position() const -> glm::vec3
+  auto GameLevel::objectIds( std::string_view name ) const
+      -> std::span< const EntityId >
+  {
+    const auto found = m_objectIds.find( name );
+    if ( found == m_objectIds.end() )
+      return {};
+    return found->second;
+  }
+
+  // Debug lookup only. Store the name once, even for thousands of copies.
+  auto GameLevel::objectName( EntityId id ) const -> std::string_view
+  {
+    for ( const auto& [ name, ids ] : m_objectIds )
+      if ( std::ranges::contains( ids, id ) )
+        return name;
+    return {};
+  }
+
+  auto GameLevel::position() const -> glm::vec3
   {
     return m_world.activeLevel().state( m_player->id() ).m_transform.m_position;
   }
-  auto DemoLevel::player() const -> const PlayerStatus&
+  auto GameLevel::player() const -> const PlayerStatus&
   {
     return m_player->status();
   }
-  auto DemoLevel::pickupReady() const -> bool
+  auto GameLevel::pickupReady() const -> bool
   {
-    return m_saw->inReach( m_world.activeLevel() );
+    return m_saw && m_saw->inReach( m_world.activeLevel() );
   }
-  auto DemoLevel::canRecover() const -> bool
+  auto GameLevel::canRecover() const -> bool
   {
     return m_remains && m_remains->inReach( m_world.activeLevel() );
   }
-  auto DemoLevel::remains() const -> std::optional< glm::vec3 >
+  auto GameLevel::remains() const -> std::optional< glm::vec3 >
   {
     if ( !m_remains )
       return {};
@@ -169,35 +87,35 @@ namespace chaingore
       return {};
     return state.m_transform.m_position;
   }
-  auto DemoLevel::heading() const -> float
+  auto GameLevel::heading() const -> float
   {
     const auto facing =
         m_world.activeLevel().state( m_player->id() ).m_transform.m_rotation *
         glm::vec3{ 0, 0, 1 };
     return std::atan2( facing.x, -facing.z );
   }
-  auto DemoLevel::bossHealth() const -> float
+  auto GameLevel::bossHealth() const -> float
   {
-    return m_boss->healthFraction();
+    return m_boss ? m_boss->healthFraction() : 0.F;
   }
-  auto DemoLevel::bossEngaged() const -> bool
+  auto GameLevel::bossEngaged() const -> bool
   {
-    return m_boss->engaged() || m_target == m_boss;
+    return m_boss && ( m_boss->engaged() || m_target == m_boss );
   }
 
-  auto DemoLevel::project( glm::vec3 point ) const -> std::optional< glm::vec2 >
+  auto GameLevel::project( glm::vec3 point ) const -> std::optional< glm::vec2 >
   {
     const auto* camera = m_views.at( std::to_underlying( m_camera.m_view ) );
     const auto& pose = m_world.activeLevel().state( camera->id() ).m_transform;
     return camera->project( pose, point, m_aspect );
   }
 
-  auto DemoLevel::focusTarget() const -> EntityId
+  auto GameLevel::focusTarget() const -> EntityId
   {
     return m_target && m_target->health() ? m_target->id() : EntityId{};
   }
 
-  auto DemoLevel::focusPoint() const -> std::optional< glm::vec2 >
+  auto GameLevel::focusPoint() const -> std::optional< glm::vec2 >
   {
     if ( const auto target = focusTarget() )
       return project(
@@ -205,7 +123,7 @@ namespace chaingore
     return {};
   }
 
-  auto DemoLevel::focus( const PlayerInput& input, float dt ) -> void
+  auto GameLevel::focus( const PlayerInput& input, float dt ) -> void
   {
     constexpr float focusRange = 20.F;
     constexpr glm::vec3 eyeOffset{ 0, .4F, 0 };
@@ -277,14 +195,14 @@ namespace chaingore
     }
   }
 
-  auto DemoLevel::viewProjection() const -> glm::mat4
+  auto GameLevel::viewProjection() const -> glm::mat4
   {
     const auto* camera = m_views.at( std::to_underlying( m_camera.m_view ) );
     const auto& pose = m_world.activeLevel().state( camera->id() ).m_transform;
     return camera->viewProjection( pose, m_aspect );
   }
 
-  auto DemoLevel::update( double dt, const PlayerInput& input, float aspect )
+  auto GameLevel::update( double dt, const PlayerInput& input, float aspect )
       -> void
   {
     m_aspect = aspect;
@@ -327,14 +245,15 @@ namespace chaingore
     m_contexts.finishTick();
     auto& level = m_world.activeLevel();
     m_trees.addFallenWood( level );
-    if ( m_player->pickup() == m_saw->id() )
+    if ( m_saw && m_player->pickup() == m_saw->id() )
       m_player->equip( level, *m_saw );
     const auto here = position();
     for ( auto& fire : m_fires ) fire.update( level, here, dt );
-    m_effects.update( level, *this, m_saw->id(), static_cast< float >( dt ) );
+    m_effects.update( level, *this, m_saw ? m_saw->id() : EntityId{},
+                      static_cast< float >( dt ) );
   }
 
-  auto DemoLevel::draw( DrawInterface& renderer ) const -> void
+  auto GameLevel::draw( DrawInterface& renderer ) const -> void
   {
     m_world.draw( renderer, viewProjection() );
     m_effects.draw( renderer );

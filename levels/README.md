@@ -1,0 +1,40 @@
+# ChainGore-Level 1.1
+
+Ein Level liegt unter `levels/<name>/level.json`. Der Web-Build bindet diese Dateien ein. Nach Änderungen ist ein neuer Build nötig. Ohne Auswahl startet [demo](demo/level.json), mit `?level=foundry` die [Gießerei](foundry/level.json).
+
+## Einmal beschreiben, mehrfach platzieren
+
+`objects` enthält benannte Spielobjekte. `placements` ordnet jedem Namen eine Liste von Positionen zu. Erst jede Platzierung erzeugt ein eigenes Spielobjekt. Der folgende Ausschnitt zeigt zwei Stühle mit unterschiedlichen Lebenspunkten.
+
+```json
+{
+  "version": "1.1",
+  "objects": {
+    "kitchen-chair": { "type": "prop", "model": "club-chair", "destructible": true, "health": 20 }
+  },
+  "placements": {
+    "kitchen-chair": [
+      { "position": [1, 0, 3] },
+      { "position": [3, 0, 3], "rotation": [0, 90, 0], "health": 120 }
+    ]
+  }
+}
+```
+
+Ein spielbares Level braucht genau einen platzierten `player`. Positionen und Größen stehen in Metern als `[x,y,z]`, Drehungen in Grad. Y zeigt nach oben. `map.center` ist der Mittelpunkt der Karte in X und Z, `map.width` ihre Breite.
+
+## Was der Builder baut
+
+- **Gegenstände** nutzen `prop`. Ein optionales `material` ersetzt das Modellmaterial. Jede Platzierung darf `solid`, `mass`, `destructible` und `health` überschreiben. Bäume mit Fallverhalten haben den Typ `tree`.
+- **Boden** entsteht bei `floor` aus `size` und `materials.surface`. Bei `terrain` definiert `tiles` die Kacheln mit Material und optionaler Y-Drehung in 90°-Schritten. `rows` setzt ihre Namen ins Raster, spaltenweise nach +X und zeilenweise nach +Z. `tileSize` gibt die Kantenlänge an. Der Builder erzeugt die flachen Modelle und eine durchgehende Kollisionsfläche. Die Position bezeichnet die Mitte der Oberseite.
+- **Häuser** besitzen `size`, Materialien und ein Dach. `walls` konfiguriert die Seiten, `front` zeigt nach +Z. In `openings` gibt `at` den Abstand von der Wandmitte an. Türen unterstützen `width` und `height`, Fenster die Brüstungshöhe `sill`. Lokale `placements` für Innenwände (`wall`), Gegenstände und Lichter drehen sich beim Aufbau mit dem Haus.
+- **Figuren** verwenden `models.body`. `npc` unterstützt `shambler`. Der einzige optionale `boss` mit Variante `butcher` trägt `models.weapon` von Anfang an. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
+- **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Gießerei folgt `red-light` dem Boss.
+
+## Wo die Daten bleiben
+
+`LevelDefinition` enthält nur Daten. Der `LevelBuilder` lädt die benötigten Assets aus `assets/` und fügt die Entitäten dem Level hinzu. Die optionale Liste `assets` dokumentiert den Bedarf. Downloads und das Speichern der laufenden Welt sind noch offen.
+
+`GameLevel::objectIds(name)` liefert die Laufzeit-IDs der Platzierungen. `objectName(id)` findet den gemeinsamen Namen. Bei Häusern steht die Dachentität für die Platzierung. Automatisch erzeugte Bauteile erhalten keinen eigenen Eintrag.
+
+Die Gießerei ist vollständig in JSON angeordnet. Die Demo nutzt für Hofgebäude und Umgebung noch den C++-Baustein `district` mit Variante `farmland`. Seine Vegetation und Zäune folgen dem ursprünglichen Straßenraster, auch wenn man die Bodenkacheln ändert.

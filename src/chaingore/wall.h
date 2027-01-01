@@ -28,7 +28,8 @@ namespace chaingore
           engine::game::TransformState transform, glm::vec3 size,
           std::string_view outside, std::string_view inside,
           TriggerContexts& contexts, Feedback& feedback, EntityId fade = {},
-          glm::vec2 fullSize = {}, glm::vec2 offset = {} );
+          glm::vec2 fullSize = {}, glm::vec2 offset = {},
+          bool destructible = true );
 
   private:
     struct Surface

@@ -18,14 +18,14 @@ namespace engine::game
 
 namespace chaingore
 {
-  class DemoLevel;
+  class GameLevel;
 
   // ChainGore chooses the effect for a cue. The level simulates and draws it.
   class Effects
   {
   public:
     explicit Effects( engine::game::AssetManagerInterface& assets );
-    auto update( engine::game::Level& level, const DemoLevel& game,
+    auto update( engine::game::Level& level, const GameLevel& game,
                  EntityId saw, float dt ) -> void;
     auto draw( engine::game::DrawInterface& renderer ) const -> void;
 

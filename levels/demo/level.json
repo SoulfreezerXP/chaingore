@@ -1,0 +1,67 @@
+{
+  "version": "1.1",
+  "assets": [
+    "/models/player", "/models/chainsaw", "/models/shambler",
+    "/models/butcher", "/models/butcher-cleaver",
+    "/materials/meadow", "/materials/orchard", "/materials/track", "/materials/crossroads"
+  ],
+  "map": { "center": [150, 150], "width": 300 },
+  "objects": {
+    "survivor": { "type": "player", "models": { "body": "player" } },
+    "player-lamp": { "type": "light", "variant": "point", "color": [1, 0.84, 0.66], "intensity": 1.24, "radius": 2.85 },
+    "sky": { "type": "light", "variant": "ambient", "color": [0.6, 0.66, 0.86], "intensity": 0.54 },
+    "moon": { "type": "light", "variant": "directional", "color": [0.69, 0.8, 1], "intensity": 0.65 },
+    "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
+    "walker": { "type": "npc", "variant": "shambler", "models": { "body": "shambler" } },
+    "village-boss": { "type": "boss", "variant": "butcher", "models": { "body": "butcher", "weapon": "butcher-cleaver" } },
+    "countryside": {
+      "type": "terrain", "tileSize": 20,
+      "tiles": {
+        "field": { "material": "meadow" },
+        "grove": { "material": "orchard" },
+        "road": { "material": "track" },
+        "lane": { "material": "track", "rotation": [0, 90, 0] },
+        "cross": { "material": "crossroads" }
+      },
+      "rows": [
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane", "cross", "lane", "lane", "lane"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"],
+        ["field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field", "road", "field", "grove", "field"],
+        ["grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove", "road", "grove", "field", "grove"]
+      ]
+    },
+    "farms": { "type": "district", "variant": "farmland" }
+  },
+  "placements": {
+    "survivor": [
+      { "position": [141.87, 0, 151.24], "children": {
+        "player-lamp": [ { "position": [-0.68, 1.16, 0.36] } ]
+      } }
+    ],
+    "sky": [ { "position": [0, 0, 0] } ],
+    "moon": [ { "position": [0, 0, 0], "rotation": [87.66254, -24.064227, 0] } ],
+    "saw": [ { "position": [139.65, 1.08, 150.84] } ],
+    "walker": [
+      { "position": [149.3, 0, 163], "patrolEnd": [150.6, 0, 170] },
+      { "position": [145.7, 0, 137.6], "patrolEnd": [149.4, 0, 134.25], "pace": 0.86 },
+      { "position": [159.83, 0, 163], "patrolEnd": [155.1, 0, 159], "pace": 1.09 },
+      { "position": [130, 0, 151.5], "patrolEnd": [124.3, 0, 149], "pace": 0.94 },
+      { "position": [133, 0, 139.55], "patrolEnd": [138.9, 0, 134.25], "pace": 0.81 },
+      { "position": [165, 0, 138], "patrolEnd": [160.8, 0, 142], "pace": 1.05 }
+    ],
+    "village-boss": [ { "position": [164.5, 0, 150.25], "patrolEnd": [171, 0, 149.25] } ],
+    "countryside": [ { "position": [150, 0, 150] } ],
+    "farms": [ { "position": [0, 0, 0] } ]
+  }
+}

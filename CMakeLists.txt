@@ -62,7 +62,9 @@ set(GAMEPLAY_SOURCES
   src/chaingore/house.cpp
   src/chaingore/weapon.cpp
   src/chaingore/wall.cpp
-  src/chaingore/level_demo.cpp
+  src/chaingore/game_level.cpp
+  src/chaingore/level_builder.cpp
+  src/chaingore/level_loader.cpp
   src/chaingore/pickup.cpp
   src/chaingore/player.cpp
   src/chaingore/player_camera.cpp
@@ -146,11 +148,13 @@ set(HEADERS
   src/chaingore/chaingore.h
   src/chaingore/combat.h
   src/chaingore/debris.h
-  src/chaingore/district.h
+  src/chaingore/level_builder.h
   src/chaingore/effects.h
   src/chaingore/enemy.h
   src/chaingore/hud.h
-  src/chaingore/level_demo.h
+  src/chaingore/game_level.h
+  src/chaingore/level_definition.h
+  src/chaingore/level_loader.h
   src/chaingore/pickup.h
   src/chaingore/player.h
   src/chaingore/player_camera.h
@@ -213,6 +217,13 @@ target_link_options(chaingore PRIVATE
   "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/text_web.js\""
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
+file(GLOB LEVEL_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/levels/*/level.json")
+foreach(LEVEL_FILE IN LISTS LEVEL_FILES)
+  file(RELATIVE_PATH LEVEL_PATH "${CMAKE_CURRENT_SOURCE_DIR}" "${LEVEL_FILE}")
+  target_link_options(chaingore PRIVATE
+    "SHELL:--preload-file \"${LEVEL_FILE}@/${LEVEL_PATH}\""
+  )
+endforeach()
 file(GLOB_RECURSE RUNTIME_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
 # The executable can be built while the runtime asset library is being rebuilt.
 if(RUNTIME_ASSETS)
@@ -226,6 +237,7 @@ set_property(TARGET chaingore APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/text_web.js"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
   ${RUNTIME_ASSETS}
+  ${LEVEL_FILES}
 )
 
 # Standalone engine tests. The browser build remains independent of Node.

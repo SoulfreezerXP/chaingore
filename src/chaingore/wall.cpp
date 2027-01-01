@@ -29,8 +29,8 @@ namespace chaingore
   using namespace engine::game;
   namespace
   {
-    auto panel( TransformState transform, glm::vec3 size, EntityId fade )
-        -> EntityState
+    auto panel( TransformState transform, glm::vec3 size, EntityId fade,
+                bool destructible ) -> EntityState
     {
       EntityState state;
       if ( !fade )
@@ -39,10 +39,11 @@ namespace chaingore
       state.m_geometry.m_dimensions = size;
       state.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
       state.m_geometry.m_collisionMesh.push_back( { .m_dimensions = size } );
-      setAllCollisionShapesAttribute(
-          state.m_geometry, CollisionShapeAttribute::ReceiveContacts, true );
       setAllCollisionShapesAttribute( state.m_geometry,
-                                      CollisionShapeAttribute::Hurtbox, true );
+                                      CollisionShapeAttribute::ReceiveContacts,
+                                      destructible );
+      setAllCollisionShapesAttribute(
+          state.m_geometry, CollisionShapeAttribute::Hurtbox, destructible );
       setAllCollisionShapesAttribute(
           state.m_geometry, CollisionShapeAttribute::Walkable, false );
       state.m_appearance.m_castsShadow = true;
@@ -96,8 +97,8 @@ namespace chaingore
               TransformState transform, glm::vec3 size,
               std::string_view outside, std::string_view inside,
               TriggerContexts& contexts, Feedback& feedback, EntityId fade,
-              glm::vec2 fullSize, glm::vec2 offset )
-      : Wall{ assets,   panel( transform, size, fade ),
+              glm::vec2 fullSize, glm::vec2 offset, bool destructible )
+      : Wall{ assets,   panel( transform, size, fade, destructible ),
               outside,  inside,
               contexts, feedback,
               fade,     fullSize,

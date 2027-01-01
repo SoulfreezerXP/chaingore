@@ -14,7 +14,7 @@
 #include "engine/game/camera.h"
 #include "engine/game/draw_interface.h"
 #include "engine/game/level.h"
-#include "level_demo.h"
+#include "game_level.h"
 #include "player.h"
 #include "soul_flow.h"
 
@@ -92,7 +92,7 @@ namespace chaingore
     }
   }
 
-  auto Hud::compass( const DemoLevel& game, const SoulFlow& souls ) -> void
+  auto Hud::compass( const GameLevel& game, const SoulFlow& souls ) -> void
   {
     const bool full = m_screen == Screen::Map;
     const auto side = full ? .90F * std::min( m_area.x, m_area.y ) : 284.F;
@@ -100,8 +100,8 @@ namespace chaingore
                              : vec2{ m_area.x - side - 16.F, 16 };
     const auto point = game.position();
     const vec2 here{ point.x, point.z };
-    const auto centre = full ? vec2{ 150.F } : here;
-    const auto width = full ? 300.F : 48.F;
+    const auto centre = full ? game.mapCentre() : here;
+    const auto width = full ? game.mapWidth() : 48.F;
     m_chart = engine::game::CameraView::orthographic(
         { centre.x, 100, centre.y }, { centre.x, 0, centre.y }, { 0, 0, -1 },
         width );
@@ -119,7 +119,7 @@ namespace chaingore
     m_pulse.setOpacity( .89F * souls.flash() );
   }
 
-  auto Hud::tanks( const DemoLevel& game, float dt ) -> void
+  auto Hud::tanks( const GameLevel& game, float dt ) -> void
   {
     const auto position = game.position();
     const vec2 here{ position.x, position.z };
@@ -156,7 +156,7 @@ namespace chaingore
   }
 
   auto Hud::layout( vec2 viewport, Screen screen, bool pad,
-                    const DemoLevel& game, const SoulFlow& souls, float dt,
+                    const GameLevel& game, const SoulFlow& souls, float dt,
                     float deathTime ) -> void
   {
     if ( souls.recovered() )
@@ -250,7 +250,8 @@ namespace chaingore
     meter( m_enemy, bossOrigin + vec2{ 25, 41.4F }, { 570, 9.5F },
            game.bossHealth() );
     m_boss.setVisible( game.bossEngaged() && game.bossHealth() > 0.F );
-    m_victoryTime = game.bossHealth() <= 0.F ? m_victoryTime + dt : 0.F;
+    m_victoryTime =
+        game.hasBoss() && game.bossHealth() <= 0.F ? m_victoryTime + dt : 0.F;
     m_victory.setVisible( m_victoryTime > 0.F && m_victoryTime < 5.F );
     m_victory.setOpacity( std::clamp( 5.F - m_victoryTime, 0.F, 1.F ) );
     banner( m_victory, { 720, 92 }, 110.F );
@@ -280,7 +281,7 @@ namespace chaingore
     }
   }
 
-  auto Hud::drawMap( DrawInterface& renderer, const DemoLevel& game ) const
+  auto Hud::drawMap( DrawInterface& renderer, const GameLevel& game ) const
       -> void
   {
     const vec2 where{ m_frame.position() }, size{ m_frame.dimensions() };

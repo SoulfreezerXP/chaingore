@@ -7,6 +7,7 @@
 #include <glm/geometric.hpp>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,7 +16,6 @@
 #include "bat.h"
 #include "breakable.h"
 #include "combat.h"
-#include "district.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/entity_state.h"
@@ -25,6 +25,8 @@
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/particle_emitter.h"
+#include "level_builder.h"
+#include "level_definition.h"
 #include "raven.h"
 #include "trees.h"
 #include "trigger_context.h"
@@ -67,6 +69,7 @@ namespace chaingore
                .m_rotation = glm::angleAxis( yaw, up ) };
     }
 
+    constexpr glm::vec3 farmhouse{ 141.8F, 0, 151 };
     constexpr int tiles = 15;
     constexpr float tileSize = 20.F;
     constexpr float extent = tiles * tileSize;
@@ -77,8 +80,8 @@ namespace chaingore
     }
   }  // namespace
 
-  auto District::box( std::string_view surface, glm::vec3 size, float repeat )
-      -> Model
+  auto LevelBuilder::box( std::string_view surface, glm::vec3 size,
+                          float repeat ) -> Model
   {
     auto& model =
         boxes[ { std::string{ surface }, size.x, size.y, size.z, repeat } ];
@@ -91,22 +94,33 @@ namespace chaingore
     return model;
   }
 
-  auto District::object( Model model, EntityState state, Kind kind,
-                         EntityId fade ) -> EntityId
+  auto LevelBuilder::addProp( Model model, EntityState state, Kind kind,
+                              EntityId fade, bool destructible, int health )
+      -> EntityId
   {
     setAllCollisionShapesAttribute( state.m_geometry,
                                     CollisionShapeAttribute::Walkable, false );
-    auto body =
-        std::make_unique< Breakable >( std::move( model ), std::move( state ),
-                                       kind, contexts, feedback, fade );
+    if ( !fade && state.m_physics.m_mass == 0.F )
+      state.m_updatePolicy = UpdatePolicy::Never;
+    std::unique_ptr< ModelEntity > body;
+    if ( destructible )
+      body = std::make_unique< Breakable >( std::move( model ),
+                                            std::move( state ), kind, contexts,
+                                            feedback, fade, health );
+    else if ( fade )
+      body = std::make_unique< Supported< ModelEntity > >(
+          fade, std::move( model ), std::move( state ) );
+    else
+      body = std::make_unique< ModelEntity >( std::move( model ),
+                                              std::move( state ) );
     const auto id = body->id();
     level.add( std::move( body ) );
     return id;
   }
 
-  auto District::prop( std::string_view name, glm::vec3 base, float yaw,
-                       Kind kind, std::string_view surface, EntityId fade )
-      -> EntityId
+  auto LevelBuilder::prop( std::string_view name, glm::vec3 base, float yaw,
+                           Kind kind, std::string_view surface, EntityId fade,
+                           bool destructible ) -> EntityId
   {
     const auto model = assets.loadModel( name );
     auto state = ModelEntity::initialState( *model );
@@ -115,11 +129,15 @@ namespace chaingore
         kind != Kind::Glass && kind != Kind::Foliage;
     if ( !surface.empty() )
       state.m_appearance.m_materialOverride = assets.loadMaterial( surface );
-    return object( model, std::move( state ), kind, fade );
+    if ( kind == Kind::Foliage )
+      setAllCollisionShapesAttribute( state.m_geometry,
+                                      CollisionShapeAttribute::Solid, false );
+    return addProp( model, std::move( state ), kind, fade, destructible );
   }
 
-  auto District::detail( std::string_view name, glm::vec3 base, float yaw,
-                         std::string_view surface, EntityId support ) -> void
+  auto LevelBuilder::detail( std::string_view name, glm::vec3 base, float yaw,
+                             std::string_view surface, EntityId support )
+      -> void
   {
     const auto model = assets.loadModel( name );
     EntityState state;
@@ -132,8 +150,8 @@ namespace chaingore
         support, model, std::move( state ) ) );
   }
 
-  auto District::light( glm::vec3 source, glm::vec3 color, float intensity,
-                        float radius, EntityId support ) -> void
+  auto LevelBuilder::light( glm::vec3 source, glm::vec3 color, float intensity,
+                            float radius, EntityId support ) -> void
   {
     const LightSettings settings{ .m_color = color,
                                   .m_intensity = intensity,
@@ -148,12 +166,14 @@ namespace chaingore
                                             UpdatePolicy::Never ) );
   }
 
-  auto District::between( float low, float high ) -> float
+  auto LevelBuilder::between( float low, float high ) -> float
   {
-    return std::uniform_real_distribution< float >{ low, high }( random );
+    if ( !random )
+      throw std::logic_error( "Missing district seed" );
+    return std::uniform_real_distribution< float >{ low, high }( *random );
   }
 
-  auto District::verge( glm::vec3 base ) -> void
+  auto LevelBuilder::verge( glm::vec3 base ) -> void
   {
     prop( "tufts", base, between( -1.3F, 1.3F ), Kind::Foliage, "grass-tuft" );
     if ( between( 0, 1 ) < .64F )
@@ -161,8 +181,8 @@ namespace chaingore
             Kind::Foliage, "yarrow" );
   }
 
-  auto District::plant( std::string_view name, glm::vec3 base, float yaw,
-                        std::string_view bark ) -> void
+  auto LevelBuilder::plant( std::string_view name, glm::vec3 base, float yaw,
+                            std::string_view bark ) -> void
   {
     // Keep the existing placement even for trees with asymmetric crowns.
     const auto model = assets.loadModel( name );
@@ -171,13 +191,13 @@ namespace chaingore
     trees.plant( level, model, root, yaw, assets.loadMaterial( bark ) );
   }
 
-  auto District::pine( glm::vec3 base, float yaw ) -> void
+  auto LevelBuilder::pine( glm::vec3 base, float yaw ) -> void
   {
     plant( "black-pine", base, yaw, "pine" );
     prop( "thicket", base, yaw, Kind::Foliage, "bramble" );
   }
 
-  auto District::tree( glm::vec3 base ) -> void
+  auto LevelBuilder::tree( glm::vec3 base ) -> void
   {
     const float variety = between( 0, 1 );
     const float yaw = between( -2 * quarterTurn, 2 * quarterTurn );
@@ -193,8 +213,8 @@ namespace chaingore
     prop( "thicket", base, between( -1, 1 ), Kind::Foliage, "bramble" );
   }
 
-  auto District::roadside( glm::vec3 centre, bool vertical, bool shortVerge )
-      -> void
+  auto LevelBuilder::roadside( glm::vec3 centre, bool vertical,
+                               bool shortVerge ) -> void
   {
     // At the approach to a junction keep the next house clear.
     for ( const float side : { -1.F, 1.F } )
@@ -211,7 +231,7 @@ namespace chaingore
       }
   }
 
-  auto District::stone( glm::vec3 base, float yaw ) -> void
+  auto LevelBuilder::stone( glm::vec3 base, float yaw ) -> void
   {
     const auto model = assets.loadModel( "outcrop" );
     auto state = ModelEntity::initialState( *model );
@@ -223,7 +243,7 @@ namespace chaingore
     level.add( std::make_unique< ModelEntity >( model, std::move( state ) ) );
   }
 
-  auto District::forest( glm::vec3 centre, int density ) -> void
+  auto LevelBuilder::forest( glm::vec3 centre, int density ) -> void
   {
     for ( int n = 0; n < density; ++n )
     {
@@ -237,20 +257,52 @@ namespace chaingore
     }
   }
 
-  auto District::terrain() -> void
+  auto LevelBuilder::terrain( const TerrainDefinition& terrain,
+                              glm::vec3 centre, float yaw ) -> EntityId
   {
-    // One uninterrupted collision plane. Tiles only vary the appearance.
     constexpr float thickness = .08F;
+    const auto side = terrain.m_tileSize;
+    const auto width =
+        static_cast< float >( terrain.m_rows.at( 0 ).size() ) * side;
+    const auto depth = static_cast< float >( terrain.m_rows.size() ) * side;
+    const auto rotation = glm::angleAxis( yaw, up );
+    // One uninterrupted collision plane. Tiles only vary the appearance.
     EntityState land;
     land.m_updatePolicy = UpdatePolicy::Never;
     land.m_appearance.m_decalSurface = DecalSurface::CollisionMesh;
-    land.m_transform.m_position = { extent * .5F, -thickness * .5F,
-                                    extent * .5F };
-    land.m_geometry.m_dimensions = { extent, thickness, extent };
+    land.m_transform = { .m_position = centre - .5F * thickness * up,
+                         .m_rotation = rotation };
+    land.m_geometry.m_dimensions = { width, thickness, depth };
     land.m_geometry.m_collisionMesh.push_back(
         { .m_dimensions = land.m_geometry.m_dimensions } );
-    level.add( std::make_unique< Entity >( std::move( land ) ) );
+    auto plane = std::make_unique< Entity >( std::move( land ) );
+    const auto id = plane->id();
+    level.add( std::move( plane ) );
 
+    float z = .5F * ( side - depth );
+    for ( const auto& row : terrain.m_rows )
+    {
+      float x = .5F * ( side - width );
+      for ( const auto& name : row )
+      {
+        const auto& tile = terrain.m_tiles.at( name );
+        const auto model =
+            box( tile.m_material, { side, thickness, side }, 2.5F );
+        auto state = ModelEntity::initialState( *model );
+        const auto base = centre + rotation * glm::vec3{ x, -thickness, z };
+        state.m_transform = stand( *model, base, yaw + tile.m_yaw );
+        state.m_updatePolicy = UpdatePolicy::Never;
+        level.add(
+            std::make_unique< ModelEntity >( model, std::move( state ) ) );
+        x += side;
+      }
+      z += side;
+    }
+    return id;
+  }
+
+  auto LevelBuilder::farmSurroundings() -> void
+  {
     for ( int row = 0; row < tiles; ++row )
       for ( int col = 0; col < tiles; ++col )
       {
@@ -261,17 +313,6 @@ namespace chaingore
         const bool eastWest = road( row );
         const bool junction = northSouth && eastWest;
         const bool woods = !northSouth && !eastWest;
-        const auto grass = ( row + col ) % 2 ? "meadow" : "orchard";
-        auto tile = box( woods      ? grass
-                         : junction ? "crossroads"
-                                    : "track",
-                         { tileSize, thickness, tileSize }, 2.5F );
-        const float yaw = eastWest && !junction ? quarterTurn : 0;
-        auto state = ModelEntity::initialState( *tile );
-        state.m_transform = stand( *tile, centre - thickness * up, yaw );
-        state.m_updatePolicy = UpdatePolicy::Never;
-        level.add(
-            std::make_unique< ModelEntity >( tile, std::move( state ) ) );
         if ( woods )
           forest( centre, ( col + 2 * row ) % 5 ? 17 : 6 );
         else if ( !junction )
@@ -290,7 +331,7 @@ namespace chaingore
       }
   }
 
-  auto District::fence( glm::vec3 start, int sections, float yaw ) -> void
+  auto LevelBuilder::fence( glm::vec3 start, int sections, float yaw ) -> void
   {
     const auto step = glm::angleAxis( yaw, up ) * glm::vec3{ 3, 0, 0 };
     for ( int i = 0; i < sections; ++i )
@@ -302,7 +343,7 @@ namespace chaingore
     }
   }
 
-  auto District::serviceLamp( glm::vec3 base, float yaw, glm::vec3 color )
+  auto LevelBuilder::serviceLamp( glm::vec3 base, float yaw, glm::vec3 color )
       -> void
   {
     const glm::vec3 forward{ std::sin( yaw ), 0, std::cos( yaw ) };
@@ -359,7 +400,7 @@ namespace chaingore
     m_smoke.update( level, source, dt, m_support );
   }
 
-  auto District::fire( glm::vec3 base, bool campfire ) -> void
+  auto LevelBuilder::fire( glm::vec3 base, bool campfire ) -> void
   {
     const auto source = base + ( campfire ? .31F : 1.035F ) * up;
     const auto support = prop( campfire ? "campfire" : "drum", base, 0,
@@ -370,7 +411,7 @@ namespace chaingore
     fires.emplace_back( assets, source, support, false );
   }
 
-  auto District::farmyard() -> void
+  auto LevelBuilder::farmyard() -> void
   {
     house( Building::Farm, farmhouse, quarterTurn );
     house( Building::Barn, { 153.8F, 0, 140.8F }, 0 );
@@ -437,7 +478,7 @@ namespace chaingore
     }
   }
 
-  auto District::hamlet( glm::vec3 centre ) -> void
+  auto LevelBuilder::hamlet( glm::vec3 centre ) -> void
   {
     const auto at = [ centre ]( float x, float z ) -> glm::vec3
     {
@@ -487,24 +528,13 @@ namespace chaingore
              glm::vec3{ between( 3.5F, 8.75F ), 0, between( 3.5F, 8.75F ) } );
   }
 
-  auto buildScenery( Level& level, engine::game::AssetManagerInterface& assets,
-                     Trees& trees, EntityId player, TriggerContexts& contexts,
-                     Feedback& feedback, const CameraInput& camera )
-      -> std::vector< Fire >
+  auto LevelBuilder::farmDistrict() -> void
   {
-    return District{ level,    assets,   trees,  player,
-                     contexts, feedback, camera, 1742U }
-        .build();
-  }
-
-  auto District::build() -> std::vector< Fire >
-  {
-    terrain();
+    farmSurroundings();
     farmyard();
     for ( const float x : { 70.F, 150.F, 230.F } )
       for ( const float z : { 70.F, 150.F, 230.F } )
         if ( x != 150 || z != 150 )
           hamlet( { x, 0, z } );
-    return std::move( fires );
   }
 }  // namespace chaingore

@@ -8,15 +8,20 @@
 #include <memory>
 #include <numbers>
 #include <set>
+#include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "chaingore/boss.h"
 #include "chaingore/breakable.h"
 #include "chaingore/combat.h"
 #include "chaingore/enemy.h"
-#include "chaingore/level_demo.h"
+#include "chaingore/game_level.h"
+#include "chaingore/level_definition.h"
+#include "chaingore/level_loader.h"
 #include "chaingore/pickup.h"
 #include "chaingore/player.h"
 #include "chaingore/player_camera.h"
@@ -33,6 +38,7 @@
 #include "engine/game/entity_state.h"
 #include "engine/game/event.h"
 #include "engine/game/level.h"
+#include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
 #include "engine/game/render_state.h"
@@ -1117,10 +1123,208 @@ namespace
            "blocked passage through cut" );
   }
 
+  auto invalidLevels( AssetManager& assets ) -> void
+  {
+    const auto rejects = [ &assets ]( const char* json,
+                                      std::string_view expected ) -> void
+    {
+      std::istringstream input{ json };
+      try
+      {
+        const GameLevel level{ assets, readLevel( input ) };
+      }
+      catch ( const std::invalid_argument& error )
+      {
+        check( std::string_view{ error.what() }.contains( expected ),
+               error.what() );
+        return;
+      }
+      throw std::runtime_error( "invalid level accepted" );
+    };
+    rejects( R"({"version":"2.0","objects":{},"placements":{}})",
+             "unsupported level version" );
+    rejects( R"({"version":"1.1","objects":{"a":{},"a":{}},"placements":{}})",
+             "duplicate key 'a'" );
+    rejects(
+        R"({"version":"1.1","objects":{},"placements":{"lost":[{"position":[0,0,0]}]}})",
+        "Unknown object lost" );
+    rejects(
+        R"({"version":"1.1","objects":{"stool":{"type":"prop","model":"club-chair","solId":true}},"placements":{}})",
+        "objects.stool: unknown field" );
+    rejects(
+        R"({"version":"1.1","objects":{"yard":{"type":"terrain","tileSize":5,
+       "tiles":{"grass":{"material":"meadow"}},"rows":[["grass"],["grass","grass"]]}},"placements":{}})",
+        "inconsistent terrain width" );
+    rejects(
+        R"({"version":"1.1","objects":{"hero":{"type":"player","models":{"body":"player"}}},
+       "placements":{"hero":[{"position":[0,0,0]},{"position":[1,0,0]}]}})",
+        "Only one player" );
+    rejects(
+        R"({"version":"1.1","objects":{"hero":{"type":"player","models":{"body":"player"}},
+       "partition":{"type":"wall","size":[4,3,0.2],"inside":"brick","outside":"brick",
+                    "openings":[{"type":"door","at":0},{"type":"window","at":0.2}]}},
+       "placements":{"hero":[{"position":[0,0,0]}],"partition":[{"position":[1,0,1]}]}})",
+        "Overlapping" );
+  }
+
+  auto placedProps( AssetManager& assets ) -> void
+  {
+    std::istringstream input{ R"({
+      "version": "1.1",
+      "objects": {
+        "chair": {"type":"prop","model":"club-chair","destructible":true,"health":20},
+        "floor": {"type":"floor","size":[20,0.1,20],"materials":{"surface":"pavers"}},
+        "hero": {"type":"player","models":{"body":"player"}},
+        "saw": {"type":"weapon","variant":"saw","model":"chainsaw"},
+        "unused": {"type":"prop","model":"not-installed"}
+      },
+      "placements": {
+        "chair": [{"position":[0,0,-1]}, {"position":[4,0,-1],"health":120},
+                  {"position":[-4,0,-1],"solid":false,"destructible":false}],
+        "floor": [{"position":[0,0,0]}],
+        "hero": [{"position":[0,0,0]}],
+        "saw": [{"position":[0.5,0.16,0]}]
+      }
+    })" };
+    auto definition = readLevel( input );
+    check(
+        std::get< PropDefinition >( definition.m_objects.front().m_properties )
+                .m_health == 20,
+        "prop definition lost its default health" );
+    for ( int pass = 0; pass < 2; ++pass )
+    {
+      // Use the identical cut on both chairs, swapping only their placements.
+      GameLevel game{ assets, definition };
+      const auto ids = game.objectIds( "chair" );
+      check( ids.size() == 3 && ids[ 0 ] != ids[ 1 ] &&
+                 game.objectName( ids[ 1 ] ) == "chair" &&
+                 game.objectIds( "unused" ).empty(),
+             "one entity per placement, no entity for a definition" );
+      const auto& level = game.world().activeLevel();
+      const auto& third =
+          level.state( ids[ 2 ] ).m_geometry.m_collisionMesh.at( 0 );
+      check( !hasCollisionShapeAttribute( third,
+                                          CollisionShapeAttribute::Solid ) &&
+                 !hasCollisionShapeAttribute(
+                     third, CollisionShapeAttribute::Hurtbox ),
+             "solid and destructible overrides" );
+      const auto target = ids[ static_cast< std::size_t >( pass ) ];
+      check( game.pickupReady() && !game.hasBoss(),
+             "standalone player and pickup" );
+      game.update( dt, { .m_interact = true } );
+      for ( int i = 0; i < 30; ++i ) game.update( dt, {} );
+      bool hit = false;
+      for ( int i = 0; i < 80; ++i )
+      {
+        game.update( dt, { .m_attack = i == 0 ? Cut::Heavy : Cut::None,
+                           .m_charge = i < 25 } );
+        for ( const auto& cue : game.feedback() )
+          hit |= cue.m_effect == Effect::Wood;
+      }
+      check(
+          hit && level.state( target ).m_appearance.m_visible == ( pass == 1 ),
+          "one saw cut must only destroy the weaker chair" );
+      std::swap( definition.m_placements.at( 0 ).m_position,
+                 definition.m_placements.at( 1 ).m_position );
+    }
+  }
+
+  auto foundry( AssetManager& assets ) -> void
+  {
+    const auto definition = loadLevel( "foundry" );
+    std::weak_ptr< const Model > chair;
+    {
+      GameLevel game{ assets, definition };
+      chair = assets.loadModel( "club-chair" );
+      const auto& level = game.world().activeLevel();
+      const auto yard = game.objectIds( "yard" );
+      check(
+          yard.size() == 1 &&
+              level.state( yard.front() ).m_geometry.m_collisionMesh.size() ==
+                  1,
+          "terrain should have a single collision surface" );
+      for ( const float x : { -42.F, -35.F, 0.F, 35.F, 42.F } )
+      {
+        const auto surface = level.traceSegment( { x, 1, 39 }, { x, -1, 39 } );
+        check( surface && surface->m_entityId == yard.front(),
+               "terrain seam or extra collision plane" );
+      }
+      const auto chairs = game.objectIds( "kitchen-chair" );
+      check( chairs.size() == 6 && !chair.expired(),
+             "two guardhouses with three chairs each" );
+      const auto rotated = level.state( chairs[ 3 ] ).m_transform.m_position;
+      check( std::abs( rotated.x + 5.1F ) < .001F &&
+                 std::abs( rotated.z - 23.2F ) < .001F,
+             "house contents must rotate with the building" );
+      const auto boss = game.objectIds( "foreman" );
+      const auto red = game.objectIds( "red-light" );
+      check( boss.size() == 1 && red.size() == 1 &&
+                 level.parentOf( red.front() ) == boss.front(),
+             "boss light must follow the correct placement" );
+      const auto doors = level.traceSegment( { 25, 1, 0 }, { 23, 1, 0 } );
+      const auto window =
+          level.traceSegment( { 25, 1.4F, 5 }, { 23, 1.4F, 5 } );
+      const auto outside = level.traceSegment( { 25, 1, 7 }, { 23, 1, 7 } );
+      const auto inside = level.traceSegment( { 1, 1, 1 }, { 1, 1, -1 } );
+      check( !doors && window && outside && inside,
+             "hall door, glazing and walls" );
+      const auto vulnerable = [ &level ]( EntityId id ) -> bool
+      {
+        return hasCollisionShapeAttribute(
+            level.state( id ).m_geometry.m_collisionMesh.at( 0 ),
+            CollisionShapeAttribute::Hurtbox );
+      };
+      check( outside && inside && vulnerable( outside->m_entityId ) &&
+                 !vulnerable( inside->m_entityId ),
+             "destructible wall and solid firewall" );
+      const auto roof = game.objectIds( "casting-hall" );
+      check( roof.size() == 1, "missing roof" );
+      const auto saw = game.objectIds( "saw" );
+      const auto survivor = game.objectIds( "survivor" );
+      check( saw.size() == 1 && survivor.size() == 1 &&
+                 !level.parentOf( saw.front() ),
+             "the saw must start as a separate pickup" );
+      constexpr float yaw = 1.29079633F;
+      const PlayerInput forward{ .m_movement = { 0, 1 }, .m_yaw = yaw };
+      for ( int i = 0; i < 15; ++i ) game.update( dt, forward );
+      check( game.pickupReady(), "cannot reach the saw in the yard" );
+      game.update( dt, { .m_yaw = yaw, .m_interact = true } );
+      for ( int i = 0; i < 30; ++i ) game.update( dt, { .m_yaw = yaw } );
+      check( level.parentOf( saw.front() ) == survivor.front(),
+             "pickup must attach the placed saw to the player" );
+      for ( int i = 0; i < 85; ++i ) game.update( dt, forward );
+      check( game.player().m_equipped && game.position().x < 23 &&
+                 game.position().y > 0 &&
+                 level.state( roof.front() ).m_appearance.m_opacity < .1F,
+             "enter the hall and fade the roof" );
+      const auto offset = level.state( red.front() ).m_transform.m_position -
+                          level.state( boss.front() ).m_transform.m_position;
+      check(
+          std::abs( glm::length( offset ) - std::hypot( .8F, 1.4F ) ) < .001F,
+          "lamp detached from patrolling boss" );
+      for ( int i = 0; i < 85; ++i )
+        game.update( dt, { .m_movement = { 0, -1 }, .m_yaw = yaw } );
+      check( game.position().x > 25 &&
+                 level.state( roof.front() ).m_appearance.m_opacity > .9F,
+             "leave the hall and restore the roof" );
+    }
+    check( chair.expired(),
+           "level definition retained a runtime asset after unloading" );
+    const GameLevel reloaded{ assets, definition };
+    check( !reloaded.player().m_hasSaw &&
+               reloaded.objectIds( "kitchen-chair" ).size() == 6,
+           "reload leaked state from the previous visit" );
+  }
+
   auto recovery( AssetManager& assets ) -> void
   {
-    DemoLevel game{ assets,
-                    Remains{ .m_position = spawnPoint, .m_gore = 125 } };
+    const auto definition = loadLevel( "demo" );
+    Remains lost{ .m_gore = 125 };
+    {
+      const GameLevel firstVisit{ assets, definition };
+      lost.m_position = firstVisit.position();
+    }
+    GameLevel game{ assets, definition, lost };
     check( !game.pickupReady(), "saw must be approached before pickup" );
     constexpr auto yaw = std::numbers::pi_v< float > * .5F - .28F;
     for ( int i = 0; i < 10; ++i )
@@ -1158,6 +1362,9 @@ auto main() -> int
     contexts();
     controls();
     focusButton();
+    invalidLevels( assets );
+    placedProps( assets );
+    foundry( assets );
     recovery( assets );
     props( assets );
     animatedDimensions( assets );

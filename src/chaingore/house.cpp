@@ -7,12 +7,13 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "breakable.h"
-#include "district.h"
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/entity_state.h"
@@ -20,6 +21,8 @@
 #include "engine/game/light.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
+#include "level_builder.h"
+#include "level_definition.h"
 #include "player_camera.h"
 #include "player_controls.h"
 #include "roof.h"
@@ -89,10 +92,12 @@ namespace chaingore
     {
     public:
       Facade( EntityId player, const CameraInput& camera, glm::vec3 origin,
-              float yaw, glm::vec3 size, bool nearSide )
+              float yaw, glm::vec3 size, bool nearSide, glm::vec3 wallSize )
           : Entity{ EntityState{
                 .m_transform = { .m_position = origin,
-                                 .m_rotation = glm::angleAxis( yaw, up ) } } },
+                                 .m_rotation = glm::angleAxis( yaw, up ) },
+                .m_geometry = { .m_dimensions = size.x > 0 ? size : wallSize,
+                                .m_collisionMesh = {} } } },
             m_player{ player },
             m_camera{ camera },
             m_half{ size * .5F },
@@ -115,10 +120,11 @@ namespace chaingore
             inverse * ( centre - oldState.m_transform.m_position );
         bool hide = false;
         const bool iso = m_camera.m_view == View::Isometric;
-        if ( std::abs( relative.x ) < m_half.x &&
-             std::abs( relative.z ) < m_half.z && relative.y < 2 * m_half.y )
+        if ( m_half.x == 0.F || ( std::abs( relative.x ) < m_half.x &&
+                                  std::abs( relative.z ) < m_half.z &&
+                                  relative.y < 2 * m_half.y ) )
         {
-          if ( iso )
+          if ( iso && m_half.x > 0.F )
             hide = m_near;
           else
           {
@@ -169,10 +175,144 @@ namespace chaingore
 
   }  // namespace
 
-  class District::House
+  // Wall pieces on either side of an opening retain one continuous UV region.
+  auto LevelBuilder::facade( const WallDefinition& wall, glm::vec3 base,
+                             float yaw, glm::vec3 centre, glm::vec3 room,
+                             bool nearSide ) -> EntityId
+  {
+    const auto facing = glm::angleAxis( yaw, up );
+    const auto point = [ & ]( float across, float elevation ) -> glm::vec3
+    {
+      return base + facing * glm::vec3{ across, elevation, 0 };
+    };
+    const auto width = wall.m_size.x, height = wall.m_size.y;
+    auto face = std::make_unique< Facade >(
+        player, camera, room.x > 0 ? centre : base + .5F * height * up, yaw,
+        room, nearSide, wall.m_size );
+    const auto fade = face->id();
+    const auto span = [ & ]( float left, float right, float bottom,
+                             float top ) -> void
+    {
+      if ( right - left < .001F || top - bottom < .001F )
+        return;
+      const float across = ( left + right ) * .5F,
+                  elevation = ( bottom + top ) * .5F;
+      auto section = std::make_unique< Wall >(
+          assets,
+          TransformState{ .m_position = point( across, elevation ),
+                          .m_rotation = facing },
+          glm::vec3{ right - left, top - bottom, wall.m_size.z },
+          wall.m_outside, wall.m_inside, contexts, feedback, fade,
+          glm::vec2{ width, height },
+          glm::vec2{ across, elevation - height * .5F }, wall.m_destructible );
+      face->include( section->id() );
+      level.add( std::move( section ) );
+    };
+    float left = -.5F * width;
+    for ( const auto& opening : wall.m_openings )
+    {
+      const bool window = opening.m_type == OpeningDefinition::Type::Window;
+      float extent = opening.m_width, bottom = 0.F, top = opening.m_height;
+      if ( window )
+      {
+        const auto glass =
+            assets.loadModel( "glass-pane" )->naturalDimensions();
+        const auto frame = assets.loadModel( "casement" )->naturalDimensions();
+        extent = glass.x;
+        bottom = opening.m_sill + .5F * ( frame.y - glass.y );
+        top = bottom + glass.y;
+      }
+      const float begin = opening.m_at - .5F * extent,
+                  end = opening.m_at + .5F * extent;
+      if ( begin < left || end > .5F * width || bottom < 0.F || top > height )
+        throw std::invalid_argument(
+            "Overlapping or out-of-bounds wall opening at " +
+            std::to_string( opening.m_at ) );
+      span( left, begin, 0, height );
+      span( begin, end, 0, bottom );
+      span( begin, end, top, height );
+      left = end;
+      if ( window )
+      {
+        prop( "casement", point( opening.m_at, opening.m_sill ), yaw,
+              Kind::Planks, "beam", fade, wall.m_destructible );
+        prop( "glass-pane", point( opening.m_at, bottom ), yaw, Kind::Glass,
+              "old-glass", fade, wall.m_destructible );
+      }
+    }
+    span( left, .5F * width, 0, height );
+    level.add( std::move( face ) );
+    return fade;
+  }
+
+  auto LevelBuilder::house( const HouseDefinition& home, glm::vec3 base,
+                            float yaw ) -> EntityId
+  {
+    const auto rotation = glm::angleAxis( yaw, up );
+    const auto world = [ & ]( glm::vec3 point ) -> glm::vec3
+    {
+      return base + rotation * point;
+    };
+    const auto size = home.m_size;
+    const auto width = size.x, height = size.y, depth = size.z;
+    ground( { .m_surface = home.m_floor, .m_size = { width, .08F, depth } },
+            { .m_position = base, .m_rotation = rotation } );
+    facade( home.m_walls.at( 0 ), world( { 0, 0, .5F * depth } ), yaw );
+    facade( home.m_walls.at( 1 ), world( { 0, 0, -.5F * depth } ),
+            yaw + 2 * quarterTurn );
+    facade( home.m_walls.at( 2 ), world( { -.5F * width, 0, 0 } ),
+            yaw - quarterTurn );
+    facade( home.m_walls.at( 3 ), world( { .5F * width, 0, 0 } ),
+            yaw + quarterTurn );
+
+    std::vector< Roof::Panel > panels;
+    if ( home.m_rise == 0.F )
+      panels.push_back(
+          { .m_model = box( home.m_roof, { width + .6F, .2F, depth + .6F } ),
+            .m_transform = { .m_position = world( { 0, height, 0 } ),
+                             .m_rotation = rotation } } );
+    else
+    {
+      const auto pitch = std::atan2( home.m_rise, .5F * depth );
+      const auto run = std::hypot( home.m_rise, .5F * depth ) + .4F;
+      const auto gable = assets.loadModel( "gable-lodge" );
+      const auto dimensions = gable->naturalDimensions();
+      for ( const auto sign : { -1.F, 1.F } )
+      {
+        const auto slope =
+            rotation * glm::angleAxis( sign * pitch, glm::vec3{ 1, 0, 0 } );
+        const auto ridge = world( { 0, height + home.m_rise, 0 } );
+        panels.push_back(
+            { .m_model = box( home.m_roof, { width + .8F, .16F, run } ),
+              .m_transform = {
+                  .m_position =
+                      ridge + slope * glm::vec3{ 0, 0, sign * .5F * run },
+                  .m_rotation = slope } } );
+        panels.push_back(
+            { .m_model = gable,
+              .m_transform = { .m_position =
+                                   world( { sign * .5F * width,
+                                            height + .5F * home.m_rise, 0 } ),
+                               .m_rotation = glm::angleAxis(
+                                   yaw + sign * quarterTurn, up ),
+                               .m_scale = { depth / dimensions.x,
+                                            home.m_rise / dimensions.y, 1 } },
+              .m_current = { .m_materialOverride = assets.loadMaterial(
+                                 home.m_walls.at( 0 ).m_outside ) } } );
+      }
+    }
+    auto roof =
+        std::make_unique< Roof >( player, world( { 0, .5F * height, 0 } ), size,
+                                  std::move( panels ), camera, yaw );
+    const auto id = roof->id();
+    level.add( std::move( roof ) );
+    return id;
+  }
+
+  class LevelBuilder::House
   {
   public:
-    House( District& district, Building kind, glm::vec3 foundation,
+    House( LevelBuilder& district, Building kind, glm::vec3 foundation,
            float heading )
         : site{ district },
           type{ kind },
@@ -198,7 +338,7 @@ namespace chaingore
     }
 
   private:
-    District& site;
+    LevelBuilder& site;
     Building type;
     Plan plan;
     glm::vec3 centre;
@@ -240,7 +380,7 @@ namespace chaingore
       state.m_appearance.m_castsShadow = true;
       state.m_geometry.m_collisionMesh.push_back(
           { .m_dimensions = dimensions } );
-      site.object( model, std::move( state ), kind, fade );
+      site.addProp( model, std::move( state ), kind, fade );
     }
 
     auto cover( std::string_view material, glm::vec3 size, glm::vec3 pos,
@@ -255,74 +395,31 @@ namespace chaingore
                     glm::angleAxis( pitch, glm::vec3{ 1, 0, 0 } ) } } );
     }
 
-    // Each opening splits the cladding at its jambs. The header, sill
-    // and solid spans share the original face's texture coordinates.
     auto wall( glm::vec3 base, float turn, float width, float windowSpacing,
                float sill, bool front = false ) -> EntityId
     {
-      const auto facing = glm::angleAxis( yaw + turn, up );
-      const auto point = [ & ]( float across, float elevation ) -> glm::vec3
-      {
-        return world( base ) + facing * glm::vec3{ across, elevation, 0 };
-      };
-      const float height = plan.height;
       const bool sideWall = std::abs( turn ) == quarterTurn;
-      const auto size = sideWall ? glm::vec3{ plan.depth, height, plan.width }
-                                 : glm::vec3{ plan.width, height, plan.depth };
-      auto face = std::make_unique< Facade >(
-          site.player, site.camera, centre, yaw + turn, size,
-          front || ( sideWall && windowSpacing > 0 ) );
-      const auto fade = face->id();
-      const auto span = [ & ]( float left, float right, float lo,
-                               float hi ) -> void
-      {
-        if ( right - left < .001F || hi - lo < .001F )
-          return;
-        const float u = ( left + right ) * .5F, v = ( lo + hi ) * .5F;
-        auto section = std::make_unique< Wall >(
-            site.assets,
-            TransformState{ .m_position = point( u, v ), .m_rotation = facing },
-            glm::vec3{ right - left, hi - lo, .24F }, plan.outside, plan.inside,
-            site.contexts, site.feedback, fade, glm::vec2{ width, height },
-            glm::vec2{ u, v - height * .5F } );
-        face->include( section->id() );
-        site.level.add( std::move( section ) );
-      };
-
-      const auto window =
-          site.assets.loadModel( "glass-pane" )->naturalDimensions();
-      const float middle =
-          sill +
-          .5F * site.assets.loadModel( "casement" )->naturalDimensions().y;
-      float left = -.5F * width;
-      const auto opening = [ & ]( float u, float openingWidth, float bottom,
-                                  float top ) -> void
-      {
-        const float begin = u - openingWidth * .5F,
-                    end = u + openingWidth * .5F;
-        span( left, begin, 0, height );
-        span( begin, end, 0, bottom );
-        span( begin, end, top, height );
-        left = end;
-      };
-      const auto casement = [ & ]( float u ) -> void
-      {
-        opening( u, window.x, middle - window.y * .5F,
-                 middle + window.y * .5F );
-        site.prop( "casement", point( u, sill ), yaw + turn, Kind::Planks,
-                   "beam", fade );
-        site.prop( "glass-pane", point( u, middle - window.y * .5F ),
-                   yaw + turn, Kind::Glass, "old-glass", fade );
-      };
+      const auto size = sideWall
+                            ? glm::vec3{ plan.depth, plan.height, plan.width }
+                            : glm::vec3{ plan.width, plan.height, plan.depth };
+      WallDefinition style{ .m_outside = std::string{ plan.outside },
+                            .m_inside = std::string{ plan.inside } };
       if ( windowSpacing > 0 )
-        casement( -windowSpacing );
+        style.m_openings.push_back( { .m_type = OpeningDefinition::Type::Window,
+                                      .m_at = -windowSpacing,
+                                      .m_sill = sill } );
       if ( front )
-        opening( 0, plan.entry, 0, type == Building::Barn ? 2.85F : 2.31F );
+        style.m_openings.push_back(
+            { .m_type = OpeningDefinition::Type::Door,
+              .m_width = plan.entry,
+              .m_height = type == Building::Barn ? 2.85F : 2.31F } );
       if ( windowSpacing > 0 )
-        casement( windowSpacing );
-      span( left, .5F * width, 0, height );
-      site.level.add( std::move( face ) );
-      return fade;
+        style.m_openings.push_back( { .m_type = OpeningDefinition::Type::Window,
+                                      .m_at = windowSpacing,
+                                      .m_sill = sill } );
+      style.m_size = { width, plan.height, .24F };
+      return site.facade( style, world( base ), yaw + turn, centre, size,
+                          front || ( sideWall && windowSpacing > 0 ) );
     }
 
     auto shell() -> EntityId
@@ -511,7 +608,7 @@ namespace chaingore
           upper.m_appearance.m_castsShadow = true;
           upper.m_appearance.m_materialOverride =
               site.assets.loadMaterial( "rail" );
-          site.object( crate, std::move( upper ), Kind::Planks );
+          site.addProp( crate, std::move( upper ), Kind::Planks );
         }
         return;
       }
@@ -539,7 +636,8 @@ namespace chaingore
                   1.58F, 2.72F, bench );
     }
   };
-  auto District::house( Building kind, glm::vec3 foundation, float yaw ) -> void
+  auto LevelBuilder::house( Building kind, glm::vec3 foundation, float yaw )
+      -> void
   {
     House{ *this, kind, foundation, yaw }.assemble();
   }

@@ -8,7 +8,7 @@
 #include "engine/game/asset_manager_interface.h"
 #include "engine/game/entity_state.h"
 #include "engine/game/level.h"
-#include "level_demo.h"
+#include "game_level.h"
 #include "scenery.h"
 #include "trigger_context.h"
 
@@ -136,7 +136,7 @@ namespace chaingore
     }
   }
 
-  auto Effects::update( Level& level, const DemoLevel& game, EntityId saw,
+  auto Effects::update( Level& level, const GameLevel& game, EntityId saw,
                         float dt ) -> void
   {
     m_souls.update( game.feedback(), game.position() + glm::vec3{ 0, .32F, 0 },
@@ -157,7 +157,7 @@ namespace chaingore
             .m_angle = 0,
             .m_color = glm::vec4{ 1 },
             .m_textureId = m_heart->id() } );
-    if ( !level.parentOf( saw ) )
+    if ( saw && !level.parentOf( saw ) )
     {
       m_glints.update(
           level,
