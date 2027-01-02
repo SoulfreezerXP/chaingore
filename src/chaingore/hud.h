@@ -3,11 +3,13 @@
 #include <cstdint>
 #include <glm/ext/vector_float2.hpp>
 #include <memory>
+#include <string>
 
 #include "engine/game/camera.h"
 #include "engine/game/filled_area.h"
 #include "engine/game/rectangle.h"
 #include "engine/game/sprite.h"
+#include "engine/game/text.h"
 
 namespace engine::game
 {
@@ -32,6 +34,7 @@ namespace chaingore
   {
   public:
     explicit Hud( engine::game::AssetManagerInterface& assets );
+    auto showLevelTitle( const std::string& name ) -> void;
     auto layout( glm::vec2 viewport, Screen screen, bool pad,
                  const GameLevel& game, const SoulFlow& souls, float dt,
                  float deathTime ) -> void;
@@ -62,6 +65,9 @@ namespace chaingore
     glm::vec2 m_previousPosition{};
     float m_slosh{};
     float m_elapsed{}, m_notice{}, m_woundPulse{}, m_victoryTime{};
+    float m_titleTime{};
+    engine::game::Text m_levelTitle, m_titleShadow;
+    Rectangle m_titleRule;
     Sprite m_death, m_retry, m_victory, m_recovered;
     Rectangle m_shade, m_wound;
     Sprite m_vitals, m_panel, m_tool, m_pack, m_boss, m_gore, m_take, m_padTake,

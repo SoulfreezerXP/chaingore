@@ -57,6 +57,16 @@ namespace chaingore
     m_stamina.m_fill.setColor( { .37F, .71F, .17F, 1 } );
     m_enemy.m_fill.setColor( { .88F, .09F, .02F, 1 } );
     m_wound.setDimensions( { 1, 1 } );
+    m_levelTitle.setColor( { 1.F, .92F, .77F, 1.F } );
+    m_titleShadow.setColor( { .04F, .025F, .01F, .9F } );
+    m_titleRule.setColor( { .86F, .58F, .29F, 1.F } );
+  }
+
+  auto Hud::showLevelTitle( const std::string& name ) -> void
+  {
+    m_levelTitle.setText( name );
+    m_titleShadow.setText( name );
+    m_titleTime = 0.F;
   }
 
   auto Hud::place( engine::game::Rectangle& item, vec2 origin, vec2 size ) const
@@ -176,6 +186,20 @@ namespace chaingore
     const float scale = std::min( viewport.x / 1600.F, viewport.y / 1080.F );
     m_area = viewport / scale;
     const auto centre = m_area * .5F;
+    if ( !m_levelTitle.text().empty() && m_titleTime < 3.5F )
+    {
+      m_titleTime += dt;
+      const auto opacity = glm::smoothstep( 0.F, .5F, m_titleTime ) *
+                           ( 1.F - glm::smoothstep( 2.3F, 3.5F, m_titleTime ) );
+      const vec2 origin{ 70.F, m_area.y - 340.F };
+      const vec2 size{ m_area.x - 140.F, 64.F };
+      place( m_titleShadow, origin + vec2{ 2, 3 }, size );
+      place( m_levelTitle, origin, size );
+      place( m_titleRule, origin + vec2{ 2, 74 }, { 112, 2 } );
+      m_titleShadow.setOpacity( opacity );
+      m_levelTitle.setOpacity( opacity );
+      m_titleRule.setOpacity( opacity );
+    }
     const auto banner = [ & ]( Sprite& item, vec2 size, float y ) -> void
     {
       place( item, { centre.x - size.x * .5F, y }, size );
@@ -368,5 +392,11 @@ namespace chaingore
     show( m_pad ? m_padFind : m_find );
     show( m_victory );
     show( m_recovered );
+    if ( !m_levelTitle.text().empty() && m_levelTitle.opacity() > 0.F )
+    {
+      m_titleShadow.draw( renderer );
+      m_levelTitle.draw( renderer );
+      m_titleRule.draw( renderer );
+    }
   }
 }  // namespace chaingore

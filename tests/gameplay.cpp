@@ -1147,6 +1147,19 @@ namespace
 
   auto invalidLevels( AssetManager& assets ) -> void
   {
+    for ( const auto* path : { "", "/demo", "demo/", "area//demo",
+                               "area/../demo", "area/./demo", "area\\demo" } )
+    {
+      try
+      {
+        static_cast< void >( loadLevel( path ) );
+      }
+      catch ( const std::invalid_argument& )
+      {
+        continue;
+      }
+      throw std::runtime_error( "invalid level path accepted" );
+    }
     const auto rejects = [ &assets ]( const char* json,
                                       std::string_view expected ) -> void
     {
@@ -1279,6 +1292,22 @@ namespace
   auto levelSelection( AssetManager& assets ) -> void
   {
     const auto levels = availableLevels();
+    const auto farm =
+        std::ranges::find( levels, "the-farm", &LevelEntry::m_folder );
+    check( farm != levels.end() && farm->m_name == "Die Farm" &&
+               StartScreen{ assets, "the-farm" }.selectedFolder() == "the-farm",
+           "select the farm by folder and display its German name" );
+    const auto definition = loadLevel( farm->m_folder );
+    check( definition.m_name == farm->m_name, "menu and level title disagree" );
+    GameLevel game{ assets, definition };
+    const auto start = game.position();
+    for ( int tick = 0; tick < 30; ++tick )
+      game.update( dt, { .m_movement = { 0, 1 },
+                         .m_yaw = std::numbers::pi_v< float > * .5F - .28F } );
+    check( glm::distance( game.position(), start ) > 1.F &&
+               std::abs( game.position().y - start.y ) < .1F,
+           "the player must be able to walk on the ground at the farm spawn" );
+
     const auto demo =
         std::ranges::find( levels, "demo", &LevelEntry::m_folder );
     check( demo != levels.end() && demo->m_name == "Demo" &&

@@ -81,7 +81,10 @@ namespace chaingore
             1.F - std::clamp( ( m_fadeTime - hold ) / fade, 0.F, 1.F );
         m_title->layout( viewport, 1.F, opacity );
         if ( opacity == 0.F )
+        {
           m_loadStage = LoadStage::Idle;
+          m_hud->showLevelTitle( m_definition.m_name );
+        }
         return;
     }
   }

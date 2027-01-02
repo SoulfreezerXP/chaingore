@@ -20,8 +20,8 @@ auto main( int argc, char** argv ) -> int
                            .m_natural = Key::F7,
                            .m_mesh = Key::F8 } );
 
-    engine.run( std::make_unique< chaingore::ChainGore >( argc > 1 ? argv[ 1 ]
-                                                                   : "demo" ),
+    const auto* level = argc > 1 ? argv[ 1 ] : "the-farm";
+    engine.run( std::make_unique< chaingore::ChainGore >( level ),
                 std::make_unique< renderer::RendererRich >() );
 
     return EXIT_SUCCESS;

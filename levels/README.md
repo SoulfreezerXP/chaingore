@@ -1,8 +1,12 @@
 # ChainGore-Level 1.5
 
-Der Web-Build bindet alle `levels/<ordner>/level.json` ein. Nach einer Änderung oder einem neuen Level ist ein neuer Build nötig. Der Ordnername darf Buchstaben von A bis Z, Ziffern, Bindestriche und Unterstriche enthalten. Im Menü stehen `name` und `type` aus der Datei. Beide sind frei wählbare Anzeigetexte.
+The web build includes each `level.json` under `levels/`, including nested dungeons. Rebuild after adding or editing a level. Use the same English paths under `artwork/game-design/levels/` and `artwork/art-design/levels/` in the Asset Pool. Each folder name may contain ASCII letters, digits, hyphens and underscores.
 
-Im Hauptmenü steht zurzeit nur [Demo](demo/level.json). Klicke auf **SPIEL STARTEN**. Wenn mehrere Level vorhanden sind, erscheinen unter **STEUERUNG** Pfeile neben dem Levelnamen. Klicke dann zuerst auf den linken oder rechten Pfeil, bis der gewünschte Name zu sehen ist, und anschließend auf **SPIEL STARTEN**. Am Controller wechselt das Steuerkreuz oben und unten die Auswahl. Der Loader unterstützt weiterhin 1.1, 1.2 und 1.4. Die Kennung 1.3 war im früheren Dungeon-Prototyp mit anderen Feldern belegt.
+The area file [the-farm/level.json](the-farm/level.json) describes the surface. The reserved folder `the-farm/butcher-cellar/` will appear in the menu once it contains its own playable `level.json`. The menu displays `name` and `type`. The HUD fades in the same `name` after loading and fades it out while you play.
+
+The main menu selects **Die Farm** by default. Click **SPIEL STARTEN** to enter it. To play the original [Demo](demo/level.json), click an arrow beside the level name under **STEUERUNG** until **Demo** appears, then click **SPIEL STARTEN**. On a controller, use the D-pad up or down to change levels.
+
+The loader also supports 1.1, 1.2 and 1.4. An earlier dungeon prototype used 1.3 with different fields.
 
 ## Welche Dateien braucht das Level?
 

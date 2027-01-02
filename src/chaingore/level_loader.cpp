@@ -569,24 +569,29 @@ namespace chaingore
       return text;
     }
 
-    auto validFolder( std::string_view folder ) -> bool
+    auto validLevelPath( std::string_view path ) -> bool
     {
-      return !folder.empty() &&
-             folder.find_first_not_of(
-                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678"
-                 "9-_" ) == std::string_view::npos;
+      constexpr std::string_view allowed =
+          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_/";
+      return !path.empty() && path.front() != '/' && path.back() != '/' &&
+             !path.contains( "//" ) &&
+             path.find_first_not_of( allowed ) == std::string_view::npos;
     }
   }  // namespace
 
   auto availableLevels() -> std::vector< LevelEntry >
   {
     std::vector< LevelEntry > levels;
-    for ( const auto& folder : std::filesystem::directory_iterator( "levels" ) )
+    const std::filesystem::path root{ "levels" };
+    for ( const auto& file :
+          std::filesystem::recursive_directory_iterator( root ) )
     {
-      const auto name = folder.path().filename().string();
-      const auto path = folder.path() / "level.json";
-      if ( !validFolder( name ) || !folder.is_directory() ||
-           !std::filesystem::is_regular_file( path ) )
+      const auto& path = file.path();
+      if ( path.filename() != "level.json" || !file.is_regular_file() )
+        continue;
+      const auto name =
+          path.parent_path().lexically_relative( root ).generic_string();
+      if ( !validLevelPath( name ) )
         continue;
       try
       {
@@ -736,7 +741,7 @@ namespace chaingore
 
   auto loadLevel( std::string_view name ) -> LevelDefinition
   {
-    require( validFolder( name ), "invalid level name" );
+    require( validLevelPath( name ), "invalid level name" );
     const auto path = "levels/" + std::string{ name } + "/level.json";
     std::ifstream source{ path };
     if ( !source )

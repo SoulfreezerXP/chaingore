@@ -217,7 +217,7 @@ target_link_options(chaingore PRIVATE
   "SHELL:--js-library \"${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/text_web.js\""
   --shell-file "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html"
 )
-file(GLOB LEVEL_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/levels/*/level.json")
+file(GLOB_RECURSE LEVEL_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/levels/level.json")
 foreach(LEVEL_FILE IN LISTS LEVEL_FILES)
   file(RELATIVE_PATH LEVEL_PATH "${CMAKE_CURRENT_SOURCE_DIR}" "${LEVEL_FILE}")
   target_link_options(chaingore PRIVATE

@@ -1,0 +1,64 @@
+{
+  "version": "1.5",
+  "poolVersion": "2.0",
+  "name": "Die Farm",
+  "type": "Outerworld",
+  "assets": [
+    "/models/player", "/models/black-pine", "/models/elder", "/models/sapling",
+    "/materials/meadow", "/materials/pine", "/materials/elder-bark", "/materials/sapling-bark"
+  ],
+  "dynamicAssets": [
+    "/models/sawn-log", "/models/sawn-bough",
+    "/models/gore-fragment", "/models/marrow-chip", "/models/offal",
+    "/models/wall-chip", "/models/wall-shard", "/models/glass-shard",
+    "/materials/iron",
+    "/textures/blood-pool", "/textures/spatter", "/textures/droplet",
+    "/textures/clot", "/textures/smoke", "/textures/gore-star",
+    "/textures/loot-glint", "/textures/gore-heart", "/textures/gore-wisp"
+  ],
+  "map": { "center": [150, 150], "width": 300 },
+  "objects": {
+    "survivor": { "type": "player", "models": { "body": "player" } },
+    "player-lamp": { "type": "light", "variant": "point", "color": [1, 0.84, 0.66], "intensity": 1.24, "radius": 2.85 },
+    "ground": { "type": "floor", "size": [300, 0.08, 300], "materials": { "surface": "meadow" } },
+    "pine": { "type": "tree", "model": "black-pine", "material": "pine" },
+    "elder": { "type": "tree", "model": "elder", "material": "elder-bark" },
+    "sapling": { "type": "tree", "model": "sapling", "material": "sapling-bark" },
+    "sky": { "type": "light", "variant": "ambient", "color": [0.52, 0.62, 0.85], "intensity": 0.235 },
+    "moon": { "type": "light", "variant": "directional", "color": [0.78, 0.87, 1], "intensity": 0.93 }
+  },
+  "placements": {
+    "survivor": [
+      { "position": [150, 0, 150], "children": {
+        "player-lamp": [ { "position": [-0.68, 1.16, 0.36] } ]
+      } }
+    ],
+    "ground": [ { "position": [150, 0, 150] } ],
+    "pine": [
+      { "position": [148.4, 0, 155.7], "rotation": [0, 28, 0] },
+      { "position": [144.2, 0, 157.1], "rotation": [0, 102, 0] },
+      { "position": [139.6, 0, 151.2], "rotation": [0, -49, 0] },
+      { "position": [136, 0, 154.4], "rotation": [0, 57, 0] },
+      { "position": [134.2, 0, 147.3], "rotation": [0, 14, 0] },
+      { "position": [137.5, 0, 140.6], "rotation": [0, 87, 0] },
+      { "position": [143.1, 0, 141.3], "rotation": [0, -84, 0] },
+      { "position": [151.7, 0, 143.9], "rotation": [0, 125, 0] }
+    ],
+    "elder": [
+      { "position": [144.5, 0, 152.9], "rotation": [0, 62, 0] },
+      { "position": [141.8, 0, 155.4], "rotation": [0, -24, 0] },
+      { "position": [136.6, 0, 150], "rotation": [0, 108, 0] },
+      { "position": [140.4, 0, 143.4], "rotation": [0, 33, 0] },
+      { "position": [147.6, 0, 144.1], "rotation": [0, -37, 0] }
+    ],
+    "sapling": [
+      { "position": [150.7, 0, 154.6] },
+      { "position": [142.3, 0, 150.7], "rotation": [0, -40, 0] },
+      { "position": [136.8, 0, 143.2], "rotation": [0, 31, 0] },
+      { "position": [144.9, 0, 145.1], "rotation": [0, 116, 0] },
+      { "position": [150, 0, 142.5], "rotation": [0, 64, 0] }
+    ],
+    "sky": [ { "position": [0, 0, 0] } ],
+    "moon": [ { "position": [0, 0, 0], "rotation": [32, 122, 0] } ]
+  }
+}
