@@ -766,6 +766,7 @@ void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
   if (lambert <= 0.0) return;
   vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l, light.type == 3);
   diffuse += radiance * lambert;
+  if (uMaterial[1].y <= 0.0) return;
   vec3 halfVector = safeNormal(l + v, n);
   float highlight = pow(max(dot(n, halfVector), 0.0), exponent);
   specular += radiance * lambert * highlight * gain;
@@ -880,16 +881,20 @@ void main()
   vec3 diffuse = uAmbientLight * hemisphere * (1.0 - occlusion);
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
-  float roughness = clamp(uMaterial[1].z * roughnessScale, 0.0, 1.0);
-  float gloss = 1.0 - roughness;
-  float exponent = 5.0 + 145.0 * gloss * gloss;
-  float edge = 1.0 - clamp(abs(dot(geometric, v)), 0.0, 1.0);
-  float strength = max(uMaterial[1].y, 0.0);
-  float gain = strength * (0.055 + 1.28 * gloss * gloss);
-  float rim = uSkin > 0 ? edge * edge * min(strength, 0.22) * (0.24 + 0.46 * gloss) : 0.0;
-  // Broad sky reflection on polished surfaces, including in cast shadow.
-  float sky = smoothstep(-0.2, 0.7, reflect(-v, n).y);
-  specular += uAmbientLight * (sky * gain * gloss * 0.67 * (1.0 - occlusion));
+  float exponent = 0.0, gain = 0.0, rim = 0.0;
+  float strength = uMaterial[1].y;
+  if (strength > 0.0)
+  {
+    float roughness = clamp(uMaterial[1].z * roughnessScale, 0.0, 1.0);
+    float gloss = 1.0 - roughness;
+    exponent = 5.0 + 145.0 * gloss * gloss;
+    float edge = 1.0 - clamp(abs(dot(geometric, v)), 0.0, 1.0);
+    gain = strength * (0.055 + 1.28 * gloss * gloss);
+    rim = uSkin > 0 ? edge * edge * min(strength, 0.22) * (0.24 + 0.46 * gloss) : 0.0;
+    // Broad sky reflection on polished surfaces, including in cast shadow.
+    float sky = smoothstep(-0.2, 0.7, reflect(-v, n).y);
+    specular += uAmbientLight * (sky * gain * gloss * 0.67 * (1.0 - occlusion));
+  }
 )glsl";
 
     // Constant indices avoid dynamic reads of the light struct array on
@@ -1789,7 +1794,21 @@ void main() {
         } );
     m_insetStart =
         static_cast< std::size_t >( kept - m_modelSubmissions.begin() );
+    if ( kept == end )
+      return;
     m_modelSubmissions.erase( kept, end );
+
+    // Pack the surviving rigs once per tick, before deciding which uploads
+    // fit in the uniform block. The inset is an unfiltered suffix.
+    const auto insetBones = m_insetCamera ? m_skinCount - m_insetBoneStart : 0U;
+    m_skinCount = 0;
+    for ( const auto& model : m_modelSubmissions )
+    {
+      auto& pose = m_currentPoses[ model.m_poseIndex ];
+      pose.m_boneOffset = m_skinCount;
+      m_skinCount += pose.m_boneCount;
+    }
+    m_insetBoneStart = m_skinCount - insetBones;
   }
 
   auto RendererRich::setPerformanceMetrics( const engine::renderer::PerformanceMetrics& metrics ) -> void
@@ -2470,7 +2489,7 @@ void main()
 
   auto RendererRich::prepareShadowMaps( std::size_t count ) -> void
   {
-    if ( count == 0 || count < m_shadowFramebuffers.size() )
+    if ( count < m_shadowFramebuffers.size() )
       return;
 
     GLint maxLayers{};
@@ -2483,7 +2502,8 @@ void main()
 
     // Live shadow maps, then one camera-depth slice when supported.
     // Reserve a bounded number of high layers for cached rigid depth.
-    const auto capacity = std::bit_ceil( std::max( count, std::size_t{ 4 } ) );
+    const auto capacity =
+        count == 0 ? 1U : std::bit_ceil( std::max( count, std::size_t{ 4 } ) );
     const auto extra = std::min( count, m_fixedDepthReady.size() ) + 1U;
     count = std::min( std::max( capacity, count + extra ),
                       static_cast< std::size_t >( maxLayers ) );
@@ -3493,7 +3513,12 @@ void main()
     const auto shadowUnit = static_cast< GLuint >( m_textureBindings.size() );
     glActiveTexture( GL_TEXTURE0 + shadowUnit );
     glBindSampler( shadowUnit, 0 );
-    prepareShadowMaps( shadowMatrices.size() );
+    // Camera depth follows the live shadows, including at layer zero.
+    const auto contactLayer = shadowMatrices.size();
+    const bool contact = !m_overviewActive && !scene.empty() &&
+                         ( !lights.empty() || ambient != glm::vec3{} );
+    if ( contact || !shadowMatrices.empty() )
+      prepareShadowMaps( shadowMatrices.size() );
 
     glUseProgram( m_program );
     glUniform1i( uniform( "uScreen" ), GL_FALSE );
@@ -3525,10 +3550,8 @@ void main()
     // Use a single-sample depth slice, keeping MSAA on the world. The depth
     // array is still unbound here. No extra texture unit or readback required.
     m_viewProjection = cameraProjection * view;
-    const auto contactLayer = shadowMatrices.size();
     glUniform1i( uniform( "uContactLayer" ), -1 );
-    if ( !m_overviewActive && !lights.empty() && contactLayer > 0 &&
-         contactLayer < m_shadowFramebuffers.size() )
+    if ( contact && contactLayer < m_shadowFramebuffers.size() )
     {
       glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ contactLayer ] );
       glViewport( 0, 0, shadowSize, shadowSize );
