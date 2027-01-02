@@ -213,7 +213,8 @@ namespace chaingore
            static_cast< float >( player.m_health ) / 100.F );
     const auto staminaOrigin = life + vec2{ 73, 46 };
     constexpr vec2 staminaSize{ 305, 11 };
-    meter( m_stamina, staminaOrigin, staminaSize, player.m_stamina );
+    meter( m_stamina, staminaOrigin, staminaSize,
+           player.m_stamina / PlayerStatus::maxStamina );
     place( m_vitals, life, { 476, 74 } );
     const auto number = [ & ]( auto& digits, int value, vec2 start,
                                float width ) -> void

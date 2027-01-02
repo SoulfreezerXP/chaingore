@@ -17,8 +17,9 @@ namespace chaingore
   class WeaponEntity;
   struct PlayerStatus
   {
+    static constexpr float maxStamina = 2.F;
     int m_health{ 100 };
-    float m_stamina{ 1.F };
+    float m_stamina{ maxStamina };
     unsigned m_gore{};
     bool m_hasSaw{}, m_equipped{}, m_cutting{}, m_motorRunning{};
   };

@@ -269,8 +269,8 @@ namespace chaingore
     else if ( m_regenDelay > 0.F )
       m_regenDelay -= dt;
     else
-      value =
-          std::min( 1.F, value + dt * ( m_guardTime > 0.F ? .075F : .24F ) );
+      value = std::min( PlayerStatus::maxStamina,
+                        value + dt * ( m_guardTime > 0.F ? .075F : .24F ) );
     if ( value <= 0.F )
       m_winded = true;
     else if ( value >= rollCost )

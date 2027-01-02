@@ -384,7 +384,7 @@ namespace
     }
     game.tick( { .m_movement = { 0, -1 } } );
     check( game.state().m_physics.m_velocity.z > 2.19F &&
-               std::abs( game.status().m_stamina - .915F ) < .001F,
+               std::abs( game.status().m_stamina - 1.915F ) < .001F,
            "turnaround momentum or light cut cost" );
     for ( const bool charged : { false, true } )
     {
@@ -430,7 +430,7 @@ namespace
       evasion.tick(
           { .m_movement = { 0, roll ? 1.F : 0.F }, .m_dodge = true } );
       for ( int i = 1; i < ( roll ? 34 : 20 ); ++i ) evasion.tick();
-      check( std::abs( evasion.status().m_stamina - ( roll ? .80F : .87F ) ) <
+      check( std::abs( evasion.status().m_stamina - ( roll ? 1.80F : 1.87F ) ) <
                      .001F &&
                  std::abs( evasion.state().m_transform.m_position.z -
                            ( roll ? -3.25F : 1.65F ) ) < .001F,
@@ -502,7 +502,7 @@ namespace
       game.level().add( std::make_unique< Entity >( std::move( blow ) ) );
       game.tick( { .m_guard = true } );
       check( game.status().m_health == ( ticks == 2 ? 50 : 100 ) &&
-                 game.status().m_stamina == ( ticks == 2 ? 1.F : .625F ),
+                 game.status().m_stamina == ( ticks == 2 ? 2.F : 1.625F ),
              "guard needs 60 ms and charges once per swing" );
       game.tick( { .m_attack = Cut::Light } );
       check( game.status().m_cutting, "guard impact prevented counterattack" );
@@ -780,7 +780,7 @@ namespace
       check( game.status().m_health == ( mode ? 100 : 50 ),
              "swipe, guard, evade or interrupted attack" );
       if ( mode == 1 )
-        check( game.status().m_stamina < .85F, "guard did not cost stamina" );
+        check( game.status().m_stamina < 1.85F, "guard did not cost stamina" );
       if ( mode == 2 )
         check( game.state().m_transform.m_position.z > 1.F, "backstep" );
       if ( mode == 3 )
