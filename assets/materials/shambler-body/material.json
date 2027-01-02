@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.89,
+  "specularStrength": 0.138,
+  "roughness": 0.93,
   "layers": [
     {
       "colorTexture": "/textures/shambler-body-color.png",

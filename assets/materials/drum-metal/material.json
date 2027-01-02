@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.85,
+  "specularStrength": 0.21,
+  "roughness": 0.56,
   "layers": [
     {
       "colorTexture": "/textures/drum-metal-color.png",

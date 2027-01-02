@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.19,
-  "roughness": 0.78,
+  "specularStrength": 0.32,
+  "roughness": 0.83,
   "layers": [
     {
       "colorTexture": "/textures/chainsaw-painted-metal-color.png",

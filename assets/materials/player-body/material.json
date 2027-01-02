@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.84,
+  "specularStrength": 0.16,
+  "roughness": 0.9,
   "layers": [
     {
       "colorTexture": "/textures/player-body-color.png",

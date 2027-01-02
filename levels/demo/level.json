@@ -1,11 +1,11 @@
 {
   "version": "1.5",
-  "poolVersion": "1.0",
+  "poolVersion": "2.0",
   "name": "Demo",
   "type": "Outerworld",
   "assets": [
     "/models/player", "/models/chainsaw", "/models/shambler", "/models/butcher",
-    "/models/butcher-cleaver", "/models/butcher-new", "/models/butcher-cleaver-new",
+    "/models/butcher-cleaver",
     "/models/bat", "/models/campfire", "/models/club-chair",
     "/models/cot", "/models/dresser", "/models/drum", "/models/lamp",
     "/models/lockbox", "/models/packing-case.uv-1m", "/models/raven", "/models/seat.uv-1m",
@@ -62,18 +62,13 @@
       "sounds": { "swing": "chainsaw-swing-accent", "block": "guard-impact", "hit": "gore-contact" }
     },
     "player-lamp": { "type": "light", "variant": "point", "color": [1, 0.84, 0.66], "intensity": 1.24, "radius": 2.85 },
-    "sky": { "type": "light", "variant": "ambient", "color": [0.52, 0.67, 0.86], "intensity": 0.36 },
-    "moon": { "type": "light", "variant": "directional", "color": [0.77, 0.89, 1], "intensity": 0.97 },
+    "sky": { "type": "light", "variant": "ambient", "color": [0.52, 0.62, 0.85], "intensity": 0.235 },
+    "moon": { "type": "light", "variant": "directional", "color": [0.78, 0.87, 1], "intensity": 0.93 },
     "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
     "walker": { "type": "enemy", "role": "regular", "variant": "shambler", "models": { "body": "shambler" } },
     "village-boss": {
       "type": "enemy", "role": "boss", "variant": "butcher",
       "models": { "body": "butcher", "weapon": "butcher-cleaver" },
-      "sounds": { "groundImpact": "chainsaw-stone-impact" }
-    },
-    "village-boss-new": {
-      "type": "enemy", "role": "boss", "variant": "butcher",
-      "models": { "body": "butcher-new", "weapon": "butcher-cleaver-new" },
       "sounds": { "groundImpact": "chainsaw-stone-impact" }
     },
     "countryside": {
@@ -203,7 +198,7 @@
       } }
     ],
     "sky": [ { "position": [0, 0, 0] } ],
-    "moon": [ { "position": [0, 0, 0], "rotation": [49, -32, 0] } ],
+    "moon": [ { "position": [0, 0, 0], "rotation": [32, 122, 0] } ],
     "saw": [ { "position": [139.65, 1.08, 150.84] } ],
     "walker": [
       { "position": [149.3, 0, 163], "patrolEnd": [150.6, 0, 170] },
@@ -213,8 +208,7 @@
       { "position": [133, 0, 139.55], "patrolEnd": [138.9, 0, 134.25], "pace": 0.81 },
       { "position": [165, 0, 138], "patrolEnd": [160.8, 0, 142], "pace": 1.05 }
     ],
-    "village-boss": [ { "position": [164.5, 0, 147.95], "patrolEnd": [171, 0, 146.95] } ],
-    "village-boss-new": [ { "position": [164.5, 0, 152.55], "patrolEnd": [171, 0, 151.55] } ],
+    "village-boss": [ { "position": [164.5, 0, 152.55], "patrolEnd": [171, 0, 151.55] } ],
     "countryside": [ { "position": [150, 0, 150] } ],
     "farms": [ { "position": [0, 0, 0] } ],
     "farmhouse": [

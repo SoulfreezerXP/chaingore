@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.85,
+  "specularStrength": 0.26,
+  "roughness": 0.46,
   "layers": [
     {
       "colorTexture": "/textures/lockbox-metal-color.png",

@@ -32,6 +32,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -71,14 +72,32 @@ namespace renderer
     constexpr GLsizei shadowSize = 1024;
     constexpr GLsizei overviewSize = 512;
     constexpr float hazeDistance = engine::game::Camera::visibilityDistance;
+    // Display-authored tints need conversion. Texture sampling itself already
+    // returns linear colour. Alpha, normals, light energy and AO are linear.
+    constexpr auto colorSpace = R"glsl(
+vec3 linearColor(vec3 c)
+{
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+vec3 encodeColor(vec3 c)
+{
+  return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308)));
+}
+// One stop of headroom even on fixed-point targets. Keep alpha unscaled.
+const float exposureScale = 0.5;
+)glsl";
+
     // Both the sky and the farthest visible geometry converge on this mist.
     constexpr auto atmosphere = R"glsl(
-const vec3 sun = normalize(vec3(-0.52, 0.215, -0.85));
+uniform vec3 uAmbientLight;
+uniform vec3 uKeyDirection;
+uniform vec3 uKeyRadiance;
 vec3 horizon(vec3 ray)
 {
-  float facing = max(dot(ray, sun), 0.0);
+  float facing = max(dot(ray, uKeyDirection), 0.0);
   float glow = facing * facing;
-  return mix(vec3(0.33, 0.39, 0.46), vec3(0.91, 0.58, 0.39), glow * glow * glow);
+  vec3 air = uAmbientLight * vec3(0.38, 0.46, 0.55) + uKeyRadiance * 0.012;
+  return air + uKeyRadiance * vec3(0.38, 0.22, 0.13) * glow * glow * glow;
 }
 float hash(vec2 p)
 {
@@ -97,11 +116,11 @@ float noise(vec2 p)
 vec3 skyColor(vec3 ray)
 {
   float height = max(ray.y, 0.0);
-  vec3 color = mix(horizon(ray), vec3(0.075, 0.115, 0.19),
+  vec3 color = mix(horizon(ray), uAmbientLight * vec3(0.04, 0.06, 0.115),
                    1.0 - exp(-3.7 * height));
-  if (height > 0.0)
+  if (height > 0.0 && uKeyDirection.y > 0.0)
   {
-    float d = length(ray - sun);
+    float d = length(ray - uKeyDirection);
     // Break up the cloud banks with the same three noise samples. Only
     // their thin edges catch the sun. Fade into the scene mist at the horizon.
     vec2 p = ray.xz * (3.4 / (height + 0.08));
@@ -111,12 +130,12 @@ vec3 skyColor(vec3 ray)
     float sky = smoothstep(0.02, 0.19, height);
     float veil = smoothstep(0.37, 0.68, cloud);
     float light = exp(-3.8 * d);
-    vec3 glow = vec3(1.0, 0.49, 0.18);
+    vec3 glow = uKeyRadiance * vec3(0.84, 0.54, 0.29);
     color += sky * glow * (0.58 * light + 0.39 * exp(-32.0 * d));
-    vec3 shade = vec3(0.14, 0.16, 0.23) + glow * light * 0.34;
+    vec3 shade = uAmbientLight * vec3(0.1, 0.11, 0.17) + glow * light * 0.2;
     color = mix(color, shade, 0.81 * sky * veil);
     color += glow * (1.55 * light * sky * veil * (1.0 - veil));
-    color = mix(color, vec3(1.0, 0.95, 0.73),
+    color = mix(color, uKeyRadiance * vec3(3.8, 3.2, 2.1),
                 (1.0 - smoothstep(0.015, 0.017, d)) * (1.0 - 0.32 * veil));
   }
   return color;
@@ -263,9 +282,27 @@ vec3 skyColor(vec3 ray)
              EMSCRIPTEN_RESULT_SUCCESS )
       throw std::runtime_error( "Cannot initialize WebGL2" );
 
-    GLint samples{};
-    glGetIntegerv( GL_SAMPLES, &samples );
-    m_canvasMultisampled = samples > 1;
+    glGetIntegerv( GL_SAMPLES, &m_samples );
+    if ( m_samples <= 1 )
+      m_samples = 0;
+    // Prefer a packed HDR target at the canvas sample count. Use a fixed
+    // point target on devices without multisampled float colour.
+    const auto supported = [ this ]( GLenum format ) -> bool
+    {
+      if ( !m_samples )
+        return true;
+      std::array< GLint, 16 > counts{};
+      glGetInternalformativ( GL_RENDERBUFFER, format, GL_SAMPLES,
+                             static_cast< GLsizei >( counts.size() ),
+                             counts.data() );
+      return std::ranges::contains( counts, m_samples );
+    };
+    if ( emscripten_webgl_enable_extension( m_context,
+                                            "EXT_color_buffer_float" ) &&
+         supported( GL_R11F_G11F_B10F ) )
+      m_worldFormat = GL_R11F_G11F_B10F;
+    else
+      m_worldFormat = supported( GL_SRGB8_ALPHA8 ) ? GL_SRGB8_ALPHA8 : GL_RGBA8;
     glGetIntegerv( GL_MAX_TEXTURE_SIZE, &m_maxTextureSize );
     // A uniform block fits larger rigs than the minimum WebGL2 vertex uniforms.
     GLint blockBytes{};
@@ -333,18 +370,52 @@ void main()
   gl_Position = vec4(p, 1.0, 1.0);
 }
 )glsl";
-    const auto skyFragment = std::string{ "#version 300 es\nprecision highp float;\n" } +
-                             atmosphere + R"glsl(
+    const auto skyFragment =
+        std::string{ "#version 300 es\nprecision highp float;\n" } +
+        colorSpace + atmosphere + R"glsl(
 in vec3 direction;
 out vec4 result;
 void main()
 {
   vec3 color = skyColor(normalize(direction));
-  result = vec4(color, 1.0);
+  result = vec4(color * exposureScale, 1.0);
 }
 )glsl";
     m_skyProgram = linkProgram( skyVertex, skyFragment.c_str() );
     m_skyRays = glGetUniformLocation( m_skyProgram, "uRays" );
+    m_skyAmbient = glGetUniformLocation( m_skyProgram, "uAmbientLight" );
+    m_skyDirection = glGetUniformLocation( m_skyProgram, "uKeyDirection" );
+    m_skyRadiance = glGetUniformLocation( m_skyProgram, "uKeyRadiance" );
+
+    constexpr auto displayVertex = R"glsl(#version 300 es
+void main()
+{
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+)glsl";
+    const auto displayFragment =
+        std::string{ "#version 300 es\nprecision highp float;\n" } +
+        colorSpace + R"glsl(
+uniform highp sampler2D uWorld;
+out vec4 result;
+void main()
+{
+  vec3 c = texelFetch(uWorld, ivec2(gl_FragCoord.xy), 0).rgb / exposureScale;
+  // Cool the shadows gently and let warm local lights keep their colour.
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float shade = 1.0 - smoothstep(0.018, 0.18, y);
+  c = mix(vec3(y), c, 0.97 - 0.10 * shade);
+  c *= mix(vec3(1.035, 1.0, 0.965), vec3(0.86, 0.96, 1.11), shade);
+  c += vec3(0.0011, 0.00165, 0.0026) * shade;
+  // A continuous shoulder compresses peaks without shifting their hue.
+  float peak = max(max(c.r, c.g), c.b);
+  float excess = max(0.0, peak - 0.44);
+  c *= min(peak, 0.44 + 0.56 * excess / (0.56 + excess)) / max(peak, 1e-6);
+  result = vec4(encodeColor(c), 1.0);
+}
+)glsl";
+    m_displayProgram = linkProgram( displayVertex, displayFragment.c_str() );
 
     // A screen pass also works before the first camera or scene shader.
     static constexpr auto quadVertex = R"glsl(#version 300 es
@@ -536,12 +607,13 @@ in vec4 vertexColor;
 // Each layer adds (color, normal, mask slices, blend weight) and normal scale.
 uniform vec4 uMaterial[MATERIAL_SIZE];
 uniform float uOpacity;
-uniform vec3 uAmbientLight;
 uniform vec3 uCameraPosition;
 uniform vec3 uViewDirection;
 uniform bool uPerspective;
 uniform float uHazeDistance;
 uniform bool uScreen;
+uniform bool uMap;
+uniform int uSkin;
 uniform bool uDepthPass;
 uniform bool uAlphaToCoverage;
 uniform int uLightCount;
@@ -673,25 +745,7 @@ float contactOcclusion(vec3 normal)
   return min(occlusion * (2.65 / 9.0), 0.72);
 }
 
-// The same RGBA8 array can supply colour, tangent data and scalar masks.
-// Decode only colour channels, before blending surface layers.
-vec3 linearColor(vec3 c)
-{
-  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
-}
-
-vec3 displayColor(vec3 radiance)
-{
-  // Leave dark and middle values alone. Roll off the brightest channel
-  // continuously, retaining hue in lamplight instead of clipping to yellow.
-  float peak = max(max(radiance.r, radiance.g), radiance.b);
-  float excess = max(0.0, peak - 0.48);
-  radiance *= 1.0 - (excess / (0.52 + excess)) * (excess / max(peak, 0.001));
-  return mix(1.055 * pow(radiance, vec3(1.0 / 2.4)) - 0.055, 12.92 * radiance,
-             lessThanEqual(radiance, vec3(0.0031308)));
-}
-
-void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
+void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent, float gain, float rim,
                 inout vec3 diffuse, inout vec3 specular)
 {
   vec3 l = -light.direction;
@@ -713,11 +767,15 @@ void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
   vec3 radiance = light.color * attenuation * visibility(shadowIndex, geometric, l, light.type == 3);
   diffuse += radiance * lambert;
   vec3 halfVector = safeNormal(l + v, n);
-  specular += radiance * max(uMaterial[1].y, 0.0) *
-              pow(max(dot(n, halfVector), 0.0), exponent) * lambert;
+  float highlight = pow(max(dot(n, halfVector), 0.0), exponent);
+  specular += radiance * lambert * highlight * gain;
+  // Grazing light on articulated surfaces uses the existing light and shadow.
+  if (rim > 0.0)
+    specular += radiance * rim * max(dot(geometric, l), 0.0) * (1.0 - dot(l, v));
 }
 )glsl";
 
+    fragment += colorSpace;
     fragment += atmosphere;
 
     // WebGL2 requires constant sampler indices. The sampler values select
@@ -740,7 +798,8 @@ void main()
   vec3 geometric = safeNormal(worldNormal, vec3(0.0, 1.0, 0.0));
   vec3 n = geometric;
   // Every layer uses the same surface UVs and geometric normal.
-  bool lit = !uDepthPass && !uScreen && uLightCount > 0;
+  bool lit = !uDepthPass && !uScreen && !uMap;
+  bool painted = false;
   float roughnessScale = 1.0;
   mat3 frame = mat3(0.0);
   bool hasFrame = false;
@@ -758,10 +817,11 @@ void main()
                   std::to_string( slot + 2 ) +
                   "], vec3(maskTexcoord, layer.z)).r;\n";
       fragment += "    float w = clamp(mask * layer.w, 0.0, 1.0);\n";
-      fragment += "    vec4 paint = texture(uMaps[" + std::to_string( slot ) +
-                  "], vec3(surfaceTexcoord, layer.x));\n";
+      fragment += "    painted = painted || layer.x >= 0.0;\n";
       fragment +=
-          "    if (lit) paint.rgb = linearColor(paint.rgb);\n"
+          "    vec4 paint = layer.x < 0.0 ? vec4(1.0) : texture(uMaps[" +
+          std::to_string( slot ) + "], vec3(surfaceTexcoord, layer.x));\n";
+      fragment +=
           "    surface = mix(surface, paint, w);\n";
       fragment += R"glsl(    if (lit) {
       if (!hasFrame && layer.y >= 0.0)
@@ -787,9 +847,16 @@ void main()
     }
 
     fragment += R"glsl(
-  vec4 tint = uMaterial[0] * vertexColor;
-  if (lit) tint.rgb = linearColor(max(tint.rgb, vec3(0.0)));
-  surface *= tint;
+  // Without a colour atlas, vertex paint is the authored colour. On textured
+  // meshes it is a linear multiplier, including baked creases.
+  vec4 tint = uMaterial[0];
+  if (lit || uMap)
+  {
+    tint.rgb = linearColor(max(tint.rgb, vec3(0.0)));
+    tint.rgb *= painted ? vertexColor.rgb : linearColor(max(vertexColor.rgb, vec3(0.0)));
+  }
+  else tint.rgb *= vertexColor.rgb;
+  surface *= vec4(tint.rgb, tint.a * vertexColor.a);
   float cutoff = uMaterial[1].x;
   if (uAlphaToCoverage)
   {
@@ -801,13 +868,28 @@ void main()
   }
   else if (surface.a < cutoff) discard;
   if (uScreen || uDepthPass) { result = surface; return; }
-  float occlusion = lit && uContactLayer >= 0 ? contactOcclusion(geometric) : 0.0;
-  vec3 diffuse = uAmbientLight;
-  if (lit) diffuse *= (0.72 + 0.28 * n.y) * (1.0 - occlusion);
+  if (uMap)
+  {
+    result = vec4(encodeColor(max(surface.rgb, vec3(0.0))) * uAmbientLight, surface.a);
+    return;
+  }
+  float occlusion = uContactLayer >= 0 ? contactOcclusion(geometric) : 0.0;
+  // Cool open sky above, weaker reflected light from the ground below.
+  vec3 hemisphere = mix(vec3(0.58, 0.43, 0.32), vec3(0.91, 1.04, 1.23),
+                        0.5 + 0.5 * n.y);
+  vec3 diffuse = uAmbientLight * hemisphere * (1.0 - occlusion);
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
   float roughness = clamp(uMaterial[1].z * roughnessScale, 0.0, 1.0);
-  float exponent = mix(128.0, 2.0, roughness);
+  float gloss = 1.0 - roughness;
+  float exponent = 5.0 + 145.0 * gloss * gloss;
+  float edge = 1.0 - clamp(abs(dot(geometric, v)), 0.0, 1.0);
+  float strength = max(uMaterial[1].y, 0.0);
+  float gain = strength * (0.055 + 1.28 * gloss * gloss);
+  float rim = uSkin > 0 ? edge * edge * min(strength, 0.22) * (0.24 + 0.46 * gloss) : 0.0;
+  // Broad sky reflection on polished surfaces, including in cast shadow.
+  float sky = smoothstep(-0.2, 0.7, reflect(-v, n).y);
+  specular += uAmbientLight * (sky * gain * gloss * 0.67 * (1.0 - occlusion));
 )glsl";
 
     // Constant indices avoid dynamic reads of the light struct array on
@@ -817,18 +899,24 @@ void main()
     for ( std::size_t i = 0; i < direct; ++i )
     {
       const auto index = std::to_string( i );
-      fragment.append( "  if (uLightCount > " ).append( index )
-          .append( ") applyLight(uLights[" ).append( index )
-          .append( "], n, geometric, v, exponent, diffuse, specular);\n" );
+      fragment.append( "  if (uLightCount > " )
+          .append( index )
+          .append( ") applyLight(uLights[" )
+          .append( index )
+          .append(
+              "], n, geometric, v, exponent, gain, rim, diffuse, "
+              "specular);\n" );
     }
     if ( lights > direct )
-      fragment += "  for (int i = " + std::to_string( direct ) + "; i < uLightCount; ++i)\n"
-                  "    applyLight(uLights[i], n, geometric, v, exponent, diffuse, specular);\n";
+      fragment += "  for (int i = " + std::to_string( direct ) +
+                  "; i < uLightCount; ++i)\n"
+                  "    applyLight(uLights[i], n, geometric, v, exponent, gain, "
+                  "rim, diffuse, specular);\n";
 
     fragment += R"glsl(
-  vec3 radiance = surface.rgb * diffuse + specular * mix(1.0, 0.09, roughness);
-  radiance *= 1.0 - 0.48 * occlusion;
-  result = vec4(lit ? displayColor(max(radiance, vec3(0.0))) : radiance, surface.a);
+  vec3 radiance = surface.rgb * diffuse + specular;
+  radiance *= 1.0 - 0.26 * occlusion;
+  result = vec4(max(radiance, vec3(0.0)), surface.a);
   if (uPerspective)
   {
     float depth = length(worldPosition - uCameraPosition) / uHazeDistance;
@@ -838,6 +926,7 @@ void main()
       air = mix(air, skyColor(-v), smoothstep(0.65, 1.0, depth));
     result.rgb = mix(result.rgb, air, mist);
   }
+  result.rgb *= exposureScale;
 }
 )glsl";
 
@@ -962,15 +1051,18 @@ void main()
     }
     else if ( type == AssetType::Texture )
     {
-      const auto entry = m_textureSlices.find( id );
-      if ( entry == m_textureSlices.end() )
-        return;
-      const auto page = entry->second.m_page;
-      m_textureSlices.erase( entry );
-      if ( --m_liveLayersByPage.at( page ) == 0 )
+      for ( auto* pool : { &m_colorSlices, &m_rawSlices } )
       {
-        glDeleteTextures( 1, &page );
-        m_liveLayersByPage.erase( page );
+        const auto entry = pool->find( id );
+        if ( entry == pool->end() )
+          continue;
+        const auto page = entry->second.m_page;
+        pool->erase( entry );
+        if ( --m_liveLayersByPage.at( page ) == 0 )
+        {
+          glDeleteTextures( 1, &page );
+          m_liveLayersByPage.erase( page );
+        }
       }
     }
   }
@@ -1013,6 +1105,8 @@ void main()
       glDeleteProgram( m_effectProgram );
       glDeleteProgram( m_quad.m_program );
       glDeleteProgram( m_fill.m_program );
+      releaseWorld();
+      glDeleteProgram( m_displayProgram );
       glDeleteProgram( m_skyProgram );
       glDeleteProgram( m_wireProgram );
       glDeleteProgram( m_program );
@@ -1117,24 +1211,27 @@ void main()
 
   // Pack each set of incoming RGBA8 textures by exact dimensions on a
   // cache miss. An existing array never needs to be resized or uploaded again.
-  auto RendererRich::prepareTextureArrays( AssetId requestedTextureId ) -> void
+  auto RendererRich::prepareTextureArrays( AssetId requestedTextureId,
+                                           Texels usage ) -> void
   {
-    std::map< std::pair< GLsizei, GLsizei >, std::vector< AssetId > > groups;
-    const auto collect = [ & ]( AssetId id ) -> void
+    using Group = std::tuple< GLsizei, GLsizei, Texels >;
+    std::map< Group, std::vector< AssetId > > groups;
+    const auto collect = [ & ]( AssetId id, Texels role ) -> void
     {
-      if ( id == AssetId::None || m_textureSlices.contains( id ) )
+      if ( id == AssetId::None || !slices( role ).try_emplace( id ).second )
         return;
       const auto& texture = m_assetReader->texture( id );
-      groups[ { texture.width(), texture.height() } ].push_back( id );
-      m_textureSlices.try_emplace( id );
+      groups[ { texture.width(), texture.height(), role } ].push_back( id );
     };
-    collect( requestedTextureId );
+    collect( requestedTextureId, usage );
     for ( const auto& particle : m_particles )
-      collect( particle.m_instance.m_textureId );
-    for ( const auto& mark : m_decals ) collect( mark->textureId() );
+      collect( particle.m_instance.m_textureId, Texels::Color );
+    for ( const auto& mark : m_decals )
+      collect( mark->textureId(), Texels::Color );
+    // Screen quads already have display-referred colours.
     for ( const auto& quad : m_screenQuads )
-      collect( quad.m_textureId );
-    for ( const auto& fill : m_fills ) collect( fill.m_maskId );
+      collect( quad.m_textureId, Texels::Raw );
+    for ( const auto& fill : m_fills ) collect( fill.m_maskId, Texels::Raw );
     for ( const auto& model : m_modelSubmissions )
       for ( const auto& part : m_modelBuffers.at( model.m_modelId ).m_parts )
       {
@@ -1143,15 +1240,16 @@ void main()
                                   : model.m_materialOverride;
         for ( const auto& layer : m_assetReader->materialData( material.m_materialId ).m_layers )
         {
-          collect( layer.colorTextureId() );
-          collect( layer.normalTextureId() );
-          collect( layer.blendMaskTextureId() );
+          collect( layer.colorTextureId(), Texels::Color );
+          collect( layer.normalTextureId(), Texels::Raw );
+          collect( layer.blendMaskTextureId(), Texels::Raw );
         }
       }
 
     for ( const auto& [ size, textureIds ] : groups )
     {
-      const auto [ width, height ] = size;
+      const auto [ width, height, role ] = size;
+      const GLenum format = role == Texels::Color ? GL_SRGB8_ALPHA8 : GL_RGBA8;
       const auto edge = static_cast< unsigned >( std::max( width, height ) );
       const auto levels = static_cast< GLsizei >( std::bit_width( edge ) );
       // Limit the storage retained by one surviving layer. Large individual
@@ -1167,7 +1265,8 @@ void main()
         glGenTextures( 1, &page );
         m_liveLayersByPage.emplace( page, count );
         glBindTexture( GL_TEXTURE_2D_ARRAY, page );
-        glTexStorage3D( GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, width, height, static_cast< GLsizei >( count ) );
+        glTexStorage3D( GL_TEXTURE_2D_ARRAY, levels, format, width, height,
+                        static_cast< GLsizei >( count ) );
         for ( std::size_t i = 0; i < count; ++i )
         {
           const auto textureId = textureIds[ first + i ];
@@ -1175,7 +1274,7 @@ void main()
               GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast< GLint >( i ), width,
               height, 1, GL_RGBA, GL_UNSIGNED_BYTE,
               m_assetReader->texture( textureId ).pixels().data() );
-          m_textureSlices.at( textureId ) = {
+          slices( role ).at( textureId ) = {
               .m_page = page, .m_layerIndex = static_cast< float >( i ) };
         }
         glGenerateMipmap( GL_TEXTURE_2D_ARRAY );
@@ -1184,22 +1283,22 @@ void main()
     }
   }
 
-  auto RendererRich::bindTexture( AssetId textureId, GLuint unit, bool repeat )
-      -> float
+  auto RendererRich::bindTexture( AssetId textureId, GLuint unit, bool repeat,
+                                  Texels usage ) -> float
   {
     auto& binding = m_textureBindings[ unit ];
     auto handle = m_whiteTexture;
     float slice = 0;
     if ( textureId != AssetId::None )
     {
-      auto entry = m_textureSlices.find( textureId );
-      if ( entry == m_textureSlices.end() )
+      auto entry = slices( usage ).find( textureId );
+      if ( entry == slices( usage ).end() )
       {
         glActiveTexture( GL_TEXTURE0 + unit );
         // Upload only on this unit so other cached bindings stay valid.
-        prepareTextureArrays( textureId );
+        prepareTextureArrays( textureId, usage );
         binding.m_texture = 0;
-        entry = m_textureSlices.find( textureId );
+        entry = slices( usage ).find( textureId );
       }
       handle = entry->second.m_page;
       slice = entry->second.m_layerIndex;
@@ -1341,7 +1440,7 @@ void main()
   {
     // All unused samplers must refer to a complete texture, even in a scene
     // containing only untextured models. The last hardware unit is for shadows.
-    bindTexture( AssetId::None, 0, false );
+    bindTexture( AssetId::None, 0, false, Texels::Raw );
     std::ranges::fill( m_materialUnits, 0 );
     glUniform1iv( uniform( "uMaps[0]" ),
                   static_cast< GLsizei >( m_materialUnits.size() ),
@@ -1350,12 +1449,12 @@ void main()
   }
 
   auto RendererRich::bindMaterialTexture( AssetId textureId, GLuint slot,
-                                          bool repeat ) -> float
+                                          bool repeat, Texels usage ) -> float
   {
-    const auto slice = m_textureSlices.find( textureId );
+    const auto slice = slices( usage ).find( textureId );
     const auto sampler = repeat ? m_repeatSampler : m_clampSampler;
     const auto page = textureId == AssetId::None       ? m_whiteTexture
-                      : slice == m_textureSlices.end() ? 0U
+                      : slice == slices( usage ).end() ? 0U
                                                        : slice->second.m_page;
 
     // Share a page across material layers only if the sampler also matches.
@@ -1376,7 +1475,8 @@ void main()
     }
     m_textureBindings[ oldest ].m_lastUse = m_materialSerial;
     m_materialUnits[ slot ] = static_cast< GLint >( oldest );
-    return bindTexture( textureId, static_cast< GLuint >( oldest ), repeat );
+    return bindTexture( textureId, static_cast< GLuint >( oldest ), repeat,
+                        usage );
   }
 
   auto RendererRich::bindPlainMaterial() -> void
@@ -1414,17 +1514,21 @@ void main()
           layer.surfaceWrap() == engine::game::TextureWrap::Repeat;
 
       const auto color =
-          bindMaterialTexture( layer.colorTextureId(), unit, repeat );
+          layer.colorTextureId() == AssetId::None
+              ? -1.0F
+              : bindMaterialTexture( layer.colorTextureId(), unit, repeat,
+                                     Texels::Color );
       const auto normal =
           !shadowPass && layer.normalTextureId() != AssetId::None
-              ? bindMaterialTexture( layer.normalTextureId(), unit + 1U,
-                                     repeat )
+              ? bindMaterialTexture( layer.normalTextureId(), unit + 1U, repeat,
+                                     Texels::Raw )
               : -1.0F;
       const auto mask =
           layer.blendMaskTextureId() != AssetId::None
               ? bindMaterialTexture(
                     layer.blendMaskTextureId(), unit + 2U,
-                    layer.blendMaskWrap() == engine::game::TextureWrap::Repeat )
+                    layer.blendMaskWrap() == engine::game::TextureWrap::Repeat,
+                    Texels::Raw )
               : -1.0F;
       const auto offset = materialHeaderSize + vectorsPerLayer * i;
       m_materialParameters[ offset ] = { color, normal, mask,
@@ -2180,7 +2284,8 @@ void main()
         glUniform1fv( m_surface,
                       static_cast< GLsizei >( fill->m_surface.size() ),
                       fill->m_surface.data() );
-        glUniform1f( m_maskSlice, bindTexture( fill->m_maskId, 1, false ) );
+        glUniform1f( m_maskSlice,
+                     bindTexture( fill->m_maskId, 1, false, Texels::Raw ) );
         ++fill;
       }
       const auto c = std::cos( quad.m_angle ), sine = std::sin( quad.m_angle );
@@ -2209,7 +2314,7 @@ void main()
         ++line;
       }
       else
-        slice = bindTexture( quad.m_textureId, 0, false );
+        slice = bindTexture( quad.m_textureId, 0, false, Texels::Raw );
       glUniform4fv( program.m_rect, 1, glm::value_ptr( rect ) );
       glUniform4fv( program.m_color, 1, glm::value_ptr( quad.m_color ) );
       glUniform1f( program.m_slice, slice );
@@ -2943,8 +3048,9 @@ void main()
   coverage = uData[i+1].w;
 }
 )glsl";
-    constexpr auto fragment = R"glsl(#version 300 es
-precision highp float;
+    const auto fragment =
+        std::string{ "#version 300 es\nprecision highp float;\n" } +
+        colorSpace + R"glsl(
 uniform highp sampler2DArray uTexture;
 in vec3 uv;
 in vec4 tint;
@@ -2955,10 +3061,10 @@ void main()
   // Use the same screen coverage as a fading supporting surface.
   if (coverage < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy),
        vec2(0.06711056, 0.00583715)))) >= coverage) discard;
-  result = texture(uTexture, uv) * tint;
+  result = texture(uTexture, uv) * vec4(linearColor(max(tint.rgb, vec3(0.0))) * exposureScale, tint.a);
 }
 )glsl";
-    m_effectProgram = linkProgram( vertex.c_str(), fragment );
+    m_effectProgram = linkProgram( vertex.c_str(), fragment.c_str() );
     m_effectProjection =
         glGetUniformLocation( m_effectProgram, "uViewProjection" );
     m_effectData = glGetUniformLocation( m_effectProgram, "uData[0]" );
@@ -2998,12 +3104,12 @@ void main()
            std::abs( clip.y ) > clip.w + radius.w + radius.y ||
            std::abs( clip.z ) > clip.w + radius.w + radius.z )
         return;
-      if ( texture != AssetId::None && !m_textureSlices.contains( texture ) )
-        bindTexture( texture, 0, false );
+      if ( texture != AssetId::None && !m_colorSlices.contains( texture ) )
+        bindTexture( texture, 0, false, Texels::Color );
       const auto slice =
           texture == AssetId::None
               ? TextureSlice{ .m_page = m_whiteTexture, .m_layerIndex = 0.F }
-              : m_textureSlices.at( texture );
+              : m_colorSlices.at( texture );
       m_effects.push_back(
           { .m_texture = texture,
             .m_page = slice.m_page,
@@ -3026,7 +3132,7 @@ void main()
       for ( std::size_t i = 0; i < effects.size(); )
       {
         const auto& first = effects[ i ];
-        bindTexture( first.m_texture, 0, false );
+        bindTexture( first.m_texture, 0, false, Texels::Color );
         std::size_t count = 0;
         while ( i < effects.size() && count < effectInstanceCapacity &&
                 effects[ i ].m_page == first.m_page )
@@ -3127,6 +3233,86 @@ void main()
     m_effects.clear();
     glDepthMask( GL_TRUE );
     glDisable( GL_BLEND );
+    glUseProgram( m_program );
+  }
+
+  auto RendererRich::releaseWorld() noexcept -> void
+  {
+    glDeleteFramebuffers( 1, &m_world.framebuffer );
+    glDeleteFramebuffers( 1, &m_world.resolve );
+    glDeleteRenderbuffers( 1, &m_world.color );
+    glDeleteRenderbuffers( 1, &m_world.depth );
+    glDeleteTextures( 1, &m_world.texture );
+    m_world = {};
+  }
+
+  auto RendererRich::resizeWorld( int width, int height ) -> void
+  {
+    if ( m_world.width == width && m_world.height == height )
+      return;
+    releaseWorld();
+    const auto check = []() -> void
+    {
+      if ( glCheckFramebufferStatus( GL_FRAMEBUFFER ) !=
+           GL_FRAMEBUFFER_COMPLETE )
+        throw std::runtime_error(
+            "Rich renderer: incomplete world framebuffer" );
+    };
+    const auto attach = [ & ]( GLuint& buffer, GLenum format,
+                               GLenum attachment ) -> void
+    {
+      glGenRenderbuffers( 1, &buffer );
+      glBindRenderbuffer( GL_RENDERBUFFER, buffer );
+      glRenderbufferStorageMultisample( GL_RENDERBUFFER, m_samples, format,
+                                        width, height );
+      glFramebufferRenderbuffer( GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER,
+                                 buffer );
+    };
+
+    glGenTextures( 1, &m_world.texture );
+    glActiveTexture( GL_TEXTURE0 );
+    glBindTexture( GL_TEXTURE_2D, m_world.texture );
+    glTexStorage2D( GL_TEXTURE_2D, 1, m_worldFormat, width, height );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+    glGenFramebuffers( 1, &m_world.framebuffer );
+    glBindFramebuffer( GL_FRAMEBUFFER, m_world.framebuffer );
+    attach( m_world.depth, GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT );
+    if ( m_samples )
+    {
+      attach( m_world.color, m_worldFormat, GL_COLOR_ATTACHMENT0 );
+      check();
+      glGenFramebuffers( 1, &m_world.resolve );
+      glBindFramebuffer( GL_FRAMEBUFFER, m_world.resolve );
+    }
+    glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                            m_world.texture, 0 );
+    check();
+    m_world.width = width;
+    m_world.height = height;
+  }
+
+  auto RendererRich::displayWorld() -> void
+  {
+    if ( m_samples )
+    {
+      glBindFramebuffer( GL_DRAW_FRAMEBUFFER, m_world.resolve );
+      glBlitFramebuffer( 0, 0, m_world.width, m_world.height, 0, 0,
+                         m_world.width, m_world.height, GL_COLOR_BUFFER_BIT,
+                         GL_NEAREST );
+    }
+
+    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+    glDisable( GL_DEPTH_TEST );
+    glUseProgram( m_displayProgram );
+    glBindVertexArray( 0 );
+    glActiveTexture( GL_TEXTURE0 );
+    glBindSampler( 0, 0 );
+    m_textureBindings.front() = {};
+    glBindTexture( GL_TEXTURE_2D, m_world.texture );
+    glDrawArrays( GL_TRIANGLES, 0, 3 );
+    glBindTexture( GL_TEXTURE_2D, 0 );
+    glEnable( GL_DEPTH_TEST );
     glUseProgram( m_program );
   }
 
@@ -3336,7 +3522,7 @@ void main()
     if ( redrawShadows )
       drawShadowMaps( scene, presented );
 
-    // Use a single-sample depth slice, keeping MSAA on the canvas. The depth
+    // Use a single-sample depth slice, keeping MSAA on the world. The depth
     // array is still unbound here. No extra texture unit or readback required.
     m_viewProjection = cameraProjection * view;
     const auto contactLayer = shadowMatrices.size();
@@ -3363,9 +3549,15 @@ void main()
                           glm::value_ptr( glm::inverse( m_viewProjection ) ) );
     }
 
-    // The camera pass owns its framebuffer, viewport and depth state.
-    glBindFramebuffer( GL_FRAMEBUFFER,
-                       m_overviewActive ? m_overviewFramebuffer : 0 );
+    // The overview and inset are display-space maps, separate from the world.
+    if ( !m_overviewActive )
+    {
+      resizeWorld( width, height );
+      glClearColor( .0036F, .005F, .0067F, 1.F );
+    }
+    glUniform1i( uniform( "uMap" ), m_overviewActive );
+    glBindFramebuffer( GL_FRAMEBUFFER, m_overviewActive ? m_overviewFramebuffer
+                                                        : m_world.framebuffer );
     glViewport( 0, 0, width, height );
     glDepthMask( GL_TRUE );
     glEnable( GL_DEPTH_TEST );
@@ -3385,6 +3577,11 @@ void main()
     glUniform1i( uniform( "uPerspective" ), perspective ? GL_TRUE : GL_FALSE );
     glUniform1f( uniform( "uHazeDistance" ), hazeDistance );
 
+    // Local lights alone must never create a sun in an enclosed scene.
+    // Sky and mist follow the brightest downward directional light.
+    glm::vec3 keyDirection{}, keyRadiance{};
+    float strongest = 0.F;
+
     for ( std::size_t i = 0; i < lights.size(); ++i )
     {
       const auto& light = lights[ i ]->m_light;
@@ -3392,6 +3589,18 @@ void main()
       const glm::vec3 position{ orientation[ 3 ] };
       const auto color = light.m_color * light.m_intensity;
       const glm::vec3 direction{ orientation[ 2 ] };
+
+      if ( light.m_type == LightType::Directional && direction.y <= 0.F )
+      {
+        const auto energy =
+            glm::dot( color, glm::vec3{ .2126F, .7152F, .0722F } );
+        if ( energy > strongest )
+        {
+          keyDirection = -direction;
+          keyRadiance = color;
+          strongest = energy;
+        }
+      }
 
       const auto& locations = m_lightUniforms[ i ];
       glUniform1i( locations.m_type, static_cast< GLint >( light.m_type ) );
@@ -3402,6 +3611,9 @@ void main()
       glUniform1f( locations.m_cone, std::cos( light.m_openingAngle * 0.5F ) );
       glUniform1i( locations.m_shadow, shadowIndices[ i ] );
     }
+    glUniform3fv( uniform( "uKeyDirection" ), 1,
+                  glm::value_ptr( keyDirection ) );
+    glUniform3fv( uniform( "uKeyRadiance" ), 1, glm::value_ptr( keyRadiance ) );
 
     if ( !shadowMatrices.empty() )
       glUniformMatrix4fv( uniform( "uShadowMatrix[0]" ),
@@ -3425,7 +3637,7 @@ void main()
     glUniform1i( uniform( "uDepthPass" ), GL_FALSE );
     // The main color pass contains only opaque (cutoff zero) and masked
     // parts. Keep the hard test on single-sample targets and shadow maps.
-    const bool coverage = m_canvasMultisampled && !m_overviewActive;
+    const bool coverage = m_samples > 0 && !m_overviewActive;
     if ( coverage )
     {
       glEnable( GL_SAMPLE_ALPHA_TO_COVERAGE );
@@ -3447,6 +3659,9 @@ void main()
       rays[ 0 ] /= cameraProjection[ 0 ][ 0 ];
       rays[ 1 ] /= cameraProjection[ 1 ][ 1 ];
       glUseProgram( m_skyProgram );
+      glUniform3fv( m_skyAmbient, 1, glm::value_ptr( ambient ) );
+      glUniform3fv( m_skyDirection, 1, glm::value_ptr( keyDirection ) );
+      glUniform3fv( m_skyRadiance, 1, glm::value_ptr( keyRadiance ) );
       glUniformMatrix3fv( m_skyRays, 1, GL_FALSE, glm::value_ptr( rays ) );
       glBindVertexArray( 0 );
       glDepthFunc( GL_LEQUAL );
@@ -3456,6 +3671,11 @@ void main()
     }
 
     drawEffects( view, cameraPosition, perspective );
+    if ( !m_overviewActive )
+    {
+      displayWorld();
+      glClearColor( .08F, .1F, .12F, 1.F );
+    }
     if ( !m_debugSubmissions.empty() && !m_overviewActive )
       drawCollisionMeshes( width, height );
 
@@ -3492,6 +3712,7 @@ void main()
           inset.projectionMatrix( static_cast< float >( w ) /
                                            static_cast< float >( h ) ) *
           insetView;
+      glUniform1i( uniform( "uMap" ), GL_TRUE );
       glUniform1i( uniform( "uPerspective" ), GL_FALSE );
       glUniform3f( uniform( "uViewDirection" ), insetView[ 0 ][ 2 ],
                    insetView[ 1 ][ 2 ], insetView[ 2 ][ 2 ] );

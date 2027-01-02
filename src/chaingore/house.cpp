@@ -86,6 +86,41 @@ namespace chaingore
                .gable = "gable-lodge" };
     }
 
+    // A cut replaces the section's boxes. Keep the mounting point in wall
+    // coordinates so a surviving strip elsewhere cannot support the fixture.
+    class WallFixture final : public ModelEntity
+    {
+    public:
+      WallFixture( std::shared_ptr< const Model > model, glm::vec2 anchor )
+          : ModelEntity{ std::move( model ),
+                         TransformState{},
+                         {},
+                         {},
+                         AppearanceState{ .m_castsShadow = true } },
+            m_anchor{ anchor }
+      {
+      }
+
+    protected:
+      auto update( double, const Level& level, const EntityState&,
+                   UpdateState& next ) -> void override
+      {
+        const auto& wall = level.state( level.parentOf( id() ) );
+        for ( const auto& part : wall.m_geometry.m_collisionMesh )
+        {
+          const auto offset = m_anchor - glm::vec2{ part.m_position };
+          if ( std::abs( offset.x ) <= .5F * part.m_dimensions.x &&
+               std::abs( offset.y ) <= .5F * part.m_dimensions.y )
+            return;
+        }
+        next.setVisible( false );
+        next.setUpdatePolicy( UpdatePolicy::Never );
+      }
+
+    private:
+      glm::vec2 m_anchor;
+    };
+
     // One opacity per facade, including its trim. Project the eye-to-chest
     // line onto the wall and test only the pieces still present after cuts.
     class Facade final : public Entity
@@ -535,8 +570,44 @@ namespace chaingore
       }
     }
 
+    auto entranceLamp() -> void
+    {
+      // Locate the bracket once, before the door trim is added.
+      const float across = plan.entry * .5F + .26F;
+      constexpr float base = 1.46F, bracket = base + .511F;
+      const auto hit =
+          site.level.traceSegment( world( { across, bracket, z + .2F } ),
+                                   world( { across, bracket, z } ) );
+      if ( !hit )
+        throw std::logic_error( "No wall at entrance lamp bracket" );
+      const auto& wall = site.level.state( hit->m_entityId ).m_transform;
+      const auto anchor = glm::conjugate( wall.m_rotation ) *
+                          ( hit->m_point - wall.m_position );
+      const auto model = site.assets.loadModel( "wall-lamp" );
+      const auto half = .5F * model->naturalDimensions();
+      const auto offset = glm::vec3{ 0, base + half.y - bracket, half.z };
+      auto fixture =
+          std::make_unique< WallFixture >( model, glm::vec2{ anchor } );
+      const auto id = fixture->id();
+      site.level.add( std::move( fixture ) );
+      site.level.addChild( hit->m_entityId, id,
+                           { .m_position = anchor + offset } );
+
+      auto light = std::make_unique< Light >(
+          LightSettings{ .m_color = { 1, .46F, .155F },
+                         .m_intensity = 1.42F,
+                         .m_radius = 4.14F,
+                         .m_considersLightBlocking = false },
+          TransformState{}, UpdatePolicy::Never );
+      const auto source = light->id();
+      site.level.add( std::move( light ) );
+      site.level.addChild( id, source,
+                           { .m_position = { -.03F, .26F - half.y, .46F } } );
+    }
+
     auto entrance( EntityId front ) -> void
     {
+      entranceLamp();
       if ( type == Building::Barn )
       {
         for ( const float sign : { -1.F, 1.F } )
@@ -562,11 +633,7 @@ namespace chaingore
       }
       site.detail( "vine", world( { x - .66F, plan.height - 1.55F, z + .19F } ),
                    yaw, front );
-      const float lamp = plan.entry * .5F + .26F;
-      site.detail( "wall-lamp", world( { lamp, 1.46F, z + .29F } ), yaw, front );
-      site.light( world( { lamp - .03F, 1.72F, z + .75F } ), { 1, .46F, .155F },
-                  1.42F, 4.14F );
-      site.light( world( { -1.13F, 1.86F, -.81F } ), { 1, .55F, .27F }, 2.3F,
+      site.light( world( { -1.13F, 1.86F, -.81F } ), { 1, .55F, .27F }, 2.6F,
                   6.8F );
       site.level.add( std::make_unique< Light >(
           LightSettings{ .m_type = LightType::Spot,

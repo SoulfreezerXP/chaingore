@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.34,
-  "specularStrength": 0.13,
-  "roughness": 0.51,
+  "specularStrength": 0.18,
+  "roughness": 0.48,
   "layers": [
     {
       "colorTexture": "/textures/rust.uv-1m-color.png",

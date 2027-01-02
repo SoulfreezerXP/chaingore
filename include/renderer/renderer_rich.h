@@ -146,6 +146,12 @@ namespace renderer
     [[nodiscard]] auto poseVariesWithinTick( std::size_t index ) const -> bool;
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+    // One asset may be colour in a material and a numeric mask elsewhere.
+    enum class Texels : std::uint8_t
+    {
+      Color,
+      Raw
+    };
     struct TextureSlice
     {
       GLuint m_page{};
@@ -290,12 +296,13 @@ namespace renderer
     static auto linkProgram( const char* vertex, const char* fragment ) -> GLuint;
     static auto bindAttributes() -> void;
     static auto uploadMesh( const engine::game::Mesh& mesh ) -> MeshBuffers;
-    auto prepareTextureArrays( engine::game::AssetId requestedTextureId ) -> void;
-    auto bindTexture( engine::game::AssetId textureId, GLuint unit, bool repeat )
-        -> float;
+    auto prepareTextureArrays( engine::game::AssetId requestedTextureId,
+                               Texels usage ) -> void;
+    auto bindTexture( engine::game::AssetId textureId, GLuint unit, bool repeat,
+                      Texels usage ) -> float;
     auto resetMaterialUnits() -> void;
     auto bindMaterialTexture( engine::game::AssetId textureId, GLuint slot,
-                              bool repeat ) -> float;
+                              bool repeat, Texels usage ) -> float;
     auto bindPlainMaterial() -> void;
     auto bindSkin( const Pose& pose ) -> void;
     auto drawBlendedPart( const BlendedPart& draw ) -> void;
@@ -333,10 +340,29 @@ namespace renderer
     auto uniform( const char* name ) -> GLint;
 
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
-    bool m_canvasMultisampled{};
+    struct WorldTarget
+    {
+      GLuint framebuffer{};
+      GLuint depth{};
+      GLuint color{};
+      GLuint resolve{};
+      GLuint texture{};
+      int width{};
+      int height{};
+    };
+    WorldTarget m_world;
+    GLsizei m_samples{};
+    GLenum m_worldFormat{};
+    GLuint m_displayProgram{};
+    auto resizeWorld( int width, int height ) -> void;
+    auto displayWorld() -> void;
+    auto releaseWorld() noexcept -> void;
     GLuint m_program{};
     GLuint m_skyProgram{};
     GLint m_skyRays{};
+    GLint m_skyAmbient{};
+    GLint m_skyDirection{};
+    GLint m_skyRadiance{};
     struct QuadProgram
     {
       GLuint m_program{};
@@ -477,7 +503,14 @@ namespace renderer
     const engine::game::AssetReaderInterface* m_assetReader{};
     // Each mesh is keyed by model ID and its immutable part index.
     std::unordered_map< engine::game::AssetId, ModelBuffers > m_modelBuffers;
-    std::unordered_map< engine::game::AssetId, TextureSlice > m_textureSlices;
+    using TextureSlices =
+        std::unordered_map< engine::game::AssetId, TextureSlice >;
+    TextureSlices m_colorSlices;
+    TextureSlices m_rawSlices;
+    auto slices( Texels usage ) -> TextureSlices&
+    {
+      return usage == Texels::Color ? m_colorSlices : m_rawSlices;
+    }
     std::map< GLuint, std::size_t > m_liveLayersByPage;
 
     engine::renderer::PerformanceMetrics m_performanceMetrics;

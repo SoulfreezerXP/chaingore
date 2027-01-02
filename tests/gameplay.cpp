@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <exception>
 #include <fstream>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <iostream>
@@ -38,10 +39,12 @@
 #include "chaingore/wall.h"
 #include "chaingore/weapon.h"
 #include "engine/game/asset_id.h"
+#include "engine/game/draw_interface.h"
 #include "engine/game/entity.h"
 #include "engine/game/entity_state.h"
 #include "engine/game/event.h"
 #include "engine/game/level.h"
+#include "engine/game/light.h"
 #include "engine/game/model.h"
 #include "engine/game/model_entity.h"
 #include "engine/game/model_shape.h"
@@ -290,18 +293,16 @@ namespace
     {
       return m_level.state( m_saw->id() );
     }
-    auto butcher( AssetManager& assets, glm::vec3 home, bool upgraded = false )
-        -> Boss&
+    auto butcher( AssetManager& assets, glm::vec3 home ) -> Boss&
     {
       auto actor = std::make_unique< Boss >(
-          assets.loadModel( upgraded ? "butcher-new" : "butcher" ), encounter(),
+          assets.loadModel( "butcher" ), encounter(),
           Patrol{ .m_home = home, .m_end = { 0, 0, 0 } } );
       auto& boss = *actor;
       m_level.add( std::move( actor ) );
       auto weapon = std::make_unique< WeaponEntity >(
-          assets.loadModel( upgraded ? "butcher-cleaver-new"
-                                     : "butcher-cleaver" ),
-          Weapon::Cleaver, m_contexts, m_feedback );
+          assets.loadModel( "butcher-cleaver" ), Weapon::Cleaver, m_contexts,
+          m_feedback );
       auto& axe = *weapon;
       m_level.add( std::move( weapon ) );
       boss.equip( m_level, axe );
@@ -608,10 +609,10 @@ namespace
         "weapon guard consumed a different attack or used the tool as victim" );
   }
 
-  auto butcher( AssetManager& assets, bool upgraded ) -> void
+  auto butcher( AssetManager& assets ) -> void
   {
     Duel game{ assets };
-    const auto boss = game.butcher( assets, { 0, 0, -2.45F }, upgraded ).id();
+    const auto boss = game.butcher( assets, { 0, 0, -2.45F } ).id();
     int wounds = 0;
     int slams = 0;
     for ( int i = 0; i < 100; ++i )
@@ -634,11 +635,11 @@ namespace
     check( game.status().m_health == 0, "follow-up sweep" );
   }
 
-  auto victory( AssetManager& assets, bool upgraded ) -> void
+  auto victory( AssetManager& assets ) -> void
   {
     Duel game{ assets };
     game.equip();
-    const auto& enemy = game.butcher( assets, { 0, 0, -1.7F }, upgraded );
+    const auto& enemy = game.butcher( assets, { 0, 0, -1.7F } );
     // Stay in close and track the opponent through the published transforms.
     for ( int tick = 0; tick < 800 && enemy.health() && game.status().m_health;
           ++tick )
@@ -1376,11 +1377,8 @@ namespace
     for ( int visit = 0; visit < 2; ++visit )
     {
       const GameLevel level{ assets, definition };
-      check( level.hasBoss() && level.objectIds( "village-boss" ).size() == 1 &&
-                 level.objectIds( "village-boss-new" ).size() == 1 &&
-                 level.objectIds( "village-boss" ).front() !=
-                     level.objectIds( "village-boss-new" ).front() &&
-                 level.bossHealth() == 1.F &&
+      check( level.hasBoss() && level.bossHealth() == 1.F &&
+                 level.objectIds( "village-boss" ).size() == 1 &&
                  level.objectIds( "walker" ).size() == 6,
              "demo enemy placements" );
       audio.bindActors( level );
@@ -1443,6 +1441,132 @@ namespace
                door->data().m_parts.at( 0 ).materialId() == wood->id(),
            "an override must leave the shared model and its other instances "
            "intact" );
+  }
+
+  auto wallLamp( AssetManager& assets ) -> void
+  {
+    // Look at the actual submissions, including the independent point light.
+    class Probe final : public DrawInterface
+    {
+      AssetId m_lamp;
+      int m_fixtures{}, m_lights{};
+      float m_opacity{};
+
+    public:
+      explicit Probe( AssetId lamp ) : m_lamp{ lamp }
+      {
+      }
+      auto verify( int expected, float opacity = 1.F ) const -> void
+      {
+        check( m_fixtures == expected,
+               "wall lamp outlived its bracket or vanished too soon" );
+        check( m_lights == expected, "wall lamp and light disagree" );
+        if ( expected )
+          check( m_opacity == opacity, "fixture did not fade with the wall" );
+      }
+      auto pushModel( const Model& model, const RenderStates& states )
+          -> void override
+      {
+        if ( model.id() == m_lamp )
+        {
+          ++m_fixtures;
+          m_opacity = states.m_current.m_appearance.m_opacity;
+        }
+      }
+      auto pushLight( const LightSettings& light, const RenderStates& states )
+          -> void override
+      {
+        if ( light.m_type == LightType::Point &&
+             glm::distance( states.m_current.m_transform.m_position,
+                            glm::vec3{ 3.25F, 1.72F, -1.13F } ) < .1F )
+          ++m_lights;
+      }
+      auto pushBox( glm::vec3, const RenderStates& ) -> void override
+      {
+      }
+      auto pushCamera( const glm::mat4&, const RenderStates& ) -> void override
+      {
+      }
+      auto pushDebug( const RenderState&, const Model* ) -> void override
+      {
+      }
+      auto pushSprite( const Sprite& ) -> void override
+      {
+      }
+      auto pushFilledArea( const FilledArea& ) -> void override
+      {
+      }
+      auto pushRectangle( const Rectangle& ) -> void override
+      {
+      }
+      auto pushText( const Text& ) -> void override
+      {
+      }
+      auto pushParticleBatch( const ParticleBatch& ) -> void override
+      {
+      }
+      auto pushDecal( const Decal& ) -> void override
+      {
+      }
+    };
+    std::istringstream input{ R"({
+        "version":"1.1",
+        "objects":{
+          "house":{"type":"house","variant":"cabin"},
+          "hero":{"type":"player","models":{"body":"player"}},
+          "tool":{"type":"weapon","variant":"saw","model":"chainsaw"},
+          "ground":{"type":"floor","size":[20,0.02,20],"materials":{"surface":"pavers"}}
+        },
+        "placements":{
+          "house":[{"position":[0,0,0],"rotation":[0,90,0]}],
+          "hero":[{"position":[0,0,0]}],
+          "tool":[{"position":[4,0.16,0]}],
+          "ground":[{"position":[0,-0.01,0]}]
+        }
+      })" };
+    auto definition = readLevel( input );
+    const auto verify = [ & ]( const Level& level, int expected,
+                               float opacity = 1.F ) -> void
+    {
+      Probe probe{ assets.loadModel( "wall-lamp" )->id() };
+      level.draw( probe );
+      probe.verify( expected, opacity );
+    };
+    // Hiding the facade for the camera leaves its lighting intact.
+    {
+      GameLevel game{ assets, definition };
+      for ( int i = 0; i < 5; ++i )
+        game.update( dt, { .m_view = View::Isometric } );
+      verify( game.world().activeLevel(), 1, 0.F );
+    }
+    // Saw through either side of the door on a rotated cabin.
+    for ( const float z : { 1.16F, -1.16F } )
+    {
+      for ( auto& placement : definition.m_placements )
+      {
+        if ( placement.m_objectName == "hero" )
+          placement.m_position = { 3.55F, 0, z };
+        if ( placement.m_objectName == "tool" )
+          placement.m_position.z = z;
+      }
+      GameLevel game{ assets, definition };
+      const auto& level = game.world().activeLevel();
+      constexpr float yaw = std::numbers::pi_v< float > * .5F;
+      game.update( dt, { .m_yaw = yaw, .m_interact = true } );
+      for ( int i = 0; i < 30; ++i ) game.update( dt, { .m_yaw = yaw } );
+      verify( level, 1 );
+      const auto intact = [ & ]() -> bool
+      {
+        return level.traceSegment( { 2.68F, 1.97F, z }, { 2.4F, 1.97F, z } )
+            .has_value();
+      };
+      check( intact(), "missing wall at bracket height" );
+      for ( int i = 0; i < 60; ++i )
+        game.update(
+            dt, { .m_yaw = yaw, .m_attack = i == 0 ? Cut::Light : Cut::None } );
+      check( !intact(), "saw did not reach bracket height" );
+      verify( level, z > 0 ? 1 : 0 );
+    }
   }
 
   auto placedProps( AssetManager& assets ) -> void
@@ -1707,6 +1831,7 @@ auto main() -> int
     levelSelection( assets );
     levelAudio( assets );
     modelMaterials( assets );
+    wallLamp( assets );
     placedProps( assets );
     levelConstruction( assets );
     placedHouse( assets );
@@ -1714,11 +1839,8 @@ auto main() -> int
     props( assets );
     animatedDimensions( assets );
     stackedCrates( assets );
-    for ( const bool upgraded : { false, true } )
-    {
-      butcher( assets, upgraded );
-      victory( assets, upgraded );
-    }
+    butcher( assets );
+    victory( assets );
     roofBetweenCameraAndPlayer( assets );
     farmhouseRoof( assets );
     movement( assets );

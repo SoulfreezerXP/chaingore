@@ -2,24 +2,24 @@
   "version": 2,
   "id": "butcher-body",
   "color": [
-    1,
-    1,
-    1,
+    1.21,
+    1.21,
+    1.21,
     1
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.85,
+  "specularStrength": 0.175,
+  "roughness": 0.89,
   "layers": [
     {
       "colorTexture": "/textures/butcher-body-color.png",
-      "normalTexture": null,
+      "normalTexture": "/textures/butcher-body-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
-      "normalScale": 1.0,
+      "normalScale": 1,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 1.0
+      "blendWeight": 1
     }
   ]
 }

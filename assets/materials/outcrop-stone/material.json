@@ -9,8 +9,8 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.85,
+  "specularStrength": 0.048,
+  "roughness": 0.91,
   "layers": [
     {
       "colorTexture": "/textures/outcrop-stone-color.png",

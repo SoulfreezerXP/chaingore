@@ -25,7 +25,7 @@ Die Listen dokumentieren den Bedarf. Der Loader liest sie ein. Es gibt keine aut
 ```json
 {
   "version": "1.5",
-  "poolVersion": "1.0",
+  "poolVersion": "2.0",
   "name": "Wachstube",
   "type": "Dungeon",
   "assets": ["/models/club-chair"],
@@ -78,6 +78,29 @@ Beispiel für Einträge unter `objects`
 
 In 1.1 und 1.2 liest der Loader die bisherigen Typen `npc` und `boss` als dieselben beiden Rollen.
 
+## Beleuchtung
+
+Lege Lichter einmal in `objects` an und verteile sie über `placements`.
+Die RGB-Werte von `color` sind lineare Lichtanteile. `intensity` multipliziert
+alle drei. Die folgenden Wirkungen gelten für den RendererRich.
+
+| `variant` | Einstellung und Wirkung |
+|---|---|
+| `ambient` | Bestimmt das Grundlicht. Nach oben gerichtete Flächen erhalten mehr und etwas kühleres Licht. Die Unterseite erhält weniger und wärmeres Licht. |
+| `directional` | Die Rotation der Platzierung bestimmt die Richtung. Das hellste abwärts gerichtete Licht prägt auch Himmel und Dunst. |
+| `point` | Wirkt im Umkreis von `radius`. Prüfe, wie weit das Licht den Boden und die nächste Wand erreicht. |
+| `spot` | Begrenzt die Wirkung zusätzlich durch die Ausrichtung und den Öffnungswinkel `cone` in Grad. |
+
+Ein Raum mit lokalen Lichtquellen kann ohne Richtungslicht auskommen. Prüfe,
+ob sich die Figuren auch zwischen den Lichtquellen vom Boden abheben. Setze
+`shadows` bewusst. Insbesondere ein schattenwerfendes Punktlicht braucht
+sechs Blickrichtungen. Ein leuchtend bemaltes Modell allein beleuchtet
+keine Nachbarflächen.
+
+Welt, Dunst und transparente Effekte werden vor der Bildschirmumrechnung
+zusammengesetzt. Die Farben des HUD bleiben separat. Die Zuordnung von
+Farbe, Normalen und Rauheit steht in der [Bauanleitung](../../chaingore_asset_pool/README.md#farb--und-datenkanäle).
+
 ## Ein Haus einrichten
 
 Im Haus beziehen sich `placements` auf die Mitte des Hausbodens. Beim Aufbau verschiebt und dreht der Builder die Einrichtung mit jeder Kopie des Hauses. Das funktioniert für beide Hausformen mit Gegenständen, Lichtern, Innenwänden, Feuerstellen und Tieren. Einträge in den äußeren `placements` verwenden dagegen Weltkoordinaten.
@@ -99,6 +122,8 @@ Dieser Ausschnitt aus einer Objektliste stellt denselben Sessel in jede Kopie de
 ```
 
 In der Demo hängen `table-lamp` und `lamp-light` als `children` an der Werkbank. Ihre Koordinaten beziehen sich auf die Mitte der Werkbank. Wird sie zerstört, verschwinden beide mit ihr.
+
+Bei den Hausvarianten befestigt der Builder die Außenlaterne am Wandstück neben der Tür. Sägt der Spieler dort die Halterung heraus, verschwinden Laterne und Punktlicht. Blendet die Kamera die Wand nur vorübergehend aus, bleibt das Licht an.
 
 ## Wo die Daten bleiben
 
