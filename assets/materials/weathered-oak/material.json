@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "id": "weathered-oak",
+  "color": [
+    0.94,
+    0.91,
+    0.85,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.34,
+  "specularStrength": 0.035,
+  "roughness": 0.84,
+  "layers": [
+    {
+      "colorTexture": "/textures/oak.uv-1m-color.png",
+      "normalTexture": "/textures/oak.uv-1m-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    },
+    {
+      "colorTexture": "/textures/mud.uv-1m-color.png",
+      "normalTexture": "/textures/mud.uv-1m-normal.png",
+      "blendMaskTexture": "/textures/grime.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.32
+    },
+    {
+      "colorTexture": "/textures/moss.uv-1m-color.png",
+      "normalTexture": "/textures/moss.uv-1m-normal.png",
+      "blendMaskTexture": "/textures/damp-base.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.86
+    }
+  ]
+}

@@ -9,17 +9,17 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.63,
+  "specularStrength": 0.19,
+  "roughness": 0.78,
   "layers": [
     {
-      "colorTexture": null,
-      "normalTexture": null,
+      "colorTexture": "/textures/chainsaw-painted-metal-color.png",
+      "normalTexture": "/textures/chainsaw-painted-metal-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
-      "normalScale": 1.0,
+      "normalScale": 1,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 1.0
+      "blendWeight": 1
     }
   ]
 }

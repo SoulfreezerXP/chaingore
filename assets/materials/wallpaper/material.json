@@ -37,7 +37,16 @@
       "surfaceWrap": "repeat",
       "normalScale": 0.7,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 0.37
+      "blendWeight": 0.58
+    },
+    {
+      "colorTexture": "/textures/moss.uv-1m-color.png",
+      "normalTexture": "/textures/moss.uv-1m-normal.png",
+      "blendMaskTexture": "/textures/trailing-moss.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.45
     }
   ]
 }

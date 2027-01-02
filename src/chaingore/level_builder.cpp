@@ -346,12 +346,10 @@ namespace chaingore
       if ( enemy->m_variant != "butcher" )
         throw std::invalid_argument( "Unknown boss variant " +
                                      enemy->m_variant );
-      if ( game.m_boss )
-        throw std::invalid_argument( "Only one boss is supported" );
       auto actor = std::make_unique< Boss >( assets.loadModel( enemy->m_body ),
                                              encounter, patrol );
       auto& butcher = *actor;
-      game.m_boss = actor.get();
+      game.m_bosses.push_back( actor.get() );
       game.m_enemies.push_back( actor.get() );
       level.add( std::move( actor ) );
       auto weapon = std::make_unique< WeaponEntity >(

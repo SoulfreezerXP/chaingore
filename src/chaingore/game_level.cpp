@@ -96,11 +96,21 @@ namespace chaingore
   }
   auto GameLevel::bossHealth() const -> float
   {
-    return m_boss ? m_boss->healthFraction() : 0.F;
+    if ( m_bosses.empty() )
+      return 0.F;
+    float total{};
+    for ( const auto* boss : m_bosses ) total += boss->healthFraction();
+    return total / static_cast< float >( m_bosses.size() );
   }
   auto GameLevel::bossEngaged() const -> bool
   {
-    return m_boss && ( m_boss->engaged() || m_target == m_boss );
+    return std::ranges::any_of(
+        m_bosses,
+        [ this ]( const Boss* boss ) -> bool
+        {
+          return boss->healthFraction() > 0.F &&
+                 ( boss->engaged() || m_target == boss );
+        } );
   }
 
   auto GameLevel::project( glm::vec3 point ) const -> std::optional< glm::vec2 >

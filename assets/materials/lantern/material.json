@@ -2,15 +2,15 @@
   "version": 2,
   "id": "lantern",
   "color": [
-    2.2,
-    1.85,
-    1.5,
+    2.55,
+    2.25,
+    1.8,
     1
   ],
-  "alphaMode": 1,
-  "alphaCutoff": 0.34,
-  "specularStrength": 0,
-  "roughness": 0.84,
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.075,
+  "roughness": 0.7,
   "layers": [
     {
       "colorTexture": "/textures/lantern.png",

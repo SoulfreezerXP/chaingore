@@ -16,7 +16,7 @@
     "/materials/fuel-pump-paint",
     "/materials/pickup-paint",
     "/materials/truck-paint",
-    "/materials/vertex-color",
+    "/materials/yard-patina",
     "/textures/cobble.uv-1m-color.png",
     "/textures/cobble.uv-1m-normal.png",
     "/textures/crossroads-1.png",
@@ -29,16 +29,20 @@
     "/textures/eroded.png",
     "/textures/fuel-pump-paint-color.png",
     "/textures/gas-sign.png",
+    "/textures/litter.uv-1m-color.png",
+    "/textures/litter.uv-1m-normal.png",
     "/textures/moss.uv-1m-color.png",
     "/textures/moss.uv-1m-normal.png",
-    "/textures/mud.uv-1m-color.png",
-    "/textures/mud.uv-1m-normal.png",
     "/textures/pasture.uv-1m-color.png",
     "/textures/pasture.uv-1m-normal.png",
     "/textures/pickup-paint-color.png",
+    "/textures/pickup-paint-normal.png",
     "/textures/track-1.png",
     "/textures/track-2.png",
     "/textures/track-3.png",
-    "/textures/truck-paint-color.png"
+    "/textures/truck-paint-color.png",
+    "/textures/truck-paint-normal.png",
+    "/textures/yard-patina-color.png",
+    "/textures/yard-patina-normal.png"
   ]
 }

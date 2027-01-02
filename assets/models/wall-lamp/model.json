@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "wall-lamp",
+  "parts": [
+    {"mesh": "meshes/mesh-0.bin", "material": "/materials/lantern/", "boneIndex": -1}
+  ],
+  "bones": null,
+  "boneNames": [],
+  "animations": null,
+  "animationNames": [],
+  "dimensions": "dimensions.bin",
+  "collisionShapeNames": [],
+  "collisionShapeRelations": []
+}

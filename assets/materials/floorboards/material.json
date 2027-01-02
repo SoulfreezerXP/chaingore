@@ -38,6 +38,15 @@
       "normalScale": 0.7,
       "blendMaskWrap": "clampToEdge",
       "blendWeight": 0.62
+    },
+    {
+      "colorTexture": "/textures/litter.uv-1m-color.png",
+      "normalTexture": "/textures/litter.uv-1m-normal.png",
+      "blendMaskTexture": "/textures/edge-wear.png",
+      "surfaceWrap": "repeat",
+      "normalScale": 0.7,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 0.58
     }
   ]
 }

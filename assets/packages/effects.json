@@ -26,8 +26,11 @@
   "dependencies": [
     "/materials/beam",
     "/materials/vertex-color",
+    "/materials/yard-patina",
     "/textures/bonfire.png",
     "/textures/oak.uv-1m-color.png",
-    "/textures/oak.uv-1m-normal.png"
+    "/textures/oak.uv-1m-normal.png",
+    "/textures/yard-patina-color.png",
+    "/textures/yard-patina-normal.png"
   ]
 }

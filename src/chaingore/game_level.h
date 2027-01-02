@@ -71,7 +71,7 @@ namespace chaingore
     [[nodiscard]] auto objectName( EntityId id ) const -> std::string_view;
     [[nodiscard]] auto hasBoss() const -> bool
     {
-      return m_boss != nullptr;
+      return !m_bosses.empty();
     }
     [[nodiscard]] auto position() const -> glm::vec3;
     [[nodiscard]] auto pickupReady() const -> bool;
@@ -125,7 +125,7 @@ namespace chaingore
     Interaction m_use;
     WeaponEntity* m_saw{};
     const Pickup* m_remains{};
-    const Boss* m_boss{};
+    std::vector< const Boss* > m_bosses;
     std::vector< const Enemy* > m_enemies;
     const Enemy* m_target{};
     engine::game::World m_world;

@@ -4,6 +4,7 @@
     "/materials/floorboards",
     "/materials/iron",
     "/materials/tin",
+    "/materials/weathered-oak",
     "/models/drum",
     "/models/packing-case.uv-1m",
     "/models/woodpile",
@@ -14,18 +15,24 @@
   "dependencies": [
     "/materials/drum-metal",
     "/materials/packing-case-wood",
-    "/materials/vertex-color",
     "/materials/woodstove-metal",
+    "/materials/yard-patina",
     "/textures/clapboard.uv-1m-color.png",
     "/textures/clapboard.uv-1m-normal.png",
+    "/textures/damp-base.png",
     "/textures/dirt.uv-1m-color.png",
     "/textures/dirt.uv-1m-normal.png",
     "/textures/drum-metal-color.png",
     "/textures/edge-wear.png",
     "/textures/eroded.png",
+    "/textures/grime.png",
+    "/textures/litter.uv-1m-color.png",
+    "/textures/litter.uv-1m-normal.png",
     "/textures/moss.uv-1m-color.png",
     "/textures/moss.uv-1m-normal.png",
     "/textures/mottled.png",
+    "/textures/mud.uv-1m-color.png",
+    "/textures/mud.uv-1m-normal.png",
     "/textures/oak.uv-1m-color.png",
     "/textures/oak.uv-1m-normal.png",
     "/textures/packing-case-wood.uv-1m-color.png",
@@ -34,6 +41,8 @@
     "/textures/shake.uv-1m-color.png",
     "/textures/shake.uv-1m-normal.png",
     "/textures/trailing-moss.png",
-    "/textures/woodstove-metal-color.png"
+    "/textures/woodstove-metal-color.png",
+    "/textures/yard-patina-color.png",
+    "/textures/yard-patina-normal.png"
   ]
 }

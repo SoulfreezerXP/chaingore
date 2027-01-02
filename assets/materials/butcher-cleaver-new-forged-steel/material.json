@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "butcher-cleaver-new-forged-steel",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.19,
+  "roughness": 0.79,
+  "layers": [
+    {
+      "colorTexture": "/textures/butcher-cleaver-new-forged-steel-color.png",
+      "normalTexture": "/textures/butcher-cleaver-new-forged-steel-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 1,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

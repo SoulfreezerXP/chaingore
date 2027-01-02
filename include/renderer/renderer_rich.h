@@ -268,6 +268,7 @@ namespace renderer
       Shadow,
       FixedShadow,
       MovingShadow,
+      ContactDepth,
       CameraDepth,
       Color
     };

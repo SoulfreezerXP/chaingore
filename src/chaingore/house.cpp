@@ -563,7 +563,7 @@ namespace chaingore
       site.detail( "vine", world( { x - .66F, plan.height - 1.55F, z + .19F } ),
                    yaw, front );
       const float lamp = plan.entry * .5F + .26F;
-      site.detail( "lamp", world( { lamp, 1.46F, z + .34F } ), yaw, front );
+      site.detail( "wall-lamp", world( { lamp, 1.46F, z + .29F } ), yaw, front );
       site.light( world( { lamp - .03F, 1.72F, z + .75F } ), { 1, .46F, .155F },
                   1.42F, 4.14F );
       site.light( world( { -1.13F, 1.86F, -.81F } ), { 1, .55F, .27F }, 2.3F,

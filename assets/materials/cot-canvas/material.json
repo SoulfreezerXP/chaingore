@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "cot-canvas",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.04,
+  "roughness": 0.92,
+  "layers": [
+    {
+      "colorTexture": "/textures/cot-canvas-color.png",
+      "normalTexture": "/textures/cot-canvas-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 1,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

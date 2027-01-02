@@ -9,12 +9,12 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
+  "specularStrength": 0.06,
   "roughness": 0.85,
   "layers": [
     {
       "colorTexture": "/textures/elder-bark-color.png",
-      "normalTexture": null,
+      "normalTexture": "/textures/elder-bark-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
       "normalScale": 1.0,

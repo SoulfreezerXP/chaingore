@@ -436,8 +436,8 @@ namespace chaingore
       fire( { .m_type = FireDefinition::Type::Campfire, .m_model = "campfire" },
             { 151.7F, 0, 153.43F }, 0 );
     }
-    serviceLamp( { 155.7F, 0, 149.54F }, -1.08F, { .045F, .44F, 1 } );
-    serviceLamp( { 150.06F, 0, 145.14F }, .33F, { .05F, .78F, .63F } );
+    serviceLamp( { 155.7F, 0, 149.54F }, -1.08F, { .28F, .54F, .68F } );
+    serviceLamp( { 150.06F, 0, 145.14F }, .33F, { .42F, .62F, .51F } );
 
     pine( { 141.26F, 0, 144.15F }, -.74F );
     pine( { 143.78F, 0, 141.1F }, .59F );
@@ -462,9 +462,9 @@ namespace chaingore
     prop( "lockbox", { 146.51F, 0, 155.58F }, .51F, Kind::Metal );
     prop( "woodpile", { 145.97F, 0, 147.58F }, quarterTurn, Kind::Planks );
     prop( "packing-case.uv-1m", { 146.19F, 0, 153.57F }, .39F, Kind::Planks,
-          "rail" );
+          "weathered-oak" );
     prop( "packing-case.uv-1m", { 150.19F, 0, 145.76F }, .2F, Kind::Planks,
-          "beam" );
+          "weathered-oak" );
     prop( "drum", { 150.93F, 0, 145.41F }, -.57F, Kind::Metal );
     fence( { 154.6F, 0, 153.73F }, 2, -.08F );
     fence( { 153.19F, 0, 155.32F }, 2, -quarterTurn );

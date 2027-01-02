@@ -5,12 +5,13 @@
   "type": "Outerworld",
   "assets": [
     "/models/player", "/models/chainsaw", "/models/shambler", "/models/butcher",
-    "/models/butcher-cleaver", "/models/bat", "/models/campfire", "/models/club-chair",
+    "/models/butcher-cleaver", "/models/butcher-new", "/models/butcher-cleaver-new",
+    "/models/bat", "/models/campfire", "/models/club-chair",
     "/models/cot", "/models/dresser", "/models/drum", "/models/lamp",
     "/models/lockbox", "/models/packing-case.uv-1m", "/models/raven", "/models/seat.uv-1m",
     "/models/woodpile", "/models/woodstove", "/models/workbench.uv-1m",
     "/materials/meadow", "/materials/orchard", "/materials/track", "/materials/crossroads",
-    "/materials/beam", "/materials/rail",
+    "/materials/beam", "/materials/rail", "/materials/weathered-oak",
     "/sounds/d-trance", "/sounds/ravens", "/sounds/chainsaw-idle-loop", "/sounds/chainsaw-swing",
     "/sounds/chainsaw-swing-accent", "/sounds/chainsaw-stone-impact", "/sounds/chainsaw-contact-wall", "/sounds/guard-impact",
     "/sounds/gore-contact", "/sounds/gore-bones", "/sounds/gore-splatter", "/sounds/item-pickup",
@@ -26,7 +27,7 @@
     "/models/porch-rail.uv-1m", "/models/rag", "/models/sapling", "/models/sawn-bough",
     "/models/sawn-log", "/models/snag", "/models/split-rail.uv-1m", "/models/thicket",
     "/models/truck", "/models/tufts", "/models/vine", "/models/wall-chip",
-    "/models/wall-shard", "/models/weeds", "/models/wind-pump", "/models/work-light",
+    "/models/wall-lamp", "/models/wall-shard", "/models/weeds", "/models/wind-pump", "/models/work-light",
     "/materials/brick", "/materials/byre", "/materials/elder-bark", "/materials/farmhouse",
     "/materials/floorboards", "/materials/iron", "/materials/limewash", "/materials/masonry",
     "/materials/pavers", "/materials/pine", "/materials/sapling-bark", "/materials/shingles",
@@ -61,13 +62,18 @@
       "sounds": { "swing": "chainsaw-swing-accent", "block": "guard-impact", "hit": "gore-contact" }
     },
     "player-lamp": { "type": "light", "variant": "point", "color": [1, 0.84, 0.66], "intensity": 1.24, "radius": 2.85 },
-    "sky": { "type": "light", "variant": "ambient", "color": [0.6, 0.66, 0.86], "intensity": 0.54 },
-    "moon": { "type": "light", "variant": "directional", "color": [0.69, 0.8, 1], "intensity": 0.65 },
+    "sky": { "type": "light", "variant": "ambient", "color": [0.52, 0.67, 0.86], "intensity": 0.36 },
+    "moon": { "type": "light", "variant": "directional", "color": [0.77, 0.89, 1], "intensity": 0.97 },
     "saw": { "type": "weapon", "variant": "saw", "model": "chainsaw" },
     "walker": { "type": "enemy", "role": "regular", "variant": "shambler", "models": { "body": "shambler" } },
     "village-boss": {
       "type": "enemy", "role": "boss", "variant": "butcher",
       "models": { "body": "butcher", "weapon": "butcher-cleaver" },
+      "sounds": { "groundImpact": "chainsaw-stone-impact" }
+    },
+    "village-boss-new": {
+      "type": "enemy", "role": "boss", "variant": "butcher",
+      "models": { "body": "butcher-new", "weapon": "butcher-cleaver-new" },
       "sounds": { "groundImpact": "chainsaw-stone-impact" }
     },
     "countryside": {
@@ -109,7 +115,7 @@
     "lockbox": { "type": "prop", "model": "lockbox", "variant": "metal", "destructible": true },
     "drum": { "type": "prop", "model": "drum", "variant": "metal", "destructible": true },
     "rail-crate": { "type": "prop", "model": "packing-case.uv-1m", "material": "rail", "destructible": true },
-    "beam-crate": { "type": "prop", "model": "packing-case.uv-1m", "material": "beam", "destructible": true },
+    "beam-crate": { "type": "prop", "model": "packing-case.uv-1m", "material": "weathered-oak", "destructible": true },
     "table-lamp": { "type": "prop", "model": "lamp", "solid": false },
     "lamp-light": { "type": "light", "variant": "point", "color": [1, 0.42, 0.125], "intensity": 1.58, "radius": 2.72, "shadows": false },
     "campfire": { "type": "fire", "variant": "campfire", "model": "campfire" },
@@ -197,7 +203,7 @@
       } }
     ],
     "sky": [ { "position": [0, 0, 0] } ],
-    "moon": [ { "position": [0, 0, 0], "rotation": [87.66254, -24.064227, 0] } ],
+    "moon": [ { "position": [0, 0, 0], "rotation": [49, -32, 0] } ],
     "saw": [ { "position": [139.65, 1.08, 150.84] } ],
     "walker": [
       { "position": [149.3, 0, 163], "patrolEnd": [150.6, 0, 170] },
@@ -207,7 +213,8 @@
       { "position": [133, 0, 139.55], "patrolEnd": [138.9, 0, 134.25], "pace": 0.81 },
       { "position": [165, 0, 138], "patrolEnd": [160.8, 0, 142], "pace": 1.05 }
     ],
-    "village-boss": [ { "position": [164.5, 0, 150.25], "patrolEnd": [171, 0, 149.25] } ],
+    "village-boss": [ { "position": [164.5, 0, 147.95], "patrolEnd": [171, 0, 146.95] } ],
+    "village-boss-new": [ { "position": [164.5, 0, 152.55], "patrolEnd": [171, 0, 151.55] } ],
     "countryside": [ { "position": [150, 0, 150] } ],
     "farms": [ { "position": [0, 0, 0] } ],
     "farmhouse": [

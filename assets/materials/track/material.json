@@ -40,13 +40,13 @@
       "blendWeight": 0.7
     },
     {
-      "colorTexture": "/textures/mud.uv-1m-color.png",
-      "normalTexture": "/textures/mud.uv-1m-normal.png",
+      "colorTexture": "/textures/litter.uv-1m-color.png",
+      "normalTexture": "/textures/litter.uv-1m-normal.png",
       "blendMaskTexture": "/textures/track-3.png",
       "surfaceWrap": "repeat",
-      "normalScale": 0.55,
+      "normalScale": 0.92,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 0.9
+      "blendWeight": 0.78
     }
   ]
 }

@@ -9,17 +9,17 @@
   ],
   "alphaMode": 0,
   "alphaCutoff": 0.5,
-  "specularStrength": 0.1,
-  "roughness": 0.85,
+  "specularStrength": 0.16,
+  "roughness": 0.82,
   "layers": [
     {
       "colorTexture": "/textures/truck-paint-color.png",
-      "normalTexture": null,
+      "normalTexture": "/textures/truck-paint-normal.png",
       "blendMaskTexture": null,
       "surfaceWrap": "clampToEdge",
-      "normalScale": 1.0,
+      "normalScale": 1,
       "blendMaskWrap": "clampToEdge",
-      "blendWeight": 1.0
+      "blendWeight": 1
     }
   ]
 }

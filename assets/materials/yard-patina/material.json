@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "yard-patina",
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "alphaMode": 0,
+  "alphaCutoff": 0.5,
+  "specularStrength": 0.105,
+  "roughness": 0.88,
+  "layers": [
+    {
+      "colorTexture": "/textures/yard-patina-color.png",
+      "normalTexture": "/textures/yard-patina-normal.png",
+      "blendMaskTexture": null,
+      "surfaceWrap": "clampToEdge",
+      "normalScale": 1,
+      "blendMaskWrap": "clampToEdge",
+      "blendWeight": 1
+    }
+  ]
+}

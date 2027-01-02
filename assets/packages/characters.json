@@ -2,6 +2,8 @@
   "assets": [
     "/models/butcher",
     "/models/butcher-cleaver",
+    "/models/butcher-cleaver-new",
+    "/models/butcher-new",
     "/models/chainsaw",
     "/models/player",
     "/models/shambler",
@@ -10,13 +12,23 @@
   "dependencies": [
     "/materials/butcher-body",
     "/materials/butcher-cleaver-forged-steel",
+    "/materials/butcher-cleaver-new-forged-steel",
+    "/materials/butcher-new-body",
     "/materials/chainsaw-painted-metal",
     "/materials/player-body",
     "/materials/shambler-body",
     "/materials/vertex-color",
     "/textures/butcher-body-color.png",
     "/textures/butcher-cleaver-forged-steel-color.png",
+    "/textures/butcher-cleaver-new-forged-steel-color.png",
+    "/textures/butcher-cleaver-new-forged-steel-normal.png",
+    "/textures/butcher-new-body-color.png",
+    "/textures/butcher-new-body-normal.png",
+    "/textures/chainsaw-painted-metal-color.png",
+    "/textures/chainsaw-painted-metal-normal.png",
     "/textures/player-body-color.png",
-    "/textures/shambler-body-color.png"
+    "/textures/player-body-normal.png",
+    "/textures/shambler-body-color.png",
+    "/textures/shambler-body-normal.png"
   ]
 }

@@ -557,6 +557,9 @@ struct LightData
 };
 uniform LightData uLights[LIGHT_SLOTS];
 uniform sampler2DArray uShadowMaps;
+uniform int uContactLayer;
+uniform vec4 uContactScale;
+uniform mat4 uWorldFromClip;
 uniform mat4 uShadowMatrix[SHADOW_SLOTS];
 out vec4 result;
 
@@ -643,6 +646,51 @@ float visibility(int index, vec3 n, vec3 l, bool directional)
   return shadow;
 }
 
+// Short-range screen-space occlusion. Reconstruct actual texel centres, not the
+// requested UVs, so a sloping plane does not shade itself. No temporal jitter.
+float contactOcclusion(vec3 normal)
+{
+  vec2 uv = gl_FragCoord.xy * uContactScale.xy;
+  const float radius = 0.62;
+  vec2 size = vec2(textureSize(uShadowMaps, 0).xy);
+  vec2 footprint = uContactScale.zw * (radius * gl_FragCoord.w);
+  vec2 dir = vec2(1.0, 0.0);
+  float occlusion = 0.0;
+  for (int i = 0; i < 9; ++i)
+  {
+    dir = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * dir;
+    vec2 pixel = floor((uv + dir * footprint * (0.066 + float(i) * 0.079)) * size);
+    if (any(lessThan(pixel, vec2(0.0))) || any(greaterThanEqual(pixel, size))) continue;
+    float z = texelFetch(uShadowMaps, ivec3(ivec2(pixel), uContactLayer), 0).r;
+    if (z >= 1.0) continue;
+    vec4 clip = vec4(vec3((pixel + 0.5) / size, z) * 2.0 - 1.0, 1.0);
+    vec4 samplePoint = uWorldFromClip * clip;
+    vec3 delta = samplePoint.xyz / samplePoint.w - worldPosition;
+    float d2 = max(dot(delta, delta), 1e-6);
+    float facing = max(0.0, (dot(normal, delta) - 0.012) * inversesqrt(d2) - 0.045);
+    occlusion += facing * max(0.0, 1.0 - d2 / (radius * radius));
+  }
+  return min(occlusion * (2.65 / 9.0), 0.72);
+}
+
+// The same RGBA8 array can supply colour, tangent data and scalar masks.
+// Decode only colour channels, before blending surface layers.
+vec3 linearColor(vec3 c)
+{
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 displayColor(vec3 radiance)
+{
+  // Leave dark and middle values alone. Roll off the brightest channel
+  // continuously, retaining hue in lamplight instead of clipping to yellow.
+  float peak = max(max(radiance.r, radiance.g), radiance.b);
+  float excess = max(0.0, peak - 0.48);
+  radiance *= 1.0 - (excess / (0.52 + excess)) * (excess / max(peak, 0.001));
+  return mix(1.055 * pow(radiance, vec3(1.0 / 2.4)) - 0.055, 12.92 * radiance,
+             lessThanEqual(radiance, vec3(0.0031308)));
+}
+
 void applyLight(LightData light, vec3 n, vec3 geometric, vec3 v, float exponent,
                 inout vec3 diffuse, inout vec3 specular)
 {
@@ -693,6 +741,7 @@ void main()
   vec3 n = geometric;
   // Every layer uses the same surface UVs and geometric normal.
   bool lit = !uDepthPass && !uScreen && uLightCount > 0;
+  float roughnessScale = 1.0;
   mat3 frame = mat3(0.0);
   bool hasFrame = false;
 )glsl";
@@ -709,9 +758,11 @@ void main()
                   std::to_string( slot + 2 ) +
                   "], vec3(maskTexcoord, layer.z)).r;\n";
       fragment += "    float w = clamp(mask * layer.w, 0.0, 1.0);\n";
-      fragment += "    surface = mix(surface, texture(uMaps[" +
-                  std::to_string( slot ) +
-                  "], vec3(surfaceTexcoord, layer.x)), w);\n";
+      fragment += "    vec4 paint = texture(uMaps[" + std::to_string( slot ) +
+                  "], vec3(surfaceTexcoord, layer.x));\n";
+      fragment +=
+          "    if (lit) paint.rgb = linearColor(paint.rgb);\n"
+          "    surface = mix(surface, paint, w);\n";
       fragment += R"glsl(    if (lit) {
       if (!hasFrame && layer.y >= 0.0)
       {
@@ -721,10 +772,14 @@ void main()
 )glsl";
       fragment
           .append(
-              "      vec3 layerNormal = layer.y < 0.0 ? geometric : "
-              "mappedNormal(geometric, frame, texture(uMaps[" )
+              "      vec4 detail = layer.y < 0.0 ? vec4(0.5, 0.5, 1.0, 1.0) : "
+              "texture(uMaps[" )
           .append( std::to_string( slot + 1 ) )
-          .append( "], vec3(surfaceTexcoord, layer.y)).rgb, uMaterial[" )
+          .append(
+              "], vec3(surfaceTexcoord, layer.y));\n"
+              "      roughnessScale = mix(roughnessScale, detail.a, w);\n"
+              "      vec3 layerNormal = layer.y < 0.0 ? geometric : "
+              "mappedNormal(geometric, frame, detail.rgb, uMaterial[" )
           .append( std::to_string( offset + 1 ) )
           .append( "].x);\n" );
       fragment += "      n = safeNormal(mix(n, layerNormal, w), geometric);\n";
@@ -732,7 +787,9 @@ void main()
     }
 
     fragment += R"glsl(
-  surface *= uMaterial[0] * vertexColor;
+  vec4 tint = uMaterial[0] * vertexColor;
+  if (lit) tint.rgb = linearColor(max(tint.rgb, vec3(0.0)));
+  surface *= tint;
   float cutoff = uMaterial[1].x;
   if (uAlphaToCoverage)
   {
@@ -744,10 +801,13 @@ void main()
   }
   else if (surface.a < cutoff) discard;
   if (uScreen || uDepthPass) { result = surface; return; }
+  float occlusion = lit && uContactLayer >= 0 ? contactOcclusion(geometric) : 0.0;
   vec3 diffuse = uAmbientLight;
+  if (lit) diffuse *= (0.72 + 0.28 * n.y) * (1.0 - occlusion);
   vec3 specular = vec3(0.0);
   vec3 v = uPerspective ? safeNormal(uCameraPosition - worldPosition, uViewDirection) : uViewDirection;
-  float exponent = mix(128.0, 2.0, clamp(uMaterial[1].z, 0.0, 1.0));
+  float roughness = clamp(uMaterial[1].z * roughnessScale, 0.0, 1.0);
+  float exponent = mix(128.0, 2.0, roughness);
 )glsl";
 
     // Constant indices avoid dynamic reads of the light struct array on
@@ -766,7 +826,9 @@ void main()
                   "    applyLight(uLights[i], n, geometric, v, exponent, diffuse, specular);\n";
 
     fragment += R"glsl(
-  result = vec4(surface.rgb * diffuse + specular, surface.a);
+  vec3 radiance = surface.rgb * diffuse + specular * mix(1.0, 0.09, roughness);
+  radiance *= 1.0 - 0.48 * occlusion;
+  result = vec4(lit ? displayColor(max(radiance, vec3(0.0))) : radiance, surface.a);
   if (uPerspective)
   {
     float depth = length(worldPosition - uCameraPosition) / uHazeDistance;
@@ -2303,7 +2365,7 @@ void main()
 
   auto RendererRich::prepareShadowMaps( std::size_t count ) -> void
   {
-    if ( count <= m_shadowFramebuffers.size() )
+    if ( count == 0 || count < m_shadowFramebuffers.size() )
       return;
 
     GLint maxLayers{};
@@ -2311,11 +2373,13 @@ void main()
 
     if ( maxLayers < 0 || std::cmp_greater( count, maxLayers ) )
       throw std::runtime_error( "Rich renderer: shadow map array exceeds hardware limit" );
+    if ( std::cmp_equal( m_shadowFramebuffers.size(), maxLayers ) )
+      return;
 
-    // The low layers always belong to the live maps. Reserve a bounded
-    // number of high layers for rigid depth, even with many point lights.
+    // Live shadow maps, then one camera-depth slice when supported.
+    // Reserve a bounded number of high layers for cached rigid depth.
     const auto capacity = std::bit_ceil( std::max( count, std::size_t{ 4 } ) );
-    const auto extra = std::min( count, m_fixedDepthReady.size() );
+    const auto extra = std::min( count, m_fixedDepthReady.size() ) + 1U;
     count = std::min( std::max( capacity, count + extra ),
                       static_cast< std::size_t >( maxLayers ) );
     m_fixedDepthReady.fill( false );
@@ -2559,8 +2623,10 @@ void main()
     glDepthMask( GL_TRUE );
     glEnable( GL_POLYGON_OFFSET_FILL );
     glPolygonOffset( 1.0F, 1.0F );
-    const auto slots = std::min( m_fixedDepthReady.size(),
-                                 m_shadowFramebuffers.size() - m_shadowMatrices.size() );
+    // Keep one free layer between live shadows and the static depth cache.
+    const auto spare = m_shadowFramebuffers.size() - m_shadowMatrices.size();
+    const auto slots =
+        std::min( m_fixedDepthReady.size(), spare ? spare - 1U : 0U );
     for ( std::size_t i = 0; i < m_shadowMatrices.size(); ++i )
     {
       const auto target = m_shadowFramebuffers[ i ];
@@ -2625,6 +2691,8 @@ void main()
         continue;
       const auto& model = models[ i ];
       if ( pass == ModelPass::Shadow && !model.m_castsShadow )
+        continue;
+      if ( pass == ModelPass::ContactDepth && opacity != 1.F )
         continue;
 
       if ( prepass && ( opacity != 1.0F ||
@@ -3268,6 +3336,33 @@ void main()
     if ( redrawShadows )
       drawShadowMaps( scene, presented );
 
+    // Use a single-sample depth slice, keeping MSAA on the canvas. The depth
+    // array is still unbound here. No extra texture unit or readback required.
+    m_viewProjection = cameraProjection * view;
+    const auto contactLayer = shadowMatrices.size();
+    glUniform1i( uniform( "uContactLayer" ), -1 );
+    if ( !m_overviewActive && !lights.empty() && contactLayer > 0 &&
+         contactLayer < m_shadowFramebuffers.size() )
+    {
+      glBindFramebuffer( GL_FRAMEBUFFER, m_shadowFramebuffers[ contactLayer ] );
+      glViewport( 0, 0, shadowSize, shadowSize );
+      glDepthMask( GL_TRUE );
+      glEnable( GL_DEPTH_TEST );
+      glDepthFunc( GL_LESS );
+      glClearDepthf( 1.F );
+      glClear( GL_DEPTH_BUFFER_BIT );
+      drawModels( scene, presented, ModelPass::ContactDepth,
+                  perspective ? &cameraPosition : nullptr );
+      glUniform1i( uniform( "uContactLayer" ),
+                   static_cast< GLint >( contactLayer ) );
+      glUniform4f(
+          uniform( "uContactScale" ), 1.F / static_cast< float >( width ),
+          1.F / static_cast< float >( height ),
+          .5F * cameraProjection[ 0 ][ 0 ], .5F * cameraProjection[ 1 ][ 1 ] );
+      glUniformMatrix4fv( uniform( "uWorldFromClip" ), 1, GL_FALSE,
+                          glm::value_ptr( glm::inverse( m_viewProjection ) ) );
+    }
+
     // The camera pass owns its framebuffer, viewport and depth state.
     glBindFramebuffer( GL_FRAMEBUFFER,
                        m_overviewActive ? m_overviewFramebuffer : 0 );
@@ -3284,7 +3379,6 @@ void main()
     glUniform1i( uniform( "uLightCount" ),
                  static_cast< GLint >( lights.size() ) );
 
-    m_viewProjection = cameraProjection * view;
     const glm::vec3 viewDirection{ view[ 0 ][ 2 ], view[ 1 ][ 2 ], view[ 2 ][ 2 ] };
     glUniform3fv( uniform( "uCameraPosition" ), 1, glm::value_ptr( cameraPosition ) );
     glUniform3fv( uniform( "uViewDirection" ), 1, glm::value_ptr( viewDirection ) );

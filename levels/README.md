@@ -64,7 +64,7 @@ Unter `objects` kann eine Figur mit `sounds` einzelne Aktionen ersetzen. Bei `hi
 - **Feuerstellen** verwenden `type: "fire"`. Die Demo kombiniert `variant: "campfire"` mit dem Modell `campfire` und `variant: "barrel"` mit `drum`. Die Variante steuert die Höhe der Flamme und die Glut im Fass. Licht und Partikel folgen der Lebensdauer der Feuerstelle.
 - **Tiere** verwenden `type: "animal"`. Bei `variant: "raven"` ist `position` der Sitzplatz und die Y-Drehung die Blickrichtung. Bei `variant: "bat"` ist `position` die Mitte der Flugbahn und die Y-Drehung die Startphase. Das Modell braucht die passenden Animationen.
 - **Figuren** verwenden `models.body`. Die optionale Säge liegt als `weapon` mit Variante `saw` im Level. Beim Aufheben hängt der Spieler sie an `ToolGrip`.
-- **Gegner** haben den Typ `enemy`. `role` kennzeichnet die Rolle im Kampf, `variant` wählt die konkrete C++-Implementierung. Die beiden unterstützten Kombinationen stehen unten. Es kann höchstens einen Boss geben.
+- **Gegner** haben den Typ `enemy`. `role` kennzeichnet die Rolle im Kampf, `variant` wählt die konkrete C++-Implementierung. Die beiden unterstützten Kombinationen stehen unten. Mehrere Bosse kämpfen unabhängig. Die gemeinsame Leiste zeigt den Mittelwert ihrer verbleibenden Lebensanteile. Der Sieg erfordert den Tod aller Bosse.
 - **Lichter** haben den Typ `light`. Punkt- und Spotlichter sowie Gegenstände können über `children` einer Platzierung folgen. In der Demo folgt `player-lamp` dem Spieler `survivor`.
 
 Beispiel für Einträge unter `objects`

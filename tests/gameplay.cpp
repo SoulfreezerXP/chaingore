@@ -290,16 +290,18 @@ namespace
     {
       return m_level.state( m_saw->id() );
     }
-    auto butcher( AssetManager& assets, glm::vec3 home ) -> Boss&
+    auto butcher( AssetManager& assets, glm::vec3 home, bool upgraded = false )
+        -> Boss&
     {
       auto actor = std::make_unique< Boss >(
-          assets.loadModel( "butcher" ), encounter(),
+          assets.loadModel( upgraded ? "butcher-new" : "butcher" ), encounter(),
           Patrol{ .m_home = home, .m_end = { 0, 0, 0 } } );
       auto& boss = *actor;
       m_level.add( std::move( actor ) );
       auto weapon = std::make_unique< WeaponEntity >(
-          assets.loadModel( "butcher-cleaver" ), Weapon::Cleaver, m_contexts,
-          m_feedback );
+          assets.loadModel( upgraded ? "butcher-cleaver-new"
+                                     : "butcher-cleaver" ),
+          Weapon::Cleaver, m_contexts, m_feedback );
       auto& axe = *weapon;
       m_level.add( std::move( weapon ) );
       boss.equip( m_level, axe );
@@ -606,10 +608,10 @@ namespace
         "weapon guard consumed a different attack or used the tool as victim" );
   }
 
-  auto butcher( AssetManager& assets ) -> void
+  auto butcher( AssetManager& assets, bool upgraded ) -> void
   {
     Duel game{ assets };
-    const auto boss = game.butcher( assets, { 0, 0, -2.45F } ).id();
+    const auto boss = game.butcher( assets, { 0, 0, -2.45F }, upgraded ).id();
     int wounds = 0;
     int slams = 0;
     for ( int i = 0; i < 100; ++i )
@@ -632,11 +634,11 @@ namespace
     check( game.status().m_health == 0, "follow-up sweep" );
   }
 
-  auto victory( AssetManager& assets ) -> void
+  auto victory( AssetManager& assets, bool upgraded ) -> void
   {
     Duel game{ assets };
     game.equip();
-    const auto& enemy = game.butcher( assets, { 0, 0, -1.7F } );
+    const auto& enemy = game.butcher( assets, { 0, 0, -1.7F }, upgraded );
     // Stay in close and track the opponent through the published transforms.
     for ( int tick = 0; tick < 800 && enemy.health() && game.status().m_health;
           ++tick )
@@ -1375,6 +1377,10 @@ namespace
     {
       const GameLevel level{ assets, definition };
       check( level.hasBoss() && level.objectIds( "village-boss" ).size() == 1 &&
+                 level.objectIds( "village-boss-new" ).size() == 1 &&
+                 level.objectIds( "village-boss" ).front() !=
+                     level.objectIds( "village-boss-new" ).front() &&
+                 level.bossHealth() == 1.F &&
                  level.objectIds( "walker" ).size() == 6,
              "demo enemy placements" );
       audio.bindActors( level );
@@ -1708,8 +1714,11 @@ auto main() -> int
     props( assets );
     animatedDimensions( assets );
     stackedCrates( assets );
-    butcher( assets );
-    victory( assets );
+    for ( const bool upgraded : { false, true } )
+    {
+      butcher( assets, upgraded );
+      victory( assets, upgraded );
+    }
     roofBetweenCameraAndPlayer( assets );
     farmhouseRoof( assets );
     movement( assets );
