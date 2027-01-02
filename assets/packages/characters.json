@@ -5,13 +5,7 @@
     "/models/chainsaw",
     "/models/player",
     "/models/shambler",
-    "/models/torn-canvas",
-    "/sounds/chainsaw-contact-wall.wav",
-    "/sounds/chainsaw-idle-loop.wav",
-    "/sounds/chainsaw-stone-impact.wav",
-    "/sounds/chainsaw-swing-accent.wav",
-    "/sounds/chainsaw-swing.wav",
-    "/sounds/guard-impact.wav"
+    "/models/torn-canvas"
   ],
   "dependencies": [
     "/materials/butcher-body",

@@ -263,6 +263,9 @@ vec3 skyColor(vec3 ray)
              EMSCRIPTEN_RESULT_SUCCESS )
       throw std::runtime_error( "Cannot initialize WebGL2" );
 
+    GLint samples{};
+    glGetIntegerv( GL_SAMPLES, &samples );
+    m_canvasMultisampled = samples > 1;
     glGetIntegerv( GL_MAX_TEXTURE_SIZE, &m_maxTextureSize );
     // A uniform block fits larger rigs than the minimum WebGL2 vertex uniforms.
     GLint blockBytes{};
@@ -540,6 +543,7 @@ uniform bool uPerspective;
 uniform float uHazeDistance;
 uniform bool uScreen;
 uniform bool uDepthPass;
+uniform bool uAlphaToCoverage;
 uniform int uLightCount;
 struct LightData
 {
@@ -729,7 +733,16 @@ void main()
 
     fragment += R"glsl(
   surface *= uMaterial[0] * vertexColor;
-  if (surface.a < uMaterial[1].x) discard;
+  float cutoff = uMaterial[1].x;
+  if (uAlphaToCoverage)
+  {
+    // Keep the mask threshold at half coverage. Fully transparent and
+    // fully opaque texels keep their endpoints, even for asymmetric cutoffs.
+    float width = min(cutoff, 1.0 - cutoff);
+    surface.a = width > 0.0 ? clamp(0.5 + (surface.a - cutoff) * (0.5 / width), 0.0, 1.0)
+                            : step(cutoff, surface.a);
+  }
+  else if (surface.a < cutoff) discard;
   if (uScreen || uDepthPass) { result = surface; return; }
   vec3 diffuse = uAmbientLight;
   vec3 specular = vec3(0.0);
@@ -2966,14 +2979,21 @@ void main()
       // Preserve insertion order on the same surface. Crop the original UVs
       // along with the quad so the visible part never stretches after a cut.
       glEnable( GL_POLYGON_OFFSET_FILL );
-      glPolygonOffset( -1.F, -1.F );
+      // A slope bias pulls marks through nearby geometry as the camera tilts.
+      // Offset only by depth units to separate coplanar fragments.
+      glPolygonOffset( 0.F, -4.F );
       for ( const auto* decal : m_decals )
       {
-        const auto center = glm::mix( decal->previous().m_position, decal->current().m_position,
-                                      m_interpolationAlpha );
-        const auto frame = glm::mat3_cast( glm::slerp( decal->previous().m_rotation,
-                                                      decal->current().m_rotation,
-                                                      m_interpolationAlpha ) );
+        const auto& from = decal->previous();
+        const auto& to = decal->current();
+        const auto center =
+            from.m_position == to.m_position
+                ? to.m_position
+                : glm::mix( from.m_position, to.m_position, m_interpolationAlpha );
+        const auto frame = glm::mat3_cast(
+            from.m_rotation == to.m_rotation
+                ? to.m_rotation
+                : glm::slerp( from.m_rotation, to.m_rotation, m_interpolationAlpha ) );
         if ( glm::dot( frame[ 2 ], perspective ? eye - center : axes[ 2 ] ) <= 0.F )
           continue;
         const auto size = decal->dimensions();
@@ -3309,7 +3329,20 @@ void main()
       glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
     }
     glUniform1i( uniform( "uDepthPass" ), GL_FALSE );
+    // The main color pass contains only opaque (cutoff zero) and masked
+    // parts. Keep the hard test on single-sample targets and shadow maps.
+    const bool coverage = m_canvasMultisampled && !m_overviewActive;
+    if ( coverage )
+    {
+      glEnable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+      glUniform1i( uniform( "uAlphaToCoverage" ), GL_TRUE );
+    }
     drawModels( scene, presented, ModelPass::Color, hazeOrigin );
+    if ( coverage )
+    {
+      glUniform1i( uniform( "uAlphaToCoverage" ), GL_FALSE );
+      glDisable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+    }
     drawBoxes();
 
     if ( perspective )

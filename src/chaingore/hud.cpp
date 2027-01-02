@@ -211,7 +211,7 @@ namespace chaingore
     // the visible span so a low reading still has a visible segment.
     meter( m_health, life + vec2{ 73, 16 }, { 380, 17 },
            static_cast< float >( player.m_health ) / 100.F );
-    const auto staminaOrigin = life + vec2{ 73, 41 };
+    const auto staminaOrigin = life + vec2{ 73, 46 };
     constexpr vec2 staminaSize{ 305, 11 };
     meter( m_stamina, staminaOrigin, staminaSize, player.m_stamina );
     place( m_vitals, life, { 476, 74 } );

@@ -1,0 +1,22 @@
+{
+  "assets": [
+    "/sounds/chainsaw-contact-wall.wav",
+    "/sounds/chainsaw-idle-loop.wav",
+    "/sounds/chainsaw-stone-impact.wav",
+    "/sounds/chainsaw-swing-accent.wav",
+    "/sounds/chainsaw-swing.wav",
+    "/sounds/d-trance.mp3",
+    "/sounds/defeat.wav",
+    "/sounds/glass-break.wav",
+    "/sounds/gore-bones.wav",
+    "/sounds/gore-contact.wav",
+    "/sounds/gore-splatter.wav",
+    "/sounds/guard-impact.wav",
+    "/sounds/item-pickup.wav",
+    "/sounds/pack-close.wav",
+    "/sounds/pack-open.wav",
+    "/sounds/ravens.wav",
+    "/sounds/wall-break.wav"
+  ],
+  "dependencies": []
+}

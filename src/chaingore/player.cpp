@@ -292,11 +292,8 @@ namespace chaingore
     const bool sprint =
         m_input.m_sprint && !m_winded && m_status.m_stamina > 0.F;
     const bool guard = m_guardTime > 0.F;
-    const bool heavy =
-        m_action == Action::Charge || m_action == Action::Overhead;
     const float limit = m_action == Action::Blocked ? 0.F
                         : guard                     ? 1.8F
-                        : heavy                     ? 1.55F
                         : m_input.m_walk            ? 1.9F
                         : sprint                    ? 6.F
                                                     : 4.6F;

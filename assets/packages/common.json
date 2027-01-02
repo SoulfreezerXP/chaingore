@@ -1,10 +1,5 @@
 {
   "assets": [
-    "/sounds/d-trance.mp3",
-    "/sounds/defeat.wav",
-    "/sounds/item-pickup.wav",
-    "/sounds/pack-close.wav",
-    "/sounds/pack-open.wav",
     "/textures/hud-boss-ironjaw.png",
     "/textures/hud-chainsaw.png",
     "/textures/hud-close-pad.png",

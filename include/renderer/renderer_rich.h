@@ -332,6 +332,7 @@ namespace renderer
     auto uniform( const char* name ) -> GLint;
 
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE m_context{};
+    bool m_canvasMultisampled{};
     GLuint m_program{};
     GLuint m_skyProgram{};
     GLint m_skyRays{};

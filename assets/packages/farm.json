@@ -18,8 +18,7 @@
     "/models/raven",
     "/models/split-rail.uv-1m",
     "/models/wind-pump",
-    "/models/woodpile",
-    "/sounds/ravens.wav"
+    "/models/woodpile"
   ],
   "dependencies": [
     "/materials/iron",

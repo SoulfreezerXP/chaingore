@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/ext/vector_float3.hpp>
 #include <map>
 #include <memory>

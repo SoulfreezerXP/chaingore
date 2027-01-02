@@ -385,8 +385,9 @@ namespace
            "turnaround momentum or light cut cost" );
     for ( const bool charged : { false, true } )
     {
-      Duel heavy{ assets };
+      Duel heavy{ assets }, stride{ assets };
       heavy.equip();
+      stride.equip();
       // At 50 Hz the tap lifts for 15 ticks, a full charge for 42.
       const int lift = charged ? 42 : 15;
       for ( int tick = 1; tick <= lift + 24; ++tick )
@@ -394,8 +395,17 @@ namespace
         heavy.tick( { .m_movement = { 0, 1 },
                       .m_attack = tick == 1 ? Cut::Heavy : Cut::None,
                       .m_charge = charged } );
+        stride.tick( { .m_movement = { 0, 1 } } );
         int damage = 0;
         const auto& state = heavy.state();
+        for ( const auto* name : { "Thigh_L", "Thigh_R", "Shin_L", "Shin_R",
+                                   "Foot_L", "Foot_R" } )
+        {
+          const auto bone = model->getBoneIdByName( name );
+          check( playback( state ).m_pose.at( bone ).m_rotation ==
+                     playback( stride.state() ).m_pose.at( bone ).m_rotation,
+                 "charging or releasing the heavy cut froze the gait" );
+        }
         for ( const auto& shape : heavy.tool().m_geometry.m_collisionMesh )
           if ( shape.m_contextId )
             damage =
@@ -404,7 +414,9 @@ namespace
                     .m_damage;
         const bool cutting = tick >= lift + 4 && tick <= lift + 13;
         check( damage == ( cutting ? ( charged ? 80 : 50 ) : 0 ) &&
-                   std::abs( state.m_physics.m_velocity.z + 1.55F ) < .001F,
+                   std::abs( state.m_physics.m_velocity.z +
+                             std::min( 4.6F, 2.2F * static_cast< float >(
+                                                        tick ) ) ) < .001F,
                "heavy attack charge, movement or active frames" );
       }
     }
